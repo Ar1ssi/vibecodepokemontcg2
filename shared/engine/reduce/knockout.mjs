@@ -578,11 +578,14 @@ export function promoteBenchToActive(draft, { playerId, instanceId, events }) {
  * so it never fights an attack's search/snipe choice for `state.pendingChoice`, and so
  * the turn has already advanced before the choice blocks all further commands.
  */
-export function settlePromotionChoices(draft, { events }) {
+export function settlePromotionChoices(draft, { events, order } = {}) {
   if (isGameConcluded(draft)) return;
   if (draft.pendingChoice) return;
 
-  for (const playerId of Object.keys(draft.players || {})) {
+  const playerOrder = Array.isArray(order) && order.length > 0
+    ? order
+    : Object.keys(draft.players || {});
+  for (const playerId of playerOrder) {
     const player = draft.players[playerId];
     if (!player?.promotionPending) continue;
 
@@ -654,7 +657,9 @@ export function stampHealedPokemon(prev, next) {
  * the activation gate reads the stamp off whichever card the client addresses.
  */
 export function stampActivePromotions(prev, next) {
-  const turnNumber = next.turn?.number;
+  // Design 075 slice 7 (ruling 2265): a promotion during the turn-end sequence
+  // belongs to the turn that is ENDING (prev), not the one advanceTurn opens.
+  const turnNumber = prev?.turn?.number ?? next.turn?.number;
   if (turnNumber == null) return;
   for (const playerId of Object.keys(next.players || {})) {
     const prevActive = prev.players?.[playerId]?.zones?.active || [];
@@ -880,8 +885,11 @@ export const PRIZE_CHOICE_EFFECT = 'prizes';
  * after the first resolves. Once the game has ended nobody is left to wait for, so
  * everything owed is collected directly.
  */
-export function settlePrizeEntitlements(draft, { events }) {
-  const owedPlayerIds = Object.keys(draft.players || {}).filter(
+export function settlePrizeEntitlements(draft, { events, order } = {}) {
+  const playerOrder = Array.isArray(order) && order.length > 0
+    ? order
+    : Object.keys(draft.players || {});
+  const owedPlayerIds = playerOrder.filter(
     (pid) => (draft.players[pid].flags?.prizesOwed || 0) > 0
   );
   if (owedPlayerIds.length === 0) return;

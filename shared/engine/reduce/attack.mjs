@@ -39,7 +39,7 @@ import {
 import { onceAttackBlockReason, resolveAttacker, attackCostPayable } from './legality.mjs';
 import { resolveAttackEffectPhase } from './attack-effect.mjs';
 import { handleKnockout } from './knockout.mjs';
-import { resolveCheckup, advanceTurn } from './turn.mjs';
+import { beginTurnEnd } from './turn.mjs';
 
 /**
  * Coin flips an attack's own printed text calls for, rolled from the command's RNG so a
@@ -328,8 +328,7 @@ export function endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, ev
   if (!attackerPlayer.flags) attackerPlayer.flags = {};
   attackerPlayer.flags.attackerAttacked = true;
   if (isGameConcluded(draft)) return;
-  resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: playerId });
-  if (!isGameConcluded(draft)) advanceTurn(draft, { nextPlayerId: oppId, events });
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events });
 }
 
 /**

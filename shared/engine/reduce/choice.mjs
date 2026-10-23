@@ -29,7 +29,7 @@ import {
   promoteBenchToActive, koEnergyTargets, moveKoEnergy, PRIZE_CHOICE_EFFECT, resolvePrizeChoice,
   PRIZE_BENCH_EFFECT, PRIZE_ATTACH_EFFECT, resumePrizeAttach, resumePrizeToBench,
 } from './knockout.mjs';
-import { resolveCheckup, advanceTurn, endTurnFromEffect } from './turn.mjs';
+import { beginTurnEnd, endTurnFromEffect } from './turn.mjs';
 import { continueRetreat, isExactRetreatPayment, applyRetreatSwap } from './retreat.mjs';
 import { GROWTH_ATTACH_EFFECT, resumeGrowthAttach } from './attach.mjs';
 import { settleTrainerPrizeWin, endTurnAfterTrainer } from './trainer.mjs';
@@ -204,10 +204,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
           const resumer = draft.players[initiatorPlayerId];
           if (!resumer.flags) resumer.flags = {};
           resumer.flags.attackerAttacked = true;
-          resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: initiatorPlayerId });
-          if (!isGameConcluded(draft)) {
-            advanceTurn(draft, { nextPlayerId: oppOfInitiator, events });
-          }
+          beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: oppOfInitiator, rng: activeRng, events });
         }
       } else if (cont.tail) {
         finishAttackTail(draft, { tail: cont.tail, activeRng, events });
@@ -406,14 +403,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         },
       });
     if (!asked && !isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else if (token.effectType === 'attackAttachMilled') {
     // Raikou: attach the milled Energy to the chosen Pokémon, then end the turn
@@ -430,14 +420,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       attachMilledCards(player, token.cardIds || [], root, events);
     }
     if (!isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else if (token.effectType === 'attackMillCount') {
     // Deck mill "up to N" / "you may": option id = count + 1.
@@ -602,14 +585,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         targetPlayer.flags.attackerAttacked = true;
       }
       if (!isGameConcluded(draft)) {
-        resolveCheckup(draft, {
-          rng: activeRng,
-          events,
-          endingPlayerId: initiatorPlayerId,
-        });
-        if (!isGameConcluded(draft)) {
-          advanceTurn(draft, { nextPlayerId: token.oppId, events });
-        }
+        beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
       }
       return;
     }
@@ -704,14 +680,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     draft.pendingChoice = null;
 
     if (!isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else {
     draft.pendingChoice = null;

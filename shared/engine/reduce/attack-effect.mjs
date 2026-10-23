@@ -61,7 +61,7 @@ import {
   HEAL_STEP_TYPES, planAttackSteps, runAttackSteps, payDeferredAttackCosts,
 } from './attack-steps.mjs';
 import { handleKnockout } from './knockout.mjs';
-import { resolveCheckup, advanceTurn } from './turn.mjs';
+import { beginTurnEnd, advanceTurn } from './turn.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
 
 /**
@@ -1930,14 +1930,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
           delete attackerPlayer.flags.extraTurn;
           advanceTurn(draft, { nextPlayerId: playerId, events });
         } else {
-          resolveCheckup(draft, {
-            rng: activeRng,
-            events,
-            endingPlayerId: playerId,
-          });
-          if (!isGameConcluded(draft)) {
-            advanceTurn(draft, { nextPlayerId: oppId, events });
-          }
+          beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events });
         }
       }
 }

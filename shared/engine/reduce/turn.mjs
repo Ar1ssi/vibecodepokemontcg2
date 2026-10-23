@@ -33,7 +33,9 @@ import { pruneAbilityEffects } from '../rules/ability-effects.mjs';
 import {
   activeAttackMarkers, cardEffectiveHp, setGameEnded, isGameConcluded, abilitySideContext,
 } from './shared.mjs';
-import { settleKnockOutWins, handleKnockout } from './knockout.mjs';
+import {
+  settleKnockOutWins, handleKnockout, settleKoEnergyMoves, settlePrizeEntitlements, settlePromotionChoices,
+} from './knockout.mjs';
 
 /**
  * Resolves Pokémon Checkup between turns, applying every condition the Active holds
@@ -336,14 +338,130 @@ function applyEndOfTurnAbilities(draft, { events, ctx, endingPlayerId }) {
   }
 }
 
-export function resolveCheckup(
+/**
+ * The turn-end sequence (design 075 slice 7): end-of-turn effects run BEFORE
+ * Pokemon Checkup ("at the end of your turn" happens before the between-turns
+ * step), and each Knockout wave settles Prizes first, promotions second, with
+ * the next-turn player first (rulings 815, 817, 818). `draft.turnEnd` holds the
+ * resumable step machine; every command tail's `continueTurnEnd` advances it
+ * until a pendingChoice suspends or the turn advanced.
+ */
+export function turnOrderFrom(draft) {
+  const ids = Object.keys(draft.players || {});
+  if (ids.length < 2) return ids;
+  const current = draft.turnEnd?.endingPlayerId || draft.turn?.player;
+  const next = ids.find((id) => id !== current) || ids[0];
+  return [next, current];
+}
+
+function knockoutsUnsettled(draft) {
+  return Object.keys(draft.players || {}).some(
+    (pid) =>
+      (draft.players[pid].flags?.prizesOwed || 0) > 0 ||
+      draft.players[pid].promotionPending
+  );
+}
+
+/** Settles the Knockout queue (Prizes, then promotions) to a fixpoint or a pendingChoice. */
+export function settleKnockoutQueue(draft, { events }) {
+  for (let pass = 0; pass < 8; pass++) {
+    if (isGameConcluded(draft) || draft.pendingChoice) return;
+    if (!knockoutsUnsettled(draft)) return;
+    settleKoEnergyMoves(draft, { events });
+    const order = turnOrderFrom(draft);
+    settlePrizeEntitlements(draft, { events, order });
+    settlePromotionChoices(draft, { events, order });
+  }
+}
+
+/** Begins the resumable turn-end sequence for `endingPlayerId`. */
+export function beginTurnEnd(draft, { endingPlayerId, nextPlayerId, events, rng = null, wasTiebreak = false }) {
+  // A tiebreak is not a conclusion: the sudden-death pass still runs the sequence.
+  if (draft.turn?.phase === 'ended') return;
+  const ids = Object.keys(draft.players || {});
+  const next = nextPlayerId || ids.find((id) => id !== endingPlayerId) || ids[0];
+  if (!next) return;
+  draft.turnEnd = { endingPlayerId, nextPlayerId: next, step: 'kos', wasTiebreak };
+  continueTurnEnd(draft, { rng, events });
+}
+
+/**
+ * Advances the turn-end step machine: [kos] -> end-of-turn effects ->
+ * [endOfTurnKos] -> Pokemon Checkup -> [checkupKos] -> advance. Returns on a
+ * pendingChoice (the answering command's tail resumes here), on game end, or
+ * after the turn advanced.
+ */
+export function continueTurnEnd(draft, { rng, events }) {
+  const turnEnd = draft.turnEnd;
+  if (!turnEnd) return;
+  for (let guard = 0; guard < 16; guard++) {
+    // A tiebreak is not a conclusion for the sequence: the sudden-death pass
+    // still hands the turn over (1.2).
+    if (draft.turn?.phase === 'ended') {
+      delete draft.turnEnd;
+      return;
+    }
+    if (draft.pendingChoice) return;
+    switch (turnEnd.step) {
+      case 'kos':
+        // Knockouts the ending play caused (the attack): Prizes and promotion
+        // settle here first (rulings 817, 815, 818).
+        settleKnockoutQueue(draft, { events });
+        if (draft.pendingChoice) return;
+        turnEnd.step = 'endOfTurn';
+        break;
+      case 'endOfTurn':
+        runEndOfTurnEffects(draft, { events, endingPlayerId: turnEnd.endingPlayerId });
+        turnEnd.step = 'endOfTurnKos';
+        break;
+      case 'endOfTurnKos':
+        settleKnockoutQueue(draft, { events });
+        if (draft.pendingChoice) return;
+        turnEnd.step = 'checkup';
+        break;
+      case 'checkup':
+        runPokemonCheckup(draft, { rng, events, endingPlayerId: turnEnd.endingPlayerId });
+        turnEnd.step = 'checkupKos';
+        break;
+      case 'checkupKos':
+        settleKnockoutQueue(draft, { events });
+        if (draft.pendingChoice) return;
+        turnEnd.step = 'advance';
+        break;
+      case 'advance': {
+        const { nextPlayerId, wasTiebreak } = turnEnd;
+        delete draft.turnEnd;
+        // A tiebreak pass hands the turn over even when the Checkup created a
+        // tie (sudden death 1.2): the opponent must be able to contest.
+        if (wasTiebreak || !isGameConcluded(draft)) {
+          advanceTurn(draft, { nextPlayerId, events });
+        }
+        return;
+      }
+      default:
+        delete draft.turnEnd;
+        return;
+    }
+  }
+}
+
+/** End-of-turn effects: "at the end of your turn" cards (design 075 slice 7). */
+export function runEndOfTurnEffects(draft, { events, endingPlayerId = draft.turn?.player }) {
+  const triggerCtx = abilitySideContext(draft, endingPlayerId);
+  runEndOfTurnSpecialEnergies(draft, { events });
+  discardEndOfTurnSpecialEnergies(draft, { endingPlayerId, events });
+  discardEndOfTurnTools(draft, { endingPlayerId, events });
+  discardExpiredSelfTools(draft, { events });
+  settleAttachedTrainersAtTurnEnd(draft, { events });
+  applyEndOfTurnAbilities(draft, { events, ctx: triggerCtx, endingPlayerId });
+}
+
+/** Pokemon Checkup: conditions, Checkup abilities, between-turns Stadium damage. */
+export function runPokemonCheckup(
   draft,
   { rng, events, endingPlayerId = draft.turn?.player }
 ) {
   resolveDeferredKnockouts(draft, { events });
-  // A condition landed this command (the attack that ended the turn) on a Pokémon whose
-  // special Energy makes it immune never reaches Checkup.
-  applySpecialEnergyStatusImmunity(draft, { events });
   const triggerCtx = abilitySideContext(draft, endingPlayerId);
   // "Between turns" abilities (I163): the pre-Checkup wording family.
   const betweenEffects = parseBetweenTurnsAbilities(inPlayEntries(draft), triggerCtx);
@@ -440,19 +558,16 @@ export function resolveCheckup(
 
   // Between-turns Stadium damage resolves after Pokémon Checkup.
   applyBetweenTurnsStadiumDamage(draft, { events });
+}
 
-  // End-of-turn special-energy effects (legacy Darkness Energy): "at the end of
-  // every turn" applies to both players' in-play Pokémon.
-  runEndOfTurnSpecialEnergies(draft, { events });
-  discardEndOfTurnSpecialEnergies(draft, { endingPlayerId, events });
-
-  // "At the end of your turn, discard …" Tools (TM/Cube Items).
-  discardEndOfTurnTools(draft, { endingPlayerId, events });
-  discardExpiredSelfTools(draft, { events });
-  settleAttachedTrainersAtTurnEnd(draft, { events });
-
-  // Mandatory end-of-turn ability effects (Great Tusk ex Quaking Demolition).
-  applyEndOfTurnAbilities(draft, { events, ctx: triggerCtx, endingPlayerId });
+/**
+ * Compatibility wrapper (the oracle harness and older callers): the full
+ * between-turns sequence in one shot - end-of-turn effects first, then Checkup
+ * (design 075 slice 7 order).
+ */
+export function resolveCheckup(draft, { rng, events, endingPlayerId = draft.turn?.player }) {
+  runEndOfTurnEffects(draft, { events, endingPlayerId });
+  runPokemonCheckup(draft, { rng, events, endingPlayerId });
 }
 
 /**
@@ -570,10 +685,7 @@ export function endTurnFromEffect(draft, { playerId, activeRng, events }) {
   if (isGameConcluded(draft)) return;
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   if (!oppId) return;
-  resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: playerId });
-  if (!isGameConcluded(draft)) {
-    advanceTurn(draft, { nextPlayerId: oppId, events });
-  }
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, events });
 }
 
 export function setupCommand({ state, draft, payload, activeRng, events }) {
@@ -604,14 +716,7 @@ export function takeTurnCommand({ draft, activeRng, events, playerId }) {
   // a tie in this same command must not advance, or the tie would never be
   // resolvable — hence the entry-phase snapshot.
   const wasTiebreak = draft.turn?.phase === 'tiebreak';
-  resolveCheckup(draft, {
-    rng: activeRng,
-    events,
-    endingPlayerId: playerId,
-  });
-  if (wasTiebreak || !isGameConcluded(draft)) {
-    advanceTurn(draft, { nextPlayerId: oppId, events });
-  }
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events, wasTiebreak });
 }
 
 // Deck bootstrap (design 002 slice 3.4e / I16). Mints instanceId through the same

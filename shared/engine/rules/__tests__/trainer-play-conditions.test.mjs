@@ -217,9 +217,19 @@ test("a KO on the opponent's turn records the victim for the victim's next turn"
   state.players.p2.zones.bench.push(card({ name: 'Kirlia', supertype: 'Pokémon', hp: 80, types: ['Psychic'] }));
   const result = applyCommand(state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' });
   assert.equal(result.error, null);
-  const flags = result.state.players.p2.flags;
+  // Design 075 slice 7: p1's Prize choice pends before the turn advances — settle it.
+  const choice = result.state.pendingChoice;
+  const settled = choice
+    ? applyCommand(result.state, {
+        type: 'resolveChoice',
+        payload: { choiceId: choice.choiceId, selection: choice.options.slice(0, choice.min).map((o) => o.instanceId) },
+        playerId: choice.player,
+      })
+    : result;
+  assert.equal(settled.error, null);
+  const flags = settled.state.players.p2.flags;
   // The attack ended p1's turn, so the record has already rolled into p2's turn flags.
-  assert.equal(result.state.turn.player, 'p2');
+  assert.equal(settled.state.turn.player, 'p2');
   assert.equal(flags.koedLastOppTurn, true);
   assert.deepEqual(flags.koedLastOppTurnVictims, [{ name: 'Gardevoir', types: ['Psychic'], byAttackDamage: true }]);
 });

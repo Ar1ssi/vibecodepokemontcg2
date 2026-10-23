@@ -690,9 +690,19 @@ test('review: a Knock Out by placed damage counters is not "by damage" for Legac
     const res = applyCommand(state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' });
     assert.equal(res.error, null);
     assert.equal(findCard(res.state, 9).zoneId, 'discard', `${name}: host Knocked Out`);
-    assert.equal(res.state.players.p1.flags.prizesOwed, 1, `${name}: full Prize`);
+    // The Prize choice pends before the turn advances (design 075 slice 7, D46).
+    assert.equal(res.state.pendingChoice?.player, 'p1', `${name}: full Prize`);
+    const paid = applyCommand(res.state, {
+      type: 'resolveChoice',
+      payload: {
+        choiceId: res.state.pendingChoice.choiceId,
+        selection: [res.state.pendingChoice.options[0].instanceId],
+      },
+      playerId: 'p1',
+    });
+    assert.equal(paid.error, null);
     // p2 draws only its turn-start card, not up to 7.
-    assert.equal(res.state.players.p2.zones.hand.length, 1, `${name}: no Gift draw`);
+    assert.equal(paid.state.players.p2.zones.hand.length, 1, `${name}: no Gift draw`);
   }
 });
 

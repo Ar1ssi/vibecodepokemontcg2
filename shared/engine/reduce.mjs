@@ -12,6 +12,7 @@ import {
   createGameState,
 } from './state.mjs';
 import { dropLeftPlayEffects } from './rules/ability-effects.mjs';
+import { continueTurnEnd, turnOrderFrom } from './reduce/turn.mjs';
 import { validateCommandShape } from './commands.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
 import { abilityForcesOpponentTails } from './rules/ability-combat.mjs';
@@ -446,9 +447,13 @@ export function applyCommand(state, command, rng = null) {
     discardBenchedAttachedTrainers(draft, { events });
   }
   resolveDamageCounterKnockouts(draft, { events });
-  settlePromotionChoices(draft, { events });
+  // Design 075 slice 7 (rulings 817, 815, 818): Prizes settle before promotions,
+  // next-turn player first, then the turn-end sequence resumes/advances.
   settleKoEnergyMoves(draft, { events });
-  settlePrizeEntitlements(draft, { events });
+  const koOrder = draft.turnEnd ? turnOrderFrom(draft) : undefined;
+  settlePrizeEntitlements(draft, { events, ...(koOrder ? { order: koOrder } : {}) });
+  settlePromotionChoices(draft, { events, ...(koOrder ? { order: koOrder } : {}) });
+  continueTurnEnd(draft, { rng: activeRng, events });
   stampActivePromotions(state, draft);
   stampHealedPokemon(state, draft);
   clearFaceDownOffBoard(draft);

@@ -25,7 +25,7 @@ import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import { removeCondition, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext } from './shared.mjs';
 import { handleKnockout } from './knockout.mjs';
-import { resolveCheckup, advanceTurn } from './turn.mjs';
+import { beginTurnEnd } from './turn.mjs';
 import { chaosGymBlocks } from './trainer.mjs';
 
 const energyOfType = (card, type) =>
@@ -357,14 +357,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         // other turn-ending path does. Skipping Pokémon Checkup left Poison/
         // Burn damage, status recovery and end-of-turn effects unapplied.
         if (!isGameConcluded(draft)) {
-          resolveCheckup(draft, {
-            rng: activeRng,
-            events,
-            endingPlayerId: playerId,
-          });
-          if (!isGameConcluded(draft)) {
-            advanceTurn(draft, { nextPlayerId: megaOppId, events });
-          }
+          beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: megaOppId, rng: activeRng, events });
         }
       }
     }
