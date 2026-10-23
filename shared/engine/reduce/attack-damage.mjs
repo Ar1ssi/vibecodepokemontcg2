@@ -20,6 +20,7 @@ import {
   abilityPreventsAttackEffects, sideContextFor, powersOffActive, abilityWeaknessOverride,
   abilityIgnoresDefenderEffects, abilityExtraTypes, isAbilitySuppressed,
 } from '../rules/ability-combat.mjs';
+import { abilityEffectPrevention, abilityEffectReduction } from '../rules/ability-effects.mjs';
 import { parseOnDamageAbilities } from '../rules/ability-triggers.mjs';
 import {
   attackerMatchesFilter, liveAttackMarkers, markersPreventEffects, parseDamageImmunity,
@@ -65,6 +66,31 @@ export function damageBenchedPokemon(
   if (!countersPlaced && wallsUntil >= (draft.turn?.number || 1)) {
     events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'trainer-bench-shield' });
     return;
+  }
+
+  // A used timed Ability effect (Dummy Doll / Stance / Shield Star) follows the
+  // Pokémon and the whole side (design 075 slice 3; rulings 256, 1913): damage
+  // is prevented by either wording; counters are an effect, so only the
+  // damage-AND-effects wording stops them.
+  const victimEffects = draft.players[victimPlayerId]?.abilityEffects || [];
+  const timedShield = abilityEffectPrevention(victimEffects, victim.instanceId, draft.turn?.number);
+  if (!countersPlaced && timedShield.preventAll) {
+    events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability-effect' });
+    return;
+  }
+  if (countersPlaced && timedShield.preventEffects) {
+    events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability-effect' });
+    return;
+  }
+  const timedReduction = countersPlaced
+    ? { beforeWR: 0, afterWR: 0 }
+    : abilityEffectReduction(victimEffects, draft.turn?.number);
+  if (timedReduction.beforeWR || timedReduction.afterWR) {
+    dealt = Math.max(0, dealt - timedReduction.beforeWR - timedReduction.afterWR);
+    if (dealt <= 0) {
+      events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability-effect' });
+      return;
+    }
   }
 
   // Damage COUNTERS are not damage (compendium 1816, 320, 901): every shield below
@@ -307,10 +333,15 @@ function counterEffectShielded(draft, victim, zoneCards) {
 }
 
 // An Ability on the defending side ("prevent all effects of attacks used by your opponent's
-// Pokémon done to this Pokémon") shielding the Pokémon at `ref`.
+// Pokémon done to this Pokémon") shielding the Pokémon at `ref`, including a used timed
+// Ability's damage-AND-effects wording (design 075 slice 3).
 export function abilityEffectShield(draft, ref, attackerView) {
   if (!ref) return false;
-  return abilityPreventsAttackEffects(inPlayView(draft, ref.card), attackerView, sideContextFor(draft, ref.playerId));
+  if (abilityPreventsAttackEffects(inPlayView(draft, ref.card), attackerView, sideContextFor(draft, ref.playerId))) {
+    return true;
+  }
+  const ctx = sideContextFor(draft, ref.playerId);
+  return abilityEffectPrevention(ctx.abilityEffects, ref.card?.instanceId, ctx.turnNumber).preventEffects;
 }
 
 // Chosen-target damage/counters for attacks that let the player pick one or more
@@ -647,6 +678,8 @@ export function attackAbilityReads(
     attackerIsEx: isExCard(attacker),
     turnNumber: draft.turn?.number,
     powersOff: powersOffActive(draft),
+    // The defender's timed activated-Ability effects (design 075 slice 3).
+    abilityEffects: draft.players[defenderPlayerId]?.abilityEffects || [],
   };
   const extraTypes = abilityExtraTypes(attacker, attackerCtx);
   const attackerView = extraTypes.length

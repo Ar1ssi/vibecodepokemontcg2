@@ -67,7 +67,7 @@ import {
 import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
 import { stadiumBlocksToolEffects } from './stadium-effects.mjs';
 import { parseAbility, isAncientTraitAbility } from './abilities.mjs';
-import { isAbilityCard } from './ability-effects.mjs';
+import { isAbilityCard, parseTimedAbilityEffect, abilityEffectPrevention, abilityEffectReduction } from './ability-effects.mjs';
 import { evolvedView, topPokemonCard } from './evolved-pokemon.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { legacyPowerStopCondition, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
@@ -505,7 +505,17 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     if (isAbilitySuppressed(holder, ctx)) continue;
     if (/for each/.test(t)) continue;
     // An activated power's "during your next turn … more damage" is its effect, not a passive.
-    if (/^(?:once during your turn|as often as you like)/.test(t)) continue;
+    // A when-played trigger's boost (Ludicolo Enthusiastic Dance, ruling 1586) is a
+    // turnDamageBonusAbility step on use, never a standing passive.
+    if (
+      /^(?:once during your turn|as often as you like|when you play this pok[eé]mon)/.test(t)
+    ) {
+      continue;
+    }
+    // A timed effect's own wording (design 075 slice 3) only describes what using
+    // the Ability does; the used effect lives on player.abilityEffects / the turn
+    // bonuses, never as a passive.
+    if (parseTimedAbilityEffect(t)) continue;
     if (!attackerQualifies(t, attacker, holder, ctx)) continue;
     if (!bonusConditionMet(t, holder, attacker, ctx)) continue;
     if (!defenderQualifies(t, defender)) continue;
@@ -530,6 +540,9 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
     const t = selfNamedText(holder);
     if (!t || !parseDamageReduction(holder).reduce) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
+    // A timed activated wording ("all of your Pokémon take 100 less …") is its
+    // effect on use (player.abilityEffects), not a passive (design 075 slice 3).
+    if (parseTimedAbilityEffect(t)) continue;
     if (isSelfScoped(t) && !sameCard(holder, defender)) continue;
     if (!sourceConditionMet(t, holder, defender, attacker, ctx)) continue;
     if (!attackerTypeRequirementMet(t, attacker)) continue;
@@ -540,6 +553,11 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
     if (/before applying weakness and resistance/.test(t)) out.beforeWR += red;
     else out.afterWR += red;
   }
+  // A used timed effect (Shield Star) survives Ability locks and the holder
+  // leaving play (rulings 1569, 1801), so it is read with no suppression check.
+  const timed = abilityEffectReduction(ctx.abilityEffects, ctx.turnNumber);
+  out.beforeWR += timed.beforeWR;
+  out.afterWR += timed.afterWR;
   return out;
 }
 
@@ -570,6 +588,9 @@ export function abilityDamagePrevention(defender, attacker, ctx = {}) {
     const parsed = parseDamagePrevention(holder);
     if (!parsed.preventAll && !parsed.reduceHp) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
+    // A timed activated wording ("prevent all damage … until the end of your
+    // opponent's next turn") is its effect on use, not a passive.
+    if (parseTimedAbilityEffect(t)) continue;
     if (isSelfScoped(t) && !sameCard(holder, defender)) continue;
     if (/to this pok[eé]mon/.test(t) && !sameCard(holder, defender)) continue;
     if (!sourceConditionMet(t, holder, defender, attacker, ctx)) continue;
@@ -577,6 +598,10 @@ export function abilityDamagePrevention(defender, attacker, ctx = {}) {
     if (applied.preventAll) out.preventAll = true;
     else out.reduceHp += applied.reduceHp;
   }
+  // The used timed effect (Dummy Doll, Stance) survives locks and Bench moves
+  // (rulings 1569, 1913, 256): no suppression check here.
+  const timed = abilityEffectPrevention(ctx.abilityEffects, defender?.instanceId, ctx.turnNumber);
+  if (timed.preventAll) out.preventAll = true;
   return out;
 }
 
@@ -634,6 +659,8 @@ export function sideContextFor(state, playerId) {
     turnNumber: state.turn?.number,
     powersOff: powersOffActive(state),
     toolEffectsBlocked: Boolean(state.stadium) && stadiumBlocksToolEffects(state.stadium),
+    // The side's timed activated-Ability effects (design 075 slice 3).
+    abilityEffects: player?.abilityEffects || [],
   };
 }
 

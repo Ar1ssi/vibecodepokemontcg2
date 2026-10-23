@@ -47,6 +47,7 @@ import {
 import { eachFilterMatches } from '../rules/each-filter.mjs';
 import { energyRemovalGuarded } from '../rules/legacy-attached-trainer.mjs';
 import { abilityPreventsAttackEffects, sideContextFor } from '../rules/ability-combat.mjs';
+import { abilityEffectPrevention } from '../rules/ability-effects.mjs';
 import { evolvedView } from '../rules/evolved-pokemon.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
 import {
@@ -94,7 +95,11 @@ function attackEffectShielded(ctx, owner, root, kind = 'effect') {
 
 function abilityShieldsEffects(ctx, owner, root, attacker) {
   const zone = [...(owner.zones?.active || []), ...(owner.zones?.bench || [])];
-  return abilityPreventsAttackEffects(evolvedView(zone, root), attacker, sideContextFor(ctx.draft, owner.playerId));
+  const sideCtx = sideContextFor(ctx.draft, owner.playerId);
+  if (abilityPreventsAttackEffects(evolvedView(zone, root), attacker, sideCtx)) return true;
+  // A used timed Ability's damage-AND-effects wording shields the Pokémon too
+  // (design 075 slice 3).
+  return abilityEffectPrevention(sideCtx.abilityEffects, root?.instanceId, sideCtx.turnNumber).preventEffects;
 }
 
 /** The attacking Pokémon as marker filters read it: its top card, with the stamped Energy count. */

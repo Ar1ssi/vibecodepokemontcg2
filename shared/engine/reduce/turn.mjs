@@ -25,6 +25,7 @@ import {
 } from '../effects/special-energy.mjs';
 import { stadiumBetweenTurnsDamageFor, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
 import { removeCondition, hasCondition, hasAnyCondition } from '../rules/special-conditions.mjs';
+import { pruneAbilityEffects } from '../rules/ability-effects.mjs';
 import {
   activeAttackMarkers, cardEffectiveHp, setGameEnded, isGameConcluded, abilitySideContext,
 } from './shared.mjs';
@@ -515,6 +516,8 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
       delete p.flags.freeEvolveRoots;
       delete p.flags.energyAttachPlan;
     }
+    // Timed activated-Ability effects whose window closed (design 075 slice 3).
+    pruneAbilityEffects(p, draft.turn.number);
   }
 
   // Reset once-per-turn ability markers on in-play Pokemon

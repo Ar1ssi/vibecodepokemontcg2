@@ -5,6 +5,7 @@
  */
 
 import { clearDetachedCardMarkers, cloneGameState, findCard, createGameState } from './state.mjs';
+import { dropLeftPlayEffects } from './rules/ability-effects.mjs';
 import { validateCommandShape } from './commands.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
 import { abilityForcesOpponentTails } from './rules/ability-combat.mjs';
@@ -446,6 +447,14 @@ export function applyCommand(state, command, rng = null) {
   stampHealedPokemon(state, draft);
   clearFaceDownOffBoard(draft);
   clearDetachedCardMarkers(draft);
+  // Timed activated-Ability effects whose holder left play (side-wide ones
+  // survive — ruling 1801) (design 075 slice 3).
+  for (const player of Object.values(draft.players || {})) {
+    const inPlayIds = new Set(
+      [...(player.zones?.active || []), ...(player.zones?.bench || [])].map((c) => c.instanceId)
+    );
+    dropLeftPlayEffects(player, inPlayIds);
+  }
   settleFossilCards(draft);
   delete draft.__attackEffectPhase;
   delete draft.__attackLostZoneKnockouts;
