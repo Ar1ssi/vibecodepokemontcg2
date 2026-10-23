@@ -527,32 +527,45 @@ function moveAttachedCards(draft, { playerId, ids, to, reason, events }) {
 /**
  * Pays the optional cost the player accepted. Returns `{ paid, count }`: `paid` drives the
  * "if you do" bonus, `count` any "for each … you returned / put" scaling.
+ *
+ * `recordOnly` (design 075 slice 5, rulings 2423/2385): the Energy choices are
+ * recorded as deferred cost moves instead of moving now — the cards stay
+ * attached while the attack's damage is computed and move right after it. The
+ * return then also carries `{ ids, destination, stadiumDiscard }` for
+ * `payDeferredAttackCosts`.
  */
-export function payOptionalCost(draft, { playerId, attacker, token, selection, activeRng, events }) {
+export function payOptionalCost(draft, { playerId, attacker, token, selection, activeRng, events, recordOnly = false }) {
   const cost = token.cost || {};
   const picked = (selection || []).map(Number).filter((id) => (token.allowedIds || []).includes(id));
   const yes = Number((selection || [])[0]) === 1;
   const declined = { paid: false, count: 0 };
-  const energy = () => costEnergyCards(draft, { playerId, attacker, cost }).map((c) => c.instanceId);
+  const energyIds = () => costEnergyCards(draft, { playerId, attacker, cost }).map((c) => c.instanceId);
+  const defer = (paid, count, ids, destination) => ({ paid, count, ...(ids ? { ids, destination } : {}) });
   switch (cost.kind) {
     case 'discardEnergy': {
       if (cost.all) {
         if (!yes) return declined;
-        const n = moveAttachedCards(draft, { playerId, ids: energy(), to: 'discard', reason: 'attack-energy-discard', events });
+        const ids = energyIds();
+        if (recordOnly) return defer(ids.length > 0, ids.length, ids, 'discard');
+        const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-energy-discard', events });
         return { paid: n > 0, count: n };
       }
       if (new Set(picked).size !== cost.count) return declined;
-      const n = moveAttachedCards(draft, { playerId, ids: [...new Set(picked)], to: 'discard', reason: 'attack-energy-discard', events });
+      const ids = [...new Set(picked)];
+      if (recordOnly) return defer(ids.length === cost.count, ids.length, ids, 'discard');
+      const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-energy-discard', events });
       return { paid: n === cost.count, count: n };
     }
     case 'returnEnergy': {
-      const ids = cost.all ? (yes ? energy() : []) : picked.slice(0, 1);
+      const ids = cost.all ? (yes ? energyIds() : []) : picked.slice(0, 1);
       if (ids.length === 0) return declined;
+      if (recordOnly) return defer(true, ids.length, ids, 'hand');
       const n = moveAttachedCards(draft, { playerId, ids, to: 'hand', reason: 'attack-return-energy', events });
       return { paid: n > 0, count: n };
     }
     case 'discardStadium':
       if (!yes || !draft.stadium) return declined;
+      if (recordOnly) return { paid: true, count: 1, stadiumDiscard: true };
       discardCurrentStadium(draft, events, playerId);
       return { paid: true, count: 1 };
     case 'showHand': {
@@ -610,6 +623,45 @@ export function discardHandCards(draft, { playerId, instanceIds, events }) {
 }
 
 /**
+ * Pays the attack costs that were chosen before damage, right after damage is
+ * placed (design 075 slice 5, rulings 2423/2385/2002). `ctx.deferredCostMoves`
+ * holds `{ ids, destination: 'discard'|'hand'|'deck', reason }` entries; ids no
+ * longer attached in play (the attacker was Knocked Out, the Energy was moved
+ * by an effect) are skipped without throwing.
+ */
+export function payDeferredAttackCosts(draft, { playerId, ctx, activeRng, events }) {
+  if (!ctx) return;
+  const moves = Array.isArray(ctx.deferredCostMoves) ? ctx.deferredCostMoves : [];
+  for (const move of moves) {
+    const ids = (move.ids || []).filter((id) => {
+      const ref = findCard(draft, id);
+      return (
+        ref &&
+        ref.playerId === playerId &&
+        // In-play attachments (hand-discard costs keep no board presence to lose).
+        (ref.zoneId === 'active' || ref.zoneId === 'bench' || ref.zoneId === 'hand')
+      );
+    });
+    if (ids.length === 0) continue;
+    if (move.destination === 'deck' || move.destination === 'discard') {
+      discardScalingEnergy(draft, {
+        playerId,
+        selection: ids,
+        allowedIds: ids,
+        destination: move.destination,
+        activeRng,
+        events,
+      });
+    } else if (move.destination === 'hand') {
+      moveAttachedCards(draft, { playerId, ids, to: 'hand', reason: move.reason || 'attack-return-energy', events });
+    }
+  }
+  if (ctx.stadiumDiscardDeferred && draft.stadium) {
+    discardCurrentStadium(draft, events, playerId);
+  }
+}
+
+/**
  * Rebuilds the attack context an attack-phase PendingChoice suspended, from its
  * resumeToken. Returns null when the attacker or attack is no longer in play.
  */
@@ -652,6 +704,9 @@ export function attackResumeContext(draft, token, { activeRng, events }) {
     copiedAttack: token.copiedAttack || null,
     conditionChecked: token.conditionChecked === true,
     statusConditionsMet: token.statusConditionsMet,
+    // Deferred attack costs (design 075 slice 5): paid after damage.
+    deferredCostMoves: token.deferredCostMoves,
+    stadiumDiscardDeferred: token.stadiumDiscardDeferred,
   };
 }
 

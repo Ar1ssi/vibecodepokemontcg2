@@ -58,7 +58,7 @@ import {
   buildAttackSearchChoice, discardScalingGroups, discardGroupToken, discardScalingEnergy,
   revealDeckTopForAttack, millFilterMatches, millDecksForAttack, raiseSpreadAttachChoice,
   attachMilledCards, attachedEnergyCardsFor, optionalCostOffer, returnAttackerToHand,
-  HEAL_STEP_TYPES, planAttackSteps, runAttackSteps,
+  HEAL_STEP_TYPES, planAttackSteps, runAttackSteps, payDeferredAttackCosts,
 } from './attack-steps.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { resolveCheckup, advanceTurn } from './turn.mjs';
@@ -330,8 +330,10 @@ export function resolveAttackEffectPhase(draft, ctx) {
   }
   if (revealedMatches !== undefined) resumeBase.revealedMatches = revealedMatches;
 
-  // Discard-to-scale: the player picks which Energy to discard before damage.
+  // Discard-to-scale: the player picks which Energy to discard before damage —
+  // the cards move only AFTER damage (design 075 slice 5, rulings 2423/2002).
   let energyDiscarded = ctx.energyDiscarded;
+  let deferredCostMoves = ctx.deferredCostMoves || [];
   const discardScaling = discardEnergyScaling(attack?.text);
   if (discardScaling?.coinGate && energyDiscarded === undefined && coin !== discardScaling.coinGate) {
     energyDiscarded = 0;
@@ -345,13 +347,15 @@ export function resolveAttackEffectPhase(draft, ctx) {
       energyDiscarded = 0;
     } else if (groups.length === 1 && groups[0].all) {
       const ids = groups[0].cards.map((c) => c.instanceId);
-      energyDiscarded = discardScalingEnergy(draft, {
-        playerId,
-        selection: ids,
-        allowedIds: ids,
-        activeRng,
-        events,
-      });
+      energyDiscarded = ids.length;
+      deferredCostMoves = [
+        ...deferredCostMoves,
+        {
+          ids,
+          destination: discardScaling.destination === 'deck' ? 'deck' : 'discard',
+          reason: 'attack-energy-discard',
+        },
+      ];
     } else if (groups.every((group) => group.all)) {
       // Dragon Burst: the player picks which Energy type to discard in full.
       draft.pendingChoice = createPendingChoice({
@@ -494,6 +498,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
           energyDiscarded,
           energyReturned,
           discardFlipHeads,
+          deferredCostMoves,
         },
       });
       return;
@@ -520,7 +525,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
           attack: {
             phase: 'before',
             resume: resumeBase,
-            values: { energyDiscarded, milledMatches, energyReturned, optionalCostPaid, optionalCostCount, discardFlipHeads },
+            values: { energyDiscarded, milledMatches, energyReturned, optionalCostPaid, optionalCostCount, discardFlipHeads, deferredCostMoves },
           },
         },
       });
@@ -689,6 +694,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
                 handDiscarded,
                 lostZoned,
                 preStepsDone: true,
+                deferredCostMoves,
               },
             },
           });
@@ -759,6 +765,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
                 handDiscarded,
                 lostZoned,
                 preStepsDone: true,
+                deferredCostMoves,
                 ...(ctx.protectorDiscarded !== undefined ? { protectorDiscarded: ctx.protectorDiscarded } : {}),
                 ...(vermilionFace !== undefined ? { vermilionFace } : {}),
               },
@@ -1102,6 +1109,11 @@ export function resolveAttackEffectPhase(draft, ctx) {
           });
         }
       }
+
+      // The attack's chosen costs are paid now that damage has been placed
+      // (design 075 slice 5, rulings 2423/2385/2002). Ids no longer attached
+      // (the attacker was Knocked Out by a Tool's counters) are skipped.
+      payDeferredAttackCosts(draft, { playerId, ctx: { ...ctx, deferredCostMoves }, activeRng, events });
 
       // Recoil: printed damage the attack deals to its own Pokémon (plus a
       // Vermilion City Gym tails). A recoil KO hands the prize entitlement to the

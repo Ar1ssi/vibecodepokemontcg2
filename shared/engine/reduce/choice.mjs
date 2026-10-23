@@ -19,7 +19,7 @@ import {
 import { attackTargetOptions, distributedPrompt, applyAttackTargets } from './attack-damage.mjs';
 import {
   buildAttackSearchChoice, discardScaleSelection, discardScalingEnergy, raiseSpreadAttachChoice,
-  attachMilledCards, moveAttachedEnergyToHand, payOptionalCost, discardHandCards,
+  attachMilledCards, payOptionalCost, discardHandCards, attachedEnergyCardsFor,
   attackResumeContext, runAttackSteps,
 } from './attack-steps.mjs';
 import {
@@ -214,40 +214,55 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       }
     }
   } else if (token.effectType === 'attackDiscardScale') {
-    // Discard-to-scale: discard the chosen Energy, then resume the attack's
-    // effect phase with the discarded count driving the damage.
+    // Discard-to-scale: the chosen Energy is PAID AFTER DAMAGE (design 075 slice
+    // 5, rulings 2423/2002) — the cards stay attached while the damage is
+    // computed, then move at once.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
     if (resumeCtx) {
       const { selection, allowedIds } = discardScaleSelection(token, payload.selection);
-      const energyDiscarded = discardScalingEnergy(draft, {
-        playerId: initiatorPlayerId,
-        selection,
-        allowedIds,
-        destination: token.destination,
-        activeRng,
-        events,
+      const ids = [...new Set(selection)].filter((id) => allowedIds.includes(id));
+      const deferredCostMoves = [
+        ...(token.deferredCostMoves || []),
+        ...(ids.length > 0
+          ? [{
+              ids,
+              destination: token.destination === 'deck' ? 'deck' : 'discard',
+              reason: 'attack-energy-discard',
+            }]
+          : []),
+      ];
+      resolveAttackEffectPhase(draft, {
+        ...resumeCtx,
+        energyDiscarded: ids.length,
+        deferredCostMoves,
       });
-      resolveAttackEffectPhase(draft, { ...resumeCtx, energyDiscarded });
     }
   } else if (token.effectType === 'attackReturnEnergyBonus') {
-    // Ninja Spinner: move the chosen Energy to hand (yes) or keep it (no),
-    // then resume the attack with the bonus decision settled.
+    // Ninja Spinner: the accepted Energy returns to hand only AFTER damage
+    // (ruling 2385); declining keeps it attached.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
     if (resumeCtx) {
       const accepted = Number((payload.selection || [])[0]) === 1;
-      const moved =
-        accepted &&
-        moveAttachedEnergyToHand(draft, {
-          playerId: initiatorPlayerId,
-          attacker: resumeCtx.attacker,
-          energyType: token.energyType,
-          events,
-        });
+      const candidates = attachedEnergyCardsFor(
+        draft,
+        initiatorPlayerId,
+        resumeCtx.attacker,
+        token.energyType
+      );
+      const returnedId = accepted ? candidates[0]?.instanceId : undefined;
       resolveAttackEffectPhase(draft, {
         ...resumeCtx,
-        energyReturned: Boolean(moved),
+        energyReturned: returnedId != null,
+        ...(returnedId != null
+          ? {
+              deferredCostMoves: [
+                ...(token.deferredCostMoves || []),
+                { ids: [returnedId], destination: 'hand', reason: 'attack-return-energy' },
+              ],
+            }
+          : {}),
       });
     }
   } else if (token.effectType === 'attackHandDiscardProtector') {
@@ -282,18 +297,27 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       resolveAttackEffectPhase(draft, { ...resumeCtx, ...(token.values || {}), charityReduction });
     }
   } else if (token.effectType === 'attackOptionalCostBonus') {
-    // "You may <cost>. If you do, …": pay the accepted cost, then resume with the answer.
+    // "You may <cost>. If you do, …": the Energy costs are recorded and paid
+    // after damage (design 075 slice 5); non-energy costs settle immediately.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
     if (resumeCtx) {
-      const { paid, count } = payOptionalCost(draft, {
+      const recordOnly = ['discardEnergy', 'returnEnergy', 'discardStadium'].includes(token.cost?.kind);
+      const { paid, count, ids, destination, stadiumDiscard } = payOptionalCost(draft, {
         playerId: initiatorPlayerId,
         attacker: resumeCtx.attacker,
         token,
         selection: payload.selection,
         activeRng,
         events,
+        recordOnly,
       });
+      // "If the discarded card is a {R} Energy card, …" (Flareon Burn Booster,
+      // Magcargo Crushing Lava) reads the CHOSEN cards — known at choice time,
+      // even though they move only after damage.
+      if (recordOnly && ids?.length && destination !== 'hand') {
+        draft.attackDiscardedForDamage = [...(draft.attackDiscardedForDamage || []), ...ids];
+      }
       resolveAttackEffectPhase(draft, {
         ...resumeCtx,
         energyDiscarded: token.energyDiscarded,
@@ -301,6 +325,15 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         discardFlipHeads: token.discardFlipHeads,
         optionalCostPaid: paid,
         optionalCostCount: count,
+        ...(ids && ids.length
+          ? {
+              deferredCostMoves: [
+                ...(token.deferredCostMoves || []),
+                { ids, destination, reason: destination === 'hand' ? 'attack-return-energy' : 'attack-energy-discard' },
+              ],
+            }
+          : {}),
+        ...(stadiumDiscard ? { stadiumDiscardDeferred: true } : {}),
         // "If you discard a {R} Energy card in this way, … is now Burned" (Magcargo Crushing
         // Lava) reads the paid cost: re-read the status conditions after paying.
         statusConditionsMet: undefined,
