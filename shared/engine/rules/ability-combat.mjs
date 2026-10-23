@@ -1404,6 +1404,20 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   // it holds for the whole turn, even after the holder leaves play or a second
   // copy enters, and it outranks the per-instance once-per-turn flag (rulings
   // 72, 1687, 1509).
+  // "Once at the end of your turn (after your attack), you may use this
+  // Ability" (Togekiss Precious Gift): offered by the turn-end sequence's
+  // endOfTurn window, never from the ability button mid-turn (design 075
+  // slice 8, rulings 2135, 1869, 1738).
+  const endOfTurnOwn = () => {
+    const ability = Array.isArray(card.abilities) ? card.abilities[abilityIndex] : null;
+    const ownText = String(
+      (typeof ability === 'string' ? ability : ability?.text) ?? cardAbilityText(card) ?? ''
+    ).toLowerCase();
+    return /^once at the end of your turn/.test(ownText) || /^at the end of your turn \(after your attack\), you may/.test(ownText);
+  };
+  if (rulesEnabled && endOfTurnOwn() && !ctx.endOfTurnWindow) {
+    return 'This Ability is used at the end of your turn.';
+  }
   if (rulesEnabled && Array.isArray(ctx.namesUsedThisTurn)) {
     const ability = Array.isArray(card.abilities) ? card.abilities[abilityIndex] : null;
     const ownText = String(

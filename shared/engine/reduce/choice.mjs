@@ -293,6 +293,24 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       const charityReduction = (token.charityAmounts || [])[pick - 1] || 0;
       resolveAttackEffectPhase(draft, { ...resumeCtx, ...(token.values || {}), charityReduction });
     }
+  } else if (token.effectType === 'endOfTurnAbility') {
+    // Design 075 slice 8: the end-of-turn window runs the chosen Ability (the
+    // activation gate is open only inside this window), then the sequence
+    // re-offers the rest; an empty selection closes the window.
+    draft.pendingChoice = null;
+    const picked = (payload.selection || []).map(Number).find((id) => id > 0);
+    if (picked != null) {
+      const ref = findCard(draft, picked);
+      if (ref && (ref.zoneId === 'active' || ref.zoneId === 'bench')) {
+        executeAbility(draft, {
+          card: ref.card,
+          abilityIndex: 0,
+          playerId: initiatorPlayerId,
+          activeRng,
+          events,
+        });
+      }
+    }
   } else if (token.effectType === 'attackOptionalCostBonus') {
     // "You may <cost>. If you do, …": the Energy costs are recorded and paid
     // after damage (design 075 slice 5); non-energy costs settle immediately.

@@ -15,8 +15,9 @@ import {
 } from '../rules/legacy-attached-trainer.mjs';
 import { toolDiscardsAtEndOfTurn } from '../rules/tool-attacks.mjs';
 import { stadiumCheckupCoinModifiers } from '../rules/stadium-triggers.mjs';
+import { createPendingChoice } from '../effects/executor.mjs';
 import {
-  inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets,
+  inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets, listEndOfTurnAbilityHolders,
   parseEndOfTurnAbilities,
 } from '../rules/ability-triggers.mjs';
 import { cardEffectShielded } from '../effects/trainer-steps.mjs';
@@ -410,10 +411,41 @@ export function continueTurnEnd(draft, { rng, events }) {
         if (draft.pendingChoice) return;
         turnEnd.step = 'endOfTurn';
         break;
-      case 'endOfTurn':
+      case 'endOfTurn': {
+        // Optional "at the end of your turn" Abilities are offered before the
+        // mandatory end-of-turn effects (design 075 slice 8, rulings 2135,
+        // 1869, 1738); an empty selection closes the window.
+        const holders = listEndOfTurnAbilityHolders(inPlayEntries(draft), {
+          ...abilitySideContext(draft, turnEnd.endingPlayerId),
+          endOfTurnWindow: true,
+        });
+        const used = draft.players[turnEnd.endingPlayerId]?.flags?.abilitiesUsed || {};
+        const eligible = holders.filter(
+          (h) =>
+            !(turnEnd.eotOffered || []).includes(h.holder.instanceId) &&
+            !h.holder.abilityUsed &&
+            !used[h.holder.instanceId]
+        );
+        if (eligible.length > 0) {
+          turnEnd.eotOffered = [...(turnEnd.eotOffered || []), ...eligible.map((h) => h.holder.instanceId)];
+          draft.pendingChoice = createPendingChoice({
+            player: turnEnd.endingPlayerId,
+            source: 'End of turn',
+            prompt: 'End of turn: use an Ability?',
+            options: eligible.map((h) => ({ instanceId: h.holder.instanceId, name: h.label, type: 'option' })),
+            min: 0,
+            max: 1,
+            resumeToken: {
+              effectType: 'endOfTurnAbility',
+              initiatorPlayerId: turnEnd.endingPlayerId,
+            },
+          });
+          return;
+        }
         runEndOfTurnEffects(draft, { events, endingPlayerId: turnEnd.endingPlayerId });
         turnEnd.step = 'endOfTurnKos';
         break;
+      }
       case 'endOfTurnKos':
         settleKnockoutQueue(draft, { events });
         if (draft.pendingChoice) return;

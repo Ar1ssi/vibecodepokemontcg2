@@ -360,6 +360,30 @@ export function parseAlphaGrowthAttach(host) {
  * deck"). Optional end-of-turn abilities are activated through useAbility, not
  * this hook. Returns `{ holder, playerId, kind: 'discardTop', n }`.
  */
+/**
+ * Holders of an optional "Once at the end of your turn (after your attack),
+ * you may use this Ability" wording (design 075 slice 8): the turn-end
+ * sequence offers each once per turn.
+ */
+export function listEndOfTurnAbilityHolders(entries = [], ctx = {}) {
+  const out = [];
+  for (const entry of entries || []) {
+    const { card, playerId } = entry;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const text = cardAbilityText(printed);
+    if (!text) continue;
+    const t = String(text).toLowerCase();
+    if (!/^once at the end of your turn/.test(t) && !/^at the end of your turn \(after your attack\), you may/.test(t)) continue;
+    if (!/you may use this ability/.test(t)) continue;
+    const abilityName = Array.isArray(printed.abilities) && printed.abilities[0]?.name
+      ? printed.abilities[0].name
+      : printed.name;
+    out.push({ holder: card, playerId, label: `${printed.name} — ${abilityName}` });
+  }
+  return out;
+}
+
 export function parseEndOfTurnAbilities(entries = [], ctx = {}) {
   const out = [];
   for (const entry of entries) {
