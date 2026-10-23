@@ -4,7 +4,13 @@
  * Enforces Invariants 2, 3, 6, 7, 8.
  */
 
-import { clearDetachedCardMarkers, cloneGameState, findCard, createGameState } from './state.mjs';
+import {
+  clearDetachedCardMarkers,
+  clearOffBoardAbilityUse,
+  cloneGameState,
+  findCard,
+  createGameState,
+} from './state.mjs';
 import { dropLeftPlayEffects } from './rules/ability-effects.mjs';
 import { validateCommandShape } from './commands.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
@@ -447,6 +453,7 @@ export function applyCommand(state, command, rng = null) {
   stampHealedPokemon(state, draft);
   clearFaceDownOffBoard(draft);
   clearDetachedCardMarkers(draft);
+  clearOffBoardAbilityUse(draft);
   // Timed activated-Ability effects whose holder left play (side-wide ones
   // survive — ruling 1801) (design 075 slice 3).
   for (const player of Object.values(draft.players || {})) {

@@ -1507,6 +1507,8 @@ export function validateLegality(state, command) {
           zone: cardRef.zoneId,
           turnNumber: state.turn?.number,
           koedLastOppTurn: Boolean(player.flags?.koedLastOppTurn),
+          // Name-limited Abilities hold all turn (design 075 slice 4, rulings 72/1509).
+          namesUsedThisTurn: Object.keys(player.flags?.abilityNamesUsed || {}),
           enteredPlayTurn: cardRef.card.enteredPlayTurn ?? null,
           playedToBenchTurn: cardRef.card.playedToBenchTurn ?? null,
           movedToActiveTurn: cardRef.card.movedToActiveTurn ?? null,

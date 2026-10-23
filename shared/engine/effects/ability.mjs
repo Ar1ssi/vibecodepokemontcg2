@@ -96,6 +96,16 @@ export function executeAbility(draft, {
     // instanceId first: two Pokémon sharing a name must not share one used-flag
     // slot, or using one blocks the other's separate ability (I48).
     player.flags.abilitiesUsed[card.instanceId != null ? card.instanceId : card.name] = true;
+    // "You can't use more than 1 <Name> Ability each turn" is tracked by NAME for
+    // the whole turn, surviving leave-play and re-entry (design 075 slice 4,
+    // rulings 72/1509). `ability` is initialized before the first markUsed() call.
+    const abilityObj = typeof card.abilities?.[abilityIndex] === 'string'
+      ? null
+      : card.abilities?.[abilityIndex];
+    if (abilityObj?.name) {
+      if (!player.flags.abilityNamesUsed) player.flags.abilityNamesUsed = {};
+      player.flags.abilityNamesUsed[abilityObj.name.toLowerCase()] = true;
+    }
   };
 
   const ability = card.abilities?.[abilityIndex];

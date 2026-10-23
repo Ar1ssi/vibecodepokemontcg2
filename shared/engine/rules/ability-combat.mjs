@@ -1400,6 +1400,23 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   if (!isActivatedAbility(card, abilityIndex)) {
     return "This Ability can't be activated; it works on its own.";
   }
+  // "You can't use more than 1 <Name> Ability each turn" is a game-state check:
+  // it holds for the whole turn, even after the holder leaves play or a second
+  // copy enters, and it outranks the per-instance once-per-turn flag (rulings
+  // 72, 1687, 1509).
+  if (rulesEnabled && Array.isArray(ctx.namesUsedThisTurn)) {
+    const ability = Array.isArray(card.abilities) ? card.abilities[abilityIndex] : null;
+    const ownText = String(
+      (typeof ability === 'string' ? ability : ability?.text) ?? cardAbilityText(card) ?? ''
+    );
+    const limited = ownText.match(/you can[’']t use more than 1 (.+?) abilit(?:y|ies) each turn/i);
+    if (limited) {
+      const name = limited[1].replace(/\s+ability$/i, '').trim();
+      if (ctx.namesUsedThisTurn.some((usedName) => String(usedName).toLowerCase().trim() === name.toLowerCase())) {
+        return `You can't use more than 1 ${name} Ability each turn.`;
+      }
+    }
+  }
   if (isAbilitySuppressed(card, ctx)) {
     return "This Pokémon's Ability is suppressed.";
   }

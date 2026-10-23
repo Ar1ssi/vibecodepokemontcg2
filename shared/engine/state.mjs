@@ -86,6 +86,28 @@ export function clearDetachedCardMarkers(state) {
 }
 
 /**
+ * Resets the once-per-turn ability bookkeeping for cards that left play
+ * (hand/deck/discard/lostZone/prizes): a plain "Once during your turn" Ability
+ * may be used again the same turn after the Pokémon re-enters play (ruling
+ * 1707). Name-limited Abilities ("You can't use more than 1 <Name> Ability each
+ * turn") are tracked separately in flags.abilityNamesUsed and are NOT reset
+ * (rulings 72, 1509). Mutates the state.
+ */
+export function clearOffBoardAbilityUse(state) {
+  for (const player of Object.values(state?.players || {})) {
+    const used = player?.flags?.abilitiesUsed;
+    for (const [zoneId, zone] of Object.entries(player?.zones || {})) {
+      if (zoneId === 'active' || zoneId === 'bench' || !Array.isArray(zone)) continue;
+      for (const card of zone) {
+        if (!card || card.abilityUsed == null) continue;
+        delete card.abilityUsed;
+        if (used && card.instanceId != null) delete used[card.instanceId];
+      }
+    }
+  }
+}
+
+/**
  * Creates a fresh authoritative GameState.
  *
  * @param {object} options
