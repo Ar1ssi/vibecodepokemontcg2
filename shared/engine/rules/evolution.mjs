@@ -394,6 +394,9 @@ export function evolutionStepBlockReason(base, evo) {
   }
   const mismatch = (need) =>
     `${evo.name} evolves only from ${need}, not from a ${baseStage} Pokémon.`;
+  if (evoStage === 'Basic') {
+    return `${evo.name} is not an Evolution Pokémon.`;
+  }
   switch (evoStage) {
     case 'Stage 1':
       return baseStage === 'Basic' ? null : mismatch('a Basic Pokémon');
