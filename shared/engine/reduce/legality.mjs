@@ -43,7 +43,7 @@ import {
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards, topPokemonCard } from '../rules/evolved-pokemon.mjs';
-import { normalizeStage, pokemonNamesMatch } from '../rules/evolution.mjs';
+import { normalizeStage, pokemonNamesMatch, evolutionStepBlockReason } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { listConditions } from '../rules/special-conditions.mjs';
 import {
@@ -1052,13 +1052,11 @@ export function validateLegality(state, command) {
             reason: `${cardRef.card.name} is not an Evolution Pokémon.`,
           };
         }
-        const baseIdx = order.indexOf(baseStage);
-        const evoIdx = order.indexOf(evoStage);
-        if (evoIdx !== baseIdx + 1) {
-          return {
-            allowed: false,
-            reason: `${evoStage} can't evolve from ${baseStage} directly.`,
-          };
+        // VMAX/VSTAR/BREAK/LV.X step rules share one implementation with
+        // canEvolve (compendium ids 798, 795, 1168, 773, 1798).
+        const stepReason = evolutionStepBlockReason(topTarget, cardRef.card);
+        if (stepReason) {
+          return { allowed: false, reason: stepReason };
         }
         if (
           cardRef.card.evolvesFrom &&

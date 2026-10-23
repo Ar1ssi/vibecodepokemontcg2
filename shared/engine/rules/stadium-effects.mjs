@@ -9,7 +9,7 @@ import { rulesState, getStadium } from './rules-state.mjs';
 import { attachedTools, applyHpBonus } from './ability-executors.mjs';
 import { toolHpBonusFor } from './tool-conditions.mjs';
 import { abilityHpBonus } from './ability-combat.mjs';
-import { pokemonNamesMatch, normalizeStage } from './evolution.mjs';
+import { pokemonNamesMatch, normalizeStage, STAGE_RANK } from './evolution.mjs';
 import { priorEvolutionCards, topPokemonCard } from './evolved-pokemon.mjs';
 import { isPokemon } from '../cards.mjs';
 import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special-energy-parse.mjs';
@@ -317,9 +317,8 @@ export function mergeAttacks(printed = [], extra = []) {
   return merged;
 }
 
-const STACK_STAGE_RANK = { Basic: 0, 'Stage 1': 1, 'Stage 2': 2, BREAK: 3 };
 const stackStageRank = (card) =>
-  STACK_STAGE_RANK[normalizeStage(card?.stage) || 'Basic'] ?? 0;
+  STAGE_RANK[normalizeStage(card?.stage) || 'Basic'] ?? 0;
 
 /**
  * The cards in one Pokémon's evolution stack, tolerant of the two client render

@@ -190,6 +190,8 @@ const NON_BASIC_STAGES = new Set([
   'restored',
   'break',
   'legend',
+  'levelup',
+  'lvx',
 ]);
 
 export function isBasicPokemon(card) {

@@ -67,9 +67,13 @@ export function damageBenchedPokemon(
     return;
   }
 
+  // Damage COUNTERS are not damage (compendium 1816, 320, 901): every shield below
+  // prevents damage only, so none of them stops an attack that places counters.
+  // Only counterEffectShielded (effects) can still apply.
+
   // Check Tera bench damage immunity ("Tera: As long as this Pokémon is on your Bench, prevent all damage done to this Pokémon by attacks")
   // The Tera rule is printed on the top card: an evolved Tera Pokémon ex's Basic is not Tera.
-  if (isTeraCard(inPlayView(draft, victim) || victim)) {
+  if (!countersPlaced && isTeraCard(inPlayView(draft, victim) || victim)) {
     events.push({
       type: 'damagePrevented',
       instanceId: victim.instanceId,
@@ -83,6 +87,7 @@ export function damageBenchedPokemon(
   // Plume Protection).
   const victimView = inPlayView(draft, victim);
   if (
+    !countersPlaced &&
     !ownAttack &&
     SELF_BENCH_SHIELD.test(cardAbilityText(victimView)) &&
     !isAbilitySuppressed(victimView, abilitySideContext(draft, victimPlayerId))
@@ -96,7 +101,11 @@ export function damageBenchedPokemon(
   const victimActive = draft.players[victimPlayerId]?.zones?.active || [];
   const allVictimCards = [...victimActive, ...victimBench];
   // Shadowy Darkness Energy (audit SE5): its benched {D} host takes no attack damage.
-  if (!ownAttack && blocksSpecialEnergyBenchDamage(inPlayView(draft, victim), 'bench', victimBench)) {
+  if (
+    !countersPlaced &&
+    !ownAttack &&
+    blocksSpecialEnergyBenchDamage(inPlayView(draft, victim), 'bench', victimBench)
+  ) {
     events.push({
       type: 'damagePrevented',
       instanceId: victim.instanceId,
@@ -110,16 +119,23 @@ export function damageBenchedPokemon(
     return;
   }
   // Bench shields stop the opponent's attacks, not the attacker's own recoil.
-  const benchProtected = !ownAttack && allVictimCards.some((c) => {
-    if (c.attachedTo) return false;
-    const t = String(
-      c?.ability?.text ?? c?.abilityText ?? c?.text ?? c?.effect ?? ''
-    ).toLowerCase();
-    return (
-      t.includes('prevent all damage done to your benched pokémon') ||
-      t.includes('prevent all damage done to your benched pokemon')
-    );
-  });
+  const benchProtected =
+    !countersPlaced &&
+    !ownAttack &&
+    allVictimCards.some((c) => {
+      if (c.attachedTo) return false;
+      const t = String(
+        c?.ability?.text ?? c?.abilityText ?? c?.text ?? c?.effect ?? ''
+      ).toLowerCase();
+      if (
+        !t.includes('prevent all damage done to your benched pokémon') &&
+        !t.includes('prevent all damage done to your benched pokemon')
+      ) {
+        return false;
+      }
+      // A locked holder (Path to the Peak, Garbotoxin) grants no shield.
+      return !isAbilitySuppressed(inPlayView(draft, c) || c, abilitySideContext(draft, victimPlayerId));
+    });
   if (benchProtected) {
     events.push({
       type: 'damagePrevented',
@@ -130,6 +146,7 @@ export function damageBenchedPokemon(
     return;
   }
   if (
+    !countersPlaced &&
     !ownAttack &&
     (sideMarkerPrevents(draft, victimPlayerId, attackerPlayerId) ||
       benchMarkerPrevents(draft, victim, victimBench, attackerPlayerId))

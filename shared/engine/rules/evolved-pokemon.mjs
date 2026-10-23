@@ -4,9 +4,7 @@
 // Damage, Special Conditions and instanceId stay on the root. Pure and DOM-free.
 
 import { isPokemon } from '../cards.mjs';
-import { normalizeStage } from './evolution.mjs';
-
-const STAGE_RANK = { Basic: 0, 'Stage 1': 1, 'Stage 2': 2, BREAK: 3 };
+import { normalizeStage, STAGE_RANK } from './evolution.mjs';
 
 const PRINTED_FIELDS = [
   'name',
