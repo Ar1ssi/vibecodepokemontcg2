@@ -23,8 +23,12 @@ import { cardEffectShielded } from '../effects/trainer-steps.mjs';
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,
 } from '../effects/special-energy.mjs';
-import { stadiumBetweenTurnsDamageFor, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
-import { removeCondition, hasCondition, hasAnyCondition } from '../rules/special-conditions.mjs';
+import {
+  stadiumBetweenTurnsDamageFor, stadiumBlocksHealing, stadiumCheckupPoisonExtraFor,
+} from '../rules/stadium-effects.mjs';
+import {
+  removeCondition, hasCondition, hasAnyCondition, conditionCounters,
+} from '../rules/special-conditions.mjs';
 import { pruneAbilityEffects } from '../rules/ability-effects.mjs';
 import {
   activeAttackMarkers, cardEffectiveHp, setGameEnded, isGameConcluded, abilitySideContext,
@@ -388,10 +392,13 @@ export function resolveCheckup(
 
     const checkupStadium = draft.stadium?.card || draft.stadium;
     if (hasCondition(active, 'Poisoned')) {
-      checkupDamage('Poisoned', 10);
+      // Severe-Poison wordings place N counters (rulings 580, 2373, 850); a
+      // Stadium like Virbank City Gym adds more between turns (1192, 1044).
+      const stadiumExtra = stadiumCheckupPoisonExtraFor(draft.stadium, active, pid);
+      checkupDamage('Poisoned', 10 * (conditionCounters(active, 'Poisoned') + stadiumExtra));
     }
     if (hasCondition(active, 'Burned')) {
-      checkupDamage('Burned', 20);
+      checkupDamage('Burned', 10 * conditionCounters(active, 'Burned'));
       // Wela Volcano Park: the Burned flip happens but can't remove the condition.
       const burnedMods = stadiumCheckupCoinModifiers(checkupStadium, { condition: 'Burned' });
       if (flip('Burned') === 'heads' && !burnedMods?.burnedPersists) cleared('Burned');

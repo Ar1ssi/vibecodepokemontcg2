@@ -2004,21 +2004,35 @@ export function parseStadiumCheckupPoisonBonus(card) {
   return m ? parseInt(m[1], 10) : 0;
 }
 
-export function getStadiumCheckupPoisonBonus(pokemon, targetPlayer) {
-  if (!rulesState.enabled || !pokemon) return 0;
-  const stadium = getStadium();
-  if (!stadium?.card) return 0;
-  const bonus = parseStadiumCheckupPoisonBonus(stadium.card);
+/**
+ * Pure twin of getStadiumCheckupPoisonBonus (design 075 slice 6): the extra
+ * poison counters `stadium` adds to `pokemon`'s Pokémon Checkup for
+ * `targetPlayer`. `stadium` is the state's stadium ({ card, user } or a card).
+ * Virbank City Gym (PLS 126): plain Poison places 3 counters → 30 (rulings
+ * 1192, 1044).
+ */
+export function stadiumCheckupPoisonExtraFor(stadium, pokemon, targetPlayer) {
+  const stadiumCard = stadium?.card || stadium;
+  if (!stadiumCard || !pokemon) return 0;
+  const bonus = parseStadiumCheckupPoisonBonus(stadiumCard);
   if (bonus <= 0) return 0;
-  const t = textOf(stadium.card);
+  const t = textOf(stadiumCard);
   if (/non-\{d\}/.test(t)) {
     const types = (pokemon?.types || []).map(lower);
     if (types.includes('darkness')) return 0;
   }
-  const scope = stadiumTargetScope(stadium.card);
-  if (scope === 'opponent' && targetPlayer === stadium.user) return 0;
-  if (scope === 'owner' && targetPlayer !== stadium.user) return 0;
+  const scope = stadiumTargetScope(stadiumCard);
+  const user = stadium?.user ?? null;
+  if (scope === 'opponent' && targetPlayer === user) return 0;
+  if (scope === 'owner' && targetPlayer !== user) return 0;
   return bonus;
+}
+
+export function getStadiumCheckupPoisonBonus(pokemon, targetPlayer) {
+  if (!rulesState.enabled || !pokemon) return 0;
+  const stadium = getStadium();
+  if (!stadium?.card) return 0;
+  return stadiumCheckupPoisonExtraFor(stadium, pokemon, targetPlayer);
 }
 
 // ── Between-turns damage counters (continuous) ─────────────────────────────

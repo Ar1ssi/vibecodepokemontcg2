@@ -38,7 +38,7 @@ import {
 import { hasSpecialEnergyEffectShield } from '../rules/special-energy-parse.mjs';
 import { runSpecialEnergyTriggers } from '../effects/special-energy.mjs';
 import { stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
-import { addCondition, hasCondition } from '../rules/special-conditions.mjs';
+import { addCondition, hasCondition, parseConditionCounters } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock, parseAttackEnergyDiscard } from '../rules/attack-effects.mjs';
 import { parseAttackStatusBranches, statusesFromBranches } from '../rules/attack-status.mjs';
 import {
@@ -1198,9 +1198,12 @@ export function resolveAttackEffectPhase(draft, ctx) {
             markersPreventEffects(defMarkers, attackerView) ||
             abilityEffectShield(draft, defRef, attackerView));
         if (defRef && defRef.zoneId === 'active' && !shielded) {
+          // "Put 4 damage counters instead of 1 … during Pokémon Checkup" (design
+          // 075 slice 6, ruling 2373): the attack text names the count.
+          const severe = parseConditionCounters(attack?.text);
           for (const cond of defenderConditions) {
             if (markersBlockCondition(defMarkers, cond)) continue;
-            addCondition(defRef.card, cond);
+            addCondition(defRef.card, cond, severe?.condition === cond ? { counters: severe.counters } : {});
             events.push(conditionsUpdatedEvent(defRef.card, cond));
           }
         }
@@ -1210,9 +1213,10 @@ export function resolveAttackEffectPhase(draft, ctx) {
         const atkRef = findCard(draft, attacker.instanceId);
         if (atkRef && atkRef.zoneId === 'active') {
           const atkMarkers = activeAttackMarkers(draft, atkRef.playerId, atkRef.card);
+          const severeSelf = parseConditionCounters(attack?.text);
           for (const cond of attackerConditions) {
             if (markersBlockCondition(atkMarkers, cond)) continue;
-            addCondition(atkRef.card, cond);
+            addCondition(atkRef.card, cond, severeSelf?.condition === cond ? { counters: severeSelf.counters } : {});
             events.push(conditionsUpdatedEvent(atkRef.card, cond));
           }
         }

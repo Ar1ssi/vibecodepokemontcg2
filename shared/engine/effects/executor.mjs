@@ -16,7 +16,7 @@ import { isEnergy, isPokemon } from '../cards.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
-import { addCondition, clearConditions, hasAnyCondition } from '../rules/special-conditions.mjs';
+import { addCondition, clearConditions, hasAnyCondition, parseConditionCounters } from '../rules/special-conditions.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { isVCard } from '../rules/card-classify.mjs';
 import { effectTextFor, stepRevealsPicks } from '../rules/reveal-picks.mjs';
@@ -2153,6 +2153,9 @@ export function executeSteps(draft, {
           : step.conditions?.length
             ? step.conditions
             : [step.condition || 'Poisoned'];
+        // "Put N damage counters instead of 1 … during Pokémon Checkup" (design
+        // 075 slice 6): the effect text names the count.
+        const severe = parseConditionCounters(effectTextFor({ effectType, sourceCard, context }));
         for (const side of sides) {
           const targetActive = side?.zones?.active?.find((c) => !c.attachedTo);
           if (!targetActive) continue;
@@ -2162,7 +2165,8 @@ export function executeSteps(draft, {
             continue;
           }
           for (const condition of conditions) {
-            if (!addCondition(targetActive, condition)) continue;
+            const opts = severe?.condition === condition ? { counters: severe.counters } : {};
+            if (!addCondition(targetActive, condition, opts)) continue;
             events.push({
               type: 'statusApplied',
               playerId: side.playerId,
