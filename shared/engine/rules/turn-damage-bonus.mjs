@@ -98,14 +98,17 @@ export function turnDamageBonusTotal(
   bonuses,
   attacker,
   defender,
-  { defenderIsActive = true, defenderPrizesRemaining, defenderDeckFormat } = {}
+  { defenderIsActive = true, defenderPrizesRemaining, defenderPrizesTaken, defenderDeckFormat } = {}
 ) {
   if (!Array.isArray(bonuses) || bonuses.length === 0 || !defenderIsActive)
     return 0;
   const types = attackerTypes(attacker);
-  const prizesTaken = Number.isFinite(defenderPrizesRemaining)
-    ? prizesTakenFor(defenderPrizesRemaining, defenderDeckFormat)
-    : 0;
+  // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+  const prizesTaken = Number.isFinite(defenderPrizesTaken)
+    ? defenderPrizesTaken
+    : Number.isFinite(defenderPrizesRemaining)
+      ? prizesTakenFor(defenderPrizesRemaining, defenderDeckFormat)
+      : 0;
   let total = 0;
   for (const bonus of bonuses) {
     if (!bonus || !(bonus.amount > 0)) continue;

@@ -2186,6 +2186,7 @@ function prizeBargain(ctx) {
         const prize = p.zones.prizes.shift();
         if (!prize) continue;
         p.zones.hand.push(prize);
+        p.prizesTaken = (p.prizesTaken || 0) + 1;
         ctx.events.push({ type: 'prizeTaken', playerId: p.playerId, count: 1 });
       }
     } else {

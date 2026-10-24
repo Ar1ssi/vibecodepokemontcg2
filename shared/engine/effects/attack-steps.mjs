@@ -2444,6 +2444,7 @@ function atkPrizeDiscovery(ctx) {
     });
   }
   ctx.events.push({ type: 'prizesTaken', playerId: player.playerId, count, cards: taken });
+  player.prizesTaken = (player.prizesTaken || 0) + count;
   for (const card of deck.splice(0, count)) {
     delete card.revealed;
     player.zones.prizes.push(card);

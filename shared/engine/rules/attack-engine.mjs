@@ -26,6 +26,7 @@ import {
   hasSpecialEnergyNoWeakness,
   hasSpecialEnergyIgnoresResistance,
 } from './special-energy-parse.mjs';
+import { prizesTakenFor } from '../formats.mjs';
 import { turnDamageBonusTotal } from './turn-damage-bonus.mjs';
 import { attackerMatchesFilter, hasMarker } from './attack-markers.mjs';
 import { mergeDamagePrevention } from './ability-executors.mjs';
@@ -65,6 +66,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     defenderPrizesRemaining,
     attackerDeckFormat,
     defenderDeckFormat,
+    attackerPrizesTaken = prizesTakenFor(attackerPrizesRemaining, attackerDeckFormat),
+    defenderPrizesTaken = prizesTakenFor(defenderPrizesRemaining, defenderDeckFormat),
     defenderPoisoned = false,
     baseDamage = null,
     blockTools = false,
@@ -124,6 +127,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     defenderPoisoned,
     attackerTrailingPrizes,
     attackerPrizesRemaining,
+    attackerPrizesTaken,
     attackerDeckFormat,
     stadium,
   });
@@ -137,6 +141,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   const turnBonus = turnDamageBonusTotal(turnDamageBonuses, attacker, defender, {
     defenderIsActive,
     defenderPrizesRemaining,
+    defenderPrizesTaken,
     defenderDeckFormat,
   });
 
@@ -286,6 +291,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   const defenderFlags = {
     trailingPrizes: defenderTrailingPrizes,
     prizesRemaining: defenderPrizesRemaining,
+    prizesTaken: defenderPrizesTaken,
   };
   if (damageAfterWR > 0 && !ignoreDefenderEffects) {
     damageAfterReduction = applyToolDamageReduction(

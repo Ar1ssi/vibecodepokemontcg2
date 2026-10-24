@@ -5,6 +5,7 @@
  */
 
 import { findCard, attachmentHostId } from '../state.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
 import { isGxAttack, isVstarPowerAttack } from '../rules/damage-parser.mjs';
@@ -557,6 +558,7 @@ export function attackCostPayable(state, playerId, active, attack) {
     ownHandCount: (player.zones?.hand || []).length,
     ownPrizesLeft: (player.zones?.prizes || []).length,
     opponentPrizesLeft: (opponent?.zones?.prizes || []).length,
+    opponentPrizesTaken: prizesTakenBy(opponent),
     opponentDeckFormat: opponent?.deckFormat,
     ownSideCards: sideCards,
     opponentSideCards: [...(opponent?.zones?.active || []), ...(opponent?.zones?.bench || [])],

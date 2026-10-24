@@ -261,6 +261,8 @@ function discountUnits(sentence, ctx) {
     return opp.filter((p) => !(ctx.opponentActive || []).includes(p)).length;
   }
   if (/prize card your opponent has taken/.test(each)) {
+    // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+    if (Number.isFinite(ctx.opponentPrizesTaken)) return ctx.opponentPrizesTaken;
     return ctx.opponentPrizesLeft == null ? null : prizesTakenFor(ctx.opponentPrizesLeft, ctx.opponentDeckFormat);
   }
   if (/your opponent's pok[eé]mon v in play/.test(each)) return opp.filter((p) => isVCard(p)).length;

@@ -7,6 +7,9 @@
 const PLAY_AS_POKEMON =
   /play (?:this card|[^.]{1,40}?) as if it were an? (?:(\d+)[- ]hp )?(?:(?:\{c\}|colorless) )?basic (?:(?:\{c\}|colorless) )?pok[eé]mon/i;
 const NO_CONDITIONS = /can[’']t be (?:affected by (?:any )?special conditions|asleep, confused, paralyzed, or poisoned)/i;
+// Lillie's Poké Doll: "If this Pokémon is Knocked Out by damage from an opponent's
+// attack, the opponent can't take any Prize cards for it." (ruling 336)
+export const NO_PRIZE_ON_KO = /can[’']t take any prize cards? for it/i;
 
 const DEFAULT_FOSSIL_HP = 60;
 
@@ -67,7 +70,8 @@ export function becomeFossilPokemon(card, { hp = null, turnNumber = null } = {})
   if (!card.fossilOrigin) {
     card.fossilOrigin = Object.fromEntries(ORIGIN_FIELDS.map((f) => [f, card[f] ?? null]));
   }
-  const printedHp = parseFossilPlay(cardText(card))?.hp;
+  const printedText = cardText(card);
+  const printedHp = parseFossilPlay(printedText)?.hp;
   Object.assign(card, {
     type: 'Pokémon',
     supertype: 'Pokémon',
@@ -80,7 +84,8 @@ export function becomeFossilPokemon(card, { hp = null, turnNumber = null } = {})
     playedAsPokemon: true,
     fossilCantRetreat: true,
   });
-  if (NO_CONDITIONS.test(cardText(card))) card.fossilNoConditions = true;
+  if (NO_CONDITIONS.test(printedText)) card.fossilNoConditions = true;
+  if (NO_PRIZE_ON_KO.test(printedText)) card.noPrizeOnKo = true;
   if (turnNumber != null) card.enteredPlayTurn = turnNumber;
   return card;
 }

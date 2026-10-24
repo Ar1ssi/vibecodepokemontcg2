@@ -332,8 +332,12 @@ function bonusForTool(
   // "…for each Prize card you have taken" (Beastite): × taken Prizes, from the
   // attacker's remaining Prizes; unknown remaining fails to 0 (audit S&M F5).
   if (parsedBonus.perPrizeTaken) {
-    const remaining = ctx?.flags?.prizesRemaining;
-    const taken = Number.isFinite(remaining) ? prizesTakenFor(remaining, ctx?.flags?.deckFormat) : 0;
+    // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+    const taken = Number.isFinite(ctx?.flags?.prizesTaken)
+      ? ctx.flags.prizesTaken
+      : Number.isFinite(ctx?.flags?.prizesRemaining)
+        ? prizesTakenFor(ctx.flags.prizesRemaining, ctx?.flags?.deckFormat)
+        : 0;
     bonus *= taken;
   }
   return bonus;
@@ -422,6 +426,7 @@ export function combinedToolAttackBonus(
     defenderPoisoned = false,
     attackerTrailingPrizes = false,
     attackerPrizesRemaining,
+    attackerPrizesTaken,
     attackerDeckFormat,
     stadium = null,
   } = {}
@@ -438,6 +443,7 @@ export function combinedToolAttackBonus(
       defenderPoisoned,
       trailingPrizes: attackerTrailingPrizes,
       prizesRemaining: attackerPrizesRemaining,
+      prizesTaken: attackerPrizesTaken,
       deckFormat: attackerDeckFormat,
     },
   };

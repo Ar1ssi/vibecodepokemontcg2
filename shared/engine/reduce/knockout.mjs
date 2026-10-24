@@ -27,6 +27,7 @@ import {
   resolveSpecialEnergyDiscard, resolveSpecialEnergyKnockout,
 } from '../effects/special-energy.mjs';
 import { isStadiumLostCity } from '../rules/stadium-effects.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
@@ -349,13 +350,16 @@ export function handleKnockout(
 
   // Billowing Smoke: the attacker discards the Prizes instead of taking them.
   if (koToolOutcome.discardPrizes) prizeCount = 0;
+  // Attacker-side extra-Prize clauses cannot exceed the base count (ruling 336: a
+  // "can't take any Prize cards for it" victim stays at 0 even for +1 clauses).
+  const basePrizes = prizeCount;
 
   // Attacker-side on-KO Prize clause (Beast Bringer): the Tool sits on the attacker,
   // so the victim-side scan above never sees it. The printed clause needs the
   // opponent's Active to be Knocked Out by the holder's own attack (I138).
   const koByHolderAttack =
     byAttack && wasActive && draft.turn?.player === attackerPlayerId;
-  if (attackerActive && koByHolderAttack) {
+  if (attackerActive && koByHolderAttack && basePrizes > 0) {
     const attackerZone = attacker.zones.active || [];
     const attackerCtx = {
       holder: inPlayView(draft, attackerActive),
@@ -373,7 +377,7 @@ export function handleKnockout(
     }
   }
 
-  if (attacker?.flags?.briarActive) {
+  if (basePrizes > 0 && attacker?.flags?.briarActive) {
     const victimIsEx = isExCard(victim);
     if (victimIsEx && attackerActive && isTeraCard(attackerActive)) {
       prizeCount += 1;
@@ -387,7 +391,7 @@ export function handleKnockout(
     .filter((marker) => marker.kind === 'prizeBonus')
     .filter((marker) => prizeFilterMatches(marker.filter, prizeRuleBoxes(victimView)))
     .reduce((sum, marker) => sum + (marker.count || 0), 0);
-  prizeCount += markerBonus;
+  if (basePrizes > 0) prizeCount += markerBonus;
 
   if (attacker) {
     if (!attacker.flags) attacker.flags = {};
@@ -433,6 +437,11 @@ export function handleKnockout(
   if (targetZone) {
     for (let i = targetZone.length - 1; i >= 0; i--) {
       const c = targetZone[i];
+      // The Pokémon stack (compendium 1777/1151): the victim plus every Evolution card
+      // on it. Tools and Energy are attachments, not stack members.
+      const isStackMember =
+        c.instanceId === victim.instanceId ||
+        (isPokemon(c) && c.attachedTo === victim.instanceId);
       if (
         c.instanceId === victim.instanceId ||
         c.attachedTo === victim.instanceId
@@ -445,14 +454,16 @@ export function handleKnockout(
         if (attackLostZone) {
           if (!Array.isArray(victimPlayer.zones.lostZone)) victimPlayer.zones.lostZone = [];
           victimPlayer.zones.lostZone.push(c);
-        } else if (lostCity && c.instanceId === victim.instanceId) {
+        } else if (lostCity && isStackMember) {
+          // Lost City moves the Knocked Out Pokémon — every Pokémon card of the stack;
+          // attachments are still discarded (compendium 1777).
           if (!Array.isArray(victimPlayer.zones.lostZone)) {
             victimPlayer.zones.lostZone = [];
           }
           victimPlayer.zones.lostZone.push(c);
         } else if (
           (koSpecial.returnToHand || koToolOutcome.returnToHand) &&
-          c.instanceId === victim.instanceId
+          isStackMember
         ) {
           victimPlayer.zones.hand.push(c);
           events.push({
@@ -848,6 +859,7 @@ function collectPrizeEntitlement(draft, { playerId, events }) {
   // A face-up Prize (Blaster-GX) stops being face up once it leaves the Prize zone.
   for (const card of taken) delete card.revealed;
   player.zones.hand.push(...taken);
+  player.prizesTaken = (player.prizesTaken || 0) + actualCount;
   // Drop the key rather than leaving a zeroed one behind, so a fully settled state
   // is byte-identical to one that never saw a Knockout (views and the state hash
   // both carry player.flags verbatim).
@@ -1008,6 +1020,7 @@ export function resolvePrizeChoice(draft, { playerId, selection, events }) {
   for (const card of taken) delete card.revealed;
   player.zones.hand.push(...taken);
   consumePrizeEntitlement(player, taken.length);
+  player.prizesTaken = (player.prizesTaken || 0) + taken.length;
   draft.pendingChoice = null;
 
   events.push({
@@ -1133,6 +1146,7 @@ export function takePrizesCommand({ payload, draft, playerId, events }) {
   const drawnPrizes = prizes.splice(0, actualCount);
   hand.push(...drawnPrizes);
   consumePrizeEntitlement(player, actualCount);
+  player.prizesTaken = (player.prizesTaken || 0) + actualCount;
 
   events.push({
     type: 'prizesTaken',
@@ -1170,6 +1184,8 @@ export function takePrizesByIndexCommand({ payload, draft, playerId, events }) {
     }
   }
   consumePrizeEntitlement(draft.players[playerId], taken.length);
+  draft.players[playerId].prizesTaken =
+    (draft.players[playerId].prizesTaken || 0) + taken.length;
 
   events.push({
     type: 'prizesTaken',

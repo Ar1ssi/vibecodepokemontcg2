@@ -220,6 +220,9 @@ export function isRuleBoxPokemon(card = {}) {
 // GX / V / VSTAR / legacy Mega (Gen 6 "M …-EX") / LEGEND / Double Rare.
 // 1: everything else. (App. 1, 10, 14, 16, 19, 26.)
 export function prizesForKO(card = {}) {
+  // "the opponent can't take any Prize cards for it" (Lillie's Poké Doll): the KO is
+  // worth nothing, and an attacker-side extra-Prize clause cannot exceed that (336).
+  if (card?.noPrizeOnKo) return 0;
   if (
     isVmaxCard(card) ||
     isTagTeamCard(card) ||

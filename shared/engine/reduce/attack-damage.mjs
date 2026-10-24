@@ -12,6 +12,7 @@ import {
 import { attachedTrainerDamageReduction } from '../rules/legacy-attached-trainer.mjs';
 import { applyLegacyDamageModifiers } from '../rules/legacy-power-wording.mjs';
 import { countUnit, normalizeUnit } from '../rules/scaling-count.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { evaluateToolKoPrevention, isExCard, isTeraCard } from '../rules/tool-combat.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
@@ -578,15 +579,19 @@ function applyFlatDamageToTarget(
 
 // Prize-count inputs computeAttackDamage reads, from the attacking player's side.
 export function prizeFlags(draft, attackerPlayerId, defenderPlayerId) {
-  const attackerPrizesRemaining = (draft.players[attackerPlayerId]?.zones?.prizes || []).length;
-  const defenderPrizesRemaining = (draft.players[defenderPlayerId]?.zones?.prizes || []).length;
+  const attacker = draft.players[attackerPlayerId];
+  const defender = draft.players[defenderPlayerId];
+  const attackerPrizesRemaining = (attacker?.zones?.prizes || []).length;
+  const defenderPrizesRemaining = (defender?.zones?.prizes || []).length;
   return {
     attackerTrailingPrizes: attackerPrizesRemaining > defenderPrizesRemaining,
     defenderTrailingPrizes: defenderPrizesRemaining > attackerPrizesRemaining,
     attackerPrizesRemaining,
     defenderPrizesRemaining,
-    attackerDeckFormat: draft.players[attackerPlayerId]?.deckFormat,
-    defenderDeckFormat: draft.players[defenderPlayerId]?.deckFormat,
+    attackerPrizesTaken: prizesTakenBy(attacker),
+    defenderPrizesTaken: prizesTakenBy(defender),
+    attackerDeckFormat: attacker?.deckFormat,
+    defenderDeckFormat: defender?.deckFormat,
   };
 }
 
@@ -684,6 +689,7 @@ export function attackAbilityReads(
     ownHandCount: (attackerZones.hand || []).length,
     ownPrizesLeft: (attackerZones.prizes || []).length,
     opponentPrizesLeft: (defenderZones.prizes || []).length,
+    opponentPrizesTaken: prizesTakenBy(draft.players[defenderPlayerId]),
     powersOff: powersOffActive(draft),
   };
   const defenderCtx = {
