@@ -66,6 +66,12 @@ const MECH = [
     /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis )(on|onto|to) your bench(?!ed))/,
     /^own:(deck|discard)->bench$/,
   ],
+  // Design 075 slice 10: a search-evolve clause evolves in play — never search-to-hand.
+  [
+    'search-evolve',
+    /search your deck for [^.]*? that evolves from/,
+    /^own:evolved$/,
+  ],
   ['search-to-hand', /(search your deck for|look through your deck)/, /^own:deck->hand$/],
   ['draw', /draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
   ['draw-opp', /your opponent draws/, /^opp:deck->hand$/],

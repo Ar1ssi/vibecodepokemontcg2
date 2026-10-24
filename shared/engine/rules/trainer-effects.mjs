@@ -64,7 +64,7 @@
 //   { type: 'damageCounters', count: N, target: '…' }
 //   { type: 'millSelf', count: N }
 //   { type: 'passive', detail?: '…' }
-//   { type: 'searchEvolve', noAbilities?: true, printedEvolveTiming?: true }
+//   { type: 'searchEvolve', target?: 'self'|'chooseOne'|'eachBenched'|'chooseUpTo', count?, typeFilter?, flipCount?, basicOnly?, chainStage2?, noAbilities?: true, printedEvolveTiming?: true } (design 075 slice 10)
 //   { type: 'prizeBargain', drawCount: N }
 //   { type: 'searchAttachEach', count: N, energy: '…', target: '…', poisonActive?: true }
 // parseTrainerEffect also returns `playCondition` (see parsePlayCondition; e.g. 'opponentPrizes<=N',

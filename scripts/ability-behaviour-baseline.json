@@ -2,8 +2,8 @@
   "corpusRows": 4228,
   "totals": {
     "n": 4228,
-    "runs": 1659,
-    "partial": 292,
+    "runs": 1661,
+    "partial": 290,
     "dead": 52,
     "consumed": 1212,
     "unconsumed": 1012,
@@ -363,8 +363,8 @@
     },
     "search": {
       "n": 295,
-      "runs": 213,
-      "partial": 73,
+      "runs": 215,
+      "partial": 71,
       "dead": 3,
       "consumed": 0,
       "unconsumed": 6,
@@ -536,7 +536,7 @@
       "card": "Duskull",
       "name": "Spiritborne Evolution",
       "flags": [
-        "clause:search-to-hand"
+        "clause:search-evolve"
       ]
     },
     "Eelektross|electric swamp#1oakeu9": {

@@ -20,7 +20,7 @@ import {
   isStadiumEnergyAttachHeal, isStadiumStatusPersistsOnEvolve,
 } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { topPokemonCard, resetOnEvolve } from '../rules/evolved-pokemon.mjs';
 import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import { removeCondition, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext } from './shared.mjs';
@@ -282,14 +282,9 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         true;
       cardRef.card.enteredPlayTurn = draft.turn.number;
       hostRef.card.lastEvolvedTurn = draft.turn.number;
-      // Sea of Nothingness: Special Conditions survive evolving.
-      if (
-        !isStadiumStatusPersistsOnEvolve(
-          draft.stadium?.card || draft.stadium
-        )
-      ) {
-        clearConditions(hostRef.card);
-      }
+      // Sea of Nothingness keeps Special Conditions; evolving also ends the attack and
+      // retreat locks (design 075 slice 10, compendium 317).
+      resetOnEvolve(hostRef.card, { stadium: draft.stadium?.card || draft.stadium });
       events.push({
         type: 'pokemonEvolved',
         playerId,

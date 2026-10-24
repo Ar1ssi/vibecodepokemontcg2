@@ -462,6 +462,12 @@ export function executeSteps(draft, {
       events.push({ type: 'effectStepSkipped', reason: 'defender_not_knocked_out', step: step.type });
       continue;
     }
+    // "… put it onto that Pokémon. If you do, put 1 damage counter on this Pokémon."
+    // (Spiritomb Darkness Grace): the follow-up runs only when the search-evolve evolved.
+    if (step.requiresEvolved && !events.some((e) => e.type === 'pokemonEvolved' && e.playerId === playerId)) {
+      events.push({ type: 'effectStepSkipped', reason: 'nothing_evolved', step: step.type });
+      continue;
+    }
     if (
       effectType === 'attackSteps' &&
       targetsOpponentActiveOnly(step) &&

@@ -694,6 +694,19 @@ Line numbers are as of 8b9fe9f; the builder re-locates by symbol if they drifted
 ## Deviations (Builder appends here during build)
 
 ---
+
+### Slices 1-10 (build session, 2026-10-24)
+
+- Slice 3: Ludicolo's doubled turn-bonus rides the existing `turnDamageBonusAbility` step; no new timed-effect bonus path was added.
+- Slice 5: no separate self-discard executor exists — the discardScaling deferral covers the "discard, then scale" attacks; `attackDiscardedForDamage` is populated at choice time for the Flareon/Magcargo wordings.
+- Slice 9: the Rewind Beam test uses the engine-supported devolve wording ("put the highest Stage Evolution card ... into your opponent's hand"); the literal Golurk wording is unparsed.
+- Slice 10: the searchEvolve family adds fields beyond the design's signature — `basicOnly` (Grand Bloom-GX), `flipCount` (Moonlit Miracle); legacy `ontoSource` stays honored as an alias of `target:'self'`.
+- Slice 10: card picks in the target-first flows keep the engine's cancellable (min 0) convention; Technical Machine TS-1 Evoluter's step now carries `target:'chooseOne'` and asks target-first (trainer-steps-missing test updated).
+- Slice 10: search-evolve Abilities (not only attacks) bypass the first-turn and just-played bans, per the compendium Emerge/Pupate ruling; Trainers still need the printed exception.
+- Slice 10: the audits gained a `search-evolve` mechanic (proof tag `own:evolved` from `pokemonEvolved`), and `stageSearchEvolveText` stages a matching Evolution row-level for search-evolve clauses in the oracle replay; the ability clause gate exempts search-evolve sentences served by `searchEvolve` or by the legacy search-to-hand path.
+- Slice 10: Darkness Grace / Unown M Hidden Power ("... If you do, put 1 damage counter on this Pokémon.") parse via a chain-only template with `requiresEvolved`; the plain sentence stays the damage parser's self-damage.
+- Slice 10: `persistsConditionsOnEvolve` lives in evolution.mjs (stadium-effects' `isStadiumStatusPersistsOnEvolve` delegates) so resetOnEvolve stays import-cycle-free.
+---
 Self-approval checklist (only when the user is unreachable):
 - [ ] Every constraint traceable into the Design section
 - [ ] Every edge-case row has an expected behavior (or a written strike reason)

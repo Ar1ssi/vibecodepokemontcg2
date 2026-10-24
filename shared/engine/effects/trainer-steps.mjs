@@ -7,7 +7,7 @@
  */
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
-import { shuffleInPlace } from '../rng.mjs';
+import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { isAttachedAsTool, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { isUltraBeastCard, isRuleBoxPokemon, isVCard } from '../rules/card-classify.mjs';
@@ -28,6 +28,7 @@ import {
   topPokemonCard as topOfStack,
   rareCandyOptions,
   ownedCards,
+  resetOnEvolve,
 } from '../rules/evolved-pokemon.mjs';
 import {
   hasSpecialEnergyAbilityShield,
@@ -1362,9 +1363,13 @@ function damageCounters(ctx) {
     });
     return true;
   };
-  const targets = (/active/i.test(step.target || '') ? [activeOf(side)].filter(Boolean) : rootsOf(side)).filter(
-    (root) => !shieldBlocks(root) && !effectShieldBlocks(ctx, side, root)
-  );
+  const targets = (
+    /this pokémon|^self$/.test(step.target || '')
+      ? [rootsOf(side).find((c) => c.instanceId === ctx.sourceCard?.instanceId)].filter(Boolean)
+      : /active/i.test(step.target || '')
+        ? [activeOf(side)].filter(Boolean)
+        : rootsOf(side)
+  ).filter((root) => !shieldBlocks(root) && !effectShieldBlocks(ctx, side, root));
 
   const apply = (card) => {
     card.damage = (card.damage || 0) + amount;
@@ -1884,25 +1889,47 @@ function evolvesFromTop(player, card) {
 }
 
 // Salvatore: search the deck for an Evolution card and put it onto the Pokémon it evolves from.
-// Grand Tree sets `step.chainStage2`, which offers the matching Stage 2 from the deck as a second,
-// chained evolve onto the same Pokémon (printed exception on that card). `step.ontoSource` evolves
-// only the source card (Kakuna Dangerous Evolution: "… evolves from Kakuna and put it onto Kakuna").
+// Design 075 slice 10 target family (rules/attack-steps.mjs): `self` evolves only the source
+// Pokémon (Kakuna Dangerous Evolution, Dwebble Ascension…), `chooseOne` picks 1 of your
+// Pokémon first (Diancie Sparkling Wish, Leavanny Nurturing; typeFilter narrows it, Super
+// Growth sets chainStage2), `eachBenched` evolves every Benched Pokémon (Vivillon Evo-Powder,
+// Celebi Amazing Bloom; basicOnly for Leafeon-GX Grand Bloom-GX), `chooseUpTo` picks up to
+// `count` (Team Rocket's Nidorina Dark Awakening) or up to a coin tally (`flipCount`,
+// Clefable Moonlit Miracle). An attack-borne searchEvolve bypasses the first-turn and
+// just-played bans (compendium 342, 2054); a trainer needs the printed Wally exception
+// (`printedEvolveTiming`). Grand Tree sets `step.chainStage2`, which offers the matching
+// Stage 2 from the deck as a second, chained evolve onto the same Pokémon (printed exception
+// on that card; the chain never skips a stage, compendium 1212). `step.ontoSource` is the
+// legacy spelling of `self` (Kakuna: "… evolves from Kakuna and put it onto Kakuna").
 function searchEvolve(ctx) {
   const { player, step } = ctx;
   const deck = player.zones.deck;
-  // No evolving on the first turn of either player (turns 1–2), whatever searches the evolution.
-  // A printed "first turn or … put into play this turn" card (Wally) lifts that and the just-played gate.
+  // No evolving on the first turn of either player (turns 1–2) and no evolving a Pokémon
+  // played this turn — unless the evolution is the effect itself: an attack's search-evolve
+  // (compendium 342, 2054) or an Ability's (compendium Emerge/Pupate) both bypass the bans;
+  // a Trainer needs the printed Wally exception (`printedEvolveTiming`).
+  const bypassGates =
+    ctx.effectType === 'attackSteps' || ctx.effectType === 'ability' || Boolean(step.printedEvolveTiming);
   const gameTurn = ctx.draft?.turn?.number;
-  const onFirstTurns = gameTurn != null && gameTurn <= 2;
+  const onFirstTurns = !bypassGates && gameTurn != null && gameTurn <= 2;
   // The just-played and once-per-turn gates from canEvolve; an evolution-speed Stadium lifts them.
   const evolvedOrPlayedThisTurn = (root) =>
+    !bypassGates &&
     gameTurn != null &&
     ((!step.printedEvolveTiming && root.enteredPlayTurn === gameTurn) || Boolean(player.flags?.evolved?.[root.instanceId]));
+  const selfOnly = (root) =>
+    root.instanceId === ctx.sourceCard?.instanceId ||
+    (step.ontoSource && root.instanceId === ctx.sourceCard?.instanceId);
+  const matchesType = (root) =>
+    !step.typeFilter || pokemonHasType(topPokemonCard(player, root), String(step.typeFilter).toLowerCase());
+  const inZone = (root, zone) => zoneIdOf(player, root) === zone;
   const evolveTargets = (card) => {
-    if (onFirstTurns && !step.printedEvolveTiming) return [];
+    if (onFirstTurns) return [];
     return evolvesFromTop(player, card).filter(
       (root) =>
-        (!step.ontoSource || root.instanceId === ctx.sourceCard?.instanceId) &&
+        (step.target === 'self' ? selfOnly(root) : !step.ontoSource || root.instanceId === ctx.sourceCard?.instanceId) &&
+        (step.target === 'eachBenched' ? inZone(root, 'bench') : true) &&
+        matchesType(root) &&
         (!evolvedOrPlayedThisTurn(root) ||
           stadiumAllowsSameTurnEvolution(ctx.draft?.stadium, { playerId: player.playerId, pokemon: root, evolution: card }))
     );
@@ -1915,7 +1942,7 @@ function searchEvolve(ctx) {
       card.enteredPlayTurn = turnNumber;
       root.lastEvolvedTurn = turnNumber;
     }
-    clearConditions(root);
+    resetOnEvolve(root, { stadium: ctx.draft?.stadium?.card || ctx.draft?.stadium });
     if (!player.flags) player.flags = {};
     if (!player.flags.evolved) player.flags.evolved = {};
     player.flags.evolved[root.instanceId] = true;
@@ -1963,6 +1990,143 @@ function searchEvolve(ctx) {
     }
     evolveOnto(card, root);
     return chainStage2(card, root);
+  }
+
+  // ── Target-first flows (design 075 slice 10): pick the Pokémon, then its Evolution card. ──
+  const deckEvolutionsFrom = (root) =>
+    deck.filter(
+      (c) => isPokemon(c) && evolvesFromTop(player, c).some((r) => r.instanceId === root.instanceId)
+    );
+  const rootsWithCandidates = (roots) => roots.filter((root) => deckEvolutionsFrom(root).length > 0);
+  const allRoots = () => rootsOf(player).filter(matchesType);
+
+  // Walk a queue of chosen roots, evolving each from the deck; shuffle once at the end.
+  const evolveQueue = (queue) => {
+    const memo = ctx.memo?.phase === 'queue' ? ctx.memo : { queue: queue.map((r) => r.instanceId), index: 0 };
+    if (ctx.selection && ctx.memo?.phase === 'queue') {
+      const root = rootsOf(player).find((c) => c.instanceId === memo.queue[memo.index]);
+      const card = deck.find((c) => c.instanceId === ctx.selection?.[0]);
+      if (!root || !card) {
+        shuffleDeck(player, ctx);
+        return null;
+      }
+      evolveOnto(card, root);
+      memo.index += 1;
+    }
+    for (; memo.index < memo.queue.length; memo.index++) {
+      const root = rootsOf(player).find((c) => c.instanceId === memo.queue[memo.index]);
+      if (!root) continue;
+      const candidates = deckEvolutionsFrom(root);
+      if (candidates.length === 0) continue;
+      return ctx.ask({
+        prompt: `${sourceName(ctx, 'Trainer')}: Select a card that evolves from ${topPokemonCard(player, root).name}`,
+        options: candidates,
+        min: 0,
+        max: 1,
+        memo: { phase: 'queue', queue: memo.queue, index: memo.index },
+      });
+    }
+    shuffleDeck(player, ctx);
+    return null;
+  };
+
+  if (step.target === 'self') {
+    const root = rootsOf(player).find((c) => c.instanceId === ctx.sourceCard?.instanceId);
+    if (!root) {
+      shuffleDeck(player, ctx);
+      return null;
+    }
+    return evolveQueue([root]);
+  }
+
+  if (step.target === 'eachBenched') {
+    const bench = benchRootsOf(player).filter(
+      (root) => (!step.basicOnly || topPokemonCard(player, root) === root) && matchesType(root)
+    );
+    return evolveQueue(rootsWithCandidates(bench));
+  }
+
+  if (step.target === 'chooseUpTo') {
+    // Resume: the target pick was answered — walk the chosen roots (Moonlit Miracle's
+    // flip tally stays memoized from the fresh run).
+    if (ctx.selection && ctx.memo?.phase === 'queue') return evolveQueue([]);
+    if (ctx.selection && ctx.memo?.phase === 'targets') {
+      return evolveQueue(
+        ctx.selection
+          .map((id) => rootsOf(player).find((c) => c.instanceId === id))
+          .filter(Boolean)
+      );
+    }
+    let max = step.count;
+    if (step.flipCount) {
+      const memo = ctx.memo?.phase === 'targets' ? ctx.memo : { phase: 'targets', heads: null };
+      if (memo.heads == null) {
+        let heads = 0;
+        for (let i = 0; i < Math.max(1, Number(step.flipCount) || 1); i++) {
+          const face = ctx.activeRng ? flipCoin(ctx.activeRng) : 'heads';
+          if (face === 'heads') heads += 1;
+          ctx.events.push({ type: 'coinFlipped', playerId: player.playerId, face });
+        }
+        memo.heads = heads;
+      }
+      max = memo.heads;
+    }
+    const pool = rootsWithCandidates(allRoots());
+    if (!max || max <= 0 || pool.length === 0) {
+      shuffleDeck(player, ctx);
+      return null;
+    }
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose up to ${max} of your Pokémon`,
+      options: pool,
+      min: 0,
+      max: Math.min(max, pool.length),
+      memo: { phase: 'targets' },
+    });
+  }
+
+  if (step.target === 'chooseOne') {
+    if (ctx.memo?.phase === 'chooseOneTarget') {
+      const root = rootsOf(player).find((c) => c.instanceId === ctx.selection?.[0]);
+      if (!root) {
+        shuffleDeck(player, ctx);
+        return null;
+      }
+      const candidates = deckEvolutionsFrom(root);
+      if (candidates.length === 0) {
+        shuffleDeck(player, ctx);
+        return null;
+      }
+      return ctx.ask({
+        prompt: `${sourceName(ctx, 'Trainer')}: Select a card that evolves from ${topPokemonCard(player, root).name}`,
+        options: candidates,
+        min: 0,
+        max: 1,
+        memo: { phase: 'chooseOneCard', rootId: root.instanceId },
+      });
+    }
+    if (ctx.memo?.phase === 'chooseOneCard') {
+      const root = rootsOf(player).find((c) => c.instanceId === ctx.memo.rootId);
+      const card = deck.find((c) => c.instanceId === ctx.selection?.[0]);
+      if (!root || !card) {
+        shuffleDeck(player, ctx);
+        return null;
+      }
+      evolveOnto(card, root);
+      return chainStage2(card, root);
+    }
+    const pool = rootsWithCandidates(allRoots());
+    if (pool.length === 0) {
+      shuffleDeck(player, ctx);
+      return null;
+    }
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose 1 of your Pokémon`,
+      options: pool,
+      min: 0,
+      max: 1,
+      memo: { phase: 'chooseOneTarget' },
+    });
   }
 
   const candidates = deck.filter(

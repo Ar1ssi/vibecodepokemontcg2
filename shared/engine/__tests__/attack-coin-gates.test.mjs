@@ -423,7 +423,7 @@ test('parseAttackSteps: own-side coin sentences', () => {
     'The Defending Pokémon is now Poisoned. Flip a coin. If heads, search your deck for an Evolution card that evolves from Kakuna and put it onto Kakuna. (This counts as evolving Kakuna.) Shuffle your deck afterward.',
     { selfName: 'Kakuna' }
   );
-  assert.deepEqual(evolve.after, [{ type: 'searchEvolve', ontoSource: true, gate: 'heads' }]);
+  assert.deepEqual(evolve.after, [{ type: 'searchEvolve', target: 'self', gate: 'heads' }]);
   assert.equal(evolve.handlesSearch, true);
 });
 

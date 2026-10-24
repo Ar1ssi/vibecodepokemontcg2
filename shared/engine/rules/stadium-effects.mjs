@@ -9,7 +9,7 @@ import { rulesState, getStadium } from './rules-state.mjs';
 import { attachedTools, applyHpBonus } from './ability-executors.mjs';
 import { toolHpBonusFor } from './tool-conditions.mjs';
 import { abilityHpBonus } from './ability-combat.mjs';
-import { pokemonNamesMatch, normalizeStage, STAGE_RANK } from './evolution.mjs';
+import { pokemonNamesMatch, normalizeStage, STAGE_RANK, persistsConditionsOnEvolve } from './evolution.mjs';
 import { priorEvolutionCards, topPokemonCard } from './evolved-pokemon.mjs';
 import { isPokemon } from '../cards.mjs';
 import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special-energy-parse.mjs';
@@ -123,11 +123,7 @@ export function stadiumBlocksHealing(stadiumOverride = null) {
 
 /** Sea of Nothingness: Special Conditions survive evolving/devolving. */
 export function isStadiumStatusPersistsOnEvolve(card) {
-  const t = textOf(card);
-  return (
-    /special conditions are not removed/.test(t) &&
-    /evolve|devolve/.test(t)
-  );
+  return persistsConditionsOnEvolve(card);
 }
 
 // ── Special Energy rewrites (continuous) ───────────────────────────────────

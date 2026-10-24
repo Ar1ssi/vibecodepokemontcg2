@@ -353,6 +353,14 @@ export const STAGE_RANK = {
   'LV.X': 3,
 };
 
+// Sea of Nothingness: "Special Conditions are not removed when the Pokémon evolves
+// or devolves." Pure predicate over the Stadium's printed text (design 075 slice 10);
+// stadium-effects' isStadiumStatusPersistsOnEvolve delegates here.
+export function persistsConditionsOnEvolve(stadium) {
+  const text = String(stadium?.text ?? stadium?.effect ?? stadium?.cardText ?? '').toLowerCase();
+  return /special conditions are not removed/.test(text) && /evolve|devolve/.test(text);
+}
+
 // Ruling 1798: the WotC-era "Unown V" (Neo Destiny) is an Unown *letter*, not
 // a Pokémon V — a bare name suffix never qualifies a base for VMAX/VSTAR.
 // Subtype data (TCGdex 'V'/'VMAX'/'VSTAR'/'V-UNION') is authoritative.

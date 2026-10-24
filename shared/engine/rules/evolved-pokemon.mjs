@@ -4,7 +4,7 @@
 // Damage, Special Conditions and instanceId stay on the root. Pure and DOM-free.
 
 import { isPokemon } from '../cards.mjs';
-import { normalizeStage, STAGE_RANK } from './evolution.mjs';
+import { normalizeStage, STAGE_RANK, persistsConditionsOnEvolve } from './evolution.mjs';
 
 const PRINTED_FIELDS = [
   'name',
@@ -179,4 +179,27 @@ export function trainerTargetCounts(player, knownCards = [], turnNumber = null) 
       (root) => !inPlay.some((c) => c.attachedTo === root.instanceId && isToolKind(c))
     ).length,
   };
+}
+
+/**
+ * Evolving resets the Pokémon (design 075 slice 10; compendium 317): Special Conditions are
+ * removed — except under Sea of Nothingness, whose stadium keeps them — and the attack and
+ * retreat locks end, exactly as moving the card between Active and Bench would
+ * ("can't attack during your next turn" / "can't retreat" are effects on the Pokémon, ended
+ * normally by evolving). Called from the hand-evolution attach path and from searchEvolve.
+ * @param {object} host The in-play Pokémon root the new Evolution landed on
+ * @param {{ stadium?: object }} opts The Stadium card (or {card}) in play, if any
+ */
+export function resetOnEvolve(host, { stadium } = {}) {
+  if (!host) return;
+  if (!persistsConditionsOnEvolve(stadium?.card || stadium)) {
+    host.specialCondition = null;
+    delete host.poisoned;
+    delete host.burned;
+    delete host.poisonCounters;
+    delete host.burnCounters;
+  }
+  delete host.cannotAttackUntilTurn;
+  delete host.cannotAttackAttackName;
+  delete host.cannotRetreatUntilTurn;
 }

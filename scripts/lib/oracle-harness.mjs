@@ -13,6 +13,7 @@ import {
 } from '../../shared/engine/state.mjs';
 import { createCard } from '../../shared/engine/cards.mjs';
 import { createRng } from '../../shared/engine/rng.mjs';
+import { normalizeAttackText } from '../../shared/engine/rules/attack-text.mjs';
 import { applyCommand } from '../../shared/engine/reduce.mjs';
 
 export const DEFAULT_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -112,6 +113,52 @@ function deckFor(pfx) {
   return out;
 }
 
+function stageSearchEvolveDeck(state, holder) {
+  // Design 075 slice 10: a search-evolve attack or Ability ("search your deck for a card
+  // that evolves from ... and put it onto ...") is only observable with a matching Evolution
+  // in the deck; stage one for the holder, a Benched Pokemon (each-Benched wordings), or
+  // a typed Bench Basic ("1 of your {G} Pokemon").
+  const h = holder();
+  const texts = [...(h?.attacks || []), ...(h?.abilities || [])].map((a) =>
+    normalizeAttackText(a?.text || '', h?.name || '')
+  );
+  const text =
+    texts.find((t) => /evolves from (?:this|that|1 of your)/.test(t) || /for each of your benched/.test(t)) ||
+    '';
+  if (text) stageSearchEvolveText(state, text, h?.name || '', h?.types);
+}
+
+/**
+ * Stages the matching Evolution for one printed search-evolve clause. Row-level: only the
+ * replayed attack / Ability's own text stages a card, so no other row's board changes.
+ * @param {object} state The built state (stages into p1's deck/bench)
+ * @param {string} text The clause's printed text
+ * @param {string} holderName The card under test's printed name
+ * @param {string[]} [holderTypes] The card under test's printed types
+ */
+export function stageSearchEvolveText(state, text, holderName, holderTypes = []) {
+  const norm = normalizeAttackText(text || '', holderName || '');
+  if (!/evolves from (?:this|that|1 of your)/.test(norm) && !/for each of your benched/.test(norm)) return;
+  const deck = state.players.p1.zones.deck;
+  const typed = /\{([a-z])\} pok/.exec(norm)?.[1];
+  const letterTypes = { g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic', f: 'Fighting', d: 'Darkness', m: 'Metal', n: 'Dragon', y: 'Fairy' };
+  if (/for each of your benched/.test(norm)) {
+    const basicOnly = /benched basic/.test(norm);
+    const benchRoots = state.players.p1.zones.bench.filter((c) => !c.attachedTo);
+    const target = benchRoots.find((c) => !basicOnly) || benchRoots[0];
+    if (target) {
+      deck.push(mon(`${target.name} Evolved`, { stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: target.name, hp: 240 }));
+    }
+    return;
+  }
+  if (typed && !(holderTypes || []).some((t) => String(t).toLowerCase() === letterTypes[typed])) {
+    const basic = mon('Staged Basic', { types: [letterTypes[typed] || 'Colorless'] });
+    state.players.p1.zones.bench.push(basic);
+    deck.push(mon('Staged Evolved', { stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: 'Staged Basic', hp: 240 }));
+    return;
+  }
+  deck.push(mon(`${holderName} Evolved`, { stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: holderName, hp: 240 }));
+}
 /**
  * Turn 5, p1 to act. Each side: damaged Active with 8 Energy + a Tool, 3 damaged Benched Pokémon
  * with 1 Energy each, a stocked deck, hand, discard and 6 Prizes. `holder()` builds the card under
@@ -295,6 +342,8 @@ export function diffTags(before, after, events) {
   for (const e of events) {
     if (/coin|flip/i.test(e.type)) tags.add('coin');
     if (/shuffle/i.test(e.type)) tags.add('shuffle');
+    // A search-evolve ("put it onto this Pokémon to evolve it") proves itself by evolving.
+    if (e.type === 'pokemonEvolved') tags.add(`${role(e.playerId)}:evolved`);
     // A hand reveal changes no zone but is the whole effect of "reveal their hand" cards.
     // Only cards still in the opponent's hand count: a search's own reveal proves nothing.
     if (
@@ -348,8 +397,9 @@ export function printedBase(damageText) {
  * Returns `{ tags, eventTypes, dealt }` (dealt = attackExecuted damage, null when none fired)
  * or `{ error }` when the engine throws or rejects the command.
  */
-export function runOnce(buildCmd, holder, holderZone, seed) {
+export function runOnce(buildCmd, holder, holderZone, seed, mutate) {
   let state = buildState(holder, holderZone);
+  mutate?.(state);
   const before = snapshot(state);
   const events = [];
   let res;
@@ -391,14 +441,14 @@ export function runOnce(buildCmd, holder, holderZone, seed) {
 }
 
 /** Unions runOnce over the seeds; `dealt`/`deltas` keep one entry per successful seed. */
-export function runAll(buildCmd, holder, holderZone, seeds = DEFAULT_SEEDS) {
+export function runAll(buildCmd, holder, holderZone, seeds = DEFAULT_SEEDS, mutate) {
   const tags = new Set();
   const errors = new Set();
   const eventTypes = new Set();
   const dealt = [];
   const deltas = [];
   for (const seed of seeds) {
-    const r = runOnce(buildCmd, holder, holderZone, seed);
+    const r = runOnce(buildCmd, holder, holderZone, seed, mutate);
     if (r.error) {
       errors.add(r.error);
       continue;
@@ -468,7 +518,7 @@ export function oracleCorpus(
           text: entry.text,
           family: safe(() => classifyAttackEffect(attacks[idx]), 'ERR'),
           printedBase: printedBase(attacks[idx].damage),
-          ...runAll(attackCmd, holder, 'active', seeds),
+          ...runAll(attackCmd, holder, 'active', seeds, (st) => stageSearchEvolveText(st, entry.text, card.name, card.types)),
         });
         continue;
       }
@@ -485,10 +535,10 @@ export function oracleCorpus(
       // The ability is used from wherever it is legal: the hand for a hand-activated one,
       // else the Active Spot and the Bench.
       const fromHand = isHandActivatedAbility({ abilities: [abilities[aIdx]] });
-      const fromActive = runAll(useFrom(fromHand ? 'hand' : 'active'), holder, fromHand ? 'hand' : 'active', seeds);
+      const fromActive = runAll(useFrom(fromHand ? 'hand' : 'active'), holder, fromHand ? 'hand' : 'active', seeds, (st) => stageSearchEvolveText(st, entry.text, card.name, card.types));
       const fromBench = fromHand
         ? { tags: [], errors: [], eventTypes: [] }
-        : runAll(useFrom('bench'), holder, 'bench', seeds);
+        : runAll(useFrom('bench'), holder, 'bench', seeds, (st) => stageSearchEvolveText(st, entry.text, card.name, card.types));
       rows.push({
         kind: 'ability',
         ...where,

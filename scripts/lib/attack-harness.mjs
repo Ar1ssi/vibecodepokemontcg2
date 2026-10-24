@@ -4,6 +4,7 @@
 // Used by scripts/lib/attack-behaviour.mjs (the `pnpm audit:attacks` gate).
 import {
   buildState,
+  stageSearchEvolveText,
   snapshot,
   diffTags,
   pickSelection,
@@ -156,16 +157,14 @@ function enrich(state, costPool) {
   }
 }
 
-/**
- * `mutate(state)` runs after the board is stocked and before the snapshot: the condition
- * replay (condition-replay.mjs) uses it to make a printed condition true.
- */
 export function runAttackOnce(holder, attackIndex, seed, costPool, mutate) {
   nextId = 90000;
   const state = buildState(holder, 'active');
   state.rulesEnabled = true;
   state.turn = { player: 'p1', number: 5, phase: 'main' };
   enrich(state, costPool);
+  // Design 075 slice 10: stage a matching Evolution for a search-evolve attack (row-level).
+  stageSearchEvolveText(state, holder()?.attacks?.[attackIndex]?.text || '', holder()?.name, holder()?.types);
   mutate?.(state);
   const before = snapshot(state);
   const events = [];

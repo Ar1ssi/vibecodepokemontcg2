@@ -45,6 +45,7 @@ test('abilityPlan reads the step plan useAbility runs', () => {
   assert.deepEqual(abilityPlan(SWITCH, 'Dragonite'), {
     activated: true,
     unexecutable: [],
+    stepTypes: ['switchAbility'],
   });
   assert.deepEqual(abilityPlan(PASSIVE, 'Scizor ex'), {
     activated: false,
@@ -57,13 +58,13 @@ test('abilityPlan reads the step plan useAbility runs', () => {
   const plan = abilityPlan(UNEXECUTED, 'Testmon');
   assert.equal(plan.activated, true);
   assert.ok(plan.unexecutable.includes('resetInPlayAbility'));
-  assert.deepEqual(abilityPlan(NINJASK, 'Ninjask'), { activated: true, unexecutable: [] });
+  assert.deepEqual(abilityPlan(NINJASK, 'Ninjask'), { activated: true, unexecutable: [], stepTypes: ['atkDiscardOwnHand', 'atkMill'] });
 });
 
 test('abilityPlan: the when-played trigger is not an unexecutable step beside a real effect', () => {
   const meowth =
     'When you play this Pokémon from your hand onto your Bench during your turn, you may use this Ability. Search your deck for a Supporter card, reveal it, and put it into your hand. Then, shuffle your deck.';
-  assert.deepEqual(abilityPlan(meowth, 'Meowth ex'), { activated: true, unexecutable: [] });
+  assert.deepEqual(abilityPlan(meowth, 'Meowth ex'), { activated: true, unexecutable: [], stepTypes: ['searchAbility'] });
 });
 
 test('abilityPlan: a trigger the server will not activate is passive even when its steps run', () => {
