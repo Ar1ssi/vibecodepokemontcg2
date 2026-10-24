@@ -325,7 +325,9 @@ test('a main-damage Knock Out pays even when the target picker suspends the atta
     },
   });
   const suspended = attack(b);
-  assert.equal(suspended.state.players.p1.flags.prizesOwed, 2, 'the Active Knock Out is already paid');
+  // Design 075 slice 9 (ruling 1925): the Knockout is queued while the attack
+  // is suspended; it settles when the attack finishes.
+  assert.equal(suspended.state.players.p1.flags.prizesOwed, undefined, 'the Active Knock Out waits for the attack to finish');
   assert.ok(suspended.state.pendingChoice, 'the target picker is waiting');
 
   const target = suspended.state.players.p2.zones.bench.find((c) => c.name === 'Bench Target');
@@ -347,7 +349,9 @@ test('a Knock Out pays when an after-step pauses the attack', () => {
     defenderHp: 100,
   });
   const suspended = attack(b);
-  assert.equal(suspended.state.players.p1.flags.prizesOwed, 2, 'paid before the pause');
+  // Design 075 slice 9 (ruling 1925): the queued Knockout settles when the
+  // paused attack finishes — one payment, after the draw.
+  assert.equal(suspended.state.players.p1.flags.prizesOwed, undefined, 'paid when the attack finishes');
   assert.ok(suspended.state.pendingChoice, 'the draw choice is waiting');
 
   const resolved = run(

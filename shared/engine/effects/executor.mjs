@@ -443,7 +443,15 @@ export function executeSteps(draft, {
     // attack"; Scizor Accelerate: "If the Defending Pokémon is Knocked Out by this attack".
     // The Defending Pokémon itself, not a Bench Knock Out from the same attack's spread.
     const defenderId = context.attack?.tail?.defenderId;
-    if (events.some((e) => e.type === 'pokemonKnockedOut' && e.playerId === oppId && (defenderId == null || e.instanceId === defenderId))) {
+    // Design 075 slice 9: the Knockout may still be queued (the attack's own
+    // effects run first, ruling 1925) — pending lethality counts as Knocked Out.
+    const queuedDefenderKo =
+      Array.isArray(draft.__pendingAttackKos) &&
+      draft.__pendingAttackKos.some((entry) => entry.victimId === defenderId);
+    if (
+      queuedDefenderKo ||
+      events.some((e) => e.type === 'pokemonKnockedOut' && e.playerId === oppId && (defenderId == null || e.instanceId === defenderId))
+    ) {
       context.defenderKnockedOut = true;
     }
     if (step.requiresDefenderSurvived && context.defenderKnockedOut) {

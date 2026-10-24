@@ -23,7 +23,7 @@ import {
   attackResumeContext, runAttackSteps,
 } from './attack-steps.mjs';
 import {
-  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail,
+  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail, resolvePendingAttackKos,
 } from './attack-effect.mjs';
 import {
   promoteBenchToActive, koEnergyTargets, moveKoEnergy, PRIZE_CHOICE_EFFECT, resolvePrizeChoice,
@@ -207,6 +207,9 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
           beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: oppOfInitiator, rng: activeRng, events });
         }
       } else if (cont.tail) {
+        // The resumed tail still belongs to the attack's effect phase: its
+        // damage Knockouts queue and settle at the tail's end (design 075 slice 9).
+        draft.__attackEffectPhase = true;
         finishAttackTail(draft, { tail: cont.tail, activeRng, events });
       }
     }
@@ -535,6 +538,10 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         activeRng,
         events,
       });
+      // Design 075 slice 9 (ruling 1925): the main-damage Knockout that queued
+      // while the attack was suspended resolves now, before the printed clause
+      // pays for every Knock Out of this attack.
+      resolvePendingAttackKos(draft, { activeRng, events });
       // A3: the chosen target may be the Knock Out the printed clause pays for.
       grantPrizeOnKoBonus(draft, {
         playerId: initiatorPlayerId,

@@ -470,6 +470,8 @@ export function applyCommand(state, command, rng = null) {
   settleFossilCards(draft);
   delete draft.__attackEffectPhase;
   delete draft.__attackLostZoneKnockouts;
+  // A suspended attack's queued Knockouts survive until it resumes (slice 9).
+  if (!draft.pendingChoice) delete draft.__pendingAttackKos;
   // Design 059: a public reveal carries each card's art, so the opponent can draw a card
   // their view still shows face down (the revealed card is in its owner's hand).
   stampRevealedArt(events, (instanceId) => findCard(draft, instanceId)?.card?.src);

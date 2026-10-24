@@ -52,7 +52,7 @@ import {
   damageBenchedPokemon, abilityEffectShield, resolveAttackTargetClause, attackTargetOptions,
   computedCounterTarget, distributedPrompt, targetPlayerOf, legacyModifiedDamage, prizeFlags,
   trainerIgnoresDefenderEffects, attackAbilityReads, applyRetaliation, applyAttackTargets,
-  chosenTargetPerUnitCount,
+  chosenTargetPerUnitCount, queueOrSettleKnockout,
 } from './attack-damage.mjs';
 import {
   buildAttackSearchChoice, discardScalingGroups, discardGroupToken, discardScalingEnergy,
@@ -813,22 +813,10 @@ export function resolveAttackEffectPhase(draft, ctx) {
         // Acme of Heroism-GX (design 048): no coin — survive at 10 HP for the turn window.
         const surviveAt10 = defenderMarkers.some((m) => m.kind === 'surviveKnockOutHp10');
 
-        // Snapshot the reactive Tools before a Knock Out discards them: the "even if
-        // Knocked Out" wordings (Team Rocket's Hypnotizer, Handheld Fan) still resolve.
-        // On-KO counters on the Attacking Pokémon (Vengeful Punch) resolve here too, but
-        // only once the Knock Out happens; the rest of the KO phase is handleKnockout's.
-        const reactiveTools = (phase) =>
-          dmgDealt > 0 && !dmgResult.prevented
-            ? attachedToolOnDamageEffects(defender, defenderZoneCards, {
-                stadium: draft.stadium,
-                isActive: true,
-                phase,
-                attacker: inPlayView(draft, attacker),
-                damage: dmgDealt,
-              })
-            : [];
-        const reactiveToolEffects = reactiveTools('damage');
-        const koCounterToolEffects = reactiveTools('ko').filter((eff) => eff.damageAttacker > 0);
+        // Design 075 slice 9: the defender's on-damage triggers (reactive Tools,
+        // Thorns, retaliation) resolve AFTER the attack's own effect steps, and
+        // the Knockout itself is queued (runDefenderOnDamageTriggers +
+        // resolvePendingAttackKos at finishAttackTail; rulings 1925, 2091, 587).
         let defenderKnockedOut = false;
 
         if (dmgDealt > 0) {
@@ -926,12 +914,13 @@ export function resolveAttackEffectPhase(draft, ctx) {
                 ...(weaknessApplied && { weakness: true }),
               });
               defenderKnockedOut = true;
-              handleKnockout(draft, {
+              queueOrSettleKnockout(draft, {
                 victimPlayerId: defenderPlayerId,
                 attackerPlayerId: playerId,
                 victim: defender,
                 events,
                 byAttack: true,
+                byDamage: true,
                 activeRng,
               });
             }
@@ -957,162 +946,13 @@ export function resolveAttackEffectPhase(draft, ctx) {
           }
         }
 
-        // Reactive tool effects & Thorns on damage (if damage > 0 and not prevented)
-        if (dmgDealt > 0 && !dmgResult.prevented && attacker) {
-          let thornsDamage = 0;
-          const toolEffects = defenderKnockedOut
-            ? [...reactiveToolEffects, ...koCounterToolEffects]
-            : reactiveToolEffects;
-          for (const eff of toolEffects) {
-            if (eff.damageAttacker > 0) {
-              thornsDamage += eff.damageAttacker * 10;
-            }
-            if (eff.draw > 0) {
-              const defPlayer = draft.players[defenderPlayerId];
-              if (defPlayer?.zones?.deck && defPlayer?.zones?.hand) {
-                for (
-                  let d = 0;
-                  d < eff.draw && defPlayer.zones.deck.length > 0;
-                  d++
-                ) {
-                  defPlayer.zones.hand.push(defPlayer.zones.deck.pop());
-                }
-                events.push({
-                  type: 'cardsDrawn',
-                  playerId: defenderPlayerId,
-                  count: eff.draw,
-                  source: eff.tool?.name || 'Tool',
-                });
-              }
-            }
-            if (eff.drawUntil > 0) {
-              const defPlayer = draft.players[defenderPlayerId];
-              const hand = defPlayer?.zones?.hand || [];
-              const need = Math.max(0, eff.drawUntil - hand.length);
-              const drawn = (defPlayer?.zones?.deck || []).splice(
-                0,
-                Math.min(need, defPlayer?.zones?.deck?.length || 0)
-              );
-              hand.push(...drawn);
-              if (drawn.length) {
-                events.push({
-                  type: 'cardsDrawn',
-                  playerId: defenderPlayerId,
-                  count: drawn.length,
-                  source: eff.tool?.name || 'Tool',
-                });
-              }
-            }
-            // Team Rocket's Hypnotizer: the Attacking Pokémon is now Asleep.
-            if (eff.statusAttacker && attacker) {
-              addCondition(attacker, eff.statusAttacker);
-              events.push({
-                type: 'statusApplied',
-                playerId,
-                instanceId: attacker.instanceId,
-                condition: eff.statusAttacker,
-              });
-            }
-            // Handheld Fan / Rugged Helmet move an Energy off the Attacking Pokémon.
-            if (eff.moveEnergyOnKo?.from === 'attacker' && attacker) {
-              const attackerZone = draft.players[playerId]?.zones?.active || [];
-              const energy = attackerZone.find(
-                (c) => c.attachedTo === attacker.instanceId && isEnergy(c)
-              );
-              const benchZone = firstBenchRootZone(draft, playerId);
-              const benchRoot = benchZone?.find((c) => !c.attachedTo) || null;
-              const toHand = eff.moveEnergyOnKo.to === 'opponentHand';
-              const dest = toHand ? draft.players[playerId]?.zones?.hand : benchZone;
-              if (energy && dest) {
-                attackerZone.splice(attackerZone.indexOf(energy), 1);
-                energy.attachedTo = toHand ? null : benchRoot?.instanceId ?? null;
-                dest.push(energy);
-                events.push({
-                  type: 'cardMoved',
-                  instanceId: energy.instanceId,
-                  from: 'inPlay',
-                  to: toHand ? 'hand' : 'bench',
-                  playerId,
-                });
-              }
-            }
-            if (eff.discardTool && eff.tool) {
-              discardCardFromPlayerZone(
-                draft,
-                eff.tool.instanceId,
-                defenderPlayerId
-              );
-            }
-          }
 
-          // Thorns via the trigger reader: a suppressed holder contributes
-          // nothing, and an Active-Spot-only wording is inert off the Active
-          // (the defender here is the opponent's Active, so isActive: true).
-          const thorns = parseOnDamageAbilities(defender, {
-            ...abilitySideContext(draft, defenderPlayerId),
-            isActive: true,
-          });
-          if (thorns?.count > 0 && (!thorns.koOnly || defenderKnockedOut)) {
-            thornsDamage += thorns.count * 10;
-          }
-
-          if (thornsDamage > 0) {
-            attacker.damage = (attacker.damage || 0) + thornsDamage;
-            events.push({
-              type: 'damageUpdated',
-              instanceId: attacker.instanceId,
-              damage: attacker.damage,
-              dealt: thornsDamage,
-              reason: 'thorns',
-            });
-            const atkKoHp = cardEffectiveHp(draft, attacker, playerId);
-            if (atkKoHp > 0 && attacker.damage >= atkKoHp) {
-              handleKnockout(draft, {
-                victimPlayerId: playerId,
-                attackerPlayerId: defenderPlayerId,
-                victim: attacker,
-                events,
-                byAttack: true,
-                activeRng,
-              });
-            }
-          }
-
-          // "… the Attacking Pokémon is now Poisoned" (Qwilfish, Numel, …): after thorns, so
-          // an Attacker the thorns Knocked Out is no longer in the Active Spot to receive it.
-          const onDamageStatus = parseOnDamageStatus(defender, {
-            ...abilitySideContext(draft, defenderPlayerId),
-            isActive: true,
-          });
-          const atkRef = onDamageStatus ? findCard(draft, attacker.instanceId) : null;
-          if (atkRef?.zoneId === 'active') {
-            let lands = true;
-            if (onDamageStatus.coin) {
-              const face = flipCoin(activeRng);
-              events.push({ type: 'coinFlipped', playerId: defenderPlayerId, face, source: onDamageStatus.source });
-              lands = face === 'heads';
-            }
-            for (const cond of lands ? onDamageStatus.conditions : []) {
-              if (addCondition(atkRef.card, cond)) events.push(conditionsUpdatedEvent(atkRef.card, cond));
-            }
-          }
-
-          applyRetaliation(draft, {
-            markers: retaliations,
-            dealt: dmgDealt,
-            striker: defender,
-            strikerView: defenderView,
-            strikerPlayerId: defenderPlayerId,
-            attacker,
-            attackerPlayerId: playerId,
-            events,
-          });
-        }
-      }
 
       // The attack's chosen costs are paid now that damage has been placed
       // (design 075 slice 5, rulings 2423/2385/2002). Ids no longer attached
       // (the attacker was Knocked Out by a Tool's counters) are skipped.
+      }
+
       payDeferredAttackCosts(draft, { playerId, ctx: { ...ctx, deferredCostMoves }, activeRng, events });
 
       // Recoil: printed damage the attack deals to its own Pokémon (plus a
@@ -1702,6 +1542,211 @@ export function grantPrizeOnKoBonus(draft, { playerId, attack, events, paid }) {
  * GX flag, attach-afterwards effects, and the checkup / turn hand-off. Split out so an
  * `attackSteps` suspension can resume into it (design 030). `tail` is plain JSON.
  */
+
+/**
+ * The defender's on-damage triggers — reactive Tools (Rocky Helmet, Handheld
+ * Fan), Thorns and retaliation markers — resolve AFTER the attack's own effect
+ * steps (design 075 slice 9, rulings 2091, 2160, 587): an effect that moved or
+ * healed either Pokémon first changes what the triggers see.
+ */
+export function runDefenderOnDamageTriggers(
+  draft,
+  { attacker, defender, defenderPlayerId, attackerPlayerId, dmgDealt, activeRng, events }
+) {
+  if (!(dmgDealt > 0) || !attacker || !defender) return;
+  // An attacker the attack's own effect shuffled away is gone: triggers that
+  // name the Attacking Pokémon find nothing (Aqua Return vs Handheld Fan, 2091).
+  const atkRef = findCard(draft, attacker.instanceId);
+  if (!atkRef || atkRef.zoneId !== 'active') return;
+  const defRef = findCard(draft, defender.instanceId);
+  if (!defRef || defRef.zoneId !== 'active') return;
+  const defenderZoneCards = draft.players[defenderPlayerId]?.zones?.active || [];
+  const defenderView = inPlayView(draft, defender);
+  const attackerView = inPlayView(draft, attacker);
+  const koHp = cardEffectiveHp(draft, defender, defenderPlayerId);
+  // The Knockout queue confirms the KO right after this pass (slice 9), so a
+  // lethality read here stands in for "was Knocked Out" (heals included, 587).
+  const defenderKnockedOut = koHp > 0 && (defender.damage || 0) >= koHp;
+
+  let thornsDamage = 0;
+  const reactiveTools = (phase) =>
+    attachedToolOnDamageEffects(defender, defenderZoneCards, {
+      stadium: draft.stadium,
+      isActive: true,
+      phase,
+      attacker: attackerView,
+      damage: dmgDealt,
+    });
+  const reactiveToolEffects = reactiveTools('damage');
+  const koCounterToolEffects = reactiveTools('ko').filter((eff) => eff.damageAttacker > 0);
+  const toolEffects = defenderKnockedOut
+    ? [...reactiveToolEffects, ...koCounterToolEffects]
+    : reactiveToolEffects;
+  for (const eff of toolEffects) {
+    if (eff.damageAttacker > 0) {
+      thornsDamage += eff.damageAttacker * 10;
+    }
+    if (eff.draw > 0) {
+      const defPlayer = draft.players[defenderPlayerId];
+      if (defPlayer?.zones?.deck && defPlayer?.zones?.hand) {
+        for (let d = 0; d < eff.draw && defPlayer.zones.deck.length > 0; d++) {
+          defPlayer.zones.hand.push(defPlayer.zones.deck.pop());
+        }
+        events.push({
+          type: 'cardsDrawn',
+          playerId: defenderPlayerId,
+          count: eff.draw,
+          source: eff.tool?.name || 'Tool',
+        });
+      }
+    }
+    if (eff.drawUntil > 0) {
+      const defPlayer = draft.players[defenderPlayerId];
+      const hand = defPlayer?.zones?.hand || [];
+      const need = Math.max(0, eff.drawUntil - hand.length);
+      const drawn = (defPlayer?.zones?.deck || []).splice(
+        0,
+        Math.min(need, defPlayer?.zones?.deck?.length || 0)
+      );
+      hand.push(...drawn);
+      if (drawn.length) {
+        events.push({
+          type: 'cardsDrawn',
+          playerId: defenderPlayerId,
+          count: drawn.length,
+          source: eff.tool?.name || 'Tool',
+        });
+      }
+    }
+    // Team Rocket's Hypnotizer: the Attacking Pokémon is now Asleep.
+    if (eff.statusAttacker && attacker) {
+      addCondition(attacker, eff.statusAttacker);
+      events.push({
+        type: 'statusApplied',
+        playerId: attackerPlayerId,
+        instanceId: attacker.instanceId,
+        condition: eff.statusAttacker,
+      });
+    }
+    // Handheld Fan / Rugged Helmet move an Energy off the Attacking Pokémon.
+    if (eff.moveEnergyOnKo?.from === 'attacker' && attacker) {
+      const attackerZone = draft.players[attackerPlayerId]?.zones?.active || [];
+      const energy = attackerZone.find(
+        (c) => c.attachedTo === attacker.instanceId && isEnergy(c)
+      );
+      const benchZone = firstBenchRootZone(draft, attackerPlayerId);
+      const benchRoot = benchZone?.find((c) => !c.attachedTo) || null;
+      const toHand = eff.moveEnergyOnKo.to === 'opponentHand';
+      const dest = toHand ? draft.players[attackerPlayerId]?.zones?.hand : benchZone;
+      if (energy && dest) {
+        attackerZone.splice(attackerZone.indexOf(energy), 1);
+        energy.attachedTo = toHand ? null : benchRoot?.instanceId ?? null;
+        dest.push(energy);
+        events.push({
+          type: 'cardMoved',
+          instanceId: energy.instanceId,
+          from: 'inPlay',
+          to: toHand ? 'hand' : 'bench',
+          playerId: attackerPlayerId,
+        });
+      }
+    }
+    if (eff.discardTool && eff.tool) {
+      discardCardFromPlayerZone(draft, eff.tool.instanceId, defenderPlayerId);
+    }
+  }
+
+  // Thorns via the trigger reader: a suppressed holder contributes nothing, and
+  // an Active-Spot-only wording is inert off the Active.
+  const thorns = parseOnDamageAbilities(defender, {
+    ...abilitySideContext(draft, defenderPlayerId),
+    isActive: true,
+  });
+  if (thorns?.count > 0 && (!thorns.koOnly || defenderKnockedOut)) {
+    thornsDamage += thorns.count * 10;
+  }
+
+  if (thornsDamage > 0) {
+    attacker.damage = (attacker.damage || 0) + thornsDamage;
+    events.push({
+      type: 'damageUpdated',
+      instanceId: attacker.instanceId,
+      damage: attacker.damage,
+      dealt: thornsDamage,
+      reason: 'thorns',
+    });
+    const atkKoHp = cardEffectiveHp(draft, attacker, attackerPlayerId);
+    if (atkKoHp > 0 && attacker.damage >= atkKoHp) {
+      handleKnockout(draft, {
+        victimPlayerId: attackerPlayerId,
+        attackerPlayerId: defenderPlayerId,
+        victim: attacker,
+        events,
+        byAttack: true,
+        activeRng,
+      });
+    }
+  }
+
+  // "… the Attacking Pokémon is now Poisoned" (Qwilfish, Numel, …): after thorns, so
+  // an Attacker the thorns Knocked Out is no longer in the Active Spot to receive it.
+  const onDamageStatus = parseOnDamageStatus(defender, {
+    ...abilitySideContext(draft, defenderPlayerId),
+    isActive: true,
+  });
+  const statusRef = onDamageStatus ? findCard(draft, attacker.instanceId) : null;
+  if (statusRef?.zoneId === 'active') {
+    let lands = true;
+    if (onDamageStatus.coin) {
+      const face = flipCoin(activeRng);
+      events.push({ type: 'coinFlipped', playerId: defenderPlayerId, face, source: onDamageStatus.source });
+      lands = face === 'heads';
+    }
+    for (const cond of lands ? onDamageStatus.conditions : []) {
+      if (addCondition(statusRef.card, cond)) events.push(conditionsUpdatedEvent(statusRef.card, cond));
+    }
+  }
+
+  applyRetaliation(draft, {
+    markers: activeAttackMarkers(draft, defenderPlayerId, defender).filter((m) => m.kind === 'retaliate'),
+    dealt: dmgDealt,
+    striker: defender,
+    strikerView: defenderView,
+    strikerPlayerId: defenderPlayerId,
+    attacker,
+    attackerPlayerId: attackerPlayerId,
+    events,
+  });
+}
+
+/**
+ * Resolves the Knockouts the attack's damage queued (design 075 slice 9): the
+ * attack's own effects finish first — an effect can devolve the victim to hand
+ * (Golurk V Rewind Beam, 1925) or heal it below lethal — then each queued
+ * victim is re-checked before it is actually Knocked Out.
+ */
+export function resolvePendingAttackKos(draft, { activeRng = null, events }) {
+  const queue = draft.__pendingAttackKos;
+  if (!Array.isArray(queue) || queue.length === 0) return;
+  draft.__pendingAttackKos = [];
+  for (const entry of queue) {
+    if (isGameConcluded(draft)) return;
+    const ref = findCard(draft, entry.victimId);
+    if (!ref || (ref.zoneId !== 'active' && ref.zoneId !== 'bench')) continue;
+    const koHp = cardEffectiveHp(draft, ref.card, entry.victimPlayerId);
+    if (!(koHp > 0 && (ref.card.damage || 0) >= koHp)) continue;
+    handleKnockout(draft, {
+      victimPlayerId: entry.victimPlayerId,
+      attackerPlayerId: entry.attackerPlayerId,
+      victim: ref.card,
+      events,
+      byAttack: true,
+      byDamage: entry.byDamage !== false,
+      activeRng,
+    });
+  }
+}
+
 export function finishAttackTail(draft, { tail, activeRng, events }) {
       const {
         playerId,
@@ -1840,6 +1885,26 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
             });
           }
         }
+      }
+
+      // Design 075 slice 9: the defender's on-damage triggers resolve after the
+      // attack's own effect steps, then the queued Knockouts settle (rulings
+      // 1925, 2091, 587, 2160) — before the turn ends.
+      const defenderCard =
+        tail.defenderId != null ? findCard(draft, tail.defenderId)?.card : null;
+      if (defenderCard && dmgDealt > 0 && !isGameConcluded(draft) && !draft.pendingChoice) {
+        runDefenderOnDamageTriggers(draft, {
+          attacker,
+          defender: defenderCard,
+          defenderPlayerId,
+          attackerPlayerId: playerId,
+          dmgDealt,
+          activeRng,
+          events,
+        });
+      }
+      if (!isGameConcluded(draft) && !draft.pendingChoice) {
+        resolvePendingAttackKos(draft, { activeRng, events });
       }
 
       // A3: a chosen-target Knock Out applied above pays here (the resume path pays its own).

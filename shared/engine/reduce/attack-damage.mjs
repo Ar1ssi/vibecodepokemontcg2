@@ -270,7 +270,7 @@ export function damageBenchedPokemon(
   });
 
   if (koHp > 0 && victim.damage >= koHp) {
-    handleKnockout(draft, {
+    queueOrSettleKnockout(draft, {
       victimPlayerId,
       attackerPlayerId,
       victim,
@@ -493,6 +493,27 @@ export function distributedPrompt(attackName, clause, left) {
     : `${attackName}: Choose a Pokémon to take ${clause.amount} damage (${left} left)`;
 }
 
+
+/**
+ * Knockouts an attack's damage causes are QUEUED while the attack's effect
+ * phase runs (design 075 slice 9, ruling 1925): the attack's own effects
+ * finish first, then resolvePendingAttackKos re-checks each victim. Outside
+ * the effect phase the knockout settles immediately.
+ */
+export function queueOrSettleKnockout(draft, ko) {
+  if (draft.__attackEffectPhase) {
+    if (!Array.isArray(draft.__pendingAttackKos)) draft.__pendingAttackKos = [];
+    draft.__pendingAttackKos.push({
+      victimPlayerId: ko.victimPlayerId,
+      attackerPlayerId: ko.attackerPlayerId,
+      victimId: ko.victim.instanceId,
+      byDamage: ko.byDamage !== false,
+    });
+    return;
+  }
+  handleKnockout(draft, ko);
+}
+
 /** Whose Pokémon a chosen-target clause hits: the opponent's, or (`side: 'own'`) the attacker's. */
 export const targetPlayerOf = (clause, attackerPlayerId, defenderPlayerId) =>
   clause?.side === 'own' ? attackerPlayerId : defenderPlayerId;
@@ -543,7 +564,7 @@ function applyFlatDamageToTarget(
   });
   const koHp = cardEffectiveHp(draft, victim, ref.playerId);
   if (koHp > 0 && victim.damage >= koHp) {
-    handleKnockout(draft, {
+    queueOrSettleKnockout(draft, {
       victimPlayerId: ref.playerId,
       attackerPlayerId,
       victim,

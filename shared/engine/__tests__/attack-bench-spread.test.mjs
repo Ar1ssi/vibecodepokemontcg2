@@ -55,7 +55,18 @@ test('attack: "(both yours and your opponent\'s)" spread hits both Benches (I100
 });
 
 test('attack: self-recoil that Knocks Out an own Benched Pokémon discards it (I100)', () => {
-  const res = attackWith('This attack also does 30 damage to each of your Benched Pokémon.', { ownBenchHp: 30 });
+  const suspended = attackWith('This attack also does 30 damage to each of your Benched Pokémon.', { ownBenchHp: 30 });
+  // Design 075 slice 9 (ruling 1925): the own-bench Knockout is queued while
+  // the attack is suspended and settles when the attack finishes.
+  assert.ok(suspended.state.pendingChoice, 'the target picker holds the attack open');
+  assert.deepEqual(suspended.state.players.p1.zones.bench.map((c) => c.name), ['Own Bench A', 'Own Bench B']);
+  const target = suspended.state.players.p2.zones.bench.find((c) => c.name === 'Opp Bench A');
+  const res = applyCommand(
+    suspended.state,
+    { type: 'resolveChoice', payload: { choiceId: suspended.state.pendingChoice.choiceId, selection: [target.instanceId] }, playerId: 'p1' },
+    createRng(5)
+  );
+  assert.equal(res.error, null);
   const p1 = res.state.players.p1;
   assert.deepEqual(p1.zones.bench.map((c) => c.name), ['Own Bench B']);
   assert.ok(p1.zones.discard.some((c) => c.name === 'Own Bench A'));
