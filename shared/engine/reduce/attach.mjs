@@ -21,6 +21,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { topPokemonCard, resetOnEvolve } from '../rules/evolved-pokemon.mjs';
+import { parseStadiumBenchDamageOnPlay, stadiumBenchDamageApplies } from '../rules/stadium-effects.mjs';
 import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import { removeCondition, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext } from './shared.mjs';
@@ -166,6 +167,23 @@ export function resumeGrowthAttach(draft, { selection, resumeToken, events }) {
     (c) => wanted.has(c.instanceId) && isEnergy(c)
   );
   for (const card of chosen) attachToRoot(player, card, host, events);
+}
+
+/**
+ * Risky Ruins (design 075 slice 12): "Whenever any player puts a Basic non-{D} Pokémon
+ * onto their Bench during their turn, place 2 damage counters on that Pokémon." Every
+ * bench-play path calls this once the card is on the Bench.
+ */
+export function applyBenchPlayStadium(draft, { card, playerId, events }) {
+  if (!card || !isPokemon(card) || card.attachedTo) return;
+  const stadium = draft.stadium?.card || draft.stadium;
+  const amount = stadiumBenchDamageApplies(card, stadium);
+  if (!amount) return;
+  card.damage = (card.damage || 0) + amount * 10;
+  events.push({ type: 'damageCountersPlaced', instanceId: card.instanceId, count: amount, playerId, reason: 'stadium-bench-play' });
+  events.push({ type: 'damageUpdated', instanceId: card.instanceId, damage: card.damage });
+  const victimPlayerId = playerId;
+  events.push({ type: 'damageCountersPlaced', instanceId: card.instanceId, victimPlayerId, attackerPlayerId: playerId, damage: card.damage });
 }
 
 export function attachCardCommand({ draft, payload, playerId, activeRng, events }) {

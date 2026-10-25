@@ -12,6 +12,7 @@ import {
 import { attachedTrainerDamageReduction } from '../rules/legacy-attached-trainer.mjs';
 import { applyLegacyDamageModifiers } from '../rules/legacy-power-wording.mjs';
 import { countUnit, normalizeUnit } from '../rules/scaling-count.mjs';
+import { stadiumPreventsBenchEffectsFor, stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
 import { prizesTakenBy } from '../formats.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { evaluateToolKoPrevention, isExCard, isTeraCard } from '../rules/tool-combat.mjs';
@@ -60,6 +61,12 @@ export function damageBenchedPokemon(
   }
 ) {
   if (dealt <= 0) return;
+
+  // Sky Pillar (design 075 slice 12): no attack effect — damage included — lands on
+  // Benched Pokémon. Battle Cage lets attack damage through (only counters are blocked).
+  const benchStadium = draft.stadium?.card || draft.stadium || null;
+  if (stadiumPreventsBenchEffectsFor(benchStadium)) return;
+  if (countersPlaced && stadiumBlocksBenchCountersFor(benchStadium)) return;
 
   // Transparent Walls gym2-125: "prevent all damage from attacks done to your Benched Pokémon"
   // until the end of the opponent's next turn (counters an attack places are not damage).

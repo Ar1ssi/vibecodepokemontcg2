@@ -37,7 +37,7 @@ import {
 } from '../rules/attack-markers.mjs';
 import { hasSpecialEnergyEffectShield } from '../rules/special-energy-parse.mjs';
 import { runSpecialEnergyTriggers } from '../effects/special-energy.mjs';
-import { stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
+import { stadiumBlocksHealing , stadiumBlocksStatusApplicationFor,} from '../rules/stadium-effects.mjs';
 import { addCondition, hasCondition, parseConditionCounters } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock, parseAttackEnergyDiscard } from '../rules/attack-effects.mjs';
 import { parseAttackStatusBranches, statusesFromBranches } from '../rules/attack-status.mjs';
@@ -1043,6 +1043,17 @@ export function resolveAttackEffectPhase(draft, ctx) {
           const severe = parseConditionCounters(attack?.text);
           for (const cond of defenderConditions) {
             if (markersBlockCondition(defMarkers, cond)) continue;
+            // Festival Grounds (design 075 slice 12): an Energy-attached defender can't
+            // be affected by Special Conditions.
+            if (
+              stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                defRef.card,
+                draft.players[defRef.playerId]?.zones?.[defRef.zoneId] || []
+              )
+            ) {
+              continue;
+            }
             addCondition(defRef.card, cond, severe?.condition === cond ? { counters: severe.counters } : {});
             events.push(conditionsUpdatedEvent(defRef.card, cond));
           }

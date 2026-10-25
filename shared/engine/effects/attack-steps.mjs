@@ -23,7 +23,8 @@ import {
   listConditions,
   removeCondition,
 } from '../rules/special-conditions.mjs';
-import { effectiveHp, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
+import { effectiveHp, stadiumBlocksHealing, stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
+import { benchLimitFor } from '../rules/bench-limit.mjs';
 import {
   isExCard,
   isGxCard,
@@ -51,7 +52,6 @@ import { abilityEffectPrevention } from '../rules/ability-effects.mjs';
 import { evolvedView } from '../rules/evolved-pokemon.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
 import {
-  BENCH_LIMIT,
   activeOf,
   attachTo,
   attachedCards,
@@ -1155,8 +1155,9 @@ function attachFromZone(ctx) {
 
 // ── Bench placement / recovery ──────────────────────────────────────────────
 
-function benchSpace(player) {
-  return Math.max(0, BENCH_LIMIT - benchRootsOf(player).length);
+function benchSpace(draft, player) {
+  // benchLimitFor reads the in-play Stadium (design 075 slice 12).
+  return Math.max(0, benchLimitFor(draft, player.playerId) - benchRootsOf(player).length);
 }
 
 function putOnBench(player, cards, from, events) {
@@ -1168,14 +1169,14 @@ function atkBenchFromDeckTop(ctx) {
   const deck = player.zones.deck;
   const viewed = deck.slice(0, Math.min(step.look || 1, deck.length));
   if (ctx.selection) {
-    const picked = pickById(viewed, ctx.selection).slice(0, benchSpace(player));
+    const picked = pickById(viewed, ctx.selection).slice(0, benchSpace(ctx.draft, player));
     putOnBench(player, picked, 'deck', ctx.events);
     shuffleOwnDeck(player, ctx);
     return null;
   }
   if (viewed.length === 0) return skip(ctx, 'empty_deck');
   const basics = viewed.filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
-  const space = benchSpace(player);
+  const space = benchSpace(ctx.draft, player);
   ctx.events.push({ type: 'cardsLookedAt', playerId: player.playerId, count: viewed.length });
   if (basics.length === 0 || space === 0) {
     shuffleOwnDeck(player, ctx);
@@ -1240,7 +1241,7 @@ function atkBenchFromDiscard(ctx) {
         : step.basic
           ? 'Basic Pokémon'
           : 'Pokémon';
-  const space = benchSpace(player);
+  const space = benchSpace(ctx.draft, player);
   const place = (picked) => {
     putOnBench(player, picked, 'discard', ctx.events);
     attachPlacedBenchEnergy(ctx, picked);
@@ -1431,7 +1432,7 @@ function applyRevealAction(ctx, cards) {
 // included), and a Bench placement is capped by the room on the opponent's Bench.
 function revealPickRange(ctx, matching) {
   const { opponent, step } = ctx;
-  const room = step.then.action === 'bench' ? benchSpace(opponent) : Infinity;
+  const room = step.then.action === 'bench' ? benchSpace(ctx.draft, opponent) : Infinity;
   if (step.then.count === 'any') return { min: 0, max: Math.min(matching.length, room) };
   if (step.then.count === 'all') return { min: Math.min(matching.length, room), max: Math.min(matching.length, room) };
   const n = Math.min(step.then.count, matching.length, room);
@@ -1821,6 +1822,21 @@ function returnSelfToDeckAbility(ctx) {
 // ── damage counters / Knock Out ─────────────────────────────────────────────
 
 function placeCounters(ctx, card, victimPlayerId, amount) {
+  // Battle Cage (design 075 slice 12): effect-placed counters on Benched Pokémon are
+  // prevented (damage from attacks is still taken).
+  if (
+    victimPlayerId === ctx.opponent?.playerId &&
+    (ctx.opponent?.zones?.bench || []).some((c) => c.instanceId === card.instanceId) &&
+    stadiumBlocksBenchCountersFor(ctx.draft?.stadium?.card || ctx.draft?.stadium)
+  ) {
+    ctx.events.push({
+      type: 'damagePrevented',
+      instanceId: card.instanceId,
+      attackName: attackName(ctx),
+      reason: 'stadium-bench-counters',
+    });
+    return false;
+  }
   // Mist/Rocky/Wash/Wonder Energy: counters an opponent's attack places are an effect
   // of that attack, not damage, so the effect shield stops them per target.
   if (victimPlayerId === ctx.opponent?.playerId && attackEffectShielded(ctx, ctx.opponent, card)) {

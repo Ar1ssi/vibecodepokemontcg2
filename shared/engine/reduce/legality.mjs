@@ -5,6 +5,7 @@
  */
 
 import { findCard, attachmentHostId } from '../state.mjs';
+import { benchLimitFor } from '../rules/bench-limit.mjs';
 import { prizesTakenBy } from '../formats.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
@@ -756,11 +757,12 @@ export function validateLegality(state, command) {
         }
       }
 
-      // Bench limit validation (Edge Case 9: bench full)
+      // Bench limit validation (Edge Case 9: bench full) — Stadium limits read via
+      // benchLimitFor (design 075 slice 12: Sky Field 8, Area Zero 8 with Tera, Collapsed 4).
       if (payload.to === 'bench' && payload.from !== 'bench') {
         const bench = player.zones?.bench || [];
         const benchPokemonCount = bench.filter((c) => !c.attachedTo).length;
-        if (benchPokemonCount >= 5) {
+        if (benchPokemonCount >= benchLimitFor(state, playerId)) {
           return { allowed: false, reason: 'bench_full' };
         }
       }
@@ -1559,7 +1561,7 @@ export function validateLegality(state, command) {
         if (opt?.kind === 'search-bench') {
           const bench = player.zones?.bench || [];
           const benchPokemonCount = bench.filter((c) => !c.attachedTo).length;
-          if (benchPokemonCount >= 5) {
+          if (benchPokemonCount >= benchLimitFor(state, playerId)) {
             return { allowed: false, reason: 'bench_full' };
           }
         }

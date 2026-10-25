@@ -18,6 +18,8 @@ import {
   hasSpecialEnergyFreeRetreat, getSpecialEnergyRetreatReduction,
 } from '../rules/special-energy-parse.mjs';
 import { getStadiumRetreatCost, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
+import { toolRetreatDeltaFor } from '../rules/tool-conditions.mjs';
+import { attachedTools } from '../rules/ability-executors.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
 import {

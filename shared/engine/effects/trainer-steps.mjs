@@ -22,7 +22,9 @@ import {
   hasAnyCondition,
 } from '../rules/special-conditions.mjs';
 import { clearAttackMarkers, healLocked } from '../rules/attack-markers.mjs';
-import { stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
+import { stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
+import { benchLimitFor } from '../rules/bench-limit.mjs';
+import { stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
 import {
   evolvedView,
   topPokemonCard as topOfStack,
@@ -61,7 +63,7 @@ import {
   tmAttachAllowed,
 } from '../rules/tool-attacks.mjs';
 
-export const BENCH_LIMIT = 5;
+export const BENCH_LIMIT = 5; // default limit; live reads go through benchLimitFor
 
 // ── card and zone helpers ────────────────────────────────────────────────
 
@@ -753,7 +755,8 @@ function lookAtDeckEnd(ctx, fromBottom) {
       max: count,
     });
   }
-  const benchFull = step.destination === 'bench' && benchRootsOf(player).length >= BENCH_LIMIT;
+  const benchFull =
+    step.destination === 'bench' && benchRootsOf(player).length >= benchLimitFor(ctx.draft, player.playerId);
   const matches = benchFull
     ? []
     : viewed.filter((card) =>
@@ -1363,13 +1366,23 @@ function damageCounters(ctx) {
     });
     return true;
   };
+  // Battle Cage (design 075 slice 12): effect-placed counters on Benched Pokémon are
+  // prevented (damage from attacks is still taken, so only this counter path is gated).
+  const benchCountersBlocked = stadiumBlocksBenchCountersFor(
+    ctx.draft?.stadium?.card || ctx.draft?.stadium
+  );
   const targets = (
     /this pokémon|^self$/.test(step.target || '')
       ? [rootsOf(side).find((c) => c.instanceId === ctx.sourceCard?.instanceId)].filter(Boolean)
       : /active/i.test(step.target || '')
         ? [activeOf(side)].filter(Boolean)
         : rootsOf(side)
-  ).filter((root) => !shieldBlocks(root) && !effectShieldBlocks(ctx, side, root));
+  ).filter(
+    (root) =>
+      !shieldBlocks(root) &&
+      !effectShieldBlocks(ctx, side, root) &&
+      !(benchCountersBlocked && zoneIdOf(side, root) === 'bench')
+  );
 
   const apply = (card) => {
     card.damage = (card.damage || 0) + amount;
@@ -1518,7 +1531,8 @@ function fossilItem(ctx) {
   const { player, step, sourceCard } = ctx;
   const card = (player.zones.board || []).find((c) => c.instanceId === sourceCard?.instanceId);
   if (!card) return skip(ctx, 'card_not_on_board');
-  if (benchRootsOf(player).length >= BENCH_LIMIT) return skip(ctx, 'bench_full');
+  if (benchRootsOf(player).length >= benchLimitFor(ctx.draft, player.playerId))
+    return skip(ctx, 'bench_full');
   removeFromZones(player, card);
   becomeFossilPokemon(card, { hp: step.hp, turnNumber: ctx.draft?.turn?.number ?? null });
   player.zones.bench.push(card);
@@ -1676,7 +1690,7 @@ function revealOpponentDeckBench(ctx) {
   const deck = opponent.zones.deck;
   const revealed = deck.slice(0, Math.min(step.count || 5, deck.length));
   const basics = revealed.filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
-  const slots = Math.max(0, BENCH_LIMIT - benchRootsOf(opponent).length);
+  const slots = Math.max(0, benchLimitFor(ctx.draft, opponent.playerId) - benchRootsOf(opponent).length);
 
   const finish = () => {
     if (ctx.activeRng) shuffleInPlace(ctx.activeRng, deck);
@@ -2620,7 +2634,8 @@ function reviveFromDiscard(ctx) {
   const { player, opponent, step } = ctx;
   const side = step.side === 'opponent' ? opponent : player;
   if (!side) return skip(ctx, 'no_opponent');
-  if (benchRootsOf(side).length >= BENCH_LIMIT) return skip(ctx, 'bench_full');
+  if (benchRootsOf(side).length >= benchLimitFor(ctx.draft, side.playerId))
+    return skip(ctx, 'bench_full');
   const basics = (side.zones.discard || []).filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
   if (ctx.selection) {
     const card = basics.find((c) => c.instanceId === ctx.selection[0]);
@@ -2862,7 +2877,7 @@ function opponentHandToBenchBasic(ctx) {
   const { opponent, step } = ctx;
   if (!opponent) return skip(ctx, 'no_opponent');
   const basics = (opponent.zones.hand || []).filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
-  const space = Math.max(0, BENCH_LIMIT - benchRootsOf(opponent).length);
+  const space = Math.max(0, benchLimitFor(ctx.draft, opponent.playerId) - benchRootsOf(opponent).length);
 
   if (ctx.selection) {
     const picks = pickById(basics, ctx.selection).slice(0, space);
@@ -3641,7 +3656,8 @@ function selfBenchPlacementAbility(ctx) {
     (c) => c.instanceId === sourceCard?.instanceId
   );
   if (!card) return skip(ctx, 'card_not_in_hand');
-  if (benchRootsOf(player).length >= BENCH_LIMIT) return skip(ctx, 'bench_full');
+  if (benchRootsOf(player).length >= benchLimitFor(ctx.draft, player.playerId))
+    return skip(ctx, 'bench_full');
   if (step.condition === 'morePrizes' && !morePrizesThanOpponent(ctx)) {
     return skip(ctx, 'condition_unmet');
   }
@@ -4721,7 +4737,8 @@ function opponentDiscardFromHand(ctx) {
 function putHandBasicAsActive(ctx) {
   const { player } = ctx;
   const active = activeOf(player);
-  if (!active || benchRootsOf(player).length >= BENCH_LIMIT) return skip(ctx, 'bench_full');
+  if (!active || benchRootsOf(player).length >= benchLimitFor(ctx.draft, player.playerId))
+    return skip(ctx, 'bench_full');
   const basics = (player.zones.hand || []).filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
   const apply = (card) => {
     removeFromZones(player, card);

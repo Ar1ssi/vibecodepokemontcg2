@@ -354,6 +354,18 @@ export function handleKnockout(
   // "can't take any Prize cards for it" victim stays at 0 even for +1 clauses).
   const basePrizes = prizeCount;
 
+  // Black Market Prism Star (TEU 134, design 075 slice 12): "Whenever any player's
+  // Darkness Pokémon Knock Out an opponent's Active Pokémon, that player takes 1
+  // fewer Prize card."
+  if (wasActive && koByOpponentAttack && basePrizes > 0 && attackerActive) {
+    const bm = draft.stadium?.card || draft.stadium;
+    if (/black market/.test(String(bm?.name || '').toLowerCase())) {
+      const atkView = inPlayView(draft, attackerActive);
+      const types = (atkView?.types || []).map((t) => String(t).toLowerCase());
+      if (types.includes('darkness')) prizeCount = Math.max(0, prizeCount - 1);
+    }
+  }
+
   // Attacker-side on-KO Prize clause (Beast Bringer): the Tool sits on the attacker,
   // so the victim-side scan above never sees it. The printed clause needs the
   // opponent's Active to be Knocked Out by the holder's own attack (I138).

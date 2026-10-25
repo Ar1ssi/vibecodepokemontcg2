@@ -6,6 +6,7 @@
 import {
   effectiveHp,
   stadiumNullifiesWeakness,
+  stadiumPreventsActiveDamageFor,
   isStadiumWeaknessTimesTwo,
   stadiumIgnoresResistance,
   getStadiumTypeDamageReduction,
@@ -340,6 +341,17 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       0,
       finalDamage - (prevention.reduce || 0) * 10 - (prevention.reduceHp || 0)
     );
+  }
+  // Design 075 slice 12: a stadium that prevents the damage outright
+  // (Neutralization Zone: non-Rule-Box defender vs an opponent's ex/V attacker).
+  if (
+    !prevented &&
+    finalDamage > 0 &&
+    defenderIsActive &&
+    stadiumPreventsActiveDamageFor(stadiumCard, { attacker, defender })
+  ) {
+    prevented = true;
+    finalDamage = 0;
   }
   // Deflector: the damage the Pokémon takes, halved and rounded down to the nearest 10.
   if (defenderEffects.some((m) => m.kind === 'incomingHalve')) finalDamage = Math.floor(finalDamage / 20) * 10;

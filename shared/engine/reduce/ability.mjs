@@ -4,7 +4,8 @@
  * the public entry.
  */
 
-import { findCard, attachmentHostId } from '../state.mjs';
+import { findCard, attachmentHostId } from '../state.mjs';
+import { benchLimitFor } from '../rules/bench-limit.mjs';
 import { isBasicPokemon, isPokemon } from '../cards.mjs';
 import { shuffleInPlace } from '../rng.mjs';
 import { executeAbility, resolveAbilitySteps } from '../effects/ability.mjs';

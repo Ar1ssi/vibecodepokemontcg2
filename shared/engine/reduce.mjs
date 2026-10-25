@@ -12,6 +12,7 @@ import {
   createGameState,
 } from './state.mjs';
 import { dropLeftPlayEffects } from './rules/ability-effects.mjs';
+import { settleStadiumTails } from './reduce/board.mjs';
 import { continueTurnEnd, turnOrderFrom } from './reduce/turn.mjs';
 import { validateCommandShape } from './commands.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
@@ -468,6 +469,8 @@ export function applyCommand(state, command, rng = null) {
     dropLeftPlayEffects(player, inPlayIds);
   }
   settleFossilCards(draft);
+  // Design 075 slice 12: Festival Grounds recovery + bench overflow settlement.
+  settleStadiumTails(draft, { events });
   delete draft.__attackEffectPhase;
   delete draft.__attackLostZoneKnockouts;
   // A suspended attack's queued Knockouts survive until it resumes (slice 9).

@@ -28,10 +28,10 @@ import { isEnergy } from '../cards.mjs';
 import { discardCardToPlayerZone, findCard } from '../state.mjs';
 import { shuffleInPlace } from '../rng.mjs';
 import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
+import { benchLimitFor } from '../rules/bench-limit.mjs';
 
 const SPECIAL_ENERGY_EFFECT = 'specialEnergy';
-// Same value as trainer-steps BENCH_LIMIT; importing it would close an import cycle.
-const BENCH_LIMIT = 5;
+// Design 075 slice 12: the bench limit reads the in-play Stadium via bench-limit.mjs.
 
 /** Deterministic PendingChoice (Invariant 6) — inlined to avoid an effects cycle. */
 function makeChoice({ player, prompt, options, min, max, resumeToken, stateVersion = 0, stepIndex = 0 }) {
@@ -134,7 +134,7 @@ function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn 
 
 function benchSpace(draft, playerId) {
   const roots = zoneOf(draft, playerId, 'bench').filter((c) => c && !c.attachedTo);
-  return Math.max(0, BENCH_LIMIT - roots.length);
+  return Math.max(0, benchLimitFor(draft, playerId) - roots.length);
 }
 
 /** "Then, shuffle your deck." — every on-attach search ends with it (audit SE10). */

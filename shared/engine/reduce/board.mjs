@@ -12,8 +12,14 @@ import { discardCurrentStadium } from '../effects/trainer.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
 import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
 import { resolveSpecialEnergyDiscard } from '../effects/special-energy.mjs';
-import { addCondition, removeCondition, clearConditions } from '../rules/special-conditions.mjs';
+import { addCondition, removeCondition, clearConditions, hasAnyCondition } from '../rules/special-conditions.mjs';
 import { inPlayView, conditionsUpdatedEvent } from './shared.mjs';
+import { applyBenchPlayStadium } from './attach.mjs';
+import { createPendingChoice } from '../effects/executor.mjs';
+import { benchLimitFor } from '../rules/bench-limit.mjs';
+import {
+  isStadiumStatusImmunity,
+} from '../rules/stadium-effects.mjs';
 
 /**
  * Design 012: `faceDown` only means something on the board. Every path that takes a card off
@@ -122,6 +128,8 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
       // Only a hand→Bench play opens a "when you play onto your Bench" trigger.
       if (payload.from === 'hand' && payload.to === 'bench') {
         card.playedToBenchTurn = draft.turn.number;
+        // Risky Ruins (design 075 slice 12): benching a Basic non-{D} Pokémon costs counters.
+        applyBenchPlayStadium(draft, { card, playerId, events });
         const benchStadium = draft.stadium?.card || draft.stadium;
         for (const effect of stadiumOnBenchTriggers(benchStadium, { pokemon: card })) {
           // Rocket's Minefield Gym: only tails puts the counters on.
@@ -672,4 +680,87 @@ export function lostZoneBoardCommand({ draft, playerId, events }) {
     count: moved.length,
     playerId,
   });
+}
+
+
+/**
+ * Design 075 slice 12 tail sweeps.
+ * Festival Grounds: each Pokémon with Energy attached recovers from all Special
+ * Conditions while the Stadium is in play; new applications are gated at the
+ * addCondition call sites.
+ * Collapsed Stadium / Sky Field / Area Zero: a Bench over its limit discards down to
+ * it (pendingChoice, the Stadium's owner first — compendium 2132).
+ */
+export function settleStadiumTails(draft, { events } = {}) {
+  const stadium = draft.stadium?.card || draft.stadium || null;
+  const statusImmunity = isStadiumStatusImmunity(stadium);
+  const energyGate = statusImmunity && /energy attached/.test(String(stadium?.text || stadium?.effect || '').toLowerCase());
+  if (energyGate) {
+    for (const player of Object.values(draft.players || {})) {
+      for (const zoneId of ['active', 'bench']) {
+        const zone = player.zones?.[zoneId] || [];
+        for (const root of zone.filter((c) => !c.attachedTo)) {
+          const attached = zone.filter(
+            (c) => c.attachedTo === root.instanceId && (c.type === 'Energy' || /energy/i.test(String(c.supertype || '')))
+          );
+          if (attached.length === 0) continue;
+          if (hasAnyCondition(root)) {
+            clearConditions(root);
+            events?.push({ type: 'conditionsCleared', instanceId: root.instanceId, playerId: player.playerId, reason: 'festival-grounds' });
+          }
+        }
+      }
+    }
+  }
+
+  // Bench overflow (Sky Field's shrink-back, Collapsed Stadium's 4, Area Zero's Tera
+  // loss). The Stadium's owner discards first; a single Benched Pokémon is discarded
+  // automatically, two or more ask.
+  if (draft.rulesEnabled !== false && !draft.pendingChoice && !draft.__benchOverflowSettling) {
+    const over = [];
+    for (const [pid, player] of Object.entries(draft.players || {})) {
+      const bench = (player.zones?.bench || []).filter((c) => !c.attachedTo);
+      const overCount = bench.length - benchLimitFor(draft, pid);
+      if (overCount > 0) over.push({ pid, overCount });
+    }
+    if (over.length > 0) {
+      const owner = draft.stadium?.playedBy;
+      over.sort((a, b) => (a.pid === owner ? -1 : b.pid === owner ? 1 : 0));
+      const { pid, overCount } = over[0];
+      const player = draft.players[pid];
+      const bench = player.zones.bench.filter((c) => !c.attachedTo);
+      draft.__benchOverflowSettling = true;
+      if (overCount === 1 || bench.length === 1) {
+        const victim = bench[0];
+        settleBenchOverflowDiscard(draft, pid, victim, events);
+        delete draft.__benchOverflowSettling;
+        settleStadiumTails(draft, { events });
+      } else {
+        draft.pendingChoice = createPendingChoice({
+          player: pid,
+          prompt: `Discard Benched Pokémon down to the limit (${benchLimitFor(draft, pid)})`,
+          source: draft.stadium?.card?.name || '',
+          options: bench,
+          min: overCount,
+          max: overCount,
+          stateVersion: draft.stateVersion,
+        });
+      }
+    }
+  }
+}
+
+function settleBenchOverflowDiscard(draft, playerId, card, events) {
+  const player = draft.players[playerId];
+  const zone = player.zones.bench;
+  const idx = zone.findIndex((c) => c.instanceId === card.instanceId);
+  if (idx >= 0) zone.splice(idx, 1);
+  for (let i = zone.length - 1; i >= 0; i--) {
+    if (zone[i].attachedTo === card.instanceId) {
+      const [attachedChild] = zone.splice(i, 1);
+      discardCardToPlayerZone(player, attachedChild);
+    }
+  }
+  discardCardToPlayerZone(player, card);
+  events?.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'bench', to: 'discard', playerId, reason: 'bench-overflow' });
 }

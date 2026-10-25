@@ -26,6 +26,7 @@ import {
   isSingleStrikeCard,
   isEvolutionCard,
   stadiumBlocksHealing,
+  stadiumBlocksStatusApplicationFor,
 } from '../rules/stadium-effects.mjs';
 import {
   EXTRA_STEP_HANDLERS,
@@ -38,7 +39,9 @@ import {
   playerShieldBlocks,
 } from './trainer-steps.mjs';
 import { ATTACK_STEP_HANDLERS, EXTRA_ENERGY_SELF_GATED, stepExtraEnergySatisfied } from './attack-steps.mjs';
-import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
+import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
+import { benchLimitFor } from '../rules/bench-limit.mjs';
+import { applyBenchPlayStadium } from '../reduce/attach.mjs';
 
 export const MAX_EFFECT_STEPS = 200;
 
@@ -897,7 +900,7 @@ export function executeSteps(draft, {
             if (dest === 'bench') {
               const currentBench = player.zones.bench || [];
               const benchCount = currentBench.filter((b) => !b.attachedTo).length;
-              if (benchCount >= 5) {
+              if (benchCount >= benchLimitFor(draft, playerId)) {
                 // Hard limit: bench is full, do not overfill bench
                 continue;
               }
@@ -910,6 +913,7 @@ export function executeSteps(draft, {
                 if (isFossilItem(c)) becomeFossilPokemon(c);
                 c.enteredPlayTurn = draft.turn?.number ?? null;
                 player.zones.bench.push(c);
+                applyBenchPlayStadium(draft, { card: c, playerId, events });
               } else if (dest === 'discard') {
                 player.zones.discard.push(c);
               } else {
@@ -1419,7 +1423,15 @@ export function executeSteps(draft, {
           });
           // Pecharunt ex: "If you do, the new Active Pokémon is now Poisoned."
           if (step.poisonNewActive) {
-            addCondition(benchCard, 'Poisoned');
+            if (
+              !stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                benchCard,
+                draft.players[playerId]?.zones?.bench || []
+              )
+            ) {
+              addCondition(benchCard, 'Poisoned');
+            }
             events.push({ type: 'specialConditionUpdated', instanceId: benchCard.instanceId, condition: 'Poisoned' });
           }
         }
@@ -1522,7 +1534,15 @@ export function executeSteps(draft, {
             benchId: oppBenchCard.instanceId,
           });
           if (step.thenCondition) {
-            addCondition(oppBenchCard, step.thenCondition);
+            if (
+              !stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                oppBenchCard,
+                opponent?.zones?.bench || []
+              )
+            ) {
+              addCondition(oppBenchCard, step.thenCondition);
+            }
             events.push({
               type: 'statusApplied',
               playerId: opponent.playerId,
@@ -2082,7 +2102,7 @@ export function executeSteps(draft, {
         // Twist Mountain: Restored Pokémon from hand to Bench.
         const hand = player.zones.hand || [];
         const bench = player.zones.bench || [];
-        if (bench.filter((c) => !c.attachedTo).length >= 5) {
+        if (bench.filter((c) => !c.attachedTo).length >= benchLimitFor(draft, playerId)) {
           events.push({ type: 'effectStepSkipped', reason: 'bench_full' });
           break;
         }
@@ -2109,7 +2129,7 @@ export function executeSteps(draft, {
         const zoneKey = step.source === 'discard' ? 'discard' : 'hand';
         const zone = player.zones[zoneKey] || [];
         const bench = player.zones.bench || [];
-        if (bench.filter((c) => !c.attachedTo).length >= 5) {
+        if (bench.filter((c) => !c.attachedTo).length >= benchLimitFor(draft, playerId)) {
           events.push({ type: 'effectStepSkipped', reason: 'bench_full' });
           break;
         }
@@ -2180,6 +2200,16 @@ export function executeSteps(draft, {
           }
           for (const condition of conditions) {
             const opts = severe?.condition === condition ? { counters: severe.counters } : {};
+            if (
+              stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                targetActive,
+                [...(player?.zones?.active || []), ...(player?.zones?.bench || [])]
+              )
+            ) {
+              events.push({ type: 'effectStepSkipped', reason: 'stadium_status_immune', step: step.type });
+              continue;
+            }
             if (!addCondition(targetActive, condition, opts)) continue;
             events.push({
               type: 'statusApplied',
