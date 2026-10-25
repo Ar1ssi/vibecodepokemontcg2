@@ -19,7 +19,7 @@ import {
   attachedTrainerDamageReduction, hasAttachedTrainerEffect,
 } from '../rules/legacy-attached-trainer.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
-import { evaluateToolKoPrevention, attachedToolOnDamageEffects } from '../rules/tool-combat.mjs';
+import { evaluateToolKoPrevention, attachedToolOnDamageEffects , applyToolDamageReduction,} from '../rules/tool-combat.mjs';
 import { stadiumAttackCoinModifier } from '../rules/stadium-triggers.mjs';
 import { turnDamageBonusAfterWR } from '../rules/turn-damage-bonus.mjs';
 import { getEnergyValue } from '../rules/retreat.mjs';
@@ -959,11 +959,25 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // Vermilion City Gym tails). A recoil KO hands the prize entitlement to the
       // DEFENDING player.
       // Defender (base1-80) on the attacker: "Damage done to that Pokémon by attacks" includes its own.
+      // Eviolite (design 075 slice 13, ruling 995): the holder's own Tool reduction
+      // also applies to the recoil it takes from its own attack.
+      const toolSelfReduction = attacker
+        ? parsed.selfDamage -
+          applyToolDamageReduction(parsed.selfDamage, attacker, attackerPlayer?.zones?.active || [], attackerView, {
+            stadium: draft.stadium,
+            abilities: false,
+          })
+        : 0;
       const recoil = attacker
         ? legacyModifiedDamage(draft, {
             victim: attacker,
             victimPlayerId: playerId,
-            amount: Math.max(0, parsed.selfDamage - attachedTrainerDamageReduction(attackerPlayer?.zones?.active || [], attacker)),
+            amount: Math.max(
+              0,
+              parsed.selfDamage -
+                attachedTrainerDamageReduction(attackerPlayer?.zones?.active || [], attacker) -
+                toolSelfReduction
+            ),
           })
         : parsed.selfDamage;
       const selfDamage = recoil + stadiumSelfDamage;

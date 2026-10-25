@@ -42,6 +42,8 @@ const lower = (v) =>
     .toLowerCase()
     .replace(/[‘’]/g, "'");
 
+const toolText = (card) => cardAbilityText(card);
+
 export const TYPE_LETTER = {
   g: 'grass',
   r: 'fire',
@@ -215,7 +217,14 @@ export function preventionForCard(card, attacker, ctx = {}) {
 export function reductionForCard(card, defender, attacker, { skipSymbolFilter = false, ...ctx } = {}) {
   if (!card) return 0;
   const t = cardAbilityText(card);
-  const red = parseDamageReduction(card).reduce;
+  let red = parseDamageReduction(card).reduce;
+  if (!red) {
+    // Eviolite (design 075 slice 13, ruling 995): a Tool's "damage ... is reduced
+    // by N" is printed in HP and read by the prevention parser. Only Tools — an
+    // Ability with the same wording is read once by abilityDamagePrevention.
+    const isTool = /tool/i.test(`${card?.type || ''} ${(card?.subtypes || []).join(' ')}`);
+    if (isTool) red = parseDamagePrevention(card).reduceHp || 0;
+  }
   if (!red) return 0;
   if (!toolConditionMet(parseToolCondition(card), { ...ctx, defender, attacker })) {
     return 0;
@@ -341,6 +350,72 @@ function bonusForTool(
     bonus *= taken;
   }
   return bonus;
+}
+
+// ── Tool triggers that never fired (design 075 slice 13) ──────────────────
+
+/**
+ * "Between turns" Tool effects, run at Pokémon Checkup: Lum Berry cures all Special
+ * Conditions then discards (compendium 738); Sitrus Berry heals 30 once the holder has
+ * 3+ damage counters, then discards (1170).
+ * @returns {Array<{kind:'cureAll'|'heal', amount?:number, minCounters?:number, tool:object}>}
+ */
+export function toolBetweenTurnsEffects(holder, zoneCards) {
+  const out = [];
+  if (!holder || holder.damage == null) {
+    // caller passes the root card; nothing else needed
+  }
+  for (const tool of attachedTools(holder, zoneCards)) {
+    const t = lower(toolText(tool));
+    if (/recovers? from all (?:of them|special conditions)/.test(t) && /discard this card/.test(t)) {
+      out.push({ kind: 'cureAll', tool });
+      continue;
+    }
+    const m = /has (?:3|three) or more damage counters on it, heal (\d+) damage from it and discard this card/.exec(t);
+    if (m) out.push({ kind: 'heal', amount: parseInt(m[1], 10) || 0, minCounters: 3, tool });
+  }
+  return out;
+}
+
+/**
+ * End-of-turn Tool effects for the player whose turn is ending: Leftovers heals 20
+ * while the holder is in the Active Spot (compendium 2175).
+ * @returns {Array<{kind:'heal', amount:number, tool:object}>}
+ */
+export function toolEndOfTurnEffects(holder, zoneCards, { isActive = false } = {}) {
+  const out = [];
+  if (!isActive) return out;
+  for (const tool of attachedTools(holder, zoneCards)) {
+    const t = lower(toolText(tool));
+    const m = /at the end of your turn, if the pokémon this card is attached to is in the active spot, heal (\d+) damage from it/.exec(t);
+    if (m) out.push({ kind: 'heal', amount: parseInt(m[1], 10) || 0, tool });
+  }
+  return out;
+}
+
+/**
+ * On-damaged Tool triggers (design 075 slice 13): Bursting Balloon puts its printed
+ * counters on the Attacking Pokémon when the holder Active is damaged by an
+ * opponent's attack (compendium 136). The thorns path already applies the counters;
+ * this is the named shape for readers/tests.
+ * @returns {Array<{kind:'counters', amount:number, tool:object}>}
+ */
+export function toolOnDamagedEffects(holder, zoneCards, attacker) {
+  const out = [];
+  for (const eff of attachedToolOnDamageEffects(holder, zoneCards, {
+    isActive: true,
+    phase: 'damage',
+    attacker,
+    damage: 1,
+  })) {
+    if (eff.damageAttacker > 0) out.push({ kind: 'counters', amount: eff.damageAttacker, tool: eff.tool });
+  }
+  return out;
+}
+
+/** "Discard it at the end of your opponent's turn" (Bursting Balloon's timer). */
+export function toolDiscardsAtEndOfOpponentsTurn(card) {
+  return /discard (?:this card|it) at the end of your opponent'?s turn/.test(lower(toolText(card)));
 }
 
 /** Defender-side prevention from Pokémon + attached Tools. */
@@ -648,6 +723,7 @@ export function parseToolOnDamageEffect(tool) {
   const t = cardAbilityText(tool);
   if (
     !t.includes('damaged by an attack') &&
+    !t.includes("damaged by an opponent's attack") &&
     !t.includes('knocked out by damage') &&
     !/damage from an attack from your opponent/.test(t)
   ) {

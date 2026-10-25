@@ -14,6 +14,12 @@ import {
   legacyAttachedTrainer, attachedTrainerTurnEnd,
 } from '../rules/legacy-attached-trainer.mjs';
 import { toolDiscardsAtEndOfTurn } from '../rules/tool-attacks.mjs';
+import {
+  toolBetweenTurnsEffects,
+  toolEndOfTurnEffects,
+  toolDiscardsAtEndOfOpponentsTurn,
+} from '../rules/tool-combat.mjs';
+import { isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { stadiumCheckupCoinModifiers } from '../rules/stadium-triggers.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import {
@@ -28,7 +34,7 @@ import {
   stadiumBetweenTurnsDamageFor, stadiumBlocksHealing, stadiumCheckupPoisonExtraFor,
 } from '../rules/stadium-effects.mjs';
 import {
-  removeCondition, hasCondition, hasAnyCondition, conditionCounters,
+  removeCondition, hasCondition, hasAnyCondition, conditionCounters, clearConditions,
 } from '../rules/special-conditions.mjs';
 import { pruneAbilityEffects } from '../rules/ability-effects.mjs';
 import {
@@ -157,10 +163,14 @@ function resolveDeferredKnockouts(draft, { events }) {
 function discardEndOfTurnTools(draft, { endingPlayerId, events }) {
   const player = draft.players?.[endingPlayerId];
   if (!player) return;
+  // A negated Tool has no effect, so its printed end-of-turn discard does not run
+  // either (design 075 slice 13, compendium 2006: a TM under Jamming Tower stays).
+  const toolsNegated = isStadiumToolNegation(draft.stadium?.card || draft.stadium);
   for (const zoneId of ['active', 'bench']) {
     const zone = player.zones?.[zoneId] || [];
     for (const card of [...zone]) {
       if (!card.attachedTo) continue;
+      if (toolsNegated) continue;
       if (!card.discardAtEndOfTurn && !toolDiscardsAtEndOfTurn(card)) continue;
       zone.splice(zone.indexOf(card), 1);
       card.attachedTo = null;
@@ -175,8 +185,31 @@ function discardEndOfTurnTools(draft, { endingPlayerId, events }) {
       });
     }
   }
-}
 
+  // Bursting Balloon's timer (design 075 slice 13, compendium 136): the balloon
+  // attached to the OTHER side is discarded at the end of THIS player's turn.
+  const oppId = Object.keys(draft.players || {}).find((id) => id !== endingPlayerId);
+  const opp = draft.players?.[oppId];
+  if (opp && !toolsNegated) {
+    for (const zoneId of ['active', 'bench']) {
+      const zone = opp.zones?.[zoneId] || [];
+      for (const card of [...zone]) {
+        if (!card.attachedTo) continue;
+        if (!toolDiscardsAtEndOfOpponentsTurn(card)) continue;
+        zone.splice(zone.indexOf(card), 1);
+        card.attachedTo = null;
+        const to = discardCardToPlayerZone(opp, card);
+        events.push({
+          type: 'cardMoved',
+          instanceId: card.instanceId,
+          from: zoneId,
+          to,
+          playerId: opp.playerId,
+        });
+      }
+    }
+  }
+}
 /** Takes an attached attach-Trainer off its Pokémon to its owner's discard pile or hand. */
 function detachLegacyTrainer(player, zoneId, card, outcome, events) {
   const zone = player.zones[zoneId];
@@ -480,6 +513,23 @@ export function continueTurnEnd(draft, { rng, events }) {
 /** End-of-turn effects: "at the end of your turn" cards (design 075 slice 7). */
 export function runEndOfTurnEffects(draft, { events, endingPlayerId = draft.turn?.player }) {
   const triggerCtx = abilitySideContext(draft, endingPlayerId);
+  // Leftovers (design 075 slice 13, compendium 2175): 10s heal for the Active holder.
+  if (
+    !isStadiumToolNegation(draft.stadium?.card || draft.stadium) &&
+    !stadiumBlocksHealing(draft.stadium)
+  ) {
+    const endingPlayer = draft.players?.[endingPlayerId];
+    const active = (endingPlayer?.zones?.active || []).find((c) => !c.attachedTo);
+    if (active && (active.damage || 0) > 0) {
+      for (const eff of toolEndOfTurnEffects(active, endingPlayer.zones.active, { isActive: true })) {
+        const heal = Math.min(active.damage, eff.amount || 0);
+        if (heal > 0) {
+          active.damage -= heal;
+          events.push({ type: 'damageUpdated', instanceId: active.instanceId, damage: active.damage, healed: heal });
+        }
+      }
+    }
+  }
   runEndOfTurnSpecialEnergies(draft, { events });
   discardEndOfTurnSpecialEnergies(draft, { endingPlayerId, events });
   discardEndOfTurnTools(draft, { endingPlayerId, events });
@@ -494,6 +544,38 @@ export function runPokemonCheckup(
   { rng, events, endingPlayerId = draft.turn?.player }
 ) {
   resolveDeferredKnockouts(draft, { events });
+  // Between-turns Tool effects (design 075 slice 13): Lum Berry cures all Special
+  // Conditions and is discarded (compendium 738); Sitrus Berry heals 30 once its
+  // holder has 3+ damage counters, then is discarded (1170). Both sides' tools read.
+  if (!isStadiumToolNegation(draft.stadium?.card || draft.stadium)) {
+    for (const player of Object.values(draft.players || {})) {
+      for (const zoneId of ['active', 'bench']) {
+        const zone = player.zones?.[zoneId] || [];
+        for (const root of zone.filter((c) => !c.attachedTo)) {
+          for (const eff of toolBetweenTurnsEffects(root, zone)) {
+            if (eff.kind === 'cureAll' && hasAnyCondition(root)) {
+              clearConditions(root);
+              events.push({ type: 'conditionsCleared', instanceId: root.instanceId, playerId: player.playerId, reason: 'lum-berry' });
+            } else if (eff.kind === 'heal' && Math.floor((root.damage || 0) / 10) >= (eff.minCounters || 0)) {
+              const heal = Math.min(root.damage || 0, eff.amount || 0);
+              root.damage = (root.damage || 0) - heal;
+              events.push({ type: 'damageUpdated', instanceId: root.instanceId, damage: root.damage, healed: heal });
+            } else {
+              continue;
+            }
+            const hostZone = player.zones[zoneId];
+            const idx = hostZone.indexOf(eff.tool);
+            if (idx >= 0) {
+              hostZone.splice(idx, 1);
+              eff.tool.attachedTo = null;
+              const to = discardCardToPlayerZone(player, eff.tool);
+              events.push({ type: 'cardMoved', instanceId: eff.tool.instanceId, from: zoneId, to, playerId: player.playerId });
+            }
+          }
+        }
+      }
+    }
+  }
   const triggerCtx = abilitySideContext(draft, endingPlayerId);
   // "Between turns" abilities (I163): the pre-Checkup wording family.
   const betweenEffects = parseBetweenTurnsAbilities(inPlayEntries(draft), triggerCtx);
