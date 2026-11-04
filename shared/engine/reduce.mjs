@@ -34,7 +34,7 @@ import {
 import { retreatCommand } from './reduce/retreat.mjs';
 import { attachCardCommand, settleHandAttachTriggers } from './reduce/attach.mjs';
 import { promoteTrainerPlay, playTrainerCommand, stadiumEffectCommand } from './reduce/trainer.mjs';
-import { promoteSelfAttachDrop, useAbilityCommand, useVStarGXCommand } from './reduce/ability.mjs';
+import { promoteSelfAttachDrop, useAbilityCommand, useVStarGXCommand, settleLockOrder } from './reduce/ability.mjs';
 import {
   clearFaceDownOffBoard, moveCardCommand, drawCommand, addDamageCounterCommand,
   updateDamageCounterCommand, removeDamageCounterCommand, addSpecialConditionCommand,
@@ -475,6 +475,8 @@ export function applyCommand(state, command, rng = null) {
   settleFossilCards(draft);
   // Design 075 slice 12: Festival Grounds recovery + bench overflow settlement.
   settleStadiumTails(draft, { events });
+  // Design 075 slice 16: the order ability locks came into effect (rulings 1674, 1824).
+  if (draft.rulesEnabled) settleLockOrder(draft);
   delete draft.__attackEffectPhase;
   delete draft.__attackLostZoneKnockouts;
   // A suspended attack's queued Knockouts survive until it resumes (slice 9).

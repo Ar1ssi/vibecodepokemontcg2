@@ -17,6 +17,7 @@ import { createRng } from '../rng.mjs';
 import { applyCommand } from '../reduce.mjs';
 import { benchLimitFor } from '../rules/bench-limit.mjs';
 import { cardEffectiveHp } from '../reduce/shared.mjs';
+import { parseStadiumRetreatModifier } from '../rules/stadium-effects.mjs';
 
 let nextId = 1;
 const mon = (name, extra = {}) =>
@@ -234,4 +235,12 @@ test('Wondrous Labyrinth (TEU 158): a non-{Y} attack costs {C} more', () => {
   const res = applyCommand(b.state, { type: 'attack', playerId: 'p1', payload: { attackIndex: 0 } }, b.rng);
   // The printed {F} is payable but the +{C} is not (no second Energy).
   assert.notEqual(res.error, null, 'the attack cannot be paid for');
+});
+
+test('Calamitous Wasteland (corpus Paldea Evolved 175) raises the Retreat Cost by {C}: "is {C} more" parses as +1', () => {
+  const card = stadium(
+    'Calamitous Wasteland',
+    'The Retreat Cost of each Basic non-{F} Pokémon in play (both yours and your opponent’s) is {C} more.'
+  );
+  assert.equal(parseStadiumRetreatModifier(card), 1);
 });

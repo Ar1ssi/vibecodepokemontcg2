@@ -37,7 +37,7 @@ import {
 import {
   parseStadiumOncePerTurn, isStadiumCard, isStadiumRetreatPrevention, isStadiumToolNegation,
   isRepeatableStadiumAction, stadiumCostDiscountFor, getStadiumAttackCostIncreaseFor,
-  stadiumAbilityBlockedFor, stadiumAllowsSameTurnEvolution, stadiumAttackLockReason,
+  stadiumAllowsSameTurnEvolution, stadiumAttackLockReason,
 } from '../rules/stadium-effects.mjs';
 import {
   isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
@@ -1535,21 +1535,10 @@ export function validateLegality(state, command) {
               : cardRef.card
           ),
         });
+        // "Have no Abilities" Stadiums (Path to the Peak, Team Rocket's Watchtower) are lock
+        // sources inside abilityActivationBlockReason's isAbilitySuppressed (design 075 slice 16),
+        // which leaves a hand Ability alone unless the lock names the hand (compendium 1123).
         if (blockReason) return { allowed: false, reason: blockReason };
-        // "Have no Abilities" Stadiums (Team Rocket's Watchtower, Space Center,
-        // Battle Frontier) suppress abilities server-side too; previously the
-        // block existed only in the legacy client executors.
-        if (
-          stadiumAbilityBlockedFor(
-            inPlayView(state, cardRef.card),
-            state.stadium?.card || state.stadium || null
-          )
-        ) {
-          return {
-            allowed: false,
-            reason: "This Pokémon's Ability is blocked by the Stadium in play.",
-          };
-        }
         const attackLock = attackAbilityLockReason(state, cardRef, player, payload?.abilityIndex ?? 0);
         if (attackLock) return { allowed: false, reason: attackLock };
         // Design 075 slice 14: an Ability that cannot change the game state is not

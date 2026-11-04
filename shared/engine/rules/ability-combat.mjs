@@ -65,7 +65,7 @@ import {
   isVmaxCard,
 } from './card-classify.mjs';
 import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
-import { stadiumBlocksToolEffects } from './stadium-effects.mjs';
+import { stadiumBlocksToolEffects, stadiumAbilityBlockedFor, isStadiumAbilityNegation } from './stadium-effects.mjs';
 import { parseAbility, isAncientTraitAbility } from './abilities.mjs';
 import { isAbilityCard, parseTimedAbilityEffect, abilityEffectPrevention, abilityEffectReduction } from './ability-effects.mjs';
 import { evolvedView, topPokemonCard } from './evolved-pokemon.mjs';
@@ -659,6 +659,8 @@ export function sideContextFor(state, playerId) {
     turnNumber: state.turn?.number,
     powersOff: powersOffActive(state),
     toolEffectsBlocked: Boolean(state.stadium) && stadiumBlocksToolEffects(state.stadium),
+    // "No Abilities" Stadiums (Path to the Peak) lock through isAbilitySuppressed (design 075 slice 16).
+    stadium: state.stadium?.card || state.stadium || null,
     // The side's timed activated-Ability effects (design 075 slice 3).
     abilityEffects: player?.abilityEffects || [],
   };
@@ -1349,27 +1351,93 @@ export function isAbilitySuppressed(card, ctx = {}) {
   const actives = [...(ctx.sideActive || []), ...(ctx.opponentActive || [])];
   const stillActive = actives.some((c) => c.instanceId === card.instanceId || c.instanceId === card.attachedTo);
   if (stillActive && attackLockedAbility(card, ctx.turnNumber)) return true;
-  const sources = dedupe([
-    ...inPlayViews(ctx.sideCards),
-    ...inPlayViews(ctx.opponentSideCards),
-    ...inPlayViews(ctx.inPlayCards),
-  ]).filter(isPokemon);
-  for (const holder of sources) {
-    const t = cardAbilityText(holder);
-    if (!t || !SUPPRESSION_CLAUSE.test(t)) continue;
-    if (isAncientTraitAbility(holder)) continue;
-    if (!holderPositionMet(t, holder, ctx)) continue;
-    if (!suppressionTargets(t, holder, card, ctx)) continue;
-    if (selfExemptFromSuppression(t, holder, card)) continue;
-    if (
-      /requires the pok[eé]mon using it to knock out itself/.test(t) &&
-      !SELF_KO_ABILITY.test(cardAbilityText(card))
-    ) {
-      continue;
-    }
-    return true;
+  return activeAbilityLocks(ctx).some((lock) => lockApplies(lock, card, ctx));
+}
+
+/**
+ * Every "has no Abilities" source in play whose own condition holds, in effect order
+ * (design 075 slice 16): Stadiums first — an Ability cannot stop a Stadium — then Pokémon
+ * by `lockSince` (stamped by reduce/ability.mjs settleLockOrder). Each entry is
+ * `{ kind: 'stadium', stadium, lockSince }` or `{ kind: 'pokemon', root, holder, text, side, lockSince }`.
+ */
+export function abilityLockSources(ctx = {}) {
+  const sources = [];
+  const stadium = ctx.stadium?.card || ctx.stadium;
+  if (stadium && isStadiumAbilityNegation(stadium)) {
+    sources.push({ kind: 'stadium', stadium, lockSince: stadium.lockSince ?? null });
   }
-  return false;
+  const sides = [
+    ['side', ctx.sideCards || ctx.inPlayCards],
+    ['opponent', ctx.opponentSideCards],
+  ];
+  const seen = [];
+  for (const [side, cards] of sides) {
+    for (const root of rootsOf(cards).filter(isPokemon)) {
+      if (containsCard(seen, root)) continue;
+      seen.push(root);
+      const holder = evolvedView(cards, root);
+      const text = cardAbilityText(holder);
+      if (!text || !SUPPRESSION_CLAUSE.test(text) || isAncientTraitAbility(holder)) continue;
+      if (!lockConditionMet(text, holder, cards, ctx)) continue;
+      sources.push({ kind: 'pokemon', root, holder, text, side, lockSince: root.lockSince ?? null });
+    }
+  }
+  const order = (source) => (source.kind === 'stadium' ? -Infinity : (source.lockSince ?? Infinity));
+  return sources.sort((a, b) => order(a) - order(b));
+}
+
+/**
+ * The sources that are in effect: a source an earlier lock already covers is inert
+ * ("whichever comes into effect first", compendium 1674, 1824, 1825). Unstamped Pokémon
+ * sources (no command tail has run yet) cannot outrank each other, so both stay live.
+ */
+function activeAbilityLocks(ctx) {
+  const active = [];
+  for (const source of abilityLockSources(ctx)) {
+    const covered =
+      source.kind === 'pokemon' &&
+      active.some(
+        (lock) =>
+          (lock.kind === 'stadium' || (lock.lockSince != null && source.lockSince != null)) &&
+          lockApplies(lock, source.holder, ctx)
+      );
+    if (!covered) active.push(source);
+  }
+  return active;
+}
+
+/** "If this Pokémon has a Pokémon Tool card attached to it" (Garbotoxin) beside the position clauses. */
+function lockConditionMet(text, holder, zoneCards, ctx) {
+  if (!holderPositionMet(text, holder, ctx)) return false;
+  if (/if this pok[eé]mon has a pok[eé]mon tool(?: card)? attached to it/.test(text)) {
+    return attachedTools(holder, zoneCards).length > 0;
+  }
+  return true;
+}
+
+/** Poké-Powers, Poké-Bodies and Pokémon Powers are not Abilities (compendium 134). */
+function hasOnlyLegacyPowers(card) {
+  const entries = Array.isArray(card?.abilities) ? card.abilities : card?.ability ? [card.ability] : [];
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => /pok[eé]-power|pok[eé]-body|pok[eé]mon power/i.test(String(entry?.type || '')))
+  );
+}
+
+function lockApplies(lock, card, ctx) {
+  if (!card || hasOnlyLegacyPowers(card)) return false;
+  // A card in the hand is not "in play": only a lock that names the hand reaches it
+  // (Greninja-GX Elusive Master under Path to the Peak, compendium 1123; Garbotoxin does).
+  const inHand = ctx.zone === 'hand';
+  const t = lock.kind === 'stadium' ? lower(lock.stadium.text ?? lock.stadium.effect ?? '') : lock.text;
+  if (inHand && !/in each player's hand/.test(t)) return false;
+  if (lock.kind === 'stadium') return stadiumAbilityBlockedFor(card, lock.stadium);
+  if (!suppressionTargets(t, lock.holder, card, ctx)) return false;
+  if (selfExemptFromSuppression(t, lock.holder, card)) return false;
+  if (/requires the pok[eé]mon using it to knock out itself/.test(t) && !SELF_KO_ABILITY.test(cardAbilityText(card))) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -1432,7 +1500,8 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     }
   }
   if (isAbilitySuppressed(card, ctx)) {
-    return "This Pokémon's Ability is suppressed.";
+    const byStadium = activeAbilityLocks(ctx).some((lock) => lock.kind === 'stadium' && lockApplies(lock, card, ctx));
+    return byStadium ? "This Pokémon's Ability is blocked by the Stadium in play." : "This Pokémon's Ability is suppressed.";
   }
   if (requiresKoOnOpponentTurn(card) && !koedLastOppTurn) {
     return "None of your Pokémon were Knocked Out during your opponent's last turn.";

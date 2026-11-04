@@ -1342,6 +1342,8 @@ export function stadiumFilterMatches(card, stadiumCard) {
     if (wants1 && !wants2 && !is1) return false;
     if (wants2 && !wants1 && !is2) return false;
   }
+  // Path to the Peak (corpus Astral Radiance 213): only Pokémon with a Rule Box (design 075 slice 16).
+  if (/pokémon with a rule box/.test(t) && !isRuleBoxPokemon(card)) return false;
   if (/steven's pokémon/.test(t) && !name.includes('steven')) return false;
   if (/hop's pokémon/.test(t) && !name.includes('hop')) return false;
   if (/n's pokémon/.test(t) && !/\bn's\b/.test(name) && !name.startsWith('n '))
@@ -1830,7 +1832,7 @@ export function parseStadiumRetreatModifier(card) {
   const tokens = (t.match(/\{c\}/g) || []).length;
   // "pays {C} more to retreat" (Broken Ground Gym, The Rocket's Training Gym,
   // Team Aqua Hideout) and "{C}{C} more" (Galar Mine) raise the cost.
-  if (/more to retreat|retreat cost[^.]*more|retreat cost of both active[^.]*more/.test(t)) {
+  if (/more to retreat|retreat cost[^.]*\bmore\b|retreat cost of both active[^.]*more/.test(t)) {
     return tokens || parseInt(t.match(/(\d+)\s+more/)?.[1] || '', 10) || 1;
   }
   if (/(less|reduc|lower)/.test(t)) {

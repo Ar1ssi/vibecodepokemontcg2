@@ -711,6 +711,8 @@ Line numbers are as of 8b9fe9f; the builder re-locates by symbol if they drifted
 - Slice 14: Archie's/Maxie's typed revive and Repeat Ball's same-name filter were unparsed (Archie read as draw-only; Repeat Ball searched any Pokémon); the parser now emits `reviveFromDiscard {pokemonType, anyStage}` and `searchDeck.sameNameInPlay`, and the executors honor both.
 - Slice 14: a "discard, then draw" Ability keeps its MATCH because `discardCostAbility` counts as an effect (the hand discard happens); a Trainer's `discardCost` does not.
 - Slice 15: Gnawing Curse was unimplemented on every path, so the punisher fires for the manual attach too. The hand→Bench sweep is `settleHandBenchTriggers` in reduce/board.mjs (beside the manual Bench hooks); it accepts a Basic already switched to Active (Erika's Invitation). Special Energy on-attach triggers, Pokémon Park, and α Growth stay manual-only.
+- Slice 16: Stadium locks always apply (an Ability cannot stop a Stadium), so they lead the order instead of competing by `lockSince`; unstamped Pokémon sources (no tail run yet) cannot outrank each other. The Stadium-lock activation message ("blocked by the Stadium in play") is kept inside `abilityActivationBlockReason`. `settleLockOrder` runs after `settleStadiumTails`.
+- Slice 16 found and fixed: `stadiumFilterMatches` ignored "Pokémon with a Rule Box" (Path to the Peak locked every Pokémon); Garbotoxin's "if this Pokémon has a Pokémon Tool card attached" was never checked; slice 12's retreat-modifier regex held raw backspace bytes, so "Retreat Cost … is {C} more" (Calamitous Wasteland) read as 0.
 ---
 Self-approval checklist (only when the user is unreachable):
 - [ ] Every constraint traceable into the Design section
