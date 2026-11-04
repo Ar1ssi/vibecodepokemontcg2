@@ -1123,6 +1123,8 @@ export function resumePrizeAttach(draft, { token, selection, events }) {
     instanceId: card.instanceId,
     targetInstanceId: target.card.instanceId,
     playerId: token.initiatorPlayerId,
+    // A Prize attach comes from the hand: its attach triggers run at the tail (design 075 slice 15).
+    from: 'hand',
   });
 }
 

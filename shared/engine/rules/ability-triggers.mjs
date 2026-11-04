@@ -291,6 +291,7 @@ function attachEffect(clause, ref) {
  * The effects an Energy attached from the hand to `host` triggers (`ctx` is the attaching
  * player's `abilitySideContext`): `[{ target, recover, heal, source }]`, `heal` in damage
  * (Infinity = all). Self triggers come from the host; team triggers from the Active.
+ * Opponent-side punishers add `{ target, counters, source }` (Gnawing Curse).
  */
 export function parseOnEnergyAttachAbilities(host, energy, ctx = {}) {
   const out = [];
@@ -315,6 +316,35 @@ export function parseOnEnergyAttachAbilities(host, energy, ctx = {}) {
       const effect = attachEffect(`${team[1]} from that pokémon`, 'that pokémon');
       if (effect) out.push({ target: host, ...effect, source: holder.name });
     }
+  }
+  out.push(...opponentAttachPunishers(host, ctx));
+  return out;
+}
+
+// Gengar ex Gnawing Curse (corpus Temporal Forces 104): "Whenever your opponent attaches an
+// Energy card from their hand to 1 of their Pokémon, put 2 damage counters on that Pokémon."
+// Read from the attacher's ctx: the holders are on the opponent's side (design 075 slice 15,
+// rulings 57, 91). Each holder triggers on its own.
+const ATTACH_PUNISHER =
+  /whenever your opponent attaches an energy card from (?:their|his or her) hand to 1 of (?:their|his or her) pokémon, put (\d+) damage counters? on that pokémon/;
+
+function opponentAttachPunishers(host, ctx) {
+  const holderCtx = {
+    ...ctx,
+    sideCards: ctx.opponentSideCards || [...(ctx.opponentActive || []), ...(ctx.opponentBench || [])],
+    opponentSideCards: ctx.sideCards || [...(ctx.sideActive || []), ...(ctx.sideBench || [])],
+    sideActive: ctx.opponentActive || [],
+    sideBench: ctx.opponentBench || [],
+    opponentActive: ctx.sideActive || [],
+    opponentBench: ctx.sideBench || [],
+    abilityEffects: [],
+  };
+  const out = [];
+  for (const root of holderCtx.sideCards.filter((c) => c && !c.attachedTo)) {
+    const holder = evolvedView(holderCtx.sideCards, root);
+    if (!holderCanTrigger(holder, holderCtx)) continue;
+    const match = selfNamedText(holder).replace(/’/g, "'").match(ATTACH_PUNISHER);
+    if (match) out.push({ target: host, counters: Number(match[1]), source: holder.name });
   }
   return out;
 }

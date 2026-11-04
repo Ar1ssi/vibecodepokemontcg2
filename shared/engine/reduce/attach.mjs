@@ -104,10 +104,19 @@ function applyOnOpponentEvolve(draft, { evolvedCard, evolvingPlayerId, events })
 
 export const GROWTH_ATTACH_EFFECT = 'alphaGrowth';
 
-/** Runs the Ability triggers of an Energy attached from the hand (`parseOnEnergyAttachAbilities`). */
-function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, events }) {
+/**
+ * The Ability triggers of an Energy attached from the hand (`parseOnEnergyAttachAbilities`):
+ * the attacher's heals/recoveries and the opponent's punishers (Gnawing Curse). Every
+ * hand attach reaches this — the manual attach and, via settleHandAttachTriggers, every
+ * Trainer/Ability/Prize attach from the hand (design 075 slice 15, rulings 92, 499, 177).
+ */
+function applyAttachAbilityEffects(draft, { host, hostPlayerId, energy, playerId, events }) {
   const effects = parseOnEnergyAttachAbilities(host, energy, abilitySideContext(draft, playerId));
-  for (const { target, recover, heal, source } of effects) {
+  for (const { target, recover, heal, counters, source } of effects) {
+    if (counters > 0) {
+      applyStadiumTriggerEffect(draft, { kind: 'damage', amount: counters * 10, source }, { host: target, hostPlayerId, events });
+      continue;
+    }
     if (recover) {
       for (const condition of listConditions(target)) {
         removeCondition(target, condition);
@@ -126,6 +135,40 @@ function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, eve
       });
     }
   }
+}
+
+/** Stadium on-attach triggers (Old Cemetery, Frozen City, …) for an Energy from the hand. */
+function applyAttachStadiumEffects(draft, { host, hostPlayerId, events }) {
+  const stadium = draft.stadium?.card || draft.stadium;
+  for (const effect of stadiumOnAttachTriggers(stadium, { hostTop: inPlayView(draft, host), fromZone: 'hand' })) {
+    applyStadiumTriggerEffect(draft, effect, { host, hostPlayerId, events });
+  }
+}
+
+/**
+ * Design 075 slice 15: an Energy attached from the hand by an effect (Welder, a Prize
+ * attach, …) triggers what a manual attach does — the Ability and Stadium hooks (rulings
+ * 177, 57, 91, 1644). Each `cardAttached` event carries its source zone in `from`; the
+ * manual attach runs its own hooks and marks `triggersApplied`. Called at the command tail.
+ */
+export function settleHandAttachTriggers(draft, events) {
+  for (const event of events.filter((e) => e.type === 'cardAttached' && e.from === 'hand' && !e.triggersApplied)) {
+    event.triggersApplied = true;
+    const energyRef = findCard(draft, event.instanceId);
+    if (!energyRef || !isEnergy(energyRef.card) || energyRef.card.attachedTo == null) continue;
+    const hostRef = findCard(draft, energyRef.card.attachedTo);
+    if (!hostRef || !['active', 'bench'].includes(hostRef.zoneId)) continue;
+    const scope = { host: hostRef.card, hostPlayerId: hostRef.playerId, events };
+    if (hostRef.playerId === event.playerId) {
+      applyAttachAbilityEffects(draft, { ...scope, energy: energyRef.card, playerId: event.playerId });
+    }
+    applyAttachStadiumEffects(draft, scope);
+  }
+}
+
+/** The manual hand attach's Ability hooks: the shared effects, then α Growth. */
+function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, events }) {
+  applyAttachAbilityEffects(draft, { host, hostPlayerId: playerId, energy, playerId, events });
 
   // Ancient Trait α Growth (Primal Kyogre-EX, PRC 149): after the normal hand attach the
   // player may attach up to 2 more Energy cards from hand to this Pokémon. Only the manual
@@ -383,6 +426,9 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         instanceId: payload.instanceId,
         targetInstanceId: payload.targetInstanceId,
         playerId,
+        from: cardRef.zoneId,
+        // The hand-attach hooks here run inline; settleHandAttachTriggers skips this event.
+        triggersApplied: true,
       });
     }
 
@@ -406,17 +452,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
     // Stadium on-attach triggers (Calamitous Snowy Mountain, Frozen City,
     // Old Cemetery, Dawn Stadium, Island Cave) — any Energy from hand.
     if (isEnergy(cardRef.card) && cardRef.zoneId === 'hand') {
-      const attachStadium = draft.stadium?.card || draft.stadium;
-      for (const effect of stadiumOnAttachTriggers(attachStadium, {
-        hostTop: inPlayView(draft, hostRef.card),
-        fromZone: cardRef.zoneId,
-      })) {
-        applyStadiumTriggerEffect(draft, effect, {
-          host: hostRef.card,
-          hostPlayerId: hostRef.playerId,
-          events,
-        });
-      }
+      applyAttachStadiumEffects(draft, { host: hostRef.card, hostPlayerId: hostRef.playerId, events });
     }
   }
 }

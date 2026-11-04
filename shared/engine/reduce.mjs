@@ -12,7 +12,7 @@ import {
   createGameState,
 } from './state.mjs';
 import { dropLeftPlayEffects } from './rules/ability-effects.mjs';
-import { settleStadiumTails } from './reduce/board.mjs';
+import { settleStadiumTails, settleHandBenchTriggers } from './reduce/board.mjs';
 import { continueTurnEnd, turnOrderFrom } from './reduce/turn.mjs';
 import { validateCommandShape } from './commands.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
@@ -32,7 +32,7 @@ import {
   discardBenchedAttachedTrainers, setupCommand, takeTurnCommand, loadDeckCommand, cardStatsCommand,
 } from './reduce/turn.mjs';
 import { retreatCommand } from './reduce/retreat.mjs';
-import { attachCardCommand } from './reduce/attach.mjs';
+import { attachCardCommand, settleHandAttachTriggers } from './reduce/attach.mjs';
 import { promoteTrainerPlay, playTrainerCommand, stadiumEffectCommand } from './reduce/trainer.mjs';
 import { promoteSelfAttachDrop, useAbilityCommand, useVStarGXCommand } from './reduce/ability.mjs';
 import {
@@ -444,6 +444,10 @@ export function applyCommand(state, command, rng = null) {
   }
 
   if (draft.rulesEnabled) {
+    // Design 075 slice 15: effect-driven hand attaches and hand→Bench plays fire the
+    // same triggers as the manual ones, before the counter-KO sweep below.
+    settleHandAttachTriggers(draft, events);
+    settleHandBenchTriggers(draft, events, activeRng);
     settleSpecialEnergyPassives(draft, { events });
     discardBenchedAttachedTrainers(draft, { events });
   }

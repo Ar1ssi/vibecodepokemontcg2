@@ -4,7 +4,7 @@
  * the public entry.
  */
 
-import { findCard, attachmentHostId } from '../state.mjs';
+import { findCard, attachmentHostId } from '../state.mjs';
 import { benchLimitFor } from '../rules/bench-limit.mjs';
 import { isBasicPokemon, isPokemon } from '../cards.mjs';
 import { shuffleInPlace } from '../rng.mjs';
@@ -125,6 +125,7 @@ export function settleAbilityOutcomes(draft, { events }) {
       instanceId: ref.card.instanceId,
       targetInstanceId: outcome.targetId,
       playerId: outcome.playerId,
+      from: ref.zoneId,
     });
   }
   const win = events.find((e) => e.type === 'abilityWinsGame');

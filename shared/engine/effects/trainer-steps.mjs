@@ -280,6 +280,10 @@ export function discardCard(draft, card, events) {
 }
 
 export function attachTo(player, card, root, events) {
+  // `from` lets the command tail run the hand-attach triggers (design 075 slice 15).
+  const from = Object.keys(player?.zones || {}).find(
+    (zoneId) => Array.isArray(player.zones[zoneId]) && player.zones[zoneId].includes(card)
+  );
   removeFromZones(player, card);
   card.attachedTo = root.instanceId;
   player.zones[zoneIdOf(player, root)].push(card);
@@ -288,6 +292,7 @@ export function attachTo(player, card, root, events) {
     instanceId: card.instanceId,
     targetInstanceId: root.instanceId,
     playerId: player.playerId,
+    ...(from ? { from } : {}),
   });
 }
 

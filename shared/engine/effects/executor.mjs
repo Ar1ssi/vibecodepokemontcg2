@@ -325,14 +325,25 @@ function inPlayNames(player) {
 }
 
 export function attachToRoot(player, card, root, events) {
-  for (const zone of [player.zones.deck, player.zones.discard, player.zones.hand]) {
-    const i = (zone || []).indexOf(card);
-    if (i >= 0) zone.splice(i, 1);
+  // `from` lets the command tail run the hand-attach triggers (design 075 slice 15).
+  let from = null;
+  for (const zoneId of ['deck', 'discard', 'hand']) {
+    const zone = player.zones[zoneId] || [];
+    const i = zone.indexOf(card);
+    if (i < 0) continue;
+    zone.splice(i, 1);
+    from = zoneId;
   }
   card.attachedTo = root.instanceId;
   const rootZone = (player.zones.active || []).includes(root) ? player.zones.active : player.zones.bench;
   rootZone.push(card);
-  events.push({ type: 'cardAttached', instanceId: card.instanceId, targetInstanceId: root.instanceId, playerId: player.playerId });
+  events.push({
+    type: 'cardAttached',
+    instanceId: card.instanceId,
+    targetInstanceId: root.instanceId,
+    playerId: player.playerId,
+    ...(from ? { from } : {}),
+  });
 }
 
 /**

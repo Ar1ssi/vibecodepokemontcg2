@@ -710,6 +710,7 @@ Line numbers are as of 8b9fe9f; the builder re-locates by symbol if they drifted
 - Slice 14: facts are `buildBoardFacts(state, playerId)` in play-effect.mjs; `discardKinds` carries `basicPokemon`/`pokemonByType`, and same-name copies are `inPlayNameCopies` (public = in play, discard, Lost Zone; Prizes are not public). Unknown facts never refuse, so the bot passes only deck/hand/discard/bench.
 - Slice 14: Archie's/Maxie's typed revive and Repeat Ball's same-name filter were unparsed (Archie read as draw-only; Repeat Ball searched any Pokémon); the parser now emits `reviveFromDiscard {pokemonType, anyStage}` and `searchDeck.sameNameInPlay`, and the executors honor both.
 - Slice 14: a "discard, then draw" Ability keeps its MATCH because `discardCostAbility` counts as an effect (the hand discard happens); a Trainer's `discardCost` does not.
+- Slice 15: Gnawing Curse was unimplemented on every path, so the punisher fires for the manual attach too. The hand→Bench sweep is `settleHandBenchTriggers` in reduce/board.mjs (beside the manual Bench hooks); it accepts a Basic already switched to Active (Erika's Invitation). Special Energy on-attach triggers, Pokémon Park, and α Growth stay manual-only.
 ---
 Self-approval checklist (only when the user is unreachable):
 - [ ] Every constraint traceable into the Design section
