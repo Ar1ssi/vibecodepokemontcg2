@@ -90,6 +90,11 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     abilityBonusBeforeWR = 0,
     abilityReductionBeforeWR,
     abilityReductionAfterWR,
+    // The part of the two reductions above that is an effect on the attacking Pokémon
+    // (Gloomy Garbage, Intimidating Fang): it still applies when the attack ignores effects
+    // on the Defending Pokémon (Salamence Shred, design 075 slice 18, compendium 2346, 2214).
+    abilityAttackerReductionBeforeWR = 0,
+    abilityAttackerReductionAfterWR = 0,
     abilityPrevention,
     weaknessOverride = null,
   } = options;
@@ -175,7 +180,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     base + attackerBonus + specialEnergyBonus + turnBonus + markerBonus + incomingBonusBeforeWR +
       abilityBonusBeforeWR - specialEnergyPenalty - markerReductionBeforeWR -
       specialEnergyReductionBeforeWR -
-      (ignoreDefenderEffects ? 0 : abilityReductionBeforeWR || 0)
+      (ignoreDefenderEffects ? abilityAttackerReductionBeforeWR : abilityReductionBeforeWR || 0)
   );
 
   // Continuous Stadium modifiers to Weakness/Resistance (taxonomy §E): some
@@ -192,9 +197,12 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
 
   let multiplier = 1;
   let flat = 0;
-  const weaknessType = weaknessOverride?.type || defender?.weakness?.type;
+  // A weaknessOverride marker (Oranguru, Spiritomb) swaps the type and keeps the amount; on a
+  // Pokémon with no printed Weakness it gives one at ×2 (design 075 slice 18, compendium 2057).
+  const markerType = defenderEffects.findLast((m) => m.kind === 'weaknessOverride')?.type;
+  const weaknessType = weaknessOverride?.type || defender?.weakness?.type || markerType;
   const weaknessValue =
-    weaknessOverride?.multiplier ?? defender?.weakness?.value;
+    weaknessOverride?.multiplier ?? defender?.weakness?.value ?? (markerType ? 2 : undefined);
   const weaknessApplies =
     !ignoreWeakness &&
     !weaknessNullified &&
@@ -202,10 +210,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     !hasMarker(defenderEffects, 'noWeakness') &&
     // Coating Metal / Weakness Guard / Flash / Holon FF Energy (audit SE7).
     !(!ignoreDefenderEffects && hasSpecialEnergyNoWeakness(defender, defenderZoneCards));
-  if (attacker?.types?.length && defender?.weakness && weaknessType && weaknessApplies) {
-    // Any of a dual-typed attacker's types triggers Weakness (audit A-5). A
-    // weaknessOverride marker (Oranguru) swaps the type and keeps the amount.
-    const markerType = defenderEffects.findLast((m) => m.kind === 'weaknessOverride')?.type;
+  if (attacker?.types?.length && (defender?.weakness || markerType) && weaknessType && weaknessApplies) {
+    // Any of a dual-typed attacker's types triggers Weakness (audit A-5).
     const hasWeakness = markerType
       ? attacker.types.some((t) => String(t).toLowerCase() === markerType)
       : attacker.types.includes(weaknessType);
@@ -266,8 +272,10 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
         attacker,
         afterWR: true,
       });
+  // Talonflame Jet Shoot "increased by 40 (after applying Weakness and Resistance)": only damage
+  // that is still there after W/R is increased (design 075 slice 18, compendium 501).
   const incomingBonusAfterWR =
-    damageBeforeWR > 0 ? markerSum(defenderEffects, (m) => m.kind === 'incomingBonus' && m.afterWR) : 0;
+    damageAfterWR > 0 ? markerSum(defenderEffects, (m) => m.kind === 'incomingBonus' && m.afterWR) : 0;
   const specialEnergyPenaltyAfterWR = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, { afterWR: true });
   // Darkness Energy AQ/EX: "+10 after applying Weakness and Resistance" only when it damages.
   const specialEnergyBonusAfterWR =
@@ -312,6 +320,9 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       0,
       damageAfterReduction - (abilityReductionAfterWR || 0)
     );
+    reduced = damageAfterWR - damageAfterReduction;
+  } else if (damageAfterWR > 0 && abilityAttackerReductionAfterWR > 0) {
+    damageAfterReduction = Math.max(0, damageAfterWR - abilityAttackerReductionAfterWR);
     reduced = damageAfterWR - damageAfterReduction;
   }
 

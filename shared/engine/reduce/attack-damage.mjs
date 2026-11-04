@@ -18,7 +18,7 @@ import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { evaluateToolKoPrevention, isExCard, isTeraCard } from '../rules/tool-combat.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
 import {
-  abilityDamageBonus, abilityDamageReduction, abilityDamagePrevention, abilityLegacyDamageModifiers,
+  abilityDamageBonus, abilityDamageReductionScoped, abilityDamagePrevention, abilityLegacyDamageModifiers,
   abilityPreventsAttackEffects, sideContextFor, powersOffActive, abilityWeaknessOverride,
   abilityIgnoresDefenderEffects, abilityExtraTypes, isAbilitySuppressed,
 } from '../rules/ability-combat.mjs';
@@ -39,6 +39,22 @@ import { handleKnockout } from './knockout.mjs';
 
 const SELF_BENCH_SHIELD =
   /as long as this pok[eé]mon is on your bench, prevent all damage done to this pok[eé]mon by attacks/;
+
+/**
+ * Bench damage after the attacking Pokémon's own markers: next-turn bonuses for this attack
+ * and "this Pokémon's attacks do N less damage" (a reduction aimed at one Pokémon only counts
+ * against that one).
+ */
+function benchDamageAfterAttackerMarkers(draft, { attackerPlayerId, attackName, victim, dealt }) {
+  const attacker = (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
+  if (!attacker) return dealt;
+  const markers = activeAttackMarkers(draft, attackerPlayerId, attacker);
+  const name = String(attackName || '').toLowerCase();
+  const sum = (pick) => markers.reduce((total, m) => total + (pick(m) ? m.amount || 0 : 0), 0);
+  const bonus = sum((m) => m.kind === 'nextTurnBonus' && (m.attackName == null || m.attackName === name));
+  const reduction = sum((m) => m.kind === 'outgoingReduce' && (!m.toSource || m.sourceId === victim.instanceId));
+  return Math.max(0, dealt + bonus - reduction);
+}
 
 /**
  * Applies damage to one benched Pokémon: counters, event, and KO through handleKnockout
@@ -67,6 +83,16 @@ export function damageBenchedPokemon(
   const benchStadium = draft.stadium?.card || draft.stadium || null;
   if (stadiumPreventsBenchEffectsFor(benchStadium)) return;
   if (countersPlaced && stadiumBlocksBenchCountersFor(benchStadium)) return;
+
+  // Effects on the attacking Pokémon change all of its attack's damage, Bench included
+  // (design 075 slice 18): Feather Dance's +40 (compendium 437), Moonblast's −30 (1822).
+  if (!countersPlaced && !ownAttack) {
+    dealt = benchDamageAfterAttackerMarkers(draft, { attackerPlayerId, attackName, victim, dealt });
+    if (dealt <= 0) {
+      events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'attacker-reduction' });
+      return;
+    }
+  }
 
   // Transparent Walls gym2-125: "prevent all damage from attacks done to your Benched Pokémon"
   // until the end of the opponent's next turn (counters an attack places are not damage).
@@ -654,6 +680,8 @@ function activeTargetDamage(draft, { ref, clause, attackerPlayerId, attackName }
       abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
       abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
       abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+      abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,
+      abilityAttackerReductionAfterWR: abilityReads.abilityAttackerReductionAfterWR,
       abilityPrevention: abilityReads.abilityPrevention,
       weaknessOverride: abilityReads.weaknessOverride,
       defenderMarkers: activeAttackMarkers(draft, ref.playerId, ref.card),
@@ -719,7 +747,7 @@ export function attackAbilityReads(
   const attackerView = extraTypes.length
     ? { ...attacker, types: [...(attacker.types || []), ...extraTypes] }
     : attacker;
-  const reduction = abilityDamageReduction(defender, attackerView, defenderCtx);
+  const reduction = abilityDamageReductionScoped(defender, attackerView, defenderCtx);
   return {
     attacker: attackerView,
     abilityBonusBeforeWR: abilityDamageBonus(
@@ -729,6 +757,8 @@ export function attackAbilityReads(
     ),
     abilityReductionBeforeWR: reduction.beforeWR,
     abilityReductionAfterWR: reduction.afterWR,
+    abilityAttackerReductionBeforeWR: reduction.attackerScoped.beforeWR,
+    abilityAttackerReductionAfterWR: reduction.attackerScoped.afterWR,
     abilityPrevention: {
       ...abilityDamagePrevention(defender, attackerView, defenderCtx),
       legacyModifiers: abilityLegacyDamageModifiers(defender, attackerView, defenderCtx),
@@ -827,6 +857,8 @@ function retaliationAttackDamage(draft, { marker, striker, strikerView, strikerP
       abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
       abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
       abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+      abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,
+      abilityAttackerReductionAfterWR: abilityReads.abilityAttackerReductionAfterWR,
       abilityPrevention: abilityReads.abilityPrevention,
       weaknessOverride: abilityReads.weaknessOverride,
       defenderMarkers: activeAttackMarkers(draft, attackerPlayerId, target),

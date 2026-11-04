@@ -24,7 +24,7 @@ import { evaluateToolKoPrevention, attachedToolOnDamageEffects , applyToolDamage
 import { stadiumAttackCoinModifier } from '../rules/stadium-triggers.mjs';
 import { turnDamageBonusAfterWR } from '../rules/turn-damage-bonus.mjs';
 import { getEnergyValue } from '../rules/retreat.mjs';
-import { abilityHandDiscardProtector, extraAttackAvailable } from '../rules/ability-combat.mjs';
+import { abilityHandDiscardProtector, extraAttackAvailable, abilityExtraTypes } from '../rules/ability-combat.mjs';
 import { parseOnDamageAbilities, parseOnDamageStatus } from '../rules/ability-triggers.mjs';
 import { textRevealsPicks } from '../rules/reveal-picks.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
@@ -64,6 +64,26 @@ import {
 import { handleKnockout } from './knockout.mjs';
 import { beginTurnEnd, advanceTurn } from './turn.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
+
+/**
+ * Recoil through the attacker's own Weakness and Resistance (design 075 slice 18, compendium
+ * 620, 324). Its types include the ones its Abilities add (Golurk Double Type). Modern Weakness
+ * multiplies (×2); a WotC flat Weakness (+20/+30) adds.
+ */
+function selfWeaknessResistance(draft, playerId, self, amount) {
+  if (!(amount > 0) || !self) return amount;
+  const types = [...(self.types || []), ...abilityExtraTypes(self, abilitySideContext(draft, playerId))].map((t) =>
+    String(t).toLowerCase()
+  );
+  const hits = (entry) => entry?.type && types.includes(String(entry.type).toLowerCase());
+  let damage = amount;
+  if (hits(self.weakness)) {
+    const value = Number(self.weakness.value) || 2;
+    damage = value <= 2 ? damage * Math.max(1, value) : damage + value;
+  }
+  if (hits(self.resistance)) damage -= Math.abs(Number(self.resistance.value) || 0);
+  return Math.max(0, damage);
+}
 
 /**
  * Charity's choices for `damage`: no reduction, every multiple of 10 below it, and all of it
@@ -641,6 +661,8 @@ export function resolveAttackEffectPhase(draft, ctx) {
               abilityReads.abilityBonusBeforeWR + (Number(effectiveAttack?.bonusBeforeWR) || 0),
             abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
             abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+            abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,
+            abilityAttackerReductionAfterWR: abilityReads.abilityAttackerReductionAfterWR,
             abilityPrevention: abilityReads.abilityPrevention,
             weaknessOverride: abilityReads.weaknessOverride,
             defenderMarkers: activeAttackMarkers(draft, defenderPlayerId, defender),
@@ -962,9 +984,13 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // Defender (base1-80) on the attacker: "Damage done to that Pokémon by attacks" includes its own.
       // Eviolite (design 075 slice 13, ruling 995): the holder's own Tool reduction
       // also applies to the recoil it takes from its own attack.
+      // The attacker's own Weakness and Resistance apply to the damage it does to itself
+      // (design 075 slice 18, compendium 620, 324): Golurk Superpower's 20 recoil vs its own
+      // Fighting Resistance through Double Type.
+      const selfHit = attacker ? selfWeaknessResistance(draft, playerId, attackerView || attacker, parsed.selfDamage) : 0;
       const toolSelfReduction = attacker
-        ? parsed.selfDamage -
-          applyToolDamageReduction(parsed.selfDamage, attacker, attackerPlayer?.zones?.active || [], attackerView, {
+        ? selfHit -
+          applyToolDamageReduction(selfHit, attacker, attackerPlayer?.zones?.active || [], attackerView, {
             stadium: draft.stadium,
             abilities: false,
           })
@@ -975,7 +1001,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
             victimPlayerId: playerId,
             amount: Math.max(
               0,
-              parsed.selfDamage -
+              selfHit -
                 attachedTrainerDamageReduction(attackerPlayer?.zones?.active || [], attacker) -
                 toolSelfReduction
             ),

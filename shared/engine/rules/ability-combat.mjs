@@ -531,8 +531,22 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
  * `{ beforeWR, afterWR }`. Reuses tool-combat's conditional filters for the
  * attacker/defender requirements.
  */
+// "Attacks used by your opponent's (Active) Pokémon do N less damage" is an effect on the
+// attacking Pokémon, not on the Defending Pokémon (compendium 2346, 2214).
+const ATTACKER_SCOPED_REDUCTION = /attacks used by your opponent's (?:active )?pok[eé]mon[^.]*? do \d+ less damage/;
+
 export function abilityDamageReduction(defender, attacker, ctx = {}) {
-  const out = { beforeWR: 0, afterWR: 0 };
+  const { beforeWR, afterWR } = abilityDamageReductionScoped(defender, attacker, ctx);
+  return { beforeWR, afterWR };
+}
+
+/**
+ * abilityDamageReduction plus `attackerScoped: { beforeWR, afterWR }` — the share that is an
+ * effect on the attacking Pokémon and survives "isn't affected by any effects on the Defending
+ * Pokémon" (design 075 slice 18).
+ */
+export function abilityDamageReductionScoped(defender, attacker, ctx = {}) {
+  const out = { beforeWR: 0, afterWR: 0, attackerScoped: { beforeWR: 0, afterWR: 0 } };
   if (!defender) return out;
   for (const holder of nonStackingOnce(dedupe([defender, ...sideInPlay(ctx)]))) {
     // Older prints name the holder ("by attacks to Misty's Cloyster"): read as "this pokémon"
@@ -550,8 +564,9 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
       skipSymbolFilter: true,
     });
     if (!red) continue;
-    if (/before applying weakness and resistance/.test(t)) out.beforeWR += red;
-    else out.afterWR += red;
+    const timing = /before applying weakness and resistance/.test(t) ? 'beforeWR' : 'afterWR';
+    out[timing] += red;
+    if (ATTACKER_SCOPED_REDUCTION.test(t)) out.attackerScoped[timing] += red;
   }
   // A used timed effect (Shield Star) survives Ability locks and the holder
   // leaving play (rulings 1569, 1801), so it is read with no suppression check.
