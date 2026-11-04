@@ -627,12 +627,9 @@ function parseEffects(lower) {
   }
   if (/damage done to your opponent's pokémon by the pokémon double rainbow energy is attached to is reduced by (\d+)/.test(lower)) {
     const m = lower.match(/is reduced by (\d+)/);
-    push({
-      type: 'attackDamagePenalty',
-      amount: Number(m[1]),
-      target: 'opponentPokemon',
-      afterWR: /reduced by \d+ \(after applying weakness and resistance\)/.test(lower),
-    });
+    // Errata (compendium 718): every Double Rainbow print reduces before Weakness and
+    // Resistance, including Team Magma vs Team Aqua 88's "after" wording.
+    push({ type: 'attackDamagePenalty', amount: Number(m[1]), target: 'opponentPokemon', afterWR: false });
   }
   // Damage reduction on the attached Pokémon.
   let red = lower.match(/the \{([a-z])\} pokémon this card is attached to takes (\d+) less damage from attacks from your opponent's pokémon/);
@@ -645,7 +642,9 @@ function parseEffects(lower) {
   }
   if (/the attacks of your opponent's pokémon do (\d+) less damage to the \{([a-z])\} pokémon this card is attached to/.test(lower)) {
     const m = lower.match(/do (\d+) less damage to the \{([a-z])\} pokémon/);
-    push({ type: 'damageReduction', amount: Number(m[1]), hostType: SYMBOL_TYPES[m[2]], source: 'opponentPokemon', afterWR: false });
+    // Shield Energy (corpus Primal Clash 143) is printed "before applying Weakness and
+    // Resistance"; the errata applies it after (compendium 696).
+    push({ type: 'damageReduction', amount: Number(m[1]), hostType: SYMBOL_TYPES[m[2]], source: 'opponentPokemon', afterWR: true });
   }
   // Metal Energy: Call of Legends gates the reduction on a {M} host ("Ignore this effect
   // if … isn't {M}"); Aquapolis / Expedition print it for any host (SE14).
@@ -1204,7 +1203,6 @@ export function getSpecialEnergyAttackPenalty(attacker, zoneArray = [], { afterW
     const parsed = parseSpecialEnergyEffects(energy);
     if (!parsed) continue;
     for (const step of parsed.steps) {
-      // Double Rainbow MA 88 is printed "after applying Weakness and Resistance" (SE13d).
       if (step.type !== 'attackDamagePenalty' || !!step.afterWR !== afterWR) continue;
       if (!conditionMet(step.condition ?? null, attacker, zoneArray)) continue;
       total += step.amount;

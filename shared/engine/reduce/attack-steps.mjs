@@ -12,6 +12,7 @@ import { parseAttackSteps, resolveCoinGates } from '../rules/attack-steps.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
+import { expandEnergyEntries } from '../rules/attack-engine.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock } from '../rules/attack-effects.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
@@ -444,14 +445,15 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
   switch (cost.kind) {
     case 'discardEnergy':
       if (cost.all) return energy.length > 0 ? yesNo(`discard all ${typeLabel} from this Pokémon`) : null;
-      if (energy.length < cost.count) return null;
+      // Counted in Energy, not cards: one Double Colorless pays "discard 2 Energy" (compendium 652).
+      if (unitsOf(energy, cost) < cost.count) return null;
       return {
         prompt: clause.mandatory
           ? `${attack.name}: choose ${cost.count} ${typeLabel} to discard.`
           : `${attack.name}: choose ${cost.count} ${typeLabel} to discard for ${bonus} more damage (pick none to decline).`,
         options: energyCardOptions(energy),
-        min: clause.mandatory ? cost.count : 0,
-        max: cost.count,
+        min: clause.mandatory ? 1 : 0,
+        max: Math.min(cost.count, energy.length),
         allowedIds: energy.map((c) => c.instanceId),
       };
     case 'returnEnergy':
@@ -485,6 +487,34 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
     default:
       return null;
   }
+}
+
+const sameEnergyType = (token, type) => {
+  const norm = (v) => String(v || '').toLowerCase().replace(/[{}]/g, '').replace(/^darkness$/, 'dark');
+  return norm(token) === norm(type);
+};
+
+/** How many Energy one attached card counts as toward a cost (of the printed type, when typed). */
+function energyUnits(card, cost) {
+  const types = [].concat(cost.energyType || []);
+  const tokens = expandEnergyEntries([serverEnergyDescriptor(card)]);
+  if (types.length === 0) return Math.max(1, tokens.length);
+  const typed = tokens.filter((token) => token === 'Wildcard' || types.some((type) => sameEnergyType(token, type)));
+  return Math.max(1, typed.length);
+}
+
+const unitsOf = (cards, cost) => cards.reduce((sum, card) => sum + energyUnits(card, cost), 0);
+
+/**
+ * A "discard N Energy" pick pays when it reaches N Energy and every picked card is needed
+ * (design 075 slice 17, compendium 652): one Double Colorless alone pays 2.
+ */
+function paysExactly(draft, ids, cost) {
+  const cards = ids.map((id) => findCard(draft, id)?.card).filter(Boolean);
+  if (cards.length === 0 || cards.length !== ids.length) return false;
+  const units = cards.map((card) => energyUnits(card, cost));
+  const total = units.reduce((a, b) => a + b, 0);
+  return total >= cost.count && total - Math.min(...units) < cost.count;
 }
 
 /** The attacker's Energy a cost may use: of the printed type(s), basic only when printed. */
@@ -550,11 +580,11 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
         const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-energy-discard', events });
         return { paid: n > 0, count: n };
       }
-      if (new Set(picked).size !== cost.count) return declined;
       const ids = [...new Set(picked)];
-      if (recordOnly) return defer(ids.length === cost.count, ids.length, ids, 'discard');
+      if (!paysExactly(draft, ids, cost)) return declined;
+      if (recordOnly) return defer(true, ids.length, ids, 'discard');
       const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-energy-discard', events });
-      return { paid: n === cost.count, count: n };
+      return { paid: n === ids.length, count: n };
     }
     case 'returnEnergy': {
       const ids = cost.all ? (yes ? energyIds() : []) : picked.slice(0, 1);

@@ -26,18 +26,47 @@ export function serverEnergyDescriptor(card, options = {}) {
   const faceDownElsewhere = card.faceDownHostId != null && card.attachedTo !== card.faceDownHostId;
   if (card.asEnergy && card.attachedTo != null && !faceDownElsewhere) {
     const provides = [...(card.asEnergy.provides || [])];
-    return rewriteEnergyDescriptor(
-      {
-        type: provides[0] || 'Colorless',
-        family: 'attach-type',
-        provides: provides.length ? provides : ['Colorless'],
-      },
-      { stadiumCard }
+    return applyInPlayEnergyOverrides(
+      rewriteEnergyDescriptor(
+        {
+          type: provides[0] || 'Colorless',
+          family: 'attach-type',
+          provides: provides.length ? provides : ['Colorless'],
+        },
+        { stadiumCard }
+      ),
+      board?.energyOverrides
     );
   }
   const descriptor = {
     type: resolveAttachedEnergyType(card),
     family: classifyEnergyEffect(card),
   };
-  return rewriteEnergyDescriptor(descriptor, { card, stadiumCard, hostPokemon, attachedCards, board });
+  return applyInPlayEnergyOverrides(
+    rewriteEnergyDescriptor(descriptor, { card, stadiumCard, hostPokemon, attachedCards, board }),
+    board?.energyOverrides
+  );
+}
+
+/**
+ * Design 075 slice 17: in-play Ability rewrites of what attached Energy provides, read by
+ * the caller (reduce/shared.mjs energyOverridesFor) into `board.energyOverrides`:
+ * - `specialAsColorless` — Dusknoir Spectral Breach (corpus Vivid Voltage 071): every
+ *   Special Energy provides one {C}.
+ * - `attachedAs` — Hydreigon Dark Aura (corpus Noble Victories 79): the host's Energy is
+ *   that type instead, the same amount.
+ */
+function applyInPlayEnergyOverrides(descriptor, overrides) {
+  if (!overrides || !descriptor) return descriptor;
+  let out = descriptor;
+  if (overrides.specialAsColorless && out.family !== 'basic') out = { type: 'Colorless', family: 'basic' };
+  if (overrides.attachedAs) {
+    const amount = Array.isArray(out.provides)
+      ? out.provides.length
+      : out.family === 'double' || out.family === 'double-colorless'
+        ? 2
+        : 1;
+    out = { type: overrides.attachedAs, family: out.family, provides: Array(amount).fill(overrides.attachedAs) };
+  }
+  return out;
 }

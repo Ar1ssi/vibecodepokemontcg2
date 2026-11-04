@@ -15,6 +15,7 @@ import {
   attachDiscardToBenchSpread, returnEnergyBonusClause,
 } from '../rules/damage-parser.mjs';
 import { optionalCostBonusClause } from '../rules/optional-cost-bonus.mjs';
+import { matchesSearch } from '../rules/search-match.mjs';
 import {
   attachedTrainerDamageReduction, hasAttachedTrainerEffect,
 } from '../rules/legacy-attached-trainer.mjs';
@@ -1332,11 +1333,9 @@ export function resolveAttackEffectPhase(draft, ctx) {
           (c) => c.attachedTo === attacker.instanceId && isEnergy(c)
         );
 
-        const ofType = (energyType) => (c) => {
-          if (!energyType) return true;
-          const ty = c.energyType || c.name?.replace(/\s*Energy.*/i, '');
-          return ty && ty.toLowerCase().includes(energyType.toLowerCase());
-        };
+        // An attached Energy is read by what it provides: Rainbow Energy is a {P} Energy
+        // for "Discard all {P} Energy" (design 075 slice 17, compendium 1776, 687).
+        const ofType = (energyType) => (c) => !energyType || matchesSearch(c, `${energyType} Energy`);
         let toDiscard = [];
         if (energyDiscardSpec.all) {
           toDiscard = attachedEnergies;

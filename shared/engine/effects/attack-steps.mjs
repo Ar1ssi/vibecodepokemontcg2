@@ -23,7 +23,7 @@ import {
   listConditions,
   removeCondition,
 } from '../rules/special-conditions.mjs';
-import { effectiveHp, stadiumBlocksHealing, stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
+import { effectiveHp, stadiumBlocksHealing, stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
 import { benchLimitFor } from '../rules/bench-limit.mjs';
 import {
   isExCard,
@@ -154,9 +154,11 @@ function energyMatches(card, step) {
   if (step.basic && !isBasicEnergy(card)) return false;
   if (step.special && !isSpecialEnergy(card)) return false;
   if (step.energyType) {
+    // An attached Energy is read by what it provides (matchesSearch); off the board only a
+    // Basic Energy has a type (design 075 slice 17, compendium 668, 1776).
     return (
       matchesSearch(card, `{${step.energyType}} Energy`) ||
-      energyTypeMatches(card, step.energyType)
+      (card.attachedTo == null && isBasicEnergy(card) && energyTypeMatches(card, step.energyType))
     );
   }
   return true;

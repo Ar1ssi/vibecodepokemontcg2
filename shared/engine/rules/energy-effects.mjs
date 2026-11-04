@@ -272,30 +272,49 @@ function primaryEnergyTypeName(card) {
   return '';
 }
 
+const normalTypeName = (type) => {
+  const value = lower(type);
+  return value === 'darkness' ? 'dark' : value;
+};
+
+/** Whether an attached Energy provides `expected` (a lowercase type name) — its printed provision. */
+function attachedEnergyProvides(card, expected) {
+  const descriptor = rewriteEnergyDescriptor(
+    { type: resolveAttachedEnergyType(card), family: classifyEnergyEffect(card) },
+    { card }
+  );
+  const tokens = descriptor.provides || [descriptor.type, descriptor.dualType].filter(Boolean);
+  return tokens.some(
+    (token) => token === 'Wildcard' || token === 'Any' || normalTypeName(token) === normalTypeName(expected)
+  );
+}
+
 /** Match deck-search / discard-shuffle filters like "Basic {R} Energy". */
-export function energyMatchesSearchWhat(card, what = '') {
+/**
+ * Design 075 slice 17: a typed Energy filter reads an attached Energy by what it provides
+ * (Rainbow counts as {P}, compendium 1776, 685, 687) and an off-board one by its printed
+ * card type: only a Basic Energy is a "{L} Energy card" in the deck, hand or discard pile
+ * (Speed Lightning Energy TCGdex swsh2-173, compendium 668, 464, 1195).
+ * `inPlay` defaults to whether the card is attached.
+ */
+export function energyMatchesSearchWhat(card, what = '', { inPlay = card?.attachedTo != null } = {}) {
   if (!isEnergyCard(card)) return false;
   const w = lower(what);
   if (/\bspecial\b/.test(w)) return classifyEnergyEffect(card) !== 'basic';
   const sym = w.match(/\{([a-z])\}/);
-  if (sym) {
-    const expected = ENERGY_SYMBOL_TO_TYPE[sym[1]];
-    if (!expected) return false;
-    if (w.includes('basic') && classifyEnergyEffect(card) !== 'basic') return false;
-    const cardType = primaryEnergyTypeName(card);
-    if (cardType === expected) return true;
-    const name = lower(card.name);
-    return name.includes(expected) && name.includes('energy');
-  }
   // Word-form type qualifier ("a Lightning Energy card", "a Water Energy").
   // The printed type word stands in for the {L}/{W} glyph; without this every
   // energy card would match (the branch below only checks "basic").
-  const word = w.match(
-    /\b(grass|fire|water|lightning|psychic|fighting|darkness|dark|metal|dragon|fairy|colorless)\b/
-  );
-  if (word) {
-    const expected = word[1] === 'darkness' ? 'dark' : word[1];
-    if (w.includes('basic') && classifyEnergyEffect(card) !== 'basic') return false;
+  const word = sym
+    ? null
+    : w.match(/\b(grass|fire|water|lightning|psychic|fighting|darkness|dark|metal|dragon|fairy|colorless)\b/);
+  if (sym || word) {
+    const expected = sym ? ENERGY_SYMBOL_TO_TYPE[sym[1]] : word[1] === 'darkness' ? 'dark' : word[1];
+    if (!expected) return false;
+    const basic = classifyEnergyEffect(card) === 'basic';
+    if (w.includes('basic') && !basic) return false;
+    if (inPlay) return attachedEnergyProvides(card, expected);
+    if (!basic) return false;
     if (primaryEnergyTypeName(card) === expected) return true;
     const name = lower(card.name);
     return name.includes(expected) && name.includes('energy');
