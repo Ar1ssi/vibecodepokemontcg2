@@ -55,7 +55,7 @@ import {
   isGameFrozen, abilitySideContext, effectiveOncePerGameKind, tiebreakActive, rootsIn,
 } from './shared.mjs';
 import { attackViewFor } from './attack.mjs';
-import { computeEffectiveRetreatCost } from './retreat.mjs';
+import { computeEffectiveRetreatCost, retreatPaymentBlockReason } from './retreat.mjs';
 import { energyAttachPlanMatch } from './attach.mjs';
 import { callEnergyStep, callEnergyBlockReason } from './ability.mjs';
 
@@ -604,8 +604,11 @@ export function attackCostPayable(state, playerId, active, attack) {
   } else if (abilityCost.ignoreColorless) {
     effectiveCost = effectiveCost.filter((symbol) => symbol !== 'Colorless');
   }
-  const increase =
-    getStadiumAttackCostIncreaseFor(activeView, playerId, stadiumCard, stadiumUser) + markerIncrease;
+  // "Ignore all Energy in the attack cost" sets the cost: a later increase (a Stadium, a
+  // marker) cannot raise it again (design 075 slice 19, compendium 263).
+  const increase = abilityCost.ignoreAll
+    ? 0
+    : getStadiumAttackCostIncreaseFor(activeView, playerId, stadiumCard, stadiumUser) + markerIncrease;
   if (increase > 0) {
     effectiveCost = [
       ...effectiveCost,
@@ -1330,6 +1333,17 @@ export function validateLegality(state, command) {
           allowed: false,
           reason: 'Duplicate Energy chosen to discard.',
         };
+      }
+      if (chosenIds.length > 0) {
+        const chosenContext = {
+          stadiumCard: state.stadium?.card || state.stadium || null,
+          ...energyProvisionContext(state, playerId, active),
+        };
+        const units = (player.zones?.active || [])
+          .filter((c) => chosenIds.includes(c.instanceId) && isEnergy(c))
+          .map((c) => expandEnergyEntries([serverEnergyDescriptor(c, chosenContext)]).length || 1);
+        const overpay = retreatPaymentBlockReason(retreatCostN, units);
+        if (overpay) return { allowed: false, reason: overpay };
       }
       if (retreatCostN > 0) {
         // Audit B-4: an explicit discard list is what gets paid, so it — not every

@@ -7,7 +7,7 @@
 import { discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, getRetreatCostCount } from '../cards.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
-import { combinedToolRetreatCost } from '../rules/tool-combat.mjs';
+import { combinedToolRetreatCost, hasNoRetreatCost } from '../rules/tool-combat.mjs';
 import { teamNoRetreatCostForActive } from '../rules/ability-executors.mjs';
 import { stadiumRetreatCoin } from '../rules/stadium-triggers.mjs';
 import { applyStadiumSwitchTriggers } from '../effects/stadium-trigger-apply.mjs';
@@ -61,13 +61,16 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
     ...(opponentPlayer?.zones?.active || []),
     ...(opponentPlayer?.zones?.bench || []),
   ];
-  let cost = combinedToolRetreatCost(baseRetreat, card, activeZone, {
+  const toolContext = {
     blockTools,
     stadium,
     benchCards: player?.zones?.bench || [],
     sideCards,
     opponentSideCards,
-  });
+  };
+  // A set "no Retreat Cost" is never raised by a later increase (design 075 slice 19).
+  if (hasNoRetreatCost(card, activeZone, toolContext)) return 0;
+  let cost = combinedToolRetreatCost(baseRetreat, card, activeZone, toolContext);
 
   // 2. In-play ability retreat modifiers: the own-bench "your Active's Retreat
   // Cost is N less" wording and the opponent-side increases (A10). The position
@@ -176,6 +179,21 @@ export function isExactRetreatPayment(draft, playerId, pickedIds) {
  * and the `retreat` PendingChoice resume path, so a player with 2+ Benched Pokémon can
  * click the one to switch in (design 017 / D19).
  */
+/**
+ * Design 075 slice 19: a Retreat pays exactly — a selection that covers the cost with a card
+ * to spare is refused (compendium 837, 2127); one Double Colorless may pay a cost of 1.
+ * @param {number} cost The effective Retreat Cost
+ * @param {number[]} unitsPerCard How many Energy each selected card provides
+ * @returns {string|null}
+ */
+export function retreatPaymentBlockReason(cost, unitsPerCard = []) {
+  if (unitsPerCard.length === 0) return null;
+  const total = unitsPerCard.reduce((sum, units) => sum + units, 0);
+  if (total <= cost) return null;
+  const spare = unitsPerCard.some((units) => total - units >= cost);
+  return spare ? `Discard only what the Retreat Cost needs (costs ${cost}).` : null;
+}
+
 /**
  * Discards one Energy paid for Retreat. A Special Energy's own discard rule still applies
  * (Recycle Energy goes to the hand, design 075 slice 17, compendium 690).

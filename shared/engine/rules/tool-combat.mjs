@@ -588,6 +588,28 @@ export function combinedToolRetreatCost(
 }
 
 /**
+ * Design 075 slice 19: the Pokémon's own text or a Tool says it "has no Retreat Cost" (Field
+ * Runner with a Stadium in play, Rescue Board at 30 HP or less). That is a set cost: no
+ * later increase — a Stadium, Gravity Gemstone, a marker — raises it (compendium 122, 1971).
+ */
+export function hasNoRetreatCost(
+  pokemon,
+  zoneCards,
+  { blockTools = false, stadium = null, benchCards = null, sideCards = null, opponentSideCards = null } = {}
+) {
+  const holder = holderView(pokemon, zoneCards);
+  const own = parseRetreatCostModifier(holder, { zoneCards, stadium, benchCards, sideCards, opponentSideCards });
+  if (own?.delta === -Infinity) return true;
+  if (toolBlocked(blockTools, stadium)) return false;
+  return attachedTools(pokemon, zoneCards).some((tool) => {
+    if (toolRetreatDeltaFor(tool, { holder, zoneCards }) === -Infinity) return true;
+    if (!/remaining hp is 30 or less/i.test(cardAbilityText(tool))) return false;
+    const hp = holder?.hp || 0;
+    return hp > 0 && hp - (pokemon?.damage || 0) <= 30;
+  });
+}
+
+/**
  * If a Tool or Ability prevents this KO, return adjusted total damage.
  * Supports both counter units (legacy tests) and HP units (inHp: true).
  */

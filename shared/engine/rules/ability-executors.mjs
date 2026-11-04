@@ -719,7 +719,8 @@ const SELF_RETREAT_CONDITIONS = [
   // "As long as Illumise is in play" (Volbeat Uplifting Glow): a named partner.
   (c, _card, b) => {
     const m = c.match(/^(.+?) is in play$/);
-    if (!m || /your opponent|you have any|this pok[eé]mon/.test(c)) return undefined;
+    // "If a Stadium is in play" (Cinderace V Field Runner) is the Stadium check above, not a partner.
+    if (!m || /your opponent|you have any|this pok[eé]mon|\bstadium\b/.test(c)) return undefined;
     if (!Array.isArray(b.sideCards) || !Array.isArray(b.opponentSideCards)) return undefined;
     const name = m[1].trim();
     return [...b.sideCards, ...b.opponentSideCards].some(
