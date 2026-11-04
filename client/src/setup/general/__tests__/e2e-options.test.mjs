@@ -350,6 +350,28 @@ test('e2e options: card-printed play conditions the server enforces are not offe
   assert.equal(later.filter((o) => o.kind === 'playTrainer').length, 2);
 });
 
+test('e2e options: a no-effect Trainer is not offered (design 075 slice 14; Professor Juniper corpus BLW 101, compendium 924)', async () => {
+  resetRules();
+  rulesState.turnNumber = 3;
+  const juniper = {
+    name: 'Professor Juniper',
+    type: 'Trainer',
+    trainerType: 'Supporter',
+    effect: 'Discard your hand and draw 7 cards.',
+  };
+  const board = {
+    user: 'self',
+    active: pokemon('Squirtle'),
+    hand: [juniper],
+    prizeCounts: { self: 6, opponent: 6 },
+    discard: [],
+  };
+  assert.equal(kinds(await enumerateOptions({ ...board, deckCount: 0 })).includes('playTrainer'), false);
+  assert.equal(kinds(await enumerateOptions({ ...board, deckCount: 20 })).includes('playTrainer'), true);
+  // An unknown deck count never refuses.
+  assert.equal(kinds(await enumerateOptions(board)).includes('playTrainer'), true);
+});
+
 test('e2e options: a second Stadium is not offered once one was played this turn', async () => {
   resetRules();
   rulesState.turnNumber = 3;

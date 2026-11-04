@@ -34,6 +34,7 @@ import {
   isToolTrainer,
   trainerPlayBlockReason,
 } from '../../../../shared/engine/rules/trainer-play-conditions.mjs';
+import { summarizeDiscard } from '../../../../shared/engine/rules/play-effect.mjs';
 
 // Same key the client uses for statusState lookups (chat-buttons.js attack path):
 // the DOM card id when the card is rendered, its name otherwise. Read as a plain
@@ -140,6 +141,8 @@ export async function enumerateOptions({
   prizeCounts = null,
   stadiumName = null,
   deckList = [],
+  deckCount = null,
+  discard = null,
 } = {}) {
   const options = [];
   // Server card identity, when the authoritative view is what we are reading. Under that
@@ -284,6 +287,13 @@ export async function enumerateOptions({
         handCount: handCards.length,
         handNames: handCards.map((c) => c?.name || ''),
         benchCount: benchCards.length,
+        // Design 075 slice 14: what the bot can see of the board; unknown facts never refuse.
+        boardFacts: {
+          deckCount,
+          handCount: handCards.length,
+          discardKinds: Array.isArray(discard) ? summarizeDiscard(discard) : null,
+          benchSpace: Math.max(0, BENCH_LIMIT - benchCards.length),
+        },
         ...trainerTargetCountsOf(handCards, inPlayTargets(active, benchCards), attachedCardsOf, deckList),
       });
     if (blocked) return;

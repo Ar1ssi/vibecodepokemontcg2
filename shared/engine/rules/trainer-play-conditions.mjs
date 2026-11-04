@@ -3,6 +3,7 @@
 // One implementation so the two cannot drift. Pure and DOM-free.
 
 import { parseTrainerEffect } from './trainer-effects.mjs';
+import { cardHasEffect } from './play-effect.mjs';
 import { hasCondition } from './special-conditions.mjs';
 import { normalizeStage } from './evolution.mjs';
 
@@ -53,6 +54,8 @@ export function isSupporterTrainer(card) {
  * @param {number|null} [params.handPokemonCount] Pokémon cards in the player's hand; null when unknown
  * @param {boolean} [params.evolutionCardsLocked] An in-play Power stops Evolution cards being played
  *   (ability-combat.mjs abilityEvolutionCardLock)
+ * @param {object|null} [params.boardFacts] What the play could act on (play-effect.mjs
+ *   buildBoardFacts); null skips the no-effect check
  * @returns {string|null} Why the card cannot be played, or null when it can
  */
 export function trainerPlayBlockReason({
@@ -77,6 +80,7 @@ export function trainerPlayBlockReason({
   handEnergyCount = null,
   handPokemonCount = null,
   evolutionCardsLocked = false,
+  boardFacts = null,
 }) {
   if (!card) return null;
   const text = card.text || card.effect || card.cardText || '';
@@ -149,7 +153,7 @@ export function trainerPlayBlockReason({
   if (condition === 'notFirstTurn' && turnNumber <= 2) {
     return "You can't use this card during your first turn.";
   }
-  return playConditionBlockReason(condition, {
+  const printedConditionReason = playConditionBlockReason(condition, {
     turnNumber,
     opponentPrizes,
     stadiumName,
@@ -162,6 +166,23 @@ export function trainerPlayBlockReason({
     koedLastOppTurn,
     koedLastOppTurnVictims,
   });
+  if (printedConditionReason) return printedConditionReason;
+  return boardFacts ? noEffectPlayReason(card, boardFacts) : null;
+}
+
+/**
+ * Design 075 slice 14: a play that cannot change the game state is illegal (compendium 906,
+ * 922, 924, 925, 939, 1757, 1000, 1677, 1699). The server reads it after the play locks, so a
+ * lock keeps its own reason; the bot reads it through trainerPlayBlockReason's `boardFacts`.
+ * @param {object} card The Trainer being played
+ * @param {object} boardFacts play-effect.mjs buildBoardFacts (fields may be unknown)
+ * @returns {string|null}
+ */
+export function noEffectPlayReason(card, boardFacts) {
+  if (!card || !boardFacts) return null;
+  const text = card.text || card.effect || card.cardText || '';
+  const { steps } = parseTrainerEffect(Array.isArray(text) ? text.join(' ') : text);
+  return cardHasEffect(steps, boardFacts) ? null : 'This card would have no effect.';
 }
 
 function normalizeName(name) {

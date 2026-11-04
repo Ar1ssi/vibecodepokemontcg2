@@ -39,7 +39,7 @@ import {
   playerShieldBlocks,
 } from './trainer-steps.mjs';
 import { ATTACK_STEP_HANDLERS, EXTRA_ENERGY_SELF_GATED, stepExtraEnergySatisfied } from './attack-steps.mjs';
-import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
+import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
 import { benchLimitFor } from '../rules/bench-limit.mjs';
 import { applyBenchPlayStadium } from '../reduce/attach.mjs';
 
@@ -313,6 +313,15 @@ function inPlayTypes(player) {
     for (const t of (topPokemonCard(zone, root) || root).types || []) types.add(String(t).toLowerCase());
   }
   return types;
+}
+
+// Repeat Ball: "a Pokémon with the same name as 1 of your Pokémon in play" — the names of
+// each in-play Pokémon as it is now (its top card).
+function inPlayNames(player) {
+  const zone = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])];
+  return new Set(
+    zone.filter((c) => !c.attachedTo).map((root) => String((topPokemonCard(zone, root) || root).name || '').toLowerCase())
+  );
 }
 
 export function attachToRoot(player, card, root, events) {
@@ -663,9 +672,11 @@ export function executeSteps(draft, {
           : null;
         const evolvesFrom = step.evolvesFrom ? String(step.evolvesFrom).toLowerCase() : null;
         const opponentTypes = step.sameTypeAsOpponent ? inPlayTypes(opponent) : null;
+        const ownNames = step.sameNameInPlay ? inPlayNames(player) : null;
         const cardMatches = (c) =>
           matchesKind(c, { what, exclude: step.exclude }) &&
           (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter)) &&
+          (!ownNames || ownNames.has(String(c?.name || '').toLowerCase())) &&
           (!evolvesFrom || String(c?.evolvesFrom || '').toLowerCase() === evolvesFrom) &&
           (!opponentTypes || (c?.types || []).some((t) => opponentTypes.has(String(t).toLowerCase())));
 

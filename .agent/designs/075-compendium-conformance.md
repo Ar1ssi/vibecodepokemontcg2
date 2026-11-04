@@ -706,6 +706,10 @@ Line numbers are as of 8b9fe9f; the builder re-locates by symbol if they drifted
 - Slice 10: the audits gained a `search-evolve` mechanic (proof tag `own:evolved` from `pokemonEvolved`), and `stageSearchEvolveText` stages a matching Evolution row-level for search-evolve clauses in the oracle replay; the ability clause gate exempts search-evolve sentences served by `searchEvolve` or by the legacy search-to-hand path.
 - Slice 10: Darkness Grace / Unown M Hidden Power ("... If you do, put 1 damage counter on this Pokémon.") parse via a chain-only template with `requiresEvolved`; the plain sentence stays the damage parser's self-damage.
 - Slice 10: `persistsConditionsOnEvolve` lives in evolution.mjs (stadium-effects' `isStadiumStatusPersistsOnEvolve` delegates) so resetOnEvolve stays import-cycle-free.
+- Slice 14: the Ability no-effect gate sits in `reduce/legality.mjs` useAbility (after the locks), not in `abilityActivationBlockReason`: the steps come from `effects/ability.mjs resolveAbilitySteps`, which a rules/ module cannot import. The picker does not see it.
+- Slice 14: facts are `buildBoardFacts(state, playerId)` in play-effect.mjs; `discardKinds` carries `basicPokemon`/`pokemonByType`, and same-name copies are `inPlayNameCopies` (public = in play, discard, Lost Zone; Prizes are not public). Unknown facts never refuse, so the bot passes only deck/hand/discard/bench.
+- Slice 14: Archie's/Maxie's typed revive and Repeat Ball's same-name filter were unparsed (Archie read as draw-only; Repeat Ball searched any Pokémon); the parser now emits `reviveFromDiscard {pokemonType, anyStage}` and `searchDeck.sameNameInPlay`, and the executors honor both.
+- Slice 14: a "discard, then draw" Ability keeps its MATCH because `discardCostAbility` counts as an effect (the hand discard happens); a Trainer's `discardCost` does not.
 ---
 Self-approval checklist (only when the user is unreachable):
 - [ ] Every constraint traceable into the Design section

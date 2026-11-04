@@ -6,6 +6,8 @@
 
 import { findCard, attachmentHostId } from '../state.mjs';
 import { benchLimitFor } from '../rules/bench-limit.mjs';
+import { buildBoardFacts, cardHasEffect } from '../rules/play-effect.mjs';
+import { resolveAbilitySteps } from '../effects/ability.mjs';
 import { prizesTakenBy } from '../formats.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
@@ -41,7 +43,7 @@ import {
   isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
 } from '../rules/card-classify.mjs';
 import {
-  trainerPlayBlockReason, isToolOrMachineTrainer,
+  trainerPlayBlockReason, noEffectPlayReason, isToolOrMachineTrainer,
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards, topPokemonCard } from '../rules/evolved-pokemon.mjs';
@@ -56,6 +58,14 @@ import { attackViewFor } from './attack.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
 import { energyAttachPlanMatch } from './attach.mjs';
 import { callEnergyStep, callEnergyBlockReason } from './ability.mjs';
+
+// The steps an activated Ability runs — the same text read as executeAbility.
+function abilityStepsOf(card, abilityIndex) {
+  const ability = card.abilities?.[abilityIndex];
+  const text =
+    typeof ability === 'string' ? ability : ability?.text || card.abilityText || card.text || card.effect || '';
+  return resolveAbilitySteps(text, { selfName: card.name }).steps;
+}
 
 function attachLockReason(state, card, targetInstanceId) {
   const targetRef = findCard(state, targetInstanceId);
@@ -1485,6 +1495,8 @@ export function validateLegality(state, command) {
           abilitySideContext(state, playerId)
         );
         if (playLock) return { allowed: false, reason: playLock.reason };
+        const noEffect = noEffectPlayReason(cardRef.card, buildBoardFacts(state, playerId));
+        if (noEffect) return { allowed: false, reason: noEffect };
       }
       return { allowed: true };
     }
@@ -1540,6 +1552,11 @@ export function validateLegality(state, command) {
         }
         const attackLock = attackAbilityLockReason(state, cardRef, player, payload?.abilityIndex ?? 0);
         if (attackLock) return { allowed: false, reason: attackLock };
+        // Design 075 slice 14: an Ability that cannot change the game state is not
+        // used (Pidgeot ex Quick Search with an empty deck, compendium 170).
+        if (!cardHasEffect(abilityStepsOf(cardRef.card, payload?.abilityIndex ?? 0), buildBoardFacts(state, playerId))) {
+          return { allowed: false, reason: 'This Ability would have no effect.' };
+        }
       }
       return { allowed: true };
     }

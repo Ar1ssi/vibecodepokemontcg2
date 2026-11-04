@@ -1348,7 +1348,41 @@ export function parseTrainerEffect(text = '') {
   if (leadingDraw && result.recognizable && !result.steps.some((s) => /draw/i.test(s.type))) {
     result.steps.unshift({ type: 'draw', count: /^\d+$/.test(leadingDraw[1]) ? Number(leadingDraw[1]) : 1 });
   }
+  if (result.recognizable && Array.isArray(result.steps)) {
+    markSameNameSearch(result.steps, lower);
+    markDependentLastStep(result.steps, lower);
+  }
   return playCondition ? { ...result, playCondition } : result;
+}
+
+// Repeat Ball (corpus Primal Clash 136): "a Pokémon with the same name as 1 of your Pokémon in play".
+function markSameNameSearch(steps, lower) {
+  if (!/with the same name as 1 of your pokémon in play/.test(lower)) return;
+  for (const step of steps) {
+    if (step.type === 'searchDeck') step.sameNameInPlay = true;
+  }
+}
+
+const TRAILING_SHUFFLE_RE = /^(?:then, )?shuffle your deck(?: afterward)?\.?$/;
+const DEPENDENT_CLAUSE_RE = /^if you (?:do\b|[^.,]*\bin this way\b)/;
+const PAID_STEP_TYPES = new Set(['discardCost', 'optionalDiscardCost', 'playCopies']);
+
+// Design 075 slice 14: the last effect step of a card whose last sentence opens with
+// "If you do" / "If you … in this way" depends on the step before it (Ultra Ball's search
+// on its discard, Single Strike Style Mustard's draw on its search). Only the final
+// sentence is read, so a mid-text clause never marks a later, independent step.
+function markDependentLastStep(steps, lower) {
+  const sentences = lower
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/(?<=\.)\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence && !TRAILING_SHUFFLE_RE.test(sentence));
+  if (!DEPENDENT_CLAUSE_RE.test(sentences.at(-1) || '')) return;
+  const last = steps.at(-1);
+  if (steps.length < 2 || !last || PAID_STEP_TYPES.has(last.type)) return;
+  // A branch that already recorded the dependency (requiresAttach, requiresHandCost, …) keeps its own marker.
+  if (Object.keys(last).some((key) => key.startsWith('requires'))) return;
+  last.requiresPrevious = true;
 }
 
 // Printed energy symbol → type word for typed discard costs.
@@ -2360,6 +2394,21 @@ function parseTrainerStepsInner(lower) {
       type: 'reviveFromDiscard',
       what: 'Basic Pokémon',
       side: lower.includes("opponent's discard pile") ? 'opponent' : 'own',
+    });
+    appendTrailingDraw(steps, lower);
+    return { steps, recognizable: true };
+  }
+  // Archie's Ace in the Hole / Maxie's Hidden Ball Trick (corpus Primal Clash 157/158):
+  // "Put a {W} Pokémon from your discard pile onto your Bench" — any Stage of that type.
+  const typedRevive = lower.match(/put an? \{([a-z])\} pok[ée]mon from your discard pile onto your bench/);
+  if (typedRevive && SYMBOL_ENERGY_WORDS[typedRevive[1]]) {
+    const typeWord = SYMBOL_ENERGY_WORDS[typedRevive[1]];
+    steps.push({
+      type: 'reviveFromDiscard',
+      what: `${typeWord[0].toUpperCase()}${typeWord.slice(1)} Pokémon`,
+      side: 'own',
+      pokemonType: SYMBOL_ENERGY_WORDS[typedRevive[1]],
+      anyStage: true,
     });
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };

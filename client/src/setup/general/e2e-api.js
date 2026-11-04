@@ -271,6 +271,8 @@ export function installE2eApi() {
         },
         stadiumName: liveZoneArray('self', 'stadium')[0]?.name || null,
         deckList: user === 'self' ? systemState.ownDeckCards || [] : [],
+        deckCount: liveZoneArray(user, 'deck').length,
+        discard: liveZoneArray(user, 'discard'),
       });
     },
     // Design 004 slice 3: drives a single option (as returned by options()) through the

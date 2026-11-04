@@ -22,7 +22,7 @@ import {
   hasAnyCondition,
 } from '../rules/special-conditions.mjs';
 import { clearAttackMarkers, healLocked } from '../rules/attack-markers.mjs';
-import { stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
+import { stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
 import { benchLimitFor } from '../rules/bench-limit.mjs';
 import { stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
 import {
@@ -2636,7 +2636,13 @@ function reviveFromDiscard(ctx) {
   if (!side) return skip(ctx, 'no_opponent');
   if (benchRootsOf(side).length >= benchLimitFor(ctx.draft, side.playerId))
     return skip(ctx, 'bench_full');
-  const basics = (side.zones.discard || []).filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
+  // Archie's Ace in the Hole: any Stage of the printed type (`anyStage` + `pokemonType`).
+  const basics = (side.zones.discard || []).filter(
+    (c) =>
+      isPokemon(c) &&
+      (step.anyStage || stageOf(c) === 'Basic') &&
+      (!step.pokemonType || (c.types || []).some((t) => String(t).toLowerCase() === step.pokemonType))
+  );
   if (ctx.selection) {
     const card = basics.find((c) => c.instanceId === ctx.selection[0]);
     if (!card) return skip(ctx, 'target_not_found');
@@ -2653,7 +2659,7 @@ function reviveFromDiscard(ctx) {
   }
   if (basics.length === 0) return skip(ctx, 'empty_discard');
   return ctx.ask({
-    prompt: `${sourceName(ctx, 'Trainer')}: Choose a Basic Pokémon from ${
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose a ${step.what || 'Basic Pokémon'} from ${
       side === player ? 'your' : "your opponent's"
     } discard pile to put onto the Bench`,
     options: basics,
