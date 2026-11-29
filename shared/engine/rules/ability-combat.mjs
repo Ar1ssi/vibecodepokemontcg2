@@ -584,6 +584,8 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     // Huge Power: each differently named Energy card (a special Energy counts apart
     // from the basic of its type) attached to the attacker adds the printed bonus.
     const perUniqueEnergy = /for each unique type of energy attached to it/.test(t);
+    // customhb Zacian ex Intrepid Sword: "for each Energy attached to it" counts every attached Energy card.
+    const perAttachedEnergy = /for each energy attached to (?:it|this pok[eé]mon)/.test(t);
     // Beedrill Hivemind (customhb): "for each Beedrill in play (both yours and your opponent's)".
     // The printed name, before selfNamedText folds the holder's own name into "this pokémon".
     const perNamed = /for each ([a-z][a-z' -]*?) in play \(both yours and your opponent's\)/.exec(
@@ -591,7 +593,9 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     )?.[1];
     // Charizard Resolute Flame (sm7.5-3): "for each of their Pokémon-GX and Pokémon-EX in play".
     const perOpponentGxEx = /for each of (?:their|your opponent's) pok[eé]mon-gx and pok[eé]mon-ex in play/.test(t);
-    if (/for each/.test(t) && !perOpponentPrize && !perOwnPrize && !perUniqueEnergy && !perNamed && !perOpponentGxEx) continue;
+    const scalesKnownWay =
+      perOpponentPrize || perOwnPrize || perUniqueEnergy || perAttachedEnergy || perNamed || perOpponentGxEx;
+    if (/for each/.test(t) && !scalesKnownWay) continue;
     // An activated power's "during your next turn … more damage" is its effect, not a passive.
     if (/^(?:once during your turn|as often as you like)/.test(t)) continue;
     if (!attackerQualifies(t, attacker, holder, ctx)) continue;
@@ -606,6 +610,10 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
       const unique = new Set(attachedEnergy(attacker, ctx.sideCards).map(energyIdentity));
       unique.delete('');
       total += bonus * unique.size;
+      continue;
+    }
+    if (perAttachedEnergy) {
+      total += bonus * attachedEnergy(attacker, ctx.sideCards).length;
       continue;
     }
     if (perNamed) {
@@ -708,7 +716,7 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
     if (!attackerTypeRequirementMet(t, attacker)) continue;
     const red = reductionForCard(holder, defender, attacker);
     if (!red) continue;
-    const scaled = red * abilityHolderCount(t, ctx);
+    const scaled = red * abilityHolderCount(t, ctx, holder);
     if (/before applying weakness and resistance/.test(t)) out.beforeWR += scaled;
     else out.afterWR += scaled;
   }
@@ -719,7 +727,9 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
 // Defense in play". In play spans both sides; same-named Abilities do not stack (nonStackingOnce),
 // so each holder's own text carries the whole count. Holders count once per name (user ruling:
 // two Regice are 10 less, Regice + Regieleki 20 less). 1 when the text has no such scaling.
-function abilityHolderCount(text, ctx) {
+function abilityHolderCount(text, ctx, holder) {
+  // customhb Zamazenta ex Dauntless Shield: "takes 10 less damage for each Energy attached to it".
+  if (/for each energy attached to (?:it|this pok[eé]mon)/.test(text)) return attachedEnergy(holder, ctx.sideCards).length;
   const named = /for each pok[eé]mon with the ability ([a-z0-9 '’-]+?) in play/.exec(text)?.[1];
   if (!named) return 1;
   const holders = [...sideInPlay(ctx), ...opponentInPlay(ctx)].filter(
@@ -2333,13 +2343,49 @@ export function abilitySleepLock(ctx = {}) {
   );
 }
 
+// customhb Eternatus VMAX Eternal Zone: "If all of your Pokémon in play are Darkness type, you can
+// have up to 8 Pokémon on your Bench, and you can't put non-Darkness Pokémon into play."
+const TYPE_BENCH_ABILITY =
+  /if all of your pok[eé]mon in play are (\{[a-z]\}|[a-z]+)(?: type)?(?: pok[eé]mon)?, you can have up to (\d+) pok[eé]mon on your bench(?:, and you can't put non-(?:\{[a-z]\}|[a-z]+) pok[eé]mon into play)?/;
+
+function typeBenchTypeName(raw) {
+  const name = raw.startsWith('{') ? TYPE_LETTER[raw[1]] : lower(raw);
+  return name === 'dark' ? 'darkness' : name;
+}
+
+const isOfTypeName = (card, typeName) =>
+  attackerTypes(card).some((t) => (t === 'dark' ? 'darkness' : t) === typeName);
+
+/** The live Eternal Zone holders on `ctx`'s side: `{ type, limit }` where every Pokémon in play is that type. */
+function typeBenchHolders(ctx = {}) {
+  const inPlay = dedupe(sideInPlay(ctx));
+  const locks = [];
+  for (const holder of inPlay) {
+    const m = TYPE_BENCH_ABILITY.exec(cardAbilityText(holder));
+    if (!m || isAbilitySuppressed(holder, ctx)) continue;
+    const type = typeBenchTypeName(m[1]);
+    if (!type || !inPlay.every((card) => isOfTypeName(card, type))) continue;
+    locks.push({ type, limit: Number(m[2]), blocksOthers: /you can't put non-/.test(m[0]) });
+  }
+  return locks;
+}
+
+/**
+ * Eternal Zone's placement lock: true when a live holder on `ctx`'s side forbids putting `card`
+ * (a Pokémon about to enter play) into play because it is not the holder's type.
+ */
+export function abilityPokemonPlacementBlocked(card, ctx = {}) {
+  if (!card || !isPokemon(card)) return false;
+  return typeBenchHolders(ctx).some((lock) => lock.blocksOthers && !isOfTypeName(card, lock.type));
+}
+
 /**
  * How many Benched Pokémon the side in `ctx` may have: 5, or fewer while an opposing Ability
  * caps it (Sudowoodo Roadblock, sm2-66: "Your opponent can't have more than 4 Benched Pokémon";
  * Glimmora ex Dust Field: the same cap "as long as this Pokémon is in the Active Spot").
  */
 export function abilityBenchLimit(ctx = {}) {
-  let limit = 5;
+  let limit = Math.max(5, ...typeBenchHolders(ctx).map((lock) => lock.limit));
   const holderCtx = opponentHolderCtx(ctx);
   for (const holder of dedupe(opponentInPlay(ctx))) {
     const text = cardAbilityText(holder);

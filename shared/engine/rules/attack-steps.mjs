@@ -47,7 +47,8 @@ const PLAY_LOCK_KINDS = {
 function playLockStep(list, toEvolve) {
   if (toEvolve) return list === 'pokémon' ? { type: 'atkOppPlayLock', kinds: ['evolve'] } : null;
   if (!list || /^cards?$/.test(list)) return { type: 'atkOppPlayLock', kinds: ['any'] };
-  const names = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map((name) => name.trim());
+  // "Pokémon Tools or Stadium cards" (customhb Ice Rider Calyrex ex Pierce) names plural kinds.
+  const names = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map((name) => name.trim().replace(/(?<=tool|item|supporter|stadium)s$/, ''));
   const kinds = names.map((name) => PLAY_LOCK_KINDS[name]);
   return kinds.every(Boolean) ? { type: 'atkOppPlayLock', kinds: kinds.flat() } : null;
 }
@@ -2335,8 +2336,12 @@ const CHAIN_TEMPLATES = [
 // condition may hold commas of its own (Guzzlord Lord's Valley: "exactly 2, 4, or 6 Prize cards").
 function splitBoardGate(sentence, templates) {
   if (!/^if /.test(sentence)) return null;
+  // "If your opponent's Active Pokémon has a Rule Box, discard 1 Energy from that Pokémon" (customhb
+  // Zacian ex Beheamoth Blade): "that Pokémon" is the Defending Pokémon the condition names.
+  const namesDefender = /^if your opponent's active pokémon /.test(sentence);
   for (let at = sentence.indexOf(', '); at > 0; at = sentence.indexOf(', ', at + 2)) {
-    const effect = sentence.slice(at + 2);
+    const slice = sentence.slice(at + 2);
+    const effect = namesDefender ? slice.replace(/\b(from|attached to) that pokémon$/, "$1 your opponent's active pokémon") : slice;
     if (templates.some(([re]) => re.test(effect))) return [sentence, sentence.slice(3, at), effect];
   }
   return null;

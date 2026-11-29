@@ -493,6 +493,15 @@ const CLAUSES = [
     /^(?:your opponent's active pokémon|the defending pokémon) is a (tera|radiant|mega) pokémon$/,
     (m) => ({ desc: { kind: 'defenderRuleBox', value: m[1] }, printedNegated: false }),
   ],
+  // customhb Eternatus ex Dynamax Cannon, Zacian ex Beheamoth Blade: "has a Rule Box".
+  [
+    new RegExp(`^${DEFENDER} (?:doesn't|does not) have a rule box$`),
+    () => ({ desc: { kind: 'defenderRuleBox', value: 'rulebox' }, printedNegated: true }),
+  ],
+  [
+    new RegExp(`^${DEFENDER} has a rule box$`),
+    () => ({ desc: { kind: 'defenderRuleBox', value: 'rulebox' }, printedNegated: false }),
+  ],
   // Light Machamp Beatdown: the same two tests in the other order.
   [
     new RegExp(`^${DEFENDER} has (\\w+) in its name or is an? \\{([a-z])\\} pokémon$`),

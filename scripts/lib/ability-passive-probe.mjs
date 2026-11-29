@@ -5,7 +5,7 @@
 // stripped. Any answer that differs is a reader consuming the text. The probe is a lower bound:
 // a condition the probe board does not meet (a named Stadium, a Pokémon ex Active) reads as
 // unconsumed, never the other way round.
-import { createCard } from '../../shared/engine/cards.mjs';
+import { createCard, isPokemon } from '../../shared/engine/cards.mjs';
 import { addCondition } from '../../shared/engine/rules/special-conditions.mjs';
 import {
   abilityDamageBonus,
@@ -55,6 +55,7 @@ import {
   abilityPrizesToLostZone,
   abilityPoisonHeal,
   abilityBenchLimit,
+  abilityPokemonPlacementBlocked,
   abilityKoDeniesPrizes,
 } from '../../shared/engine/rules/ability-combat.mjs';
 import {
@@ -392,6 +393,13 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('counterMoveLock', () => abilityCounterMoveLock(p1));
     // Glimmora ex Dust Field: p1's holder caps the Bench p2 may have.
     ask('benchLimit', () => abilityBenchLimit(p2));
+    // Eternatus VMAX Eternal Zone: with every Pokémon p1 has in play of the holder's type, p1's own
+    // Bench limit rises and a Pokémon of another type may not be put into play.
+    const holderTypes = holderCard?.types || [];
+    const sameType = { ...p1, sideCards: p1.sideCards.map((c) => (isPokemon(c) ? { ...c, types: holderTypes } : c)) };
+    ask('ownBenchLimit', () => abilityBenchLimit(sameType));
+    const outsider = mon('Probe Outsider', { instanceId: 9300, types: [holderTypes.includes('Fire') ? 'Water' : 'Fire'] });
+    ask('placementBlocked', () => abilityPokemonPlacementBlocked(outsider, sameType));
     // Customhb passives: each reader sees a board that can show it (a Dragon / Metal / EX
     // opponent, a same-named Bench, the holder as the attacker or the Knocked Out).
     ask('sleepLock', () => abilitySleepLock(p1));

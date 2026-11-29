@@ -41,7 +41,6 @@ import {
 import { trainerEffectText } from './trainer.mjs';
 import { parseTrainerEffect } from '../rules/trainer-effects.mjs';
 import { executeTrainer } from '../effects/trainer.mjs';
-import { BENCH_LIMIT } from '../effects/trainer-steps.mjs';
 
 // The command's rng, for Knock Outs resolved by callers that do not carry `activeRng` (Poison at
 // Checkup, recoil, evolve-in-place): bound by reduce.mjs for the draft it clones, never stored on it.
@@ -1389,7 +1388,7 @@ export const PRIZE_BENCH_EFFECT = 'prizeBench';
 function offerPrizeToBench(draft, { playerId, taken }) {
   if (draft.pendingChoice || draft.turn?.player !== playerId || isGameConcluded(draft)) return;
   const player = draft.players[playerId];
-  if (rootsIn(player.zones.bench).length >= BENCH_LIMIT) return;
+  if (rootsIn(player.zones.bench).length >= abilityBenchLimit(sideContextFor(draft, playerId))) return;
   const card = taken.find(
     (c) => player.zones.hand.includes(c) && isPokemon(c) && abilityPrizeToBench(c)
   );
@@ -1456,7 +1455,7 @@ export function resumePrizeToBench(draft, { token, selection, activeRng, events 
   if (Number((selection || [])[0]) !== 1) return;
   const player = draft.players[token.initiatorPlayerId];
   const card = player?.zones?.hand?.find((c) => c.instanceId === token.cardId);
-  if (!card || rootsIn(player.zones.bench).length >= BENCH_LIMIT) return;
+  if (!card || rootsIn(player.zones.bench).length >= abilityBenchLimit(sideContextFor(draft, token.initiatorPlayerId))) return;
   player.zones.hand.splice(player.zones.hand.indexOf(card), 1);
   card.enteredPlayTurn = draft.turn?.number ?? null;
   player.zones.bench.push(card);
@@ -1631,7 +1630,7 @@ export function settleBenchLimits(draft) {
     if (excess <= 0) continue;
     draft.pendingChoice = createPendingChoice({
       player: playerId,
-      source: 'Roadblock',
+      source: 'Bench limit',
       prompt: `Your Bench holds too many Pokémon: discard ${excess} Benched Pokémon`,
       options: bench,
       min: excess,

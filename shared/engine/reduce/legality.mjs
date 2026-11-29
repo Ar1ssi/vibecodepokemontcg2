@@ -24,7 +24,7 @@ import {
   abilitySupporterLimit, abilitySetupActive, abilityPlayLocks, abilityEvolvePermission,
   abilityEvolveLock, abilityEvolutionCardLock, abilityRetreatLock, abilitySummonRestricted,
   abilityFirstTurnAttack, extraAttackAvailable, abilityAttackHandMinimum, abilityAttackLockReason, abilityBenchLimit, abilityOpponentAttackCostIncrease,
-  sideContextFor, abilityRetreatsPerTurn,
+  sideContextFor, abilityRetreatsPerTurn, abilityPokemonPlacementBlocked,
 } from '../rules/ability-combat.mjs';
 import { handEnergyForDiscard, handCardsForLostZone } from '../effects/attack-steps.mjs';
 import { legacyAttachTargets } from '../effects/trainer-steps.mjs';
@@ -863,6 +863,10 @@ export function validateLegality(state, command) {
             reason:
               'Only Pokémon can be played to the Bench or Active Spot. Items, Supporters, and Tools are played elsewhere.',
           };
+        }
+        // Eternatus VMAX Eternal Zone: no non-Darkness Pokémon into play while it holds.
+        if (cardRef && abilityPokemonPlacementBlocked(cardRef.card, sideContextFor(state, playerId))) {
+          return { allowed: false, reason: 'An Ability on your side stops you from putting this Pokémon into play.' };
         }
         // Explosiveness (design 034 slice 6): the opening Active may be this non-Basic.
         const openingActive =
