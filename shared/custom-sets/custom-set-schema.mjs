@@ -30,8 +30,8 @@ export const ENERGY_TYPES = Object.freeze([
   'Dragon',
   'Colorless',
 ]);
-// MEGAHB / TERAHB: the homebrew MEGA and Tera stages (evolve from their named Pokémon of any stage; evolution.mjs).
-export const POKEMON_STAGES = Object.freeze(['Basic', 'Stage1', 'Stage2', 'MEGAHB', 'TERAHB']);
+// MEGAHB / TERAHB / VMAXHB: the homebrew MEGA, Tera and VMAX stages (evolve from their named Pokémon of any stage; evolution.mjs).
+export const POKEMON_STAGES = Object.freeze(['Basic', 'Stage1', 'Stage2', 'MEGAHB', 'TERAHB', 'VMAXHB']);
 // cardback's editor stage for MEGA; its export writes the TCGdex slot below the Mega instead (Stage1/Stage2).
 const EDITOR_MEGA_STAGE = 3;
 const EDITOR_TERA_STAGE = 4;
@@ -244,9 +244,15 @@ export function isEditorTeraCard(card) {
   return card?.category === 'Pokemon' && Number(card.custom?.edits?.stage) === EDITOR_TERA_STAGE;
 }
 
+/** A Pokémon cardback built on the "vmax" layout plays at the VMAXHB stage (the export writes Stage1 for it). */
+export function isEditorVmaxCard(card) {
+  return card?.category === 'Pokemon' && card.custom?.layout === 'vmax';
+}
+
 function editorStageOf(card) {
   if (isEditorMegaCard(card)) return 'MEGAHB';
   if (isEditorTeraCard(card)) return 'TERAHB';
+  if (isEditorVmaxCard(card)) return 'VMAXHB';
   return null;
 }
 

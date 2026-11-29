@@ -87,7 +87,7 @@ export function tierFor(card) {
   if (!card || typeof card !== 'object') return 1;
   if (RULE_BOX_TESTS.some((isRuleBox) => isRuleBox(card))) return 3;
   const stage = collapseStage(card.stage || card.subtypes?.[0] || 'Basic');
-  if (stage === 'stage2' || stage === 'megahb' || stage === 'terahb' || stage === 'break') return 3;
+  if (stage === 'stage2' || stage === 'megahb' || stage === 'terahb' || stage === 'vmaxhb' || stage === 'break') return 3;
   if (stage === 'stage1') return 2;
   return 1;
 }

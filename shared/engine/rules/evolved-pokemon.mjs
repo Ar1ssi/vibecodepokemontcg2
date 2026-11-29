@@ -7,7 +7,7 @@ import { isPokemon } from '../cards.mjs';
 import { normalizeStage, pokemonNamesMatch, STAGE1_EVOLVES_FROM, cleanPokemonName } from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
 
-const STAGE_RANK = { Basic: 0, 'Stage 1': 1, 'Stage 2': 2, MEGAHB: 3, TERAHB: 3, BREAK: 3 };
+const STAGE_RANK = { Basic: 0, 'Stage 1': 1, 'Stage 2': 2, MEGAHB: 3, TERAHB: 3, VMAXHB: 3, BREAK: 3 };
 
 const PRINTED_FIELDS = [
   'name',

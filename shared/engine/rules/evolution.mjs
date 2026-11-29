@@ -376,6 +376,7 @@ export function normalizeStage(stage) {
   if (s === 'stage2' || s.startsWith('stage2')) return 'Stage 2';
   if (s === MEGAHB.toLowerCase()) return MEGAHB;
   if (s === TERAHB.toLowerCase()) return TERAHB;
+  if (s === VMAXHB.toLowerCase()) return VMAXHB;
   if (s === 'mega' || s.startsWith('mega')) return 'Stage 1';
   // BREAK Evolution is an Evolution (not Basic); it keeps the previous
   // Evolution's stats and attacks (see evolved-pokemon.mjs).
@@ -393,13 +394,17 @@ export const MEGAHB = 'MEGAHB';
 // MEGAHB's placement, with the ordinary evolution timing gates.
 export const TERAHB = 'TERAHB';
 
+// The homebrew set's VMAX stage (stamped from the "vmax" layout by custom-set-schema.mjs): placed like
+// MEGAHB/TERAHB, so a VMAX on a Stage 2 outranks it as the stack's top card instead of reading as Stage 1.
+export const VMAXHB = 'VMAXHB';
+
 const NUMBERED_STAGES = ['Basic', 'Stage 1', 'Stage 2'];
 
 // Whether `evoStage` is one evolution step onto a Pokémon of `baseStage`
 // (both normalized). The evolvesFrom name check is the caller's.
 export function isNextStage(baseStage, evoStage) {
   const baseIdx = NUMBERED_STAGES.indexOf(baseStage);
-  if (evoStage === MEGAHB || evoStage === TERAHB) return baseIdx >= 0;
+  if (evoStage === MEGAHB || evoStage === TERAHB || evoStage === VMAXHB) return baseIdx >= 0;
   const evoIdx = NUMBERED_STAGES.indexOf(evoStage);
   return evoIdx >= 0 && evoIdx === baseIdx + 1;
 }
@@ -501,6 +506,7 @@ export function requiresTurnEndOnEvolve(evolvingCard, baseCardInPlay) {
         stage === 'Stage 2' ||
         stage === MEGAHB ||
         stage === TERAHB ||
+        stage === VMAXHB ||
         stage === 'BREAK' ||
         collapsed === 'restored' ||
         collapsed === 'vunion';

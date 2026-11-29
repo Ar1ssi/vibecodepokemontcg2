@@ -188,6 +188,7 @@ const NON_BASIC_STAGES = new Set([
   'mega',
   'megahb',
   'terahb',
+  'vmaxhb',
   'vunion',
   'restored',
   'break',
