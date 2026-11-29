@@ -119,13 +119,13 @@ export const STADIUM_EVOLVE_SEARCH_EFFECT = 'stadiumEvolveSearch';
  * (Old Cemetery). A Knock Out from the counters resolves in the command tail
  * (resolveDamageCounterKnockouts).
  */
-function applyGnawingCurseCounters(draft, { host, playerId, events }) {
+function applyGnawingCurseCounters(draft, { host, energy, playerId, events }) {
   for (const [ownerId, owner] of Object.entries(draft.players || {})) {
     if (ownerId === playerId) continue;
     const ctx = abilitySideContext(draft, ownerId);
     for (const holder of [...(owner.zones?.active || []), ...(owner.zones?.bench || [])]) {
       if (holder.attachedTo) continue;
-      const counters = abilityEnergyAttachCounters(inPlayView(draft, holder), ctx);
+      const counters = abilityEnergyAttachCounters(inPlayView(draft, holder), ctx, energy);
       if (counters <= 0) continue;
       host.damage = (host.damage || 0) + counters * 10;
       events.push({
@@ -511,7 +511,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
           playerId,
           events,
         });
-        applyGnawingCurseCounters(draft, { host: hostRef.card, playerId, events });
+        applyGnawingCurseCounters(draft, { host: hostRef.card, energy: cardRef.card, playerId, events });
       }
     } else if (isPokemon(cardRef.card)) {
       if (!draft.players[playerId].flags) {

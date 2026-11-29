@@ -24,7 +24,7 @@ import {
   abilitySupporterLimit, abilitySetupActive, abilityPlayLocks, abilityEvolvePermission,
   abilityEvolveLock, abilityEvolutionCardLock, abilityRetreatLock, abilitySummonRestricted,
   abilityFirstTurnAttack, extraAttackAvailable, abilityAttackHandMinimum, abilityAttackLockReason, abilityBenchLimit, abilityOpponentAttackCostIncrease,
-  sideContextFor,
+  sideContextFor, abilityRetreatsPerTurn,
 } from '../rules/ability-combat.mjs';
 import { handEnergyForDiscard, handCardsForLostZone } from '../effects/attack-steps.mjs';
 import { legacyAttachTargets } from '../effects/trainer-steps.mjs';
@@ -1336,7 +1336,10 @@ export function validateLegality(state, command) {
       if (player.flags?.attackerAttacked) {
         return { allowed: false, reason: "Can't retreat after attacking." };
       }
-      if (player.flags?.retreatedThisTurn) {
+      if (
+        player.flags?.retreatedThisTurn &&
+        (player.flags.retreatsThisTurn || 1) >= abilityRetreatsPerTurn(abilitySideContext(state, playerId))
+      ) {
         return { allowed: false, reason: 'Already retreated this turn.' };
       }
       // Origin Forme Dialga ex Temporal Freeze: a player-scoped lock on both sides.

@@ -70,6 +70,7 @@ import {
 } from './card-classify.mjs';
 import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
 import { stadiumBlocksToolEffects } from './stadium-effects.mjs';
+import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
 import { isAbilityCard } from './ability-effects.mjs';
 import { evolvedView, topPokemonCard } from './evolved-pokemon.mjs';
@@ -1402,6 +1403,20 @@ export function abilityNoRetreatCost(target, ctx = {}) {
   return false;
 }
 
+/**
+ * How many times the side may retreat each turn: 2 while a live holder of "As long as this Pokémon
+ * is in play, you may retreat twice per turn." (Latias, customhb-1086) is in play, else 1.
+ */
+export function abilityRetreatsPerTurn(ctx = {}) {
+  const granted = sideInPlay(ctx).some(
+    (card) =>
+      isPokemon(card) &&
+      !isAbilitySuppressed(card, ctx) &&
+      /as long as this pok[eé]mon is in play, you may retreat twice per turn/.test(cardAbilityText(card))
+  );
+  return granted ? 2 : 1;
+}
+
 // --- attack cost ---------------------------------------------------------
 
 /**
@@ -1628,13 +1643,15 @@ export function abilityDamagedReturnsAttackerEnergy(card, ctx = {}) {
  * from their hand to it. 0 when the holder has no such wording or is suppressed. The caller
  * passes the holder's owner context and checks that the attacher is the other player.
  */
-export function abilityEnergyAttachCounters(card, ctx = {}) {
+export function abilityEnergyAttachCounters(card, ctx = {}, attachedEnergy = null) {
   if (!isPokemon(card)) return 0;
   const match = cardAbilityText(card).match(
-    /whenever your opponent attaches an energy card from their hand to 1 of their pok[eé]mon, put (\d+) damage counters? on that pok[eé]mon/
+    /whenever your opponent attaches (an|a special) energy card from their hand to 1 of their pok[eé]mon, put (\d+) damage counters? on that pok[eé]mon/
   );
   if (!match || isAbilitySuppressed(card, ctx)) return 0;
-  return Number(match[1]);
+  // Latios GX Power Bind (customhb-1085): only a Special Energy card triggers it.
+  if (match[1] === 'a special' && !(attachedEnergy && isSpecialEnergyCard(attachedEnergy))) return 0;
+  return Number(match[2]);
 }
 
 // --- extra types ---------------------------------------------------------

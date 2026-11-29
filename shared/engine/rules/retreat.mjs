@@ -10,7 +10,7 @@ import {
   teamNoRetreatCostForActive,
 } from './ability-executors.mjs';
 import { combinedToolRetreatCost } from './tool-combat.mjs';
-import { abilityRetreatCost } from './ability-combat.mjs';
+import { abilityRetreatCost, abilityRetreatsPerTurn } from './ability-combat.mjs';
 import { getStadiumRetreatCost, stadiumBlocksToolEffects } from './stadium-effects.mjs';
 import { pendingRetreatCostDelta } from './attack-pending-effects.mjs';
 import { classifyEnergyEffect, pokemonHasRedirectEnergy } from './energy-effects.mjs';
@@ -88,7 +88,13 @@ export function canRetreat(
     return { allowed: false, reason: "You can't retreat after attacking." };
   }
   if (rulesState.flags[player]?.retreatedThisTurn) {
-    return { allowed: false, reason: 'You already retreated this turn.' };
+    const bench = Array.isArray(benchCards) ? benchCards : [];
+    const limit = abilityRetreatsPerTurn({
+      sideCards: [...(Array.isArray(zoneCards) ? zoneCards : zoneCards?.array || []), ...bench],
+    });
+    if ((rulesState.flags[player].retreatsThisTurn || 1) >= limit) {
+      return { allowed: false, reason: 'You already retreated this turn.' };
+    }
   }
   if (pendingCantRetreat(rulesState, player)) {
     return { allowed: false, reason: "The Active Pokémon can't retreat during this turn (attack effect)." };
@@ -104,7 +110,9 @@ export function canRetreat(
 }
 
 export function markRetreated(player) {
-  if (rulesState.flags[player]) rulesState.flags[player].retreatedThisTurn = true;
+  if (!rulesState.flags[player]) return;
+  rulesState.flags[player].retreatedThisTurn = true;
+  rulesState.flags[player].retreatsThisTurn = (rulesState.flags[player].retreatsThisTurn || 0) + 1;
 }
 
 // which energies to discard for the retreat (prefer leaving typed energy)

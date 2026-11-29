@@ -332,6 +332,8 @@ const TEMPLATES = [
     (m) => ({ type: 'atkRestOfGame', effect: { kind: 'damageReduce', amount: Number(m[2]), pokemonType: m[1] } }),
   ],
   [/^for the rest of this game, your opponent can't use any gx attacks$/, () => ({ type: 'atkRestOfGame', effect: { kind: 'gxLock' } })],
+  // customhb Latios GX Jetstream GX.
+  [/^for the rest of this game, your pokémon have no retreat cost$/, () => ({ type: 'atkRestOfGame', effect: { kind: 'noRetreatCost' } })],
   // customhb Scyther Harvesting Scythe: the opponent's Energy onto your own Pokémon.
   [
     new RegExp(String.raw`^move (?:an?|1) ${ENERGY_TYPE}energy(?: card)? (?:from|attached to) your opponent's active pokémon to 1 of your (benched )?pokémon$`),
