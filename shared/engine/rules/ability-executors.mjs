@@ -95,9 +95,19 @@ export function abilityNameLimitKeyFor(card, abilityIndex = 0) {
 // which costs more than the over-permissive behavior this replaces.
 const ACTIVE_SPOT_CLAUSE = /if this pok[eé]mon is (?:in the active spot|active|your active pok[eé]mon)\b/;
 
+// The clause gates the Ability only as its use condition: in the first sentence, or a sentence
+// about using it. A later sentence is a bonus or branch the effect reads — Gholdengo ex Coin
+// Bonus "If this Pokémon is in the Active Spot, draw 1 more card", Decidueye ex (Obsidian Flames)
+// "Or, if this Pokémon is in the Active Spot, switch it with 1 of your Benched Pokémon".
+function activeSpotGates(text) {
+  return text
+    .split(/(?<=\.)\s+/)
+    .some((sentence, i) => ACTIVE_SPOT_CLAUSE.test(sentence) && (i === 0 || /use this ability|\bonly if\b/.test(sentence)));
+}
+
 export function requiresActiveSpot(card) {
   const text = textOf(card).replace(/[‘’]/g, "'");
-  if (ACTIVE_SPOT_CLAUSE.test(text)) return true;
+  if (activeSpotGates(text)) return true;
   // WotC Powers name the holder: "if Lt. Surge's Magneton is your Active Pokémon" (Gym Heroes 8).
   const name = lower(card?.name).replace(/[‘’]/g, "'").trim();
   return Boolean(name) && text.includes(`if ${name} is your active pokémon`);
