@@ -36,6 +36,8 @@ import {
   evolvedView,
   topPokemonCard as topOfStack,
   rareCandyOptions,
+  evolvableBasics,
+  stage2EvolvesFromBasic,
   ownedCards,
 } from '../rules/evolved-pokemon.mjs';
 import {
@@ -1139,6 +1141,54 @@ function evolveStage2(ctx) {
   return ctx.ask({
     prompt: `${sourceName(ctx, 'Rare Candy')}: Choose a Stage 2 card from your hand`,
     options: options.map((option) => option.stage2),
+    min: 1,
+    max: 1,
+  });
+}
+
+// Cynthia's Ambition (customhb-1102): choose a Basic in play, then search the deck for a Stage 2 that
+// evolves from it and put it on, skipping Stage 1. Rare Candy's gates: not a Basic put into play this
+// turn, and no Evolution cards while Prehistoric Power works. The deck is shuffled after the search,
+// found or not; the card's closing "Your turn ends." is the generic turnEnds step.
+function searchStage2Evolve(ctx) {
+  const { player } = ctx;
+  if (abilityEvolutionCardLock(sideContextFor(ctx.draft, player.playerId))) return skip(ctx, 'evolution_cards_locked');
+  const basics = evolvableBasics(player, ctx.draft?.turn?.number);
+  const known = ownedCards(player);
+  const stage2sFor = (basic) =>
+    player.zones.deck.filter(
+      (c) => isPokemon(c) && normalizeStage(c.stage) === 'Stage 2' && stage2EvolvesFromBasic(c, basic, known)
+    );
+
+  if (ctx.memo?.phase === 'stage2') {
+    const basic = basics.find((c) => c.instanceId === ctx.memo.basicId);
+    const card = basic && stage2sFor(basic).find((c) => c.instanceId === ctx.selection?.[0]);
+    if (card) evolveInPlay(ctx, card, basic);
+    shuffleDeck(player, ctx);
+    return null;
+  }
+
+  if (ctx.selection) {
+    const basic = basics.find((c) => c.instanceId === ctx.selection[0]);
+    if (!basic) return skip(ctx, 'target_not_found');
+    const options = stage2sFor(basic);
+    if (options.length === 0) {
+      shuffleDeck(player, ctx);
+      return null;
+    }
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Cynthia\'s Ambition')}: Search your deck for a Stage 2 card that evolves from ${basic.name}`,
+      options,
+      min: 0,
+      max: 1,
+      memo: { phase: 'stage2', basicId: basic.instanceId },
+    });
+  }
+
+  if (basics.length === 0) return skip(ctx, 'no_basic_to_evolve');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Cynthia\'s Ambition')}: Choose 1 of your Basic Pokémon in play`,
+    options: basics,
     min: 1,
     max: 1,
   });
@@ -6524,6 +6574,7 @@ export const EXTRA_STEP_HANDLERS = {
   lookAtBottom: (ctx) => lookAtDeckEnd(ctx, true),
   searchDeckSequence,
   evolveStage2,
+  searchStage2Evolve,
   moveEnergy,
   moveEnergyToActive,
   devolve,

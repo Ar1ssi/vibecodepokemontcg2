@@ -84,7 +84,7 @@ function suspiciousWarnings(parsed, text) {
   const types = parsed.steps.map((s) => s.type);
   const has = (...names) => types.some((x) => names.includes(x));
   const warnings = [];
-  if (/search (?:your|their|his or her) deck/.test(t) && !has('searchDeck', 'searchDeckSequence', 'searchEvolve')) {
+  if (/search (?:your|their|his or her) deck/.test(t) && !has('searchDeck', 'searchDeckSequence', 'searchEvolve', 'searchStage2Evolve')) {
     warnings.push('deck-search not parsed');
   }
   if (/flip a coin/.test(t) && !has('coinFlip')) warnings.push('coin flip not parsed');

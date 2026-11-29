@@ -65,6 +65,7 @@
 //   { type: 'millSelf', count: N }
 //   { type: 'passive', detail?: '…' }
 //   { type: 'searchEvolve', noAbilities?: true, printedEvolveTiming?: true }
+//   { type: 'searchStage2Evolve' }
 //   { type: 'prizeBargain', drawCount: N }
 //   { type: 'searchAttachEach', count: N, energy: '…', target: '…', poisonActive?: true }
 // parseTrainerEffect also returns `playCondition` (see parsePlayCondition; e.g. 'opponentPrizes<=N',
@@ -1919,6 +1920,13 @@ function parseTrainerStepsInner(lower) {
   if (lower.includes('ask your opponent if each player may take a prize card')) {
     const m = lower.match(/if no, you draw\s+(\d+)\s+cards?/);
     steps.push({ type: 'prizeBargain', drawCount: m ? Number(m[1]) : 4 });
+    return { steps, recognizable: true };
+  }
+
+  // Cynthia's Ambition (customhb) — choose a Basic, search the deck for a Stage 2 that evolves from it
+  // and put it on, skipping Stage 1. Before Rare Candy's "skipping the Stage 1": that one reads the hand.
+  if (/choose 1 of your basic pokémon in play\. search your deck for a stage 2 card that evolves from that pokémon/.test(lower)) {
+    steps.push({ type: 'searchStage2Evolve' });
     return { steps, recognizable: true };
   }
 
@@ -4175,6 +4183,7 @@ function describeStepBody(step) {
     case 'shuffleDiscardIntoDeck': return "Each player shuffles the cards in their discard pile into their deck.";
     case 'passive': return step.detail || 'Passive effect — stays in play.';
     case 'searchEvolve': return 'Search your deck for a card that evolves from 1 of your Pokémon and evolve it, then shuffle.';
+    case 'searchStage2Evolve': return 'Choose 1 of your Basic Pokémon in play; search your deck for a Stage 2 that evolves from it and put it on to evolve, skipping the Stage 1, then shuffle.';
     case 'prizeBargain': return `Your opponent chooses: each player takes a Prize card, or you draw ${step.drawCount} card${step.drawCount === 1 ? '' : 's'}.`;
     case 'searchAttachEach': return `Choose up to ${step.count} of your Pokémon; attach a ${step.energy} from your deck to each, then shuffle.`;
     default: return '';

@@ -159,20 +159,31 @@ export function stage2EvolvesFromBasic(stage2, basic, knownCards = []) {
 }
 
 /**
- * Rare Candy options: each Stage 2 in hand with the unevolved Basics in play it can evolve.
+ * The unevolved Basic Pokémon in play that a Stage 2 may skip onto (Rare Candy, Cynthia's Ambition):
+ * not one put into play this turn (`turnNumber` null skips that gate).
  * @param {object} player Server-state player
- * @param {object[]} knownCards See stage2EvolvesFromBasic
- * @returns {{stage2: object, basics: object[]}[]} Only entries with at least one Basic
+ * @param {number|null} [turnNumber]
+ * @returns {object[]}
  */
-export function rareCandyOptions(player, knownCards = [], turnNumber = null) {
+export function evolvableBasics(player, turnNumber = null) {
   const inPlay = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])];
-  const basics = inPlay.filter(
+  return inPlay.filter(
     (c) =>
       !c.attachedTo &&
       topPokemonCard(inPlay, c) === c &&
       (normalizeStage(c.stage) || 'Basic') === 'Basic' &&
       (turnNumber == null || c.enteredPlayTurn == null || c.enteredPlayTurn !== turnNumber)
   );
+}
+
+/**
+ * Rare Candy options: each Stage 2 in hand with the unevolved Basics in play it can evolve.
+ * @param {object} player Server-state player
+ * @param {object[]} knownCards See stage2EvolvesFromBasic
+ * @returns {{stage2: object, basics: object[]}[]} Only entries with at least one Basic
+ */
+export function rareCandyOptions(player, knownCards = [], turnNumber = null) {
+  const basics = evolvableBasics(player, turnNumber);
   return (player?.zones?.hand || [])
     .filter((c) => isPokemon(c) && normalizeStage(c.stage) === 'Stage 2')
     .map((stage2) => ({
