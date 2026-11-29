@@ -117,6 +117,8 @@ export function executeAbility(draft, {
       draft.pendingChoice = null;
       return { pendingChoice: null, completed: true };
     }
+    // A bonus sentence for one spot ("If this Pokémon is in the Active Spot, draw 1 more card").
+    actionableSteps = actionableSteps.filter((step) => !step.whenHolder || step.whenHolder === zone);
     let flip = { coin: null, headsCount: 0 };
     if (actionableSteps.some((step) => step.gate || step.perHeads)) {
       const face = flipCoin(activeRng);

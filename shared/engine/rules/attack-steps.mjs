@@ -2237,9 +2237,20 @@ export function parseAbilityEffectSteps(text, { selfName = '' } = {}) {
   // (ability-combat.mjs abilityActivationBlockReason).
   effect = effect.replace(/^if this pokémon was healed during this turn, (?:you may )?/, '');
   if (/^if /.test(effect)) return { steps: [], holderZone: null };
+  // Gholdengo ex Coin Bonus / Slurpuff Tasting: "… draw a card. If this Pokémon is in the Active
+  // Spot, draw 1 more card." The bonus draw runs only where it names (`whenHolder`).
+  const bonus = POSITION_BONUS_DRAW.exec(effect);
+  if (bonus) effect = effect.slice(0, bonus.index).trim();
   const parsed = parseAttackSteps(abilityRevealVoice(effect), { forAbility: true });
-  return { steps: [...parsed.before, ...parsed.after], holderZone };
+  const steps = [...parsed.before, ...parsed.after];
+  if (bonus && steps.length > 0) {
+    steps.push({ type: 'atkDraw', count: Number(bonus[2]), whenHolder: /bench/.test(bonus[1]) ? 'bench' : 'active' });
+  }
+  return { steps, holderZone };
 }
+
+const POSITION_BONUS_DRAW =
+  /\s*if this pokémon is (in the active spot|your active pokémon|on your bench), draw (\d+) more cards?\.?$/;
 
 // Abilities print a reveal in the player's voice ("have your opponent reveal their hand, and
 // then you choose …"); the attack templates read the attack voice ("your opponent reveals
