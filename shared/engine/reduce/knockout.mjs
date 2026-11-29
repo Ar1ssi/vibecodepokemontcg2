@@ -6,7 +6,7 @@
  */
 
 import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
-import { isEnergy, isPokemon } from '../cards.mjs';
+import { isEnergy, isPokemon, isAttachedAsEnergy, isAttachedAsTool } from '../cards.mjs';
 import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { prizeFilterMatches, prizeRuleBoxes } from '../rules/damage-parser.mjs';
 import { prizesForKO } from '../rules/ko-flow.mjs';
@@ -18,7 +18,7 @@ import { isAbilitySuppressed, sideContextFor, abilityBenchLimit } from '../rules
 import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
-  abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
+  abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
   abilityKoDeniesPrizes,
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities } from '../rules/ability-triggers.mjs';
@@ -492,9 +492,13 @@ export function handleKnockout(
     }
   }
 
-  // Lost City: the Knocked Out Pokémon itself is put in the Lost Zone instead
-  // of the discard pile — attached cards are still discarded (card text).
-  const lostCity = isStadiumLostCity(draft.stadium?.card || draft.stadium);
+  // Lost City / Gengar Catastrophe: the Knocked Out Pokémon is put in the Lost Zone instead of
+  // the discard pile — its whole evolution line, per the TPCi ruling of 2022-10-13 — while the
+  // attached cards are still discarded (card text).
+  const lostCity =
+    isStadiumLostCity(draft.stadium?.card || draft.stadium) || opponentActiveLostZonesKnockouts(draft, victimPlayerId);
+  const lostCityCard = (c) =>
+    c.instanceId === victim.instanceId || (isPokemon(c) && !isAttachedAsEnergy(c) && !isAttachedAsTool(c));
   const attackLostZone = draft.__attackLostZoneKnockouts === victimPlayerId;
 
   // Ability energy-move-on-KO: record the victim's Energy an Ability may move
@@ -549,7 +553,7 @@ export function handleKnockout(
         } else if (attackLostZone) {
           if (!Array.isArray(victimPlayer.zones.lostZone)) victimPlayer.zones.lostZone = [];
           victimPlayer.zones.lostZone.push(c);
-        } else if (lostCity && c.instanceId === victim.instanceId) {
+        } else if (lostCity && lostCityCard(c)) {
           if (!Array.isArray(victimPlayer.zones.lostZone)) {
             victimPlayer.zones.lostZone = [];
           }
@@ -1088,6 +1092,17 @@ export function settleKoEnergyMoves(draft, { events }) {
     remaining.shift();
   }
   delete draft.__koEnergyMoves;
+}
+
+/**
+ * Gengar Catastrophe: the victim's opponent has an Active Pokémon whose Poké-Body puts its
+ * opponent's Knocked Out Pokémon in the Lost Zone.
+ */
+function opponentActiveLostZonesKnockouts(draft, victimPlayerId) {
+  const holder = Object.values(draft.players || {}).find((p) => p.playerId !== victimPlayerId);
+  if (!holder) return false;
+  const ctx = abilitySideContext(draft, holder.playerId);
+  return rootsIn(holder.zones.active).some((root) => abilityKnockoutsToLostZone(inPlayView(draft, root), ctx));
 }
 
 /**

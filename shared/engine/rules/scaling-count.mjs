@@ -47,8 +47,9 @@ export function normalizeUnit(unit, selfName = '') {
     .replace(/\b(on|attached to) itself\b/g, '$1 this pokémon')
     // Empoleon / Grumpig: "Pokémon in play (both yours and your opponent's), excluding Grumpig".
     .replace(/ \(both yours and your opponent's\)/, '')
-    // Jumpluff Lost March: "except {*} (Prism Star) Pokémon" — keep it past the "(" split below.
-    .replace(/\{\*\} \(prism star\) pokémon/g, 'prism star pokémon')
+    // Jumpluff Lost March: "except {*} (Prism Star) Pokémon" (TCGdex sm12-147: "◇ (Prism Star)")
+    // — keep it past the "(" split below.
+    .replace(/(?:\{\*\}|◇) \(prism star\) pokémon/g, 'prism star pokémon')
     .split(/\.\s|\.$|;|\(/)[0]
     .replace(/\s+/g, ' ')
     .trim();
@@ -154,6 +155,20 @@ function discardCount(unit, ctx) {
     (c) => matches(c) && (!attack || list(c.attackNames).some((a) => lower(a) === attack))
   ).length;
   return { count, label: `${m[1]} in ${m[2] ? "opponent's " : ''}discard pile` };
+}
+
+// Porygon2 Garbage Attack (swsh11-141): "each Pokémon Tool card in the Lost Zone (both yours and
+// your opponent's)" — normalizeUnit drops the parenthesis, so an unowned Lost Zone is both sides'.
+// "Your Pokémon in the Lost Zone" (Lost March) stays with inPlayCount's Prism Star reading.
+function lostZoneCount(unit, ctx) {
+  const m = /^(.+?) in (?:the|(your|your opponent's)) lost zone$/.exec(unit);
+  if (!m || /^(?:of )?your /.test(m[1])) return null;
+  const matches = discardMatcher(m[1]);
+  const own = ctx.ownLostZoneCards;
+  const opp = ctx.opponentLostZoneCards;
+  if (!matches || !Array.isArray(own) || !Array.isArray(opp)) return null;
+  const pile = m[2] === 'your' ? own : m[2] ? opp : [...own, ...opp];
+  return { count: pile.filter(matches).length, label: `${m[1]} in the Lost Zone` };
 }
 
 // ── in play ───────────────────────────────────────────────────────────────────
@@ -425,6 +440,7 @@ export function countUnit(unit, ctx = {}) {
     paidCount(text, ctx) ??
     handCount(text, ctx) ??
     discardCount(text, ctx) ??
+    lostZoneCount(text, ctx) ??
     attachedCount(text, ctx) ??
     energyAcrossCount(text, ctx) ??
     counterCount(text, ctx) ??
