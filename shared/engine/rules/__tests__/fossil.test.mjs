@@ -12,6 +12,7 @@ import { parseStadiumOncePerTurn } from '../stadium-effects.mjs';
 import { addCondition, hasCondition } from '../special-conditions.mjs';
 import { matchesSearch } from '../search-match.mjs';
 import { parseDamagePrevention } from '../ability-executors.mjs';
+import { buildAttackSearchChoice } from '../../reduce/attack-steps.mjs';
 
 const ANTIQUE_COVER_TEXT =
   'Play this card as if it were a 60-HP Basic {C} Pokémon. This card can’t be affected by any Special Conditions and can’t retreat. At any time during your turn, you may discard this card from play.';
@@ -217,6 +218,41 @@ test('Antique Plume Fossil Plume Protection: no attack damage while on the Bench
     { benched: true }
   );
   assert.equal(hit.damage, 0);
+});
+
+// PokeGym Compendium: "you cannot search for a Fossil trainer with any Pokémon searching
+// technique" (Call for Friends; PUI 2005-07-07) and "Fossils are considered Item cards when in
+// your hand, and they aren't considered Pokemon until they are in play" (TPCi 2026-04-02).
+// Regression: a customhb game (public:1, game 12) Called for Family and benched Antique Jaw
+// Fossil as a "Basic Pokémon"; it stayed an Item there, so Tyrunt could not evolve from it.
+test('Pokémon searches never match a Fossil Item in the deck, even one with printed HP', () => {
+  const fossil = fossilItem('Antique Jaw Fossil', ANTIQUE_COVER_TEXT, { hp: 60 });
+  for (const what of ['Basic Pokémon', 'Pokémon', 'Basic {C} Pokémon', 'Basic Pokémon with 90 HP or less']) {
+    assert.equal(matchesSearch(fossil, what), false, what);
+  }
+  assert.equal(matchesSearch(pokemon('Swinub'), 'Basic Pokémon'), true);
+  assert.equal(matchesSearch(fossil, 'Item'), true);
+});
+
+test('Call for Family offers the Basic Pokémon in the deck but not the Fossil', () => {
+  const game = setup();
+  const fossil = fossilItem('Antique Jaw Fossil', ANTIQUE_COVER_TEXT, { hp: 60 });
+  const swinub = pokemon('Swinub');
+  game.state.players.p1.zones.deck.push(fossil, swinub);
+  const choice = buildAttackSearchChoice(game.state, {
+    playerId: 'p1',
+    oppId: 'p2',
+    stages: [{ what: 'Basic Pokémon', count: 2, destination: 'bench' }],
+  });
+  assert.deepEqual(choice.options.map((o) => o.instanceId), [swinub.instanceId]);
+});
+
+test('A Fossil that is in play still counts as a Pokémon for searches', () => {
+  const game = setup();
+  const fossil = fossilItem('Antique Jaw Fossil', ANTIQUE_COVER_TEXT, { hp: 60 });
+  assert.equal(playFromHand(game, fossil).error ?? null, null);
+  const inPlay = find(game, 'bench', fossil.instanceId);
+  assert.equal(matchesSearch(inPlay, 'Basic Pokémon'), true);
 });
 
 // Fossil Excavation Map FLI 107: corpus wording, and TCGdex sm6-107's bulleted wording.

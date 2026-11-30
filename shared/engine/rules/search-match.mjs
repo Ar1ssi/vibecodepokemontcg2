@@ -11,6 +11,7 @@ import {
 } from './card-classify.mjs';
 import { hasCardMarker } from './card-markers.mjs';
 import { normalizeStage } from './evolution.mjs';
+import { isFossilItem } from './fossil.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { WORD_POKEMON_TYPES } from './pokemon-type-words.mjs';
 
@@ -34,6 +35,10 @@ const POKEMON_TYPE_WORD_RE =
   /\b(grass|fire|water|lightning|psychic|fighting|darkness|dark|metal|dragon|colorless|fairy)\b/i;
 
 export function isPokemonCard(card) {
+  // A Fossil is an Item until it is played, however much HP its row carries: no Pokémon search
+  // (Call for Friends/Family, Nest Ball) can fetch one (PokeGym Compendium, PUI 2005-07-07;
+  // TPCi 2026-04-02 "Fossils are considered Item cards when in your hand").
+  if (isFossilItem(card) && !card.playedAsPokemon) return false;
   if (card?.hp) return true;
   const t = String(
     card?.type || card?.supertype || card?.image?.type || ''
