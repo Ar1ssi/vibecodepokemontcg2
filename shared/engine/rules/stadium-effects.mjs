@@ -15,7 +15,7 @@ import { priorEvolutionCards, topPokemonCard } from './evolved-pokemon.mjs';
 import { isPokemon } from '../cards.mjs';
 import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special-energy-parse.mjs';
 import { isAncientTraitAbility } from './abilities.mjs';
-import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard, isUltraBeastCard, isBasicEnergy } from './card-classify.mjs';
+import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard, isUltraBeastCard, isBasicEnergy, isVmaxCard } from './card-classify.mjs';
 import { isDeltaSpecies, resolveAttachedEnergyType } from './energy-effects.mjs';
 import { getSpecialEnergyHpBonus, stadiumBlanksSpecialEnergy } from './special-energy-parse.mjs';
 import { matchesSearch } from './search-match.mjs';
@@ -1120,6 +1120,8 @@ export function parseStadiumOncePerTurn(card) {
       kind: 'search-evolve',
       n: 1,
       chainStage2: /stage 2/.test(t),
+      // Darkest Day (customhb-1150): "search their deck for a Pokémon VMAX that evolves from …".
+      ...(/search[^.]*for an? pok[eé]mon vmax that evolves?/.test(t) ? { searchWhat: 'Pokémon VMAX' } : {}),
     };
   }
   if (/search.*basic.*pok[ée]mon.*bench/.test(t)) {
@@ -1417,6 +1419,7 @@ export function stadiumFilterMatches(card, stadiumCard) {
   }
   if (/each psyduck/.test(t) && !name.includes('psyduck')) return false;
   if (/tera pokémon/.test(t) && !isTeraCard(card)) return false;
+  if (/pokémon vmax/.test(t) && !isVmaxCard(card)) return false;
   return true;
 }
 
@@ -1630,7 +1633,7 @@ export function parseStadiumHpModifier(card) {
     return m ? -parseInt(m[1] || m[2] || m[3] || m[4], 10) : 0;
   }
   const m = t.match(
-    /\+\s*(\d+)\s*(?:hp|more hp)|hp\s*(?:increases?|goes? up|raises?)\s*by\s*(\d+)|(\d+)\s*more hp/
+    /\+\s*(\d+)\s*(?:hp|more hp)|hp\s*(?:increase[sd]?|goes? up|raises?)\s*by\s*(\d+)|(\d+)\s*more hp/
   );
   const n = m ? parseInt(m[1] || m[2] || m[3], 10) : 0;
   return n || 0;

@@ -8,6 +8,7 @@ import {
   isTagTeamCard,
   isTeraCard,
   isUltraBeastCard,
+  isVmaxCard,
 } from './card-classify.mjs';
 import { hasCardMarker } from './card-markers.mjs';
 import { normalizeStage } from './evolution.mjs';
@@ -235,6 +236,7 @@ export function matchesSearch(card, what = '') {
     // A rule-box kind is a filter, not the whole answer: "{L} Pokémon-GX" (Electromagnetic
     // Radar) must still pass the type check below.
     if (/pok[eé]mon-gx\b/.test(w) && !isGxCard(card)) return false;
+    if (/pok[eé]mon vmax\b/.test(w) && !isVmaxCard(card)) return false;
     if (/^basic pok[eé]mon-ex$/.test(w)) return normalizeStage(card.stage) === 'Basic' && /(?:-| )EX$/.test(String(card.name || ''));
     if (/pok[eé]mon-ex\b/.test(w) && !/(?:-| )ex$/i.test(String(card.name || ''))) return false;
     const noRuleBox =
