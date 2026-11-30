@@ -13,6 +13,7 @@
 import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
 import { getRetreatCostCount, isBasicPokemon, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { parseTrainerEffect } from '../rules/trainer-effects.mjs';
 import { textRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
@@ -1597,10 +1598,12 @@ function atkBenchFromAnyDiscard(ctx) {
 // `what: null` takes any card; `to: 'deckTop'` puts it on top of the deck (Xatu Warp Hole).
 function atkRecover(ctx) {
   const { player, step } = ctx;
-  const candidates = (player.zones.discard || []).filter((c) => !step.what || matchesSearch(c, step.what));
   const toDeckTop = step.to === 'deckTop';
   // Oranguru Resource Management: `to: 'deckBottom'` puts the cards under the deck.
   const toDeck = toDeckTop || step.to === 'deckBottom';
+  const candidates = (player.zones.discard || []).filter(
+    (c) => canLeaveDiscardTo(c, toDeck ? 'deck' : 'hand') && (!step.what || matchesSearch(c, step.what))
+  );
   const recover = (cards) => {
     for (const card of cards) {
       if (!toDeck) {
@@ -3631,7 +3634,7 @@ function askCounterSource(ctx, roots) {
 // into the hand; "No" is recorded for the damage parser ("If no, this attack does 80 damage").
 function atkPleaRecover(ctx) {
   const { player, opponent, step } = ctx;
-  const discard = player.zones.discard || [];
+  const discard = (player.zones.discard || []).filter((c) => canLeaveDiscardTo(c, 'hand'));
   if (ctx.memo?.cardIds) {
     const yes = ctx.selection?.[0] === ATTACK_YES;
     ctx.draft.attackPleaRefused = !yes;
@@ -4877,8 +4880,10 @@ function attachEachBenchTools(ctx, targetIds) {
 
 function atkShuffleFromDiscard(ctx) {
   const { player, step } = ctx;
-  const candidates = (player.zones.discard || []).filter((c) =>
-    step.what === 'energy' ? energyMatches(c, step) : !step.what || matchesSearch(c, step.what)
+  const candidates = (player.zones.discard || []).filter(
+    (c) =>
+      canLeaveDiscardTo(c, 'deck') &&
+      (step.what === 'energy' ? energyMatches(c, step) : !step.what || matchesSearch(c, step.what))
   );
   const toDeck = (cards) => {
     for (const card of cards) moveToZone(player, card, 'deck', 'discard', ctx.events);

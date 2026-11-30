@@ -15,7 +15,7 @@ import { priorEvolutionCards, topPokemonCard } from './evolved-pokemon.mjs';
 import { isPokemon } from '../cards.mjs';
 import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special-energy-parse.mjs';
 import { isAncientTraitAbility } from './abilities.mjs';
-import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard, isUltraBeastCard, isBasicEnergy } from './card-classify.mjs';
+import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard, isVmaxCard, isVstarCard, isUltraBeastCard, isBasicEnergy } from './card-classify.mjs';
 import { isDeltaSpecies, resolveAttachedEnergyType } from './energy-effects.mjs';
 import { getSpecialEnergyHpBonus, stadiumBlanksSpecialEnergy } from './special-energy-parse.mjs';
 import { matchesSearch } from './search-match.mjs';
@@ -499,6 +499,7 @@ export function hasRecognizedPassiveStadiumEffect(card) {
   return (
     parseStadiumDamagePrevention(card) !== null ||
     parseStadiumDamageReduction(card) > 0 ||
+    parseStadiumPerEnergyReduction(card) !== null ||
     isStadiumRetreatPrevention(card) ||
     isStadiumHandProtect(card) ||
     parseStadiumCostModifier(card) > 0 ||
@@ -1115,11 +1116,14 @@ export function parseStadiumOncePerTurn(card) {
     };
   }
   if (/search/.test(t) && /evolv/.test(t)) {
+    // Darkest Day (customhb): "search their deck for a Pokémon VMAX that evolves from one of …".
+    const printedKind = t.match(/search (?:their|his or her|your) deck for an? (pok[eé]mon (?:vmax|vstar)) that evolves? from/);
     return {
       ...base,
       kind: 'search-evolve',
       n: 1,
       chainStage2: /stage 2/.test(t),
+      ...(printedKind ? { searchWhat: printedKind[1] } : {}),
     };
   }
   if (/search.*basic.*pok[ée]mon.*bench/.test(t)) {
@@ -1363,6 +1367,37 @@ export function stadiumPreventionApplies(
   return true;
 }
 
+// Darkest Day (customhb): "Pokémon VMAX take 10 less damage for each Energy attached to them."
+const PER_ENERGY_REDUCTION_RE =
+  /(?:^|[.)]\s+)([^.()]*?pok[eé]mon[^.()]*?) takes? (\d+) less damage for each energy attached to (?:them|it)/;
+
+const PER_ENERGY_SUBJECTS = {
+  vmax: isVmaxCard,
+  vstar: isVstarCard,
+  v: isVCard,
+  ex: isExCard,
+  gx: isGxCard,
+};
+
+/**
+ * "<subject> take N less damage for each Energy attached to them": { amount, matches } where
+ * `matches` tests the defender against the printed subject, or null when the card has no such
+ * clause or its subject is not one this reads ("Pokémon VMAX", a typed or staged Pokémon).
+ */
+export function parseStadiumPerEnergyReduction(card) {
+  const m = textOf(card).match(PER_ENERGY_REDUCTION_RE);
+  if (!m) return null;
+  const rule = m[1].trim().match(/^pok[eé]mon (vmax|vstar|v|ex|gx)$/);
+  const matches = rule ? PER_ENERGY_SUBJECTS[rule[1]] : stadiumSubjectPredicate(m[1]);
+  return matches ? { amount: parseInt(m[2], 10), matches } : null;
+}
+
+function attachedEnergyCount(pokemon, zoneCards) {
+  return (Array.isArray(zoneCards) ? zoneCards : []).filter(
+    (c) => isAttachedToHost(c, pokemon) && /energy/i.test(String(c?.supertype || c?.category || c?.type || ''))
+  ).length;
+}
+
 /**
  * Continuous damage reduction: "take N less damage from attacks"
  * Returns the amount reduced, or 0 if not a reduction effect.
@@ -1370,6 +1405,8 @@ export function stadiumPreventionApplies(
 export function parseStadiumDamageReduction(card) {
   const t = textOf(card);
   if (!t || !/take\s+\d+\s+less damage/.test(t)) return 0;
+  // The per-Energy wording is a different effect (parseStadiumPerEnergyReduction).
+  if (PER_ENERGY_REDUCTION_RE.test(t)) return 0;
   const m = t.match(/take\s+(\d+)\s+less damage/);
   return m ? parseInt(m[1], 10) : 0;
 }
@@ -2097,7 +2134,15 @@ const BOTH_SIDES_RE = /\s*\(both yours and your opponent'?s\)/;
  * opponent's Pokémon (after applying Weakness and Resistance)" (Full Metal Lab, Granite Cave,
  * Circhester Bath). Damage to `defender` is reduced by N; 0 when it does not apply.
  */
-export function stadiumAttackDamageReductionFor(stadiumCard, defender, { attacker = null, attackerZoneCards = [] } = {}) {
+export function stadiumAttackDamageReductionFor(
+  stadiumCard,
+  defender,
+  { attacker = null, attackerZoneCards = [], defenderZoneCards = [] } = {}
+) {
+  const perEnergy = parseStadiumPerEnergyReduction(stadiumCard);
+  if (perEnergy && defender && perEnergy.matches(defender)) {
+    return perEnergy.amount * attachedEnergyCount(defender, defenderZoneCards);
+  }
   const amount = parseStadiumDamageReduction(stadiumCard);
   if (amount <= 0 || !defender) return 0;
   const t = textOf(stadiumCard);
@@ -2409,6 +2454,9 @@ function collectPassiveStadiumResults(card) {
   const reduction = parseStadiumDamageReduction(card);
   if (reduction > 0)
     results.push({ action: 'damage-reduction', amount: reduction });
+  const perEnergyReduction = parseStadiumPerEnergyReduction(card);
+  if (perEnergyReduction)
+    results.push({ action: 'damage-reduction-per-energy', amount: perEnergyReduction.amount });
   if (isStadiumRetreatPrevention(card)) {
     results.push({ action: 'retreat-prevention', target: 'opponent' });
   }
