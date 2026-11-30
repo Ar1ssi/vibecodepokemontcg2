@@ -170,6 +170,24 @@ test('HB 721 Umbreon Dark Shield: "prevent all damage done to your Benched {D} P
   assert.equal(benchDamage(mon('Fire Bench', { types: ['Fire'] })), 30, 'Benched non-{D} Pokémon is not');
 });
 
+// Source: exported log ptcg-log_public_1_20261130-200741 (Sylveon on an Eevee stack; Fusion Bolt hit Benched {Y} Zacian ex and Diancie).
+test('Sylveon Fairy Shield: an Evolution on the Bench still shields Benched {Y} Pokémon', () => {
+  const eevee = mon('Eevee', { hp: 60 });
+  const sylveon = mon('Sylveon', {
+    stage: 'Stage 1',
+    types: ['Fairy'],
+    attachedTo: eevee.instanceId,
+    abilities: [{ name: 'Fairy Shield', type: 'Ability', text: 'As long as this Pokémon is in play, prevent all damage done to your Benched {Y} Pokémon.' }],
+  });
+  const sweep = { name: 'Sweep', cost: [], damage: '', text: "This attack does 20 damage to each of your opponent's Benched Pokémon." };
+  const benchDamage = (benched) => {
+    const state = game({ p1: [mon('Sweeper', { attacks: [sweep] })], p2: [mon('Def')], p2Bench: [benched, eevee, sylveon] });
+    return attack(state).state.players.p2.zones.bench.find((c) => c.instanceId === benched.instanceId).damage || 0;
+  };
+  assert.equal(benchDamage(mon('Fairy Bench', { types: ['Fairy'] })), 0, 'Benched {Y} Pokémon is protected');
+  assert.equal(benchDamage(mon('Fire Bench', { types: ['Fire'] })), 20, 'Benched non-{Y} Pokémon is not');
+});
+
 test('HB 574 Sky Pillar: {N} Pokémon take 20 less damage only from Pokémon with {W}, {F} or {P} Energy', () => {
   const water = mon('Waterish');
   const fire = mon('Fireish');
