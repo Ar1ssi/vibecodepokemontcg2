@@ -5,7 +5,7 @@
 // stripped. Any answer that differs is a reader consuming the text. The probe is a lower bound:
 // a condition the probe board does not meet (a named Stadium, a Pokémon ex Active) reads as
 // unconsumed, never the other way round.
-import { createCard } from '../../shared/engine/cards.mjs';
+import { createCard, isPokemon } from '../../shared/engine/cards.mjs';
 import { addCondition } from '../../shared/engine/rules/special-conditions.mjs';
 import {
   abilityDamageBonus,

@@ -26,6 +26,7 @@ import {
   isTagTeamCard,
   isUltraBeastCard,
   isPrismStarCard,
+  isRuleBoxPokemon,
 } from './card-classify.mjs';
 import { priorEvolutionCards } from './evolved-pokemon.mjs';
 import { liveAttackMarkers } from './attack-markers.mjs';
@@ -163,6 +164,7 @@ function ruleBoxKinds(view) {
     ['future', isFutureCard],
   ];
   const kinds = checks.filter(([, test]) => test(view)).map(([kind]) => kind);
+  if (isRuleBoxPokemon(view)) kinds.push('rulebox');
   kinds.push(isBasicPokemon(view) ? 'basic' : 'evolved');
   const stage = normalizeStage(view.stage);
   if (stage === 'Stage 1') kinds.push('stage1');
