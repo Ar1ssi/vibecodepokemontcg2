@@ -301,7 +301,7 @@ export function settleKnockOutWins(draft, { events }) {
  */
 export function handleKnockout(
   draft,
-  { victimPlayerId, attackerPlayerId, victim, events, byAttack = false, byDamage = true, activeRng = null, deferWin = false }
+  { victimPlayerId, attackerPlayerId, victim, events, byAttack = false, byDamage = true, activeRng = null, deferWin = false, prizeDelta = 0 }
 ) {
   // Discard victim and attached cards from its zone (active or bench)
   const victimActive = draft.players[victimPlayerId]?.zones?.active || [];
@@ -410,6 +410,8 @@ export function handleKnockout(
         attackerIsEx: isExCard(attackerCard),
       })
   );
+  // The attack that Knocked it Out reduced the Prize cards its user takes (Light That Burns The Sky).
+  if (prizeDelta) prizeCount = Math.max(0, prizeCount + prizeDelta);
   if (legacyEnergyAttached && !legacyUsed && koByOpponentAttack) {
     if (!victimPlayer.flags) victimPlayer.flags = {};
     victimPlayer.flags.legacyPrizeReductionUsed = true;
@@ -1289,6 +1291,7 @@ export function resolveDamageCounterKnockouts(draft, { events }) {
           Object.keys(draft.players || {}).find((id) => id !== ref.playerId),
         victim,
         events,
+        prizeDelta: e.prizeDelta || 0,
         // Both Active Pokémon can be Knocked Out at once (Destined Fight): the win check
         // runs once for the whole batch so a two-KO tiebreak is not overwritten by the
         // second KO's lone comparison.

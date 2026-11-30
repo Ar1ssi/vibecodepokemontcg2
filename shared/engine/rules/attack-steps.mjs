@@ -1173,10 +1173,11 @@ const TEMPLATES = [
     () => ({ type: 'atkMoveAllCounters' }),
   ],
   // Design 036 D: your damage counters onto the opponent (Xerneas-GX Sanctuary, Drifloon Transfer Pain).
+  // Yveltal GX Oblivion GX (customhb) words the source "on this Pokémon".
   // Dusknoir Reaper Pulse: "Move UP TO 2 damage counters …" — the player chooses how many, not a
   // fixed amount (`upTo: true` lets the executor ask instead of always moving the max).
   [
-    /^move (up to )?(all|\d+|an?) damage counters? from (this pokémon|each of your pokémon|(?:1|one) of your benched pokémon|(?:1|one|any) of your pokémon) (?:to|onto) (your opponent's active pokémon|(?:1|one|any) of your opponent's (?:benched )?pokémon)$/,
+    /^move (up to )?(all|\d+|an?) damage counters? (?:from|on) (this pokémon|each of your pokémon|(?:1|one) of your benched pokémon|(?:1|one|any) of your pokémon) (?:to|onto) (your opponent's active pokémon|(?:1|one|any) of your opponent's (?:benched )?pokémon)$/,
     (m) => ({
       type: 'atkMoveCounterToOpponent',
       count: m[2] === 'all' ? 'all' : countOf(m[2]),
@@ -1289,6 +1290,12 @@ const TEMPLATES = [
   [
     /^during your opponent's next turn, (?:they|your opponent) can't (?:play|attach) any (?:(.+?) )?(?:cards? )?from their hand(?: to any of their pokémon)?( to evolve their pokémon)?$/,
     (m) => playLockStep(m[1], m[2]),
+  ],
+  // Eternatus World Ender (customhb): the hand attach is the Energy play lock; Abilities and Trainer
+  // cards that attach Energy are refused through the `energyAttachEffect` kind (reduce/legality.mjs).
+  [
+    /^during your opponent's next turn, (?:they|your opponent) can't attach any energy from their hand, or attach any energy by using abilities or trainer cards$/,
+    () => ({ type: 'atkOppPlayLock', kinds: ['basicEnergy', 'specialEnergy', 'energyAttachEffect'] }),
   ],
   [
     /^during your opponent's next turn, their pokémon can't attack$/,
@@ -1577,6 +1584,12 @@ const BLOCKS = [
       { type: 'atkRevealOppHand', anyHeads: true },
       { type: 'atkOppHandToDeck', count: 1, perHeads: true, chooser: 'attacker', bottom: true },
     ],
+  ],
+  // Ultra Necrozma GX Light That Burns The Sky (customhb): the chosen Rule Box Pokémon is Knocked Out
+  // and the attacker's Prize take for it shrinks (effects/attack-steps.mjs atkKnockOutChoose `prizeReduce`).
+  [
+    /choose 1 of your opponent's pokémon that has a rule box\. that pokémon is knocked out\.(?: you take (\d+) fewer prize cards?\.)?/g,
+    (m) => ({ type: 'atkKnockOutChoose', ruleBox: 'rulebox', ...(m[1] ? { prizeReduce: Number(m[1]) } : {}) }),
   ],
   // Giratina ex Alpha Rage (customhb): one of the opponent's Pokémon attacks another of theirs
   // (effects/attack-steps.mjs atkOpponentAttacksOwn).

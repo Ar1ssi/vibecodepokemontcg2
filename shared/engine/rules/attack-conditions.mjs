@@ -567,9 +567,15 @@ const CLAUSES = [
     (m) => ({ desc: { kind: 'defenderResistance', type: ENERGY_LETTER_TYPES[m[1]] }, printedNegated: false }),
   ],
   // Tapu Lele Psyshock (customhb): "If your opponent's Active Pokémon is weak to {P}".
+  // Ultra Necrozma GX Photon Geyser (customhb): "is weak to {M} or {P}" — any listed type counts.
   [
-    new RegExp(`^${DEFENDER} (?:is weak to|has (?:a )?weakness to) \\{([a-z])\\}(?: type)?$`),
-    (m) => ({ desc: { kind: 'defenderWeakness', type: ENERGY_LETTER_TYPES[m[1]] }, printedNegated: false }),
+    new RegExp(
+      `^${DEFENDER} (?:is weak to|has (?:a )?weakness to) (\\{[a-z]\\}(?:(?:,| or|, or) \\{[a-z]\\})*)(?: type)?$`
+    ),
+    (m) => ({
+      desc: { kind: 'defenderWeakness', types: [...m[1].matchAll(/\{([a-z])\}/g)].map((t) => ENERGY_LETTER_TYPES[t[1]]) },
+      printedNegated: false,
+    }),
   ],
   // Armaldo ex Vortex Chop: "If the Defending Pokémon has any Resistance".
   [
@@ -1233,7 +1239,9 @@ const CHECKS = {
       (type) => cond.type == null || String(type).toLowerCase() === String(cond.type).toLowerCase()
     ),
   defenderWeakness: (cond, ctx) =>
-    list(ctx.defenderWeaknessTypes).some((type) => String(type).toLowerCase() === String(cond.type).toLowerCase()),
+    list(ctx.defenderWeaknessTypes).some((type) =>
+      cond.types.some((wanted) => String(type).toLowerCase() === String(wanted).toLowerCase())
+    ),
   healedThisTurn: (cond, ctx) => ctx.attackerHealedThisTurn === true,
   healedLastOwnTurn: (cond, ctx) => ctx.attackerHealedLastOwnTurn === true,
   ownHealedThisTurn: (cond, ctx) =>

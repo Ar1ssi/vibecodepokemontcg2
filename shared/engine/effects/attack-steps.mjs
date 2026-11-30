@@ -31,6 +31,7 @@ import {
   isGxCard,
   isMegaCard,
   isRadiantCard,
+  isRuleBoxPokemon,
   isTeraCard,
   isUltraBeastCard,
 } from '../rules/card-classify.mjs';
@@ -2822,6 +2823,7 @@ const RULE_BOX_MATCHES = {
   tera: (card) => isTeraCard(card),
   radiant: (card) => isRadiantCard(card),
   mega: (card) => isMegaCard(card),
+  rulebox: (card) => isRuleBoxPokemon(card),
 };
 
 /** Remaining HP of an in-play Pokémon, counting Tools, Special Energy and Stadium bonuses. */
@@ -2867,12 +2869,13 @@ function knockOutConditionMet(ctx, owner, card, step) {
 }
 
 /** Marks a Knock Out for the reducer's sweep; a self-Knock Out credits the opponent. */
-function markKnockOut(ctx, owner, card) {
+function markKnockOut(ctx, owner, card, prizeDelta = 0) {
   ctx.events.push({
     type: 'knockOutMarked',
     instanceId: card.instanceId,
     victimPlayerId: owner.playerId,
     attackerPlayerId: owner.playerId === ctx.playerId ? ctx.opponent.playerId : ctx.playerId,
+    ...(prizeDelta ? { prizeDelta } : {}),
   });
 }
 
@@ -2940,8 +2943,10 @@ function atkKnockOutChoose(ctx) {
     pool = living.filter((entry) => remaining(entry) === least);
   }
 
+  // Ultra Necrozma GX Light That Burns The Sky: "You take 1 fewer Prize card."
+  const prizeDelta = -(Number(step.prizeReduce) || 0);
   const knockOut = ({ owner, root }) => {
-    markKnockOut(ctx, owner, root);
+    markKnockOut(ctx, owner, root, prizeDelta);
     return null;
   };
   if (ctx.selection) {
