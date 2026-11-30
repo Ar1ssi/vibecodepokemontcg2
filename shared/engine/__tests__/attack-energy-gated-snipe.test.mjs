@@ -13,7 +13,7 @@ const TEXT =
 let nextId = 1;
 const mon = (name, hp = 200) => createCard({ instanceId: nextId++, name, supertype: 'Pokémon', hp });
 
-function icicles(energyNames) {
+function icicles(energyNames, { attackName = 'Burning Icicles', text = TEXT, damage = '40' } = {}) {
   nextId = 1;
   const state = createGameState({ gameId: 'icicles', seed: 5, rulesEnabled: false });
   for (const id of ['p1', 'p2']) {
@@ -26,7 +26,7 @@ function icicles(energyNames) {
     name: 'Icicle Mon',
     supertype: 'Pokémon',
     hp: 200,
-    attacks: [{ name: 'Burning Icicles', cost: [], damage: '40', text: TEXT }],
+    attacks: [{ name: attackName, cost: [], damage, text }],
   });
   state.players.p1.zones.active.push(attacker);
   for (const name of energyNames) {
@@ -61,4 +61,22 @@ test('Burning Icicles: a Fire Energy attached still snipes 2 Benched Pokémon', 
   const hit = benchDamage(res).filter((d) => d === 20).length;
   const prompted = Boolean(res.state.pending);
   assert.ok(hit === 2 || prompted, 'either 20 to both Benched Pokémon or a target prompt');
+});
+
+// Homebrew HB Fusion Bolt (customhb set.json, text from the user's card scan): the each-Benched
+// 20 damage needs a {L} Energy attached, same gate as Burning Icicles but on the spread path.
+const FUSION_BOLT =
+  "If this Pokémon has any {L} Energy attached to it, this attack does 20 damage to each of your opponent's Benched Pokémon. (Don't apply Weakness and Resistance for Benched Pokémon.)";
+const fusionBolt = (energyNames) =>
+  icicles(energyNames, { attackName: 'Fusion Bolt', text: FUSION_BOLT, damage: '120' });
+
+test('Fusion Bolt: no Lightning Energy attached means no damage to the Bench', () => {
+  const res = fusionBolt(['Water Energy', 'Water Energy']);
+  assert.deepEqual(benchDamage(res), [0, 0]);
+  assert.equal(res.state.players.p2.zones.active[0].damage, 120);
+});
+
+test('Fusion Bolt: a Lightning Energy attached deals 20 to each Benched Pokémon', () => {
+  const res = fusionBolt(['Water Energy', 'Lightning Energy']);
+  assert.deepEqual(benchDamage(res), [20, 20]);
 });

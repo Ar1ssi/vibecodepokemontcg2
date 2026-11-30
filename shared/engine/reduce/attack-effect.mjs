@@ -1454,12 +1454,13 @@ export function resolveAttackEffectPhase(draft, ctx) {
           : resolveAttackTargetClause(attack.text, parsed, spread);
       // Homebrew Burning Icicles: "If this Pokémon has any {R} Energy attached to it, this attack
       // does 20 damage to 2 of your opponent's Benched Pokémon." No such Energy, no snipe.
-      const energyGate = attackTarget
-        ? /^if this pok[eé]mon has any \{([a-z])\} energy attached(?: to it)?, this attack does/i.exec(
-            normalizeAttackText(attack.text, attackerView?.name)
-          )
-        : null;
-      if (energyGate && attachedEnergyOfType(draft, attacker, energyGate[1].toUpperCase()) === 0) {
+      const energyGate =
+        /^if this pok[eé]mon has any \{([a-z])\} energy attached(?: to it)?, this attack does/i.exec(
+          normalizeAttackText(attack.text, attackerView?.name)
+        );
+      const energyGateClosed =
+        Boolean(energyGate) && attachedEnergyOfType(draft, attacker, energyGate[1].toUpperCase()) === 0;
+      if (attackTarget && energyGateClosed) {
         attackTarget = null;
       }
       // Blacephalon Mind Blown: the self-counter answer picks the spread's total.
@@ -1572,7 +1573,8 @@ export function resolveAttackEffectPhase(draft, ctx) {
 
       // Spread damage: the same amount to EVERY benched Pokémon the defender has. The target
       // list is snapshotted first, because a KO inside the loop mutates the bench array.
-      if (spread > 0 && !spreadUnpaid && !spreadGateClosed) {
+      // Homebrew Fusion Bolt: the same {L}-Energy gate guards the each-Benched spread.
+      if (spread > 0 && !spreadUnpaid && !spreadGateClosed && !energyGateClosed) {
         const targets = benchTargets(draft.players[defenderPlayerId]);
         if (targets.length === 0) {
           events.push({
