@@ -24,7 +24,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import {
   abilityEnergyAttachCounters, healBlockedByAbility, abilityAttachMakesSelfAsleep, abilityDoubleHandAttach,
-  abilityEnergyEvolution, abilityToolAttachCondition, abilityBenchLimit,
+  abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide,
 } from '../rules/ability-combat.mjs';
 import { pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
@@ -119,13 +119,13 @@ export const STADIUM_EVOLVE_SEARCH_EFFECT = 'stadiumEvolveSearch';
  * (Old Cemetery). A Knock Out from the counters resolves in the command tail
  * (resolveDamageCounterKnockouts).
  */
-function applyGnawingCurseCounters(draft, { host, playerId, events }) {
+function applyGnawingCurseCounters(draft, { host, energy, playerId, events }) {
   for (const [ownerId, owner] of Object.entries(draft.players || {})) {
     if (ownerId === playerId) continue;
     const ctx = abilitySideContext(draft, ownerId);
     for (const holder of [...(owner.zones?.active || []), ...(owner.zones?.bench || [])]) {
       if (holder.attachedTo) continue;
-      const counters = abilityEnergyAttachCounters(inPlayView(draft, holder), ctx);
+      const counters = abilityEnergyAttachCounters(inPlayView(draft, holder), ctx, energy);
       if (counters <= 0) continue;
       host.damage = (host.damage || 0) + counters * 10;
       events.push({
@@ -219,7 +219,7 @@ function offerAttachBenchSearch(draft, { top, energy, playerId, side }) {
   const offer = parseAttachBenchSearch(top, energy, side);
   if (!offer) return false;
   const player = draft.players[playerId];
-  if (rootsIn(player.zones.bench).length >= abilityBenchLimit(side)) return false;
+  if (rootsIn(player.zones.bench).length >= benchLimitOfSide(side)) return false;
   const wanted = offer.name.toLowerCase();
   const options = (player.zones.deck || []).filter(
     (c) => isPokemon(c) && isBasicPokemon(c) && String(c.name || '').toLowerCase() === wanted
@@ -247,7 +247,7 @@ export function resumeAttachBenchSearch(draft, { selection, resumeToken, activeR
   if (!player) return;
   const deck = player.zones.deck || [];
   const picked = deck.find((c) => (selection || []).includes(c.instanceId) && isPokemon(c));
-  if (picked && rootsIn(player.zones.bench).length < abilityBenchLimit(abilitySideContext(draft, token.initiatorPlayerId))) {
+  if (picked && rootsIn(player.zones.bench).length < benchLimitOfSide(abilitySideContext(draft, token.initiatorPlayerId))) {
     deck.splice(deck.indexOf(picked), 1);
     picked.enteredPlayTurn = draft.turn?.number ?? null;
     player.zones.bench.push(picked);
@@ -298,7 +298,12 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
   if (!player || !host) return;
   const deck = player.zones.deck || [];
   const picked = deck.find((c) => (selection || []).includes(c.instanceId) && isPokemon(c));
+  let endsTurn = false;
   if (picked) {
+    endsTurn = requiresTurnEndOnEvolve(picked, {
+      ...host,
+      attachedCards: [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => c.attachedTo === host.instanceId),
+    });
     attachToRoot(player, picked, host, events);
     const turn = draft.turn?.number;
     picked.enteredPlayTurn = turn;
@@ -309,6 +314,10 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
   }
   if (rng) shuffleInPlace(rng, deck);
   events.push({ type: 'deckShuffled', playerId: token.initiatorPlayerId });
+  // A Mega Evolution found this way ends the turn like any other (after the shuffle).
+  if (endsTurn && draft.turn?.player === token.initiatorPlayerId) {
+    endTurnAfterMegaEvolve(draft, { playerId: token.initiatorPlayerId, instanceId: picked.instanceId, activeRng: rng, events });
+  }
 }
 
 /** Resumes the α Growth offer: attach the chosen hand Energy cards to the host. */
@@ -502,7 +511,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
           playerId,
           events,
         });
-        applyGnawingCurseCounters(draft, { host: hostRef.card, playerId, events });
+        applyGnawingCurseCounters(draft, { host: hostRef.card, energy: cardRef.card, playerId, events });
       }
     } else if (isPokemon(cardRef.card)) {
       if (!draft.players[playerId].flags) {

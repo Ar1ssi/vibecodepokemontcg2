@@ -67,7 +67,7 @@ export function executeAbility(draft, {
 
     draft.pendingChoice = null;
     // The ability was spent when its first choice opened.
-    return { pendingChoice: null, completed: true, turnEnds: !!resumeToken?.context?.abilityEndsTurn };
+    return { pendingChoice: null, completed: true, turnEnds: Boolean(result.turnEnds) || !!resumeToken?.context?.abilityEndsTurn };
   }
 
   // Do not spend the once-per-turn ability before we know it has anything to do:
@@ -117,6 +117,8 @@ export function executeAbility(draft, {
       draft.pendingChoice = null;
       return { pendingChoice: null, completed: true };
     }
+    // A bonus sentence for one spot ("If this Pokémon is in the Active Spot, draw 1 more card").
+    actionableSteps = actionableSteps.filter((step) => !step.whenHolder || step.whenHolder === zone);
     let flip = { coin: null, headsCount: 0 };
     if (actionableSteps.some((step) => step.gate || step.perHeads)) {
       const face = flipCoin(activeRng);
@@ -181,7 +183,7 @@ export function executeAbility(draft, {
   if (!skippedOnly) markUsed();
 
   draft.pendingChoice = null;
-  return { pendingChoice: null, completed: true, turnEnds: endsTurn && !skippedOnly };
+  return { pendingChoice: null, completed: true, turnEnds: Boolean(result.turnEnds) || (endsTurn && !skippedOnly) };
 }
 
 /**

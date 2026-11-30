@@ -2481,7 +2481,8 @@ import test from 'node:test';
         parseAttackSearchClause(
           'Search your deck for a {L} Energy card and attach it to this Pokémon. Shuffle your deck afterward.'
         ),
-        { what: 'Basic {L} Energy', count: 1, destination: 'attach' }
+        // No printed "Basic": any {L} Energy card qualifies (PR 291, Magnemite customhb-658).
+        { what: '{L} Energy', count: 1, destination: 'attach' }
       );
       assert.deepEqual(
         parseAttackSearchClause(

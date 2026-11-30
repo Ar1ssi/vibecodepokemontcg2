@@ -67,9 +67,13 @@ import {
   isVmaxCard,
   isUltraBeastCard,
   isBasicEnergy,
+  isTeraCard,
 } from './card-classify.mjs';
 import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
-import { stadiumBlocksToolEffects } from './stadium-effects.mjs';
+import { stadiumBlocksToolEffects, parseStadiumBenchLimit, stadiumAbilityBlockedFor } from './stadium-effects.mjs';
+import { typeForSymbol } from './energy-symbols.mjs';
+import { cardPrintedText } from './trainer-card-text.mjs';
+import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
 import { isAbilityCard } from './ability-effects.mjs';
 import { evolvedView, topPokemonCard } from './evolved-pokemon.mjs';
@@ -583,6 +587,8 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     // Huge Power: each differently named Energy card (a special Energy counts apart
     // from the basic of its type) attached to the attacker adds the printed bonus.
     const perUniqueEnergy = /for each unique type of energy attached to it/.test(t);
+    // customhb Zacian ex Intrepid Sword: "for each Energy attached to it" counts every attached Energy card.
+    const perAttachedEnergy = /for each energy attached to (?:it|this pok[eé]mon)/.test(t);
     // Beedrill Hivemind (customhb): "for each Beedrill in play (both yours and your opponent's)".
     // The printed name, before selfNamedText folds the holder's own name into "this pokémon".
     const perNamed = /for each ([a-z][a-z' -]*?) in play \(both yours and your opponent's\)/.exec(
@@ -590,7 +596,9 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     )?.[1];
     // Charizard Resolute Flame (sm7.5-3): "for each of their Pokémon-GX and Pokémon-EX in play".
     const perOpponentGxEx = /for each of (?:their|your opponent's) pok[eé]mon-gx and pok[eé]mon-ex in play/.test(t);
-    if (/for each/.test(t) && !perOpponentPrize && !perOwnPrize && !perUniqueEnergy && !perNamed && !perOpponentGxEx) continue;
+    const scalesKnownWay =
+      perOpponentPrize || perOwnPrize || perUniqueEnergy || perAttachedEnergy || perNamed || perOpponentGxEx;
+    if (/for each/.test(t) && !scalesKnownWay) continue;
     // An activated power's "during your next turn … more damage" is its effect, not a passive.
     if (/^(?:once during your turn|as often as you like)/.test(t)) continue;
     if (!attackerQualifies(t, attacker, holder, ctx)) continue;
@@ -605,6 +613,10 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
       const unique = new Set(attachedEnergy(attacker, ctx.sideCards).map(energyIdentity));
       unique.delete('');
       total += bonus * unique.size;
+      continue;
+    }
+    if (perAttachedEnergy) {
+      total += bonus * attachedEnergy(attacker, ctx.sideCards).length;
       continue;
     }
     if (perNamed) {
@@ -707,7 +719,7 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
     if (!attackerTypeRequirementMet(t, attacker)) continue;
     const red = reductionForCard(holder, defender, attacker);
     if (!red) continue;
-    const scaled = red * abilityHolderCount(t, ctx);
+    const scaled = red * abilityHolderCount(t, ctx, holder);
     if (/before applying weakness and resistance/.test(t)) out.beforeWR += scaled;
     else out.afterWR += scaled;
   }
@@ -718,7 +730,9 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
 // Defense in play". In play spans both sides; same-named Abilities do not stack (nonStackingOnce),
 // so each holder's own text carries the whole count. Holders count once per name (user ruling:
 // two Regice are 10 less, Regice + Regieleki 20 less). 1 when the text has no such scaling.
-function abilityHolderCount(text, ctx) {
+function abilityHolderCount(text, ctx, holder) {
+  // customhb Zamazenta ex Dauntless Shield: "takes 10 less damage for each Energy attached to it".
+  if (/for each energy attached to (?:it|this pok[eé]mon)/.test(text)) return attachedEnergy(holder, ctx.sideCards).length;
   const named = /for each pok[eé]mon with the ability ([a-z0-9 '’-]+?) in play/.exec(text)?.[1];
   if (!named) return 1;
   const holders = [...sideInPlay(ctx), ...opponentInPlay(ctx)].filter(
@@ -866,6 +880,7 @@ export function sideContextFor(state, playerId) {
     turnNumber: state.turn?.number,
     powersOff: powersOffActive(state),
     toolEffectsBlocked: Boolean(state.stadium) && stadiumBlocksToolEffects(state.stadium),
+    stadium: state.stadium || null,
   };
 }
 
@@ -1402,6 +1417,20 @@ export function abilityNoRetreatCost(target, ctx = {}) {
   return false;
 }
 
+/**
+ * How many times the side may retreat each turn: 2 while a live holder of "As long as this Pokémon
+ * is in play, you may retreat twice per turn." (Latias, customhb-1086) is in play, else 1.
+ */
+export function abilityRetreatsPerTurn(ctx = {}) {
+  const granted = sideInPlay(ctx).some(
+    (card) =>
+      isPokemon(card) &&
+      !isAbilitySuppressed(card, ctx) &&
+      /as long as this pok[eé]mon is in play, you may retreat twice per turn/.test(cardAbilityText(card))
+  );
+  return granted ? 2 : 1;
+}
+
 // --- attack cost ---------------------------------------------------------
 
 /**
@@ -1628,13 +1657,15 @@ export function abilityDamagedReturnsAttackerEnergy(card, ctx = {}) {
  * from their hand to it. 0 when the holder has no such wording or is suppressed. The caller
  * passes the holder's owner context and checks that the attacher is the other player.
  */
-export function abilityEnergyAttachCounters(card, ctx = {}) {
+export function abilityEnergyAttachCounters(card, ctx = {}, attachedEnergy = null) {
   if (!isPokemon(card)) return 0;
   const match = cardAbilityText(card).match(
-    /whenever your opponent attaches an energy card from their hand to 1 of their pok[eé]mon, put (\d+) damage counters? on that pok[eé]mon/
+    /whenever your opponent attaches (an|a special) energy card from their hand to 1 of their pok[eé]mon, put (\d+) damage counters? on that pok[eé]mon/
   );
   if (!match || isAbilitySuppressed(card, ctx)) return 0;
-  return Number(match[1]);
+  // Latios GX Power Bind (customhb-1085): only a Special Energy card triggers it.
+  if (match[1] === 'a special' && !(attachedEnergy && isSpecialEnergyCard(attachedEnergy))) return 0;
+  return Number(match[2]);
 }
 
 // --- extra types ---------------------------------------------------------
@@ -1944,7 +1975,7 @@ export function abilityActivationBlockReason(card, ctx = {}) {
       ? "This Pokémon's Ability can't be used from the discard pile."
       : 'This ability can only be used while this Pokémon is in your discard pile.';
   }
-  if (rulesEnabled && zone === 'discard' && Array.isArray(ctx.sideBench) && sideTops(ctx.sideBench).length >= 5) {
+  if (rulesEnabled && zone === 'discard' && Array.isArray(ctx.sideBench) && sideTops(ctx.sideBench).length >= benchLimitOfSide(ctx)) {
     return 'Your Bench is full.';
   }
   if (rulesEnabled && zone !== 'discard' && isHandActivatedAbility(card) !== (zone === 'hand')) {
@@ -1958,7 +1989,7 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     rulesEnabled &&
     /your bench isn't full/.test(handText) &&
     Array.isArray(ctx.sideBench) &&
-    sideTops(ctx.sideBench).length >= 5
+    sideTops(ctx.sideBench).length >= benchLimitOfSide(ctx)
   ) {
     return 'Your Bench is full.';
   }
@@ -2321,8 +2352,94 @@ export function abilitySleepLock(ctx = {}) {
  * caps it (Sudowoodo Roadblock, sm2-66: "Your opponent can't have more than 4 Benched Pokémon";
  * Glimmora ex Dust Field: the same cap "as long as this Pokémon is in the Active Spot").
  */
-export function abilityBenchLimit(ctx = {}) {
-  let limit = 5;
+/**
+ * The most Pokémon a side may have on its Bench (`ctx` from sideContextFor, which carries the
+ * Stadium in play). Raised by Sky Field, Area Zero Underdepths (with a Tera Pokémon in play) or an
+ * own Ability such as Eternatus VMAX Eternal Zone; lowered by Collapsed Stadium, Giant Stump,
+ * Narrow Gym or an opposing Sudowoodo Roadblock / Glimmora ex. When effects disagree the smaller
+ * number wins ("If more than one effect changes the number of Benched Pokémon allowed, use the
+ * smaller number", Roadblock sm2-66), so a "can't" always beats a "can".
+ */
+export function benchLimitOfSide(ctx = {}) {
+  const stadium = stadiumBenchLimitForSide(ctx);
+  const raised = Math.max(BASE_BENCH_LIMIT, abilityBenchExpansion(ctx), stadium ?? 0);
+  const lowered = Math.min(abilityBenchRestriction(ctx), stadium ?? Infinity);
+  return Math.min(raised, lowered);
+}
+
+/** benchLimitOfSide for `playerId` in `state`. */
+export function benchLimitFor(state, playerId) {
+  return state && playerId ? benchLimitOfSide(sideContextFor(state, playerId)) : BASE_BENCH_LIMIT;
+}
+
+const BASE_BENCH_LIMIT = 5;
+
+// Area Zero Underdepths (sv7-131): "Each player who has any Tera Pokémon in play can have up to 8
+// Pokémon on their Bench." Sky Field raises it for everyone; Collapsed Stadium lowers it.
+function stadiumBenchLimitForSide(ctx) {
+  const stadium = ctx.stadium?.card || ctx.stadium;
+  const limit = stadium ? parseStadiumBenchLimit(stadium) : null;
+  if (!limit) return null;
+  const text = lower(cardPrintedText(stadium));
+  // Parallel City caps only the player it faces, and the engine does not track its facing (I302).
+  if (/which way this card faces/.test(text)) return null;
+  const needsTera = limit > BASE_BENCH_LIMIT && /tera pok[eé]mon/.test(text);
+  if (needsTera && !(ctx.sideCards || []).some((c) => isPokemon(c) && isTeraCard(c))) return null;
+  return limit;
+}
+
+// Eternatus VMAX Eternal Zone (swsh3-117): "If all of your Pokémon in play are {D} type, you can
+// have up to 8 Pokémon on your Bench".
+function abilityBenchExpansion(ctx) {
+  let limit = BASE_BENCH_LIMIT;
+  const mine = dedupe(sideInPlay(ctx));
+  for (const holder of mine) {
+    const text = cardAbilityText(holder);
+    const m = text.match(/you can have up to (\d+) pok[eé]mon on your bench/);
+    if (!m || abilityOff(holder, ctx)) continue;
+    const typeGate = /if all of your pok[eé]mon in play are \{([a-z])\} type/.exec(text);
+    if (typeGate && !mine.every((c) => pokemonHasType(c, typeForSymbol(typeGate[1])))) continue;
+    limit = Math.max(limit, Number(m[1]));
+  }
+  return limit;
+}
+
+// Suppressed by a Pokémon (Garbodor, Klefki) or by the Stadium (Path to the Peak on a Rule Box holder).
+const abilityOff = (holder, ctx) =>
+  isAbilitySuppressed(holder, ctx) || stadiumAbilityBlockedFor(holder, ctx.stadium?.card || ctx.stadium);
+
+/** abilityPutIntoPlayTypeLock for `playerId` in `state`: true when `card` may not enter play there. */
+export function pokemonBarredFromPlay(state, playerId, card) {
+  return Boolean(state && playerId && abilityPutIntoPlayTypeLock(card, sideContextFor(state, playerId)));
+}
+
+const pokemonHasType = (card, type) =>
+  Boolean(type) && (card.types || []).some((t) => lower(t) === type);
+
+/**
+ * Eternatus VMAX Eternal Zone: "... and you can't put non-{D} Pokémon into play." The reason a
+ * Pokémon `card` (played from the hand or evolving) can't come into play on this side, or null.
+ */
+export function abilityPutIntoPlayTypeLock(card, ctx = {}) {
+  if (!isPokemon(card)) return null;
+  const mine = dedupe(sideInPlay(ctx));
+  for (const holder of mine) {
+    const text = cardAbilityText(holder);
+    const m = /you can't put non-\{([a-z])\} pok[eé]mon into play/.exec(text);
+    if (!m || abilityOff(holder, ctx)) continue;
+    const type = typeForSymbol(m[1]);
+    // Both clauses hang on "If all of your Pokémon in play are {D} type".
+    if (!mine.every((c) => pokemonHasType(c, type))) continue;
+    if (!pokemonHasType(card, type)) {
+      return `${holder.name}: you can't put non-${type[0].toUpperCase()}${type.slice(1)} Pokémon into play.`;
+    }
+  }
+  return null;
+}
+
+/** The lowest Bench cap an opposing Ability puts on this side (Infinity when none does). */
+function abilityBenchRestriction(ctx = {}) {
+  let limit = Infinity;
   const holderCtx = opponentHolderCtx(ctx);
   for (const holder of dedupe(opponentInPlay(ctx))) {
     const text = cardAbilityText(holder);
@@ -2339,6 +2456,20 @@ export function abilityBenchLimit(ctx = {}) {
 export function healBlockedByAbility(state, card) {
   const owner = findCard(state, card?.instanceId)?.playerId;
   return owner ? abilityHealLocked(card, sideContextFor(state, owner)) : false;
+}
+
+const ACTIVE_ENERGY_GUARD =
+  /as long as this pok[eé]mon is in play, your opponent[’']s pok[eé]mon and trainer cards can['’]?t discard or move energy attached to your active pok[eé]mon/;
+
+/**
+ * Blissey Happiness Protector: true when an unsuppressed Pokémon in play on the side in `ctx` says
+ * its opponent's Pokémon (attacks, Abilities) and Trainer cards can't discard or move Energy
+ * attached to that side's Active Pokémon. The caller checks the Energy sits on the Active.
+ */
+export function abilityGuardsActiveEnergy(ctx = {}) {
+  return sideInPlay(ctx).some(
+    (holder) => ACTIVE_ENERGY_GUARD.test(cardAbilityText(holder)) && !isAbilitySuppressed(holder, ctx)
+  );
 }
 
 /** Patrat CR: damage counters on any in-play Pokémon can't be moved. */
@@ -2437,7 +2568,21 @@ export function abilityLostZoneKnockouts(card, ctx = {}) {
   );
 }
 
-/** Magnezone Dual Brains: "During your turn, you may play 2 Supporter cards." → 2, else 1. */
+/**
+ * Gengar Catastrophe (hgss4-94, a Poké-Body): "As long as Gengar is your Active Pokémon, if any of
+ * your opponent's Pokémon would be Knocked Out, put that Pokémon in the Lost Zone instead of
+ * discarding. (Discard all cards attached to that Pokémon.)" The caller passes only Active holders.
+ */
+export function abilityKnockoutsToLostZone(card, ctx = {}) {
+  if (!isPokemon(card)) return false;
+  return (
+    /as long as [^,.]+ is your active pok[eé]mon, if any of your opponent's pok[eé]mon would be knocked out, put that pok[eé]mon in the lost zone instead of discarding/.test(
+      cardAbilityText(card)
+    ) && !isAbilitySuppressed(card, ctx)
+  );
+}
+
+/** Magnezone Dual Brains:"During your turn, you may play 2 Supporter cards." → 2, else 1. */
 export function abilitySupporterLimit(ctx = {}) {
   const dualBrains = sideTops(ctx.sideCards).some(
     (top) =>

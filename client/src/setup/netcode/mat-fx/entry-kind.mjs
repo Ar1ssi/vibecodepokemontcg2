@@ -11,7 +11,8 @@ import {
 import { normalizeStage, TERAHB } from '../../../../../shared/engine/rules/evolution.mjs';
 
 // The client's card stats carry a Pokémon's stage but not always its subtypes.
-const isVmaxStage = (stage) => String(stage ?? '').toLowerCase().replace(/[^a-z]/g, '') === 'vmax';
+const isVmaxStage = (stage) =>
+  ['vmax', 'vmaxhb'].includes(String(stage ?? '').toLowerCase().replace(/[^a-z]/g, ''));
 
 /** @returns {'tera' | 'mega' | 'gmax' | null} */
 export function signatureEntryKind(card) {

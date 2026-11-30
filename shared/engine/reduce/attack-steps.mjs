@@ -17,6 +17,7 @@ import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock } from '../rules/attack-effects.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { benchLimitFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
 import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng } from './shared.mjs';
 import { attackViewFor } from './attack.mjs';
 import { resolveDamageCounterKnockouts } from './knockout.mjs';
@@ -44,7 +45,9 @@ export function buildAttackSearchChoice(
     const stage = stages[i] || {};
     const what = stage.what || 'card';
     const dest = stage.destination || 'hand';
-    const matches = deck.filter((c) => matchesSearch(c, what));
+    const matches = deck.filter(
+      (c) => matchesSearch(c, what) && !(dest === 'bench' && pokemonBarredFromPlay(draft, playerId, c))
+    );
     if (matches.length === 0) continue;
 
     let maxCount = stage.count || 1;
@@ -52,14 +55,14 @@ export function buildAttackSearchChoice(
       const benchCount = (player.zones.bench || []).filter(
         (c) => !c.attachedTo
       ).length;
-      maxCount = Math.min(maxCount, Math.max(0, 5 - benchCount));
+      maxCount = Math.min(maxCount, Math.max(0, benchLimitFor(draft, playerId) - benchCount));
     }
     if (maxCount <= 0) continue;
 
     return createPendingChoice({
       player: playerId,
       source: 'attack',
-      prompt: `Search your deck for up to ${Math.min(maxCount, matches.length)} ${what}.`,
+      prompt: `Search your deck for up to ${Math.min(maxCount, matches.length)} ${what}${dest === 'lostZone' ? ' to put in the Lost Zone' : ''}.`,
       // src is required for the client's card picker: apply-view's
       // openChoiceInCardPicker only uses the carousel when every option carries
       // art, otherwise it falls back to the face-down grid modal.

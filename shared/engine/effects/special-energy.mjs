@@ -29,7 +29,7 @@ import { isEnergy } from '../cards.mjs';
 import { discardCardToPlayerZone, findCard, moveStackBetweenZones } from '../state.mjs';
 import { shuffleInPlace } from '../rng.mjs';
 import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
-import { BENCH_LIMIT } from './bench-limit.mjs';
+import { benchLimitFor } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from './pending-choice.mjs';
 
 const SPECIAL_ENERGY_EFFECT = 'specialEnergy';
@@ -115,7 +115,7 @@ function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn 
 
 function benchSpace(draft, playerId) {
   const roots = zoneOf(draft, playerId, 'bench').filter((c) => c && !c.attachedTo);
-  return Math.max(0, BENCH_LIMIT - roots.length);
+  return Math.max(0, benchLimitFor(draft, playerId) - roots.length);
 }
 
 const searchDestination = (plan) => (plan.destination === 'hand' ? 'hand' : 'bench');

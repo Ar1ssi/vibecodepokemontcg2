@@ -15,7 +15,7 @@ import { isGxCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } fro
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { becomeFossilPokemon } from '../rules/fossil.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
-import { normalizeStage } from '../rules/evolution.mjs';
+import { normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import {
   addCondition,
   clearConditions,
@@ -36,6 +36,8 @@ import {
   evolvedView,
   topPokemonCard as topOfStack,
   rareCandyOptions,
+  evolvableBasics,
+  stage2EvolvesFromBasic,
   ownedCards,
 } from '../rules/evolved-pokemon.mjs';
 import {
@@ -49,10 +51,13 @@ import { applyStadiumSwitchTriggers, applyStadiumTriggerEffect } from './stadium
 import { stadiumOnSwitchTriggers } from '../rules/stadium-triggers.mjs';
 import {
   abilityCounterMoveLock,
+  abilityGuardsActiveEnergy,
   abilityEvolutionCardLock,
   abilityPreventsCardEffects,
   abilityPreventsCardEffectsOnPlayer,
+  benchLimitFor,
   healBlockedByAbility,
+  pokemonBarredFromPlay,
   sideContextFor,
 } from '../rules/ability-combat.mjs';
 import { TYPE_LETTER, holderSwitchOutLocked } from '../rules/tool-combat.mjs';
@@ -135,6 +140,11 @@ export function activeOf(player) {
 
 export function benchRootsOf(player) {
   return (player?.zones?.bench || []).filter((c) => !c.attachedTo);
+}
+
+/** How many Pokémon `side` may bench now (Sky Field, Eternal Zone, Roadblock…: benchLimitFor). */
+function benchLimitIn(ctx, side) {
+  return benchLimitFor(ctx.draft, side?.playerId);
 }
 
 export function attachedCards(player, rootId) {
@@ -848,7 +858,7 @@ function lookAtDeckEnd(ctx, fromBottom) {
       max: count,
     });
   }
-  const benchFull = step.destination === 'bench' && benchRootsOf(player).length >= BENCH_LIMIT;
+  const benchFull = step.destination === 'bench' && benchRootsOf(player).length >= benchLimitIn(ctx, player);
   const matches = benchFull
     ? []
     : viewed.filter((card) =>
@@ -1089,6 +1099,9 @@ function searchDeckSequence(ctx) {
 // recovers from Special Conditions, and the Pokémon is marked as evolved this turn.
 function evolveInPlay(ctx, evolution, base) {
   const { player } = ctx;
+  // Gen 6 Mega Evolution / Primal Reversion ends the turn however the evolution arrives; the
+  // matching Spirit Link, read before the evolution joins the stack, exempts it.
+  const endsTurn = requiresTurnEndOnEvolve(evolution, { ...base, attachedCards: attachedCards(player, base.instanceId) });
   attachTo(player, evolution, base, ctx.events);
   const turnNumber = ctx.draft?.turn?.number;
   if (turnNumber != null) {
@@ -1100,6 +1113,7 @@ function evolveInPlay(ctx, evolution, base) {
   if (!player.flags.evolved) player.flags.evolved = {};
   player.flags.evolved[base.instanceId] = true;
   ctx.events.push({ type: 'pokemonEvolved', playerId: player.playerId, instanceId: evolution.instanceId, targetInstanceId: base.instanceId });
+  if (endsTurn) ctx.requestTurnEnd?.();
 }
 
 // Rare Candy: a Stage 2 from hand onto a Basic in play, skipping Stage 1.
@@ -1135,6 +1149,54 @@ function evolveStage2(ctx) {
   return ctx.ask({
     prompt: `${sourceName(ctx, 'Rare Candy')}: Choose a Stage 2 card from your hand`,
     options: options.map((option) => option.stage2),
+    min: 1,
+    max: 1,
+  });
+}
+
+// Cynthia's Ambition (customhb-1102): choose a Basic in play, then search the deck for a Stage 2 that
+// evolves from it and put it on, skipping Stage 1. Rare Candy's gates: not a Basic put into play this
+// turn, and no Evolution cards while Prehistoric Power works. The deck is shuffled after the search,
+// found or not; the card's closing "Your turn ends." is the generic turnEnds step.
+function searchStage2Evolve(ctx) {
+  const { player } = ctx;
+  if (abilityEvolutionCardLock(sideContextFor(ctx.draft, player.playerId))) return skip(ctx, 'evolution_cards_locked');
+  const basics = evolvableBasics(player, ctx.draft?.turn?.number);
+  const known = ownedCards(player);
+  const stage2sFor = (basic) =>
+    player.zones.deck.filter(
+      (c) => isPokemon(c) && normalizeStage(c.stage) === 'Stage 2' && stage2EvolvesFromBasic(c, basic, known)
+    );
+
+  if (ctx.memo?.phase === 'stage2') {
+    const basic = basics.find((c) => c.instanceId === ctx.memo.basicId);
+    const card = basic && stage2sFor(basic).find((c) => c.instanceId === ctx.selection?.[0]);
+    if (card) evolveInPlay(ctx, card, basic);
+    shuffleDeck(player, ctx);
+    return null;
+  }
+
+  if (ctx.selection) {
+    const basic = basics.find((c) => c.instanceId === ctx.selection[0]);
+    if (!basic) return skip(ctx, 'target_not_found');
+    const options = stage2sFor(basic);
+    if (options.length === 0) {
+      shuffleDeck(player, ctx);
+      return null;
+    }
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Cynthia\'s Ambition')}: Search your deck for a Stage 2 card that evolves from ${basic.name}`,
+      options,
+      min: 0,
+      max: 1,
+      memo: { phase: 'stage2', basicId: basic.instanceId },
+    });
+  }
+
+  if (basics.length === 0) return skip(ctx, 'no_basic_to_evolve');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Cynthia\'s Ambition')}: Choose 1 of your Basic Pokémon in play`,
+    options: basics,
     min: 1,
     max: 1,
   });
@@ -1253,7 +1315,11 @@ function devolve(ctx) {
  * opponent's attacks or Trainer cards." A Pokémon Power (Ability) still can.
  */
 function energyRemovable(ctx, owner, card) {
-  if (owner !== ctx.opponent || !isEnergy(card) || ctx.effectType === 'ability') return true;
+  if (owner !== ctx.opponent || !isEnergy(card)) return true;
+  // Blissey Happiness Protector guards its Active's Energy from Abilities too.
+  const activeId = owner.zones?.active?.[0]?.instanceId;
+  if (card.attachedTo != null && card.attachedTo === activeId && abilityGuardsActiveEnergy(sideContextFor(ctx.draft, owner.playerId))) return false;
+  if (ctx.effectType === 'ability') return true;
   const zone = [...(owner.zones?.active || []), ...(owner.zones?.bench || [])];
   return !energyRemovalGuarded(zone, card);
 }
@@ -1373,6 +1439,9 @@ function discardEnergyFromOpponent(ctx) {
   const matchesEnergy = (c) => kindMatches(c) && energyRemovable(ctx, opponent, c);
 
   if (step.scope === 'each Pokémon') return discardEnergyFromEach(ctx, matchesEnergy);
+  if (step.energy === 'Special Energy' && step.scope === '1 Pokémon' && (step.count || 1) === 1 && step.action !== 'returnToHand') {
+    return discardSpecialEnergyFromOnePokemon(ctx, matchesEnergy);
+  }
 
   // scope 'Active': only the opponent's Active Pokémon (Crawdaunt Unruly Claw).
   const active = step.scope === 'Active' ? targetableRoots(ctx, opponent).find((r) => r === activeOf(opponent)) : null;
@@ -1397,6 +1466,49 @@ function discardEnergyFromOpponent(ctx) {
     options: energies,
     min: 1,
     max: 1,
+  });
+}
+
+// Enhanced Hammer: the Pokémon is picked on the mat first, then the Special Energy only when it
+// holds different ones.
+function discardSpecialEnergyFromOnePokemon(ctx, matchesEnergy) {
+  const { opponent } = ctx;
+  const energyOn = (root) => attachedCards(opponent, root.instanceId).filter(matchesEnergy);
+  const hosts = targetableRoots(ctx, opponent).filter((root) => energyOn(root).length > 0);
+  const discardFrom = (host) => {
+    const energies = energyOn(host);
+    if (new Set(energies.map((c) => c.name)).size <= 1) {
+      discardCard(ctx.draft, energies[0], ctx.events);
+      return null;
+    }
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose a Special Energy attached to ${topPokemonCard(opponent, host)?.name || 'that Pokémon'} to discard`,
+      options: energies,
+      min: 1,
+      max: 1,
+      memo: { stage: 'energy', hostId: host.instanceId },
+    });
+  };
+
+  if (ctx.memo?.stage === 'energy') {
+    const host = hosts.find((root) => root.instanceId === ctx.memo.hostId);
+    const energy = host && energyOn(host).find((c) => c.instanceId === ctx.selection?.[0]);
+    if (!energy) return skip(ctx, 'target_not_found');
+    discardCard(ctx.draft, energy, ctx.events);
+    return null;
+  }
+  if (ctx.selection) {
+    const host = hosts.find((root) => root.instanceId === ctx.selection[0]);
+    return host ? discardFrom(host) : skip(ctx, 'target_not_found');
+  }
+  if (hosts.length === 0) return skip(ctx, 'no_opponent_energy');
+  if (hosts.length === 1) return discardFrom(hosts[0]);
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose 1 of your opponent's Pokémon`,
+    options: hosts,
+    min: 1,
+    max: 1,
+    memo: { stage: 'host' },
   });
 }
 
@@ -1814,7 +1926,7 @@ function fossilItem(ctx) {
   const { player, step, sourceCard } = ctx;
   const card = (player.zones.board || []).find((c) => c.instanceId === sourceCard?.instanceId);
   if (!card) return skip(ctx, 'card_not_on_board');
-  if (benchRootsOf(player).length >= BENCH_LIMIT) return skip(ctx, 'bench_full');
+  if (benchRootsOf(player).length >= benchLimitIn(ctx, player)) return skip(ctx, 'bench_full');
   removeFromZones(player, card);
   becomeFossilPokemon(card, { hp: step.hp, turnNumber: ctx.draft?.turn?.number ?? null });
   player.zones.bench.push(card);
@@ -1979,7 +2091,7 @@ function revealOpponentDeckBench(ctx) {
   const deck = opponent.zones.deck;
   const revealed = deck.slice(0, Math.min(step.count || 5, deck.length));
   const basics = revealed.filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
-  const slots = Math.max(0, BENCH_LIMIT - benchRootsOf(opponent).length);
+  const slots = Math.max(0, benchLimitIn(ctx, opponent) - benchRootsOf(opponent).length);
 
   const finish = () => {
     shuffleDeck(opponent, ctx);
@@ -2771,8 +2883,10 @@ function reviveFromDiscard(ctx) {
   const { player, opponent, step } = ctx;
   const side = step.side === 'opponent' ? opponent : player;
   if (!side) return skip(ctx, 'no_opponent');
-  if (benchRootsOf(side).length >= BENCH_LIMIT) return skip(ctx, 'bench_full');
-  const basics = (side.zones.discard || []).filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
+  if (benchRootsOf(side).length >= benchLimitIn(ctx, side)) return skip(ctx, 'bench_full');
+  const basics = (side.zones.discard || []).filter(
+    (c) => isPokemon(c) && stageOf(c) === 'Basic' && !pokemonBarredFromPlay(ctx.draft, side.playerId, c)
+  );
   if (ctx.selection) {
     const card = basics.find((c) => c.instanceId === ctx.selection[0]);
     if (!card) return skip(ctx, 'target_not_found');
@@ -3008,7 +3122,7 @@ function opponentHandToBenchBasic(ctx) {
   const { opponent, step } = ctx;
   if (!opponent) return skip(ctx, 'no_opponent');
   const basics = (opponent.zones.hand || []).filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
-  const space = Math.max(0, BENCH_LIMIT - benchRootsOf(opponent).length);
+  const space = Math.max(0, benchLimitIn(ctx, opponent) - benchRootsOf(opponent).length);
 
   if (ctx.selection) {
     const picks = pickById(basics, ctx.selection).slice(0, space);
@@ -3814,7 +3928,7 @@ function selfBenchPlacementAbility(ctx) {
     (c) => c.instanceId === sourceCard?.instanceId
   );
   if (!card) return skip(ctx, 'card_not_in_hand');
-  if (benchRootsOf(player).length >= BENCH_LIMIT) return skip(ctx, 'bench_full');
+  if (benchRootsOf(player).length >= benchLimitIn(ctx, player)) return skip(ctx, 'bench_full');
   if (step.condition === 'morePrizes' && !morePrizesThanOpponent(ctx)) {
     return skip(ctx, 'condition_unmet');
   }
@@ -3872,7 +3986,11 @@ function switchHasTarget(ctx, step) {
   const benched = (who) => (who?.zones.bench || []).filter((c) => !c.attachedTo);
   if (step.type === 'switchOwn') return benched(ctx.player).length > 0;
   if (step.type !== 'switchOpponent') return true;
-  return benched(ctx.opponent).some((c) => step.filter !== 'V' || isVCard(c));
+  return benched(ctx.opponent).some(
+    (c) =>
+      (step.filter !== 'V' || isVCard(c)) &&
+      (step.filter !== 'MegaEx' || /^mega .* ex$/i.test(String(topPokemonCard(ctx.opponent, c)?.name || '').trim()))
+  );
 }
 
 /** A Supporter mode's "during this turn, attacks do N more damage" boost (parseTurnDamageBonus shape). */
@@ -5019,7 +5137,7 @@ function opponentDiscardFromHand(ctx) {
 function putHandBasicAsActive(ctx) {
   const { player } = ctx;
   const active = activeOf(player);
-  if (!active || benchRootsOf(player).length >= BENCH_LIMIT) return skip(ctx, 'bench_full');
+  if (!active || benchRootsOf(player).length >= benchLimitIn(ctx, player)) return skip(ctx, 'bench_full');
   if (switchOutBlocked(ctx, player, active)) return skip(ctx, 'switch_locked');
   const basics = (player.zones.hand || []).filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
   const apply = (card) => {
@@ -6069,6 +6187,7 @@ function playableFromHand(ctx, card) {
     stadiumName: ctx.draft?.stadium?.name || null,
     handCount: (player.zones.hand || []).length + 1,
     benchCount: benchRootsOf(player).length,
+    benchLimit: benchLimitIn(ctx, player),
     opponentBenchCount: benchRootsOf(opponent).length,
     ownAttachedEnergyCount: inPlay.filter((c) => c.attachedTo && isEnergy(c)).length,
     handEnergyCount: (player.zones.hand || []).filter(isEnergy).length,
@@ -6474,6 +6593,7 @@ export const EXTRA_STEP_HANDLERS = {
   lookAtBottom: (ctx) => lookAtDeckEnd(ctx, true),
   searchDeckSequence,
   evolveStage2,
+  searchStage2Evolve,
   moveEnergy,
   moveEnergyToActive,
   devolve,

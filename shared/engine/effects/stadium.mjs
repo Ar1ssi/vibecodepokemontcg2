@@ -11,7 +11,7 @@ import {
   stadiumOnceConditionMet,
 } from '../rules/stadium-effects.mjs';
 import { executeSteps, matchesEnergyTypeFilter, attachToRoot, createPendingChoice } from './executor.mjs';
-import { BENCH_LIMIT } from './bench-limit.mjs';
+import { benchLimitFor } from '../rules/ability-combat.mjs';
 import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { isEnergy as isEnergyCard } from '../cards.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
@@ -22,7 +22,7 @@ import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
  * server. The Supporter conditions read the flags playTrainer sets (Community
  * Center: "if they played a Supporter card from their hand this turn").
  */
-function stadiumServerConditionMet(condition, player, opponent = null) {
+function stadiumServerConditionMet(condition, player, opponent = null, draft = null) {
   if (!condition) return true;
   const inPlay = [
     ...(player.zones.active || []),
@@ -37,7 +37,7 @@ function stadiumServerConditionMet(condition, player, opponent = null) {
   }
   if (condition.type === 'bench-not-full') {
     const bench = (player.zones.bench || []).filter((c) => !c.attachedTo);
-    return bench.length < BENCH_LIMIT;
+    return bench.length < benchLimitFor(draft, player.playerId);
   }
   if (condition.type === 'no-special-energy-in-discard') {
     return !(player.zones.discard || []).some(
@@ -248,7 +248,7 @@ export function executeStadium(draft, {
       pendingChoice: null,
       completed: true,
       // Lumiose City only ends the turn if the deck was actually searched.
-      turnEnds: turnEndsOnResolve && (selection?.length ?? 0) > 0,
+      turnEnds: Boolean(result.turnEnds) || (turnEndsOnResolve && (selection?.length ?? 0) > 0),
     };
   }
 
@@ -294,7 +294,7 @@ export function executeStadium(draft, {
   // Printed conditions ("Active is Asleep", "6 Pokémon in play", "no Special
   // Energy in the discard") gate the whole effect; an unmet condition is a no-op
   // that does not consume the once-per-turn activation.
-  if (!stadiumServerConditionMet(preview?.condition, player, opponent)) {
+  if (!stadiumServerConditionMet(preview?.condition, player, opponent, draft)) {
     draft.pendingChoice = null;
     return { pendingChoice: null, completed: true, turnEnds: false };
   }
@@ -572,6 +572,7 @@ export function executeStadium(draft, {
   return {
     pendingChoice: null,
     completed: true,
-    turnEnds: turnEndsOnResolve && !SEARCH_KINDS.has(opt?.kind),
+    // An evolution the effect put into play can end the turn itself (Grand Tree onto a Mega).
+    turnEnds: Boolean(result.turnEnds) || (turnEndsOnResolve && !SEARCH_KINDS.has(opt?.kind)),
   };
 }

@@ -329,7 +329,10 @@ function timesAsForEach(text) {
       // damage for each damage counter on Granbull").
       const sentence = printed.replace(/plus (\d+) damage for each/, 'plus $1 more damage for each');
       const unit = /damage times the (?:amount|number) of (.+)/.exec(sentence)?.[1];
-      if (!unit || /\benergy\b/.test(unit)) return sentence;
+      // Magnezone Lost Burn (hgss4-96): "times the number of Energy cards put in the Lost Zone in
+      // this way" counts the cards the attack moved (ctx.lostZoned), not the Energy still attached.
+      const lostZoneCount = /put in the lost zone in this way/.test(unit ?? '');
+      if (!unit || (/\benergy\b/.test(unit) && !lostZoneCount)) return sentence;
       return sentence
         .replace(/plus (\d+) (?:more )?damage times the (?:amount|number) of/, 'plus $1 more damage for each')
         .replace(/(\d+) (more )?damage times the (?:amount|number) of/, '$1 $2damage for each');
@@ -478,7 +481,12 @@ export function parseAttackDamage(
     discardEnergyScaling(attack?.text) &&
     // Electivire Discharge: the discard sets the coin count; the heads scale the damage.
     // (timesAsForEach has already rewritten "times the number of heads" to "for each heads").
-    !/damage (?:times the number of|for each) heads/.test(text)
+    !/damage (?:times the number of|for each) heads/.test(text) &&
+    // Homebrew Dragapult ex Phantom Dive: the discard scales the counters placed, not the
+    // printed 160 (reduce/attack-effect.mjs reads energyDiscarded for the spread).
+    !/for each (?:\{[a-z]\} )?(?:basic )?energy (?:cards? )?discarded in this way, (?:place|put) \d+ damage counters?/i.test(
+      text
+    )
   ) {
     const discarded = ctx.energyDiscarded ?? 0;
     // "does N more damage for each card" (Mega Clefable ex) adds to the base;
@@ -2182,6 +2190,21 @@ function discardEnergyScalingClause(attackText) {
       source: discardSourceOf(attached[3]),
       energyType: energyTypeOf(attached[2]),
       basicOnly: Boolean(attached[1]),
+    };
+  }
+
+  // Homebrew Dragapult ex Phantom Dive: "Discard as many Energy cards as you like from this
+  // Pokémon." (the "as you like" follows the noun, unlike the "attached to" prints above).
+  const asManyFrom =
+    /discard\s+as\s+many\s+(basic\s+)?(?:\{([A-Z])\}\s+)?Energy(?:\s+cards?)?\s+as\s+you\s+like\s+from\s+(this\s+Pok[ée]mon|(?:among\s+)?your\s+Benched\s+Pok[ée]mon|(?:among\s+)?your\s+Pok[ée]mon)/i.exec(
+      text
+    );
+  if (asManyFrom) {
+    return {
+      max: Infinity,
+      source: discardSourceOf(asManyFrom[3]),
+      energyType: energyTypeOf(asManyFrom[2]),
+      basicOnly: Boolean(asManyFrom[1]),
     };
   }
 

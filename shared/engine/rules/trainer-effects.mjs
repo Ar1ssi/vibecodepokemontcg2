@@ -65,6 +65,7 @@
 //   { type: 'millSelf', count: N }
 //   { type: 'passive', detail?: '…' }
 //   { type: 'searchEvolve', noAbilities?: true, printedEvolveTiming?: true }
+//   { type: 'searchStage2Evolve' }
 //   { type: 'prizeBargain', drawCount: N }
 //   { type: 'searchAttachEach', count: N, energy: '…', target: '…', poisonActive?: true }
 // parseTrainerEffect also returns `playCondition` (see parsePlayCondition; e.g. 'opponentPrizes<=N',
@@ -185,7 +186,7 @@ function passiveDetail(lower) {
   if (lower.includes("can't retreat")) return 'Retreat restriction — Poisoned Pokémon cannot retreat.';
   if (lower.includes('fewer prize card')) return 'Fewer Prize cards on KO — applies when the Pokémon is Knocked Out.';
   if (lower.includes('would be knocked out') && lower.includes('is not knocked out')) return 'KO prevention — applies when the condition is met.';
-  if (lower.includes('can use the attack on this card')) return 'Grants an attack — applies while attached.';
+  if (lower.includes('can use the attack on this card') || lower.includes('can use the gx attack on this card')) return 'Grants an attack — applies while attached.';
   if (lower.includes('costs 1 energy less') || lower.includes('cost 1 energy less')) return 'Attack cost reduction — applies automatically.';
   if (lower.includes('damage counters on the attacking pokémon')) {
     return 'Reactive tool damage — when the attached Pokémon is damaged or Knocked Out, put damage counters on the Attacking Pokémon (applied automatically by tool-combat).';
@@ -846,6 +847,9 @@ function parseSearchDeckKind(lower) {
   } else if (/search your deck for [^.]*\band discard (?:it|them)\b/.test(lower)) {
     // Brilliant Blender, Professor Burnet, Battle Compressor Team Flare Gear
     destination = 'discard';
+  } else if (/search your deck for [^.]*\band put (?:it|them) in the lost zone\b/.test(lower)) {
+    // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
+    destination = 'lostZone';
   }
 
   // Techno Radar (design 058): "Search your deck for up to 2 Future Pokémon".
@@ -1000,8 +1004,9 @@ function parseSearchDeckKind(lower) {
     if (genericEnergy) {
       const gSym = genericEnergy[2];
       return {
+        // "a {L} Energy card" is any Energy card of that type; only a printed "Basic" narrows it.
         what: gSym
-          ? `Basic ${gSym.toUpperCase()} Energy`
+          ? `${/\bbasic\b/.test(lower) ? 'Basic ' : ''}${gSym.toUpperCase()} Energy`
           : /\bbasic\b/.test(lower)
             ? 'Basic Energy'
             : 'Energy',
@@ -1922,6 +1927,13 @@ function parseTrainerStepsInner(lower) {
     return { steps, recognizable: true };
   }
 
+  // Cynthia's Ambition (customhb) — choose a Basic, search the deck for a Stage 2 that evolves from it
+  // and put it on, skipping Stage 1. Before Rare Candy's "skipping the Stage 1": that one reads the hand.
+  if (/choose 1 of your basic pokémon in play\. search your deck for a stage 2 card that evolves from that pokémon/.test(lower)) {
+    steps.push({ type: 'searchStage2Evolve' });
+    return { steps, recognizable: true };
+  }
+
   // Salvatore — search for an Evolution that evolves from 1 of your Pokémon and evolve it
   if (lower.includes('evolves from 1 of your pokémon') && lower.includes('put it onto that pokémon')) {
     steps.push({
@@ -2256,6 +2268,8 @@ function parseTrainerStepsInner(lower) {
         ...(lower.includes("opponent's benched basic pokémon") ? { filter: 'Basic' } : {}),
         // Serena: "Switch 1 of your opponent's Benched Pokémon V with their Active Pokémon."
         ...(/opponent's benched pok[ée]mon v\b/.test(lower) ? { filter: 'V' } : {}),
+        // Mega Catcher: "Switch 1 of your opponent's Benched Mega Evolution Pokémon ex with …"
+        ...(/opponent's benched mega evolution pok[ée]mon ex\b/.test(lower) ? { filter: 'MegaEx' } : {}),
         ...(condition ? { thenCondition: condition[1][0].toUpperCase() + condition[1].slice(1) } : {}),
       });
       // Guzma: "If you do, switch your Active Pokémon with 1 of your Benched Pokémon."
@@ -2767,7 +2781,9 @@ function parseTrainerStepsInner(lower) {
       }
       const symbol = at[2] || at[4];
       const typeWord = symbol ? SYMBOL_TO_TYPE[symbol] : at[5] || null;
-      const basic = Boolean(at[3] || typeWord);
+      // Only a printed "Basic" (or an old type word) restricts to Basic Energy: "{R} Energy
+      // cards" (Welder) also takes Special Energy that provides {R}, like Nitro Fire Energy.
+      const basic = Boolean(at[3] || (typeWord && !symbol));
       // Gardenia's Vigor prints "Draw 2 cards. If you drew any cards in this
       // way, attach …": the draw leads and the attach follows it (review 5).
       const leadingDraw = lower.match(/^\s*draw\s+(\d+)\s+cards?/);
@@ -2779,7 +2795,7 @@ function parseTrainerStepsInner(lower) {
         target,
         handCount: count,
         handTarget: target.toLowerCase(),
-        handEnergy: typeWord ? { basic: true, types: [typeWord] } : basic ? { basic: true } : {},
+        handEnergy: typeWord ? { ...(basic ? { basic: true } : {}), types: [typeWord] } : basic ? { basic: true } : {},
         // "If you drew any cards in this way" (Gardenia's Vigor): the attach
         // only resolves when the leading draw actually drew (review finding 4).
         ...(leadingDraw ? { requiresDraw: true } : {}),
@@ -3904,7 +3920,10 @@ function describeStepBody(step) {
       if (step.oneEach) return `Look at the top ${step.count} cards; take ${step.oneEach.map((w) => `a ${w}`).join(' and ')} to hand, shuffle the rest.`;
       return `Look at the top ${step.count} cards; take ${Number(step.takeUpTo) > 1 ? `${step.takeExact ? '' : 'up to '}${step.takeUpTo}` : 'a'} ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, ${lookRestText(step)}.`;
     case 'lookAtBottom': return `Look at the bottom ${step.count} cards; take a ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, shuffle the rest.`;
-    case 'switchOpponent': return "Choose 1 of your opponent's Benched Pokémon to switch into the Active Spot.";
+    case 'switchOpponent':
+      return step.filter === 'MegaEx'
+        ? "Choose 1 of your opponent's Benched Mega Evolution Pokémon ex to switch into the Active Spot."
+        : "Choose 1 of your opponent's Benched Pokémon to switch into the Active Spot.";
     case 'turnDamageBonusTrainer': return `During this turn, attacks do ${step.bonus.amount} more damage to the opponent's Active Pokémon.`;
     case 'switchOwn': return 'Switch your Active Pokémon with 1 of your Benched Pokémon.';
     case 'discardCost': return `Discard ${step.count} other card${step.count > 1 ? 's' : ''} from your hand (cost).`;
@@ -4175,6 +4194,7 @@ function describeStepBody(step) {
     case 'shuffleDiscardIntoDeck': return "Each player shuffles the cards in their discard pile into their deck.";
     case 'passive': return step.detail || 'Passive effect — stays in play.';
     case 'searchEvolve': return 'Search your deck for a card that evolves from 1 of your Pokémon and evolve it, then shuffle.';
+    case 'searchStage2Evolve': return 'Choose 1 of your Basic Pokémon in play; search your deck for a Stage 2 that evolves from it and put it on to evolve, skipping the Stage 1, then shuffle.';
     case 'prizeBargain': return `Your opponent chooses: each player takes a Prize card, or you draw ${step.drawCount} card${step.drawCount === 1 ? '' : 's'}.`;
     case 'searchAttachEach': return `Choose up to ${step.count} of your Pokémon; attach a ${step.energy} from your deck to each, then shuffle.`;
     default: return '';

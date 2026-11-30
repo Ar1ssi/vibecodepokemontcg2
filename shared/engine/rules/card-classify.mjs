@@ -96,6 +96,8 @@ export function isVUnionCard(card = {}) {
 
 export function isVmaxCard(card = {}) {
   if (hasSubtype(card, 'vmax')) return true;
+  // Homebrew VMAX (customhb "VMAXHB" stage, evolution.mjs).
+  if (collapse(card?.stage) === 'vmaxhb') return true;
   return /(?:^|\s)vmax$/i.test(nameOf(card));
 }
 

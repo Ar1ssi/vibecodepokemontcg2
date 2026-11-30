@@ -245,10 +245,17 @@ const normalizedPokemonName = (name) =>
 /**
  * Whether `tool` grants its attack to `holder`: "The Mega Zygarde ex this card is attached to can use
  * the attack on this card" (Core Memory, G Booster, G Scope, Power Memory; customhb) names the only
- * holder that gets it; "The Pokémon this card is attached to …" grants it to any holder.
+ * holder that gets it; "The {C} Pokémon this card is attached to can use the GX attack on this card"
+ * (Z-Crystals: Normalium Z, Dragonium Z; customhb) grants it to holders of that type only;
+ * "The Pokémon this card is attached to …" grants it to any holder.
  */
 export function toolGrantsAttackTo(tool, holder) {
-  const named = /the ([^.]+?) this card is attached to can (?:also )?use the attack on this card/i.exec(cardPrintedText(tool))?.[1];
+  const named = /the ([^.]+?) this card is attached to can (?:also )?use the (?:gx )?attack on this card/i.exec(cardPrintedText(tool))?.[1];
   if (!named || /^pok[ée]mon$/i.test(named.trim())) return true;
+  const typed = named.trim().match(/^\{([a-z])\}\s+pok[ée]mon$/i);
+  if (typed) {
+    const wanted = typeForSymbol(typed[1].toLowerCase());
+    return (holder?.types || []).some((type) => String(type).toLowerCase() === wanted);
+  }
   return normalizedPokemonName(holder?.name) === normalizedPokemonName(named);
 }

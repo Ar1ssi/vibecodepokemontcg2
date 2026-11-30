@@ -612,6 +612,9 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         : [];
       // Tokens from before own-side targets carry no owner ids: the opponent's Pokémon.
       const targetOwnerId = token.targetOwnerId ?? token.oppId;
+      // "Put that Pokémon … in the Lost Zone instead" (Lost Boomerang-GX): the mark set when the
+      // effect phase began is cleared at every command's end, so the token carries it here.
+      if (token.lostZoneKnockouts != null) draft.__attackLostZoneKnockouts = token.lostZoneKnockouts;
       const dealt = applyAttackTargets(draft, {
         selection,
         clause: token.attackTarget,
@@ -747,6 +750,17 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
             instanceId: card.instanceId,
             from: 'deck',
             to: 'bench',
+            playerId: initiatorPlayerId,
+          });
+        } else if (dest === 'lostZone') {
+          // Mew See Off (hgss4-97): the searched Pokémon goes to the Lost Zone, face up.
+          if (!Array.isArray(player.zones.lostZone)) player.zones.lostZone = [];
+          player.zones.lostZone.push(card);
+          events.push({
+            type: 'cardMoved',
+            instanceId: card.instanceId,
+            from: 'deck',
+            to: 'lostZone',
             playerId: initiatorPlayerId,
           });
         } else {

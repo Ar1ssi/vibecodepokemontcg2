@@ -34,6 +34,8 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
   // Vespiquen Mach Wind (design 033): the Retreat Cost is 0 during the next turn.
   if (activeAttackMarkers(state, playerId, card).some((m) => m.kind === 'freeRetreat')) return 0;
   const player = state.players?.[playerId];
+  // Latios GX Jetstream GX: "For the rest of this game, your Pokémon have no Retreat Cost."
+  if (player?.restOfGame?.some((e) => e.kind === 'noRetreatCost')) return 0;
   const activeZone = player?.zones?.[zoneId] || [];
   const stadium = state.stadium;
   const baseRetreat = getRetreatCostCount(inPlayView(state, card));
@@ -272,6 +274,7 @@ export function applyRetreatSwap(
 
     if (!player.flags) player.flags = {};
     player.flags.retreatedThisTurn = true;
+    player.flags.retreatsThisTurn = (player.flags.retreatsThisTurn || 0) + 1;
 
     events.push({
       type: 'cardRetreated',

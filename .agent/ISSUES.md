@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I302). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I303). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,9 +14,11 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I302 2026-11-29 P3 [rules] Bench-limit residues after benchLimitFor: Parallel City is ignored (no facing choice; needs a design); Eternal Zone's non-{D} lock covers hand plays, evolves, deck/discard searches, Call Energy, not Fossils/prize-to-Bench/opponent-hand placements
 - I301 2026-11-27 P3 [logging] `pnpm test` fails on Windows: disk-sink.test.mjs:17 `resolveLogDir` expects '/abs', path.resolve gives 'C:\abs' (POSIX-only assertion; CI on Linux passes). Fix: expect path.resolve('/abs').
 - I300 2026-11-24 P2 [rules] ability-combat.mjs damage shields ignore kind/type/attacker filters (Leavanny {G}, Dachsbun, Mew Neutral Shield), lend "it takes N less" to the side (Armarouge ex), read activated shields as permanent (Zamazenta VSTAR); Bench path reads only plain "your Pokémon" shields
 - I299 2026-11-24 P2 [rules] On-damage triggers (Silver Sparkle customhb-872, Lucky Energy, thorns, Rocky Helmet) fire only on an attack's main damage, not a chosen-target or damage-each hit on the Active (applyFlatDamageToTarget) — needs one shared helper
+- I302 2026-11-29 P2 [attacks] `pnpm audit:oracle` fails on main (eea4bcf2): ability:ko-prevention 54/61 < 56/63, ability:status 370/501 < 376/507, attack:per-energy 568/635 < 573/635; `audit:attacks` (I298) now lists Flygon Flying Beatdown, Glaceon V, Muk & Alolan Muk-GX, Altaria-EX, Zeraora VMAX, Magikarp. Bisect.
 - I298 2026-11-21 P2 [attacks] `pnpm audit:attacks` fails on main (d6c26287) with 8 regressions vs its baseline: Fuecoco ex Cheerful Flame, Salazzle-GX Diabolical Claws, Mega Mawile ex Gobble Down, Aegislash ex Peerless Edge → ran-no-effect; Leafeon-EX, Muk & Alolan Muk-GX, Altaria-EX, Mamoswine → partial. Bisect.
 - I297 2026-11-19 P3 [rules] customhb HB 554 Giratina ex Alpha Rage: the chosen Pokémon's attack does its damage as that Pokémon (reduce/controlled-attack.mjs) but its other printed effects (status, self-discard, draws) do not run — mapping "you"/"Defending Pokémon" for a controlled attack needs a design
 - I296 2026-11-19 P2 [client] The attack-button glow ignores marker cost increases (Head Ringer Tool, Flapple V Sour Spit): listUsableActions gets only `costDiscounts`, so it lights an attack the server then refuses (legality.mjs attackCostPayable markerIncrease). Needs a view `costIncreases` map.
@@ -60,7 +62,7 @@
 - I121 2026-09-23 P3 [rules] Residuals of designs 032–039 (merged I121–I126, I137, I166, I167, I181): Bowed Whip/Blast Burn gates; unparsed Trainer conditions/steps (Lt. Surge, Kahili); ~160 conditional-status sentences unread; hand locks; copy-attack deferrals; Aqua Tube/Dark Cloak team retreat
 - I87 2026-09-23 P2 [netcode] "basic prompt gone in most recent match" not reproduced; waiting on the user's description (refs: S264, design 028)
 - I86 2026-09-23 P2 [feature] 30th Celebration + Classic Collection support — design 029 awaiting user approval (refs: S264)
-- I84 2026-09-23 P3 [legacy] Legacy client gaps; untested by policy, retire with I251 (merged I20, I41, I45, I70, I79, I80, I84, I177, I214, I222): ability executors, Special Energy triggers, no GX once-per-game, Fossils to Bench, no mat FX/sound, trainer pickers skip attach targets/chooseMode
+- I84 2026-09-23 P3 [legacy] Legacy client gaps; untested by policy, retire with I251 (merged I20, I41, I45, I70, I79, I80, I84, I177, I214, I222): ability executors, Special Energy triggers, no GX once-per-game, Fossils to Bench, no mat FX/sound, trainer pickers skip attach targets/chooseMode, Bench limit reads only the Stadium (no Eternal Zone/Roadblock)
 - I81 2026-09-22 P3 [deck-builder] Autosave makes the explicit Save button a no-op when a deck is loaded — decide autosave vs dirty-indicator (refs: S252)
 - I55 2026-09-18 P2 [netcode] Server-authority keybind gaps (merged I55, I56): keybinds reading `mouseClick.card.image` throw on server-drawn cards (`c`, `z`/alt-z, `e`/`q`, move keys); a peeked deck card can only go to hand; `changeType` on the opponent's card doesn't move it (refs: design 012)
 - I44 2026-09-14 P3 [rules] Small rule gaps (merged I1–I3, I44, I60–I65): attack inheritance never inherits; `useVStarGX` never resolves the card; spent GX shown usable; Stadium grants read the Basic root; V-UNION/LEGEND play rules; no sudden-death mat; legacy ISSUES.txt items unverified

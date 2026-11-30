@@ -101,8 +101,9 @@ function firstBenchRootZone(state, playerId) {
   return bench.some((c) => !c.attachedTo) ? bench : null;
 }
 
+// Giratina Broken-space Blow (pl1-27) is printed on TCGdex without the "it": "all cards attached to in".
 const LOST_ZONE_KNOCKOUT =
-  /knocked out by (?:damage from )?this (?:attack|damage), put (?:that pokémon|your opponent's active pokémon) and all cards attached to it in the lost zone instead of (?:discarding it|the discard pile)/;
+  /knocked out by (?:damage from )?this (?:attack|damage), put (?:that pokémon|your opponent's active pokémon) and all cards attached to(?: it)? in the lost zone instead of (?:discarding it|the discard pile)/;
 
 /** Per status branch: whether its printed board condition holds now (null for other branches). */
 function statusConditionResults(draft, ctx, branches) {
@@ -1470,6 +1471,13 @@ export function resolveAttackEffectPhase(draft, ctx) {
       if (attackTarget?.remainingFromDiscard) {
         attackTarget = energyDiscarded > 0 ? { ...attackTarget, remaining: energyDiscarded } : null;
       }
+      // Homebrew Dragapult ex Phantom Dive: N damage counters per Energy card the discard paid.
+      if (attackTarget?.remainingPerDiscard) {
+        attackTarget =
+          energyDiscarded > 0
+            ? { ...attackTarget, remaining: attackTarget.remainingPerDiscard * energyDiscarded }
+            : null;
+      }
       // Alolan Exeggutor-GX Tropical Head: the snipe scales with the attacker's Energy cards.
       if (attackTarget?.amountPerEnergy) {
         const ref = attacker ? findCard(draft, attacker.instanceId) : null;
@@ -2067,6 +2075,10 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
                 attackTarget,
                 effectiveAttack,
                 damage: dmgDealt,
+                // Lost Boomerang-GX: the chosen targets' Knock Outs still go to the Lost Zone.
+                ...(draft.__attackLostZoneKnockouts != null
+                  ? { lostZoneKnockouts: draft.__attackLostZoneKnockouts }
+                  : {}),
               },
             });
             return;

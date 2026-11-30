@@ -28,7 +28,7 @@ import { effectTextFor, stepRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
   healLocked, addAttackMarker, markerFromTurn, markerUntilTurn,
 } from '../rules/attack-markers.mjs';
-import { healBlockedByAbility, abilityBenchLimit, sideContextFor } from '../rules/ability-combat.mjs';
+import { healBlockedByAbility, benchLimitOfSide, sideContextFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
 import { classifyEnergyEffect, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import {
   isSingleStrikeCard,
@@ -150,9 +150,9 @@ function healTargetAllowed(draft, player, root, step) {
   return true;
 }
 
-/** A player's Bench limit: 5, or fewer under an opposing Sudowoodo Roadblock. */
+/** A player's Bench limit (benchLimitOfSide: Stadiums, Eternal Zone, Roadblock). */
 function benchLimitOf(draft, player) {
-  return player?.playerId ? abilityBenchLimit(sideContextFor(draft, player.playerId)) : 5;
+  return player?.playerId ? benchLimitOfSide(sideContextFor(draft, player.playerId)) : 5;
 }
 
 /** Whether executeSteps has a handler for a step kind (switch case or handler table). */
@@ -279,6 +279,11 @@ function opponentBenchIsEvolved(player, root) {
   return [...(player.zones.active || []), ...(player.zones.bench || [])].some(
     (c) => c.attachedTo === root.instanceId && isPokemon(c)
   );
+}
+
+// "Mega Evolution Pokémon ex": printed as "Mega <name> ex" (rootMatchesTarget reads the same name).
+function isMegaExName(card) {
+  return /^mega .* ex$/i.test(String(card?.name || '').trim());
 }
 
 function inPlayRoots(player) {
@@ -445,6 +450,14 @@ export function executeSteps(draft, {
 
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   const opponent = oppId ? draft.players[oppId] : null;
+
+  // "Your turn ends": the caller ends the turn once the whole effect has resolved. Kept on the
+  // context so it survives a choice resume (Mega Evolution through Grand Tree, then a Stage 2 pick).
+  const requestTurnEnd = () => {
+    if (context.turnEnds) return;
+    context.turnEnds = true;
+    events.push({ type: 'turnEndRequested', playerId, instanceId: sourceCard?.instanceId });
+  };
 
   let currentSelection = selection;
   // A `cost` step ("… you may discard X. If you do, …") that skipped stops the rest of the effect.
@@ -619,6 +632,8 @@ export function executeSteps(draft, {
         memo: context[memoKey],
         // Joltik Jolting Charge: how many cards this effect attached (across resumes).
         attachedThisEffect: (context.attachedIds || []).length,
+        // An effect that ends the turn once it resolves (Mega Evolution put onto a Pokémon).
+        requestTurnEnd,
         // Runs `more` right after this step (a Supporter's effect used as an attack's, design
         // 036 E). The widened list rides on later resume tokens.
         insertSteps: (more) => {
@@ -784,7 +799,8 @@ export function executeSteps(draft, {
           (!opponentNames || opponentNames.has(String(c?.name || '').toLowerCase())) &&
           (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter)) &&
           (!evolvesFrom || String(c?.evolvesFrom || '').toLowerCase() === evolvesFrom) &&
-          (!opponentTypes || (c?.types || []).some((t) => opponentTypes.has(String(t).toLowerCase())));
+          (!opponentTypes || (c?.types || []).some((t) => opponentTypes.has(String(t).toLowerCase()))) &&
+          !(dest === 'bench' && pokemonBarredFromPlay(draft, playerId, c));
 
         const attachKey = `${idx}:searchAttach`;
         const attachRoots = () =>
@@ -1578,6 +1594,7 @@ export function executeSteps(draft, {
             !c.attachedTo &&
             (step.filter !== 'Basic' || !opponentBenchIsEvolved(opponent, c)) &&
             (step.filter !== 'V' || isVCard(c)) &&
+            (step.filter !== 'MegaEx' || isMegaExName(inPlayTop(opponent, c))) &&
             !shieldedTarget(opponent, c)
         );
         const oppActive = (opponent.zones.active || []).find((c) => !c.attachedTo);
@@ -1951,14 +1968,7 @@ export function executeSteps(draft, {
       case 'turnEnds': {
         // "If tails, your turn ends immediately" (Tickling Machine, Minion of Team
         // Rocket): the caller ends the turn once the whole effect has resolved.
-        if (!context.turnEnds) {
-          context.turnEnds = true;
-          events.push({
-            type: 'turnEndRequested',
-            playerId,
-            instanceId: sourceCard?.instanceId,
-          });
-        }
+        requestTurnEnd();
         break;
       }
 
@@ -2635,5 +2645,9 @@ export function executeSteps(draft, {
     }
   }
 
-  return { pendingChoice: null, completed: true };
+  // A request made before a resume left its event in an earlier command: say it again here.
+  if (context.turnEnds && !events.some((e) => e.type === 'turnEndRequested' && e.playerId === playerId)) {
+    events.push({ type: 'turnEndRequested', playerId, instanceId: sourceCard?.instanceId });
+  }
+  return { pendingChoice: null, completed: true, turnEnds: Boolean(context.turnEnds) };
 }

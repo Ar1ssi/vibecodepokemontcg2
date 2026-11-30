@@ -37,6 +37,7 @@ export function isSupporterTrainer(card) {
  * @param {string[]|null} [params.handNames] Names of every card in hand, including the Trainer
  *   being played; null when unknown
  * @param {number} [params.benchCount] Benched Pokémon
+ * @param {number} [params.benchLimit] How many Pokémon this player may bench (benchLimitFor)
  * @param {number|null} [params.rareCandyOptionCount] Stage 2 cards in hand with a Basic in play they
  *   can evolve (evolved-pokemon.mjs rareCandyOptions); null when unknown
  * @param {number|null} [params.toolTargetCount] Pokémon in play with no Tool attached; null when unknown
@@ -66,6 +67,7 @@ export function trainerPlayBlockReason({
   handCount = Infinity,
   handNames = null,
   benchCount = 0,
+  benchLimit = 5,
   opponentBenchCount = null,
   rareCandyOptionCount = null,
   toolTargetCount = null,
@@ -113,7 +115,7 @@ export function trainerPlayBlockReason({
   if (
     effectSteps.length > 0 &&
     (effectSteps.every((step) => step.destination === 'bench') || effectSteps.some((step) => step.type === 'fossilItem')) &&
-    benchCount >= 5
+    benchCount >= benchLimit
   ) {
     return 'bench_full';
   }

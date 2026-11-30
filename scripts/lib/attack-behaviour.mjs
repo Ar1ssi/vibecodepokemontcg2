@@ -74,6 +74,8 @@ const MECH = [
     /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis |\bfor each [^.]*)(on|onto|to) your bench(?!ed))/,
     /^own:(deck|discard)->bench$/,
   ],
+  // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
+  ['search-to-lost-zone', /search your deck for [^.]*put (?:it|them) in the lost zone/, /^own:deck->lostZone$/],
   ['search-to-hand', /(search your deck for|look through your deck)/, /^own:deck->hand$/],
   ['draw', /draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
   ['draw-opp', /your opponent draws/, /^opp:deck->hand$/],
@@ -112,7 +114,7 @@ const MECH = [
   ],
   [
     'discard-self-energy',
-    /discard (an|a|\d+|all|up to \d+|all basic)[^.]*energy[^.]*(from|attached to) (this pokémon|it\b)/,
+    /discard (an|a|\d+|all|up to \d+|all basic|as many|any (?:number|amount) of)[^.]*energy[^.]*(from|attached to) (this pokémon|it\b)/,
     /^own:attached->(discard|lostZone|gone)$/,
   ],
   [

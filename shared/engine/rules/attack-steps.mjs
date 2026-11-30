@@ -47,7 +47,8 @@ const PLAY_LOCK_KINDS = {
 function playLockStep(list, toEvolve) {
   if (toEvolve) return list === 'pokémon' ? { type: 'atkOppPlayLock', kinds: ['evolve'] } : null;
   if (!list || /^cards?$/.test(list)) return { type: 'atkOppPlayLock', kinds: ['any'] };
-  const names = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map((name) => name.trim());
+  // "Pokémon Tools or Stadium cards" (customhb Ice Rider Calyrex ex Pierce) names plural kinds.
+  const names = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map((name) => name.trim().replace(/(?<=tool|item|supporter|stadium)s$/, ''));
   const kinds = names.map((name) => PLAY_LOCK_KINDS[name]);
   return kinds.every(Boolean) ? { type: 'atkOppPlayLock', kinds: kinds.flat() } : null;
 }
@@ -332,6 +333,8 @@ const TEMPLATES = [
     (m) => ({ type: 'atkRestOfGame', effect: { kind: 'damageReduce', amount: Number(m[2]), pokemonType: m[1] } }),
   ],
   [/^for the rest of this game, your opponent can't use any gx attacks$/, () => ({ type: 'atkRestOfGame', effect: { kind: 'gxLock' } })],
+  // customhb Latios GX Jetstream GX.
+  [/^for the rest of this game, your pokémon have no retreat cost$/, () => ({ type: 'atkRestOfGame', effect: { kind: 'noRetreatCost' } })],
   // customhb Scyther Harvesting Scythe: the opponent's Energy onto your own Pokémon.
   [
     new RegExp(String.raw`^move (?:an?|1) ${ENERGY_TYPE}energy(?: card)? (?:from|attached to) your opponent's active pokémon to 1 of your (benched )?pokémon$`),
@@ -668,6 +671,12 @@ const TEMPLATES = [
     /^discard all (special )?energy(?: cards?)? (?:from|attached to) both active pokémon$/,
     (m) => ({ type: 'atkDiscardBothActiveEnergy', ...(m[1] ? { special: true } : {}) }),
   ],
+  // Mega Latias ex Luster Purge (customhb, set.json record customhb-1082): "this Pokémon and your
+  // opponent's Active Pokémon" is both Actives; parseAttackEnergyDiscard leaves this sentence to the step.
+  [
+    /^discard all (special )?energy(?: cards?)? (?:from|attached to) this pokémon and your opponent's active pokémon$/,
+    (m) => ({ type: 'atkDiscardBothActiveEnergy', ...(m[1] ? { special: true } : {}) }),
+  ],
   // Vise Grip (user's scan): "Discard 1 Energy from both Active Pokémon".
   [
     /^discard (an?|\d+) (special )?energy(?: cards?)? (?:from|attached to) both active pokémon$/,
@@ -932,6 +941,17 @@ const TEMPLATES = [
       ...energyFilter(m[2], s),
     }),
   ],
+  // Banette Lost Crush (hgss4-14), Darkrai & Cresselia LEGEND Lost Crisis (hgss4-100): the
+  // "Choose N Energy attached to … and put them in the Lost Zone" order of the same move.
+  [
+    new RegExp(String.raw`^choose (an?|\d+) ${ENERGY_TYPE}energy(?: cards?)? attached to (this pokémon|your pokémon|your opponent's active pokémon|1 of your opponent's pokémon) and put (?:it|them) in the lost zone$`),
+    (m, s) => ({
+      type: 'atkLostZoneEnergy',
+      from: { 'this pokémon': 'self', 'your pokémon': 'yours', "your opponent's active pokémon": 'opponentActive' }[m[3]] || 'opponentAny',
+      count: countOf(m[1]),
+      ...energyFilter(m[2], s),
+    }),
+  ],
   [
     /^(?:put all energy(?: cards)? attached to this pokémon in the lost zone|remove all energy cards attached to this pokémon and put them in the lost zone)$/,
     () => ({ type: 'atkLostZoneEnergy', from: 'self', all: true }),
@@ -1156,7 +1176,7 @@ const TEMPLATES = [
   // Dusknoir Reaper Pulse: "Move UP TO 2 damage counters …" — the player chooses how many, not a
   // fixed amount (`upTo: true` lets the executor ask instead of always moving the max).
   [
-    /^move (up to )?(all|\d+|an?) damage counters? from (this pokémon|each of your pokémon|1 of your benched pokémon|(?:1|any) of your pokémon) to (your opponent's active pokémon|(?:1|any) of your opponent's (?:benched )?pokémon)$/,
+    /^move (up to )?(all|\d+|an?) damage counters? from (this pokémon|each of your pokémon|(?:1|one) of your benched pokémon|(?:1|one|any) of your pokémon) (?:to|onto) (your opponent's active pokémon|(?:1|one|any) of your opponent's (?:benched )?pokémon)$/,
     (m) => ({
       type: 'atkMoveCounterToOpponent',
       count: m[2] === 'all' ? 'all' : countOf(m[2]),
@@ -2224,9 +2244,20 @@ export function parseAbilityEffectSteps(text, { selfName = '' } = {}) {
   // (ability-combat.mjs abilityActivationBlockReason).
   effect = effect.replace(/^if this pokémon was healed during this turn, (?:you may )?/, '');
   if (/^if /.test(effect)) return { steps: [], holderZone: null };
+  // Gholdengo ex Coin Bonus / Slurpuff Tasting: "… draw a card. If this Pokémon is in the Active
+  // Spot, draw 1 more card." The bonus draw runs only where it names (`whenHolder`).
+  const bonus = POSITION_BONUS_DRAW.exec(effect);
+  if (bonus) effect = effect.slice(0, bonus.index).trim();
   const parsed = parseAttackSteps(abilityRevealVoice(effect), { forAbility: true });
-  return { steps: [...parsed.before, ...parsed.after], holderZone };
+  const steps = [...parsed.before, ...parsed.after];
+  if (bonus && steps.length > 0) {
+    steps.push({ type: 'atkDraw', count: Number(bonus[2]), whenHolder: /bench/.test(bonus[1]) ? 'bench' : 'active' });
+  }
+  return { steps, holderZone };
 }
+
+const POSITION_BONUS_DRAW =
+  /\s*if this pokémon is (in the active spot|your active pokémon|on your bench), draw (\d+) more cards?\.?$/;
 
 // Abilities print a reveal in the player's voice ("have your opponent reveal their hand, and
 // then you choose …"); the attack templates read the attack voice ("your opponent reveals
@@ -2311,8 +2342,12 @@ const CHAIN_TEMPLATES = [
 // condition may hold commas of its own (Guzzlord Lord's Valley: "exactly 2, 4, or 6 Prize cards").
 function splitBoardGate(sentence, templates) {
   if (!/^if /.test(sentence)) return null;
+  // "If your opponent's Active Pokémon has a Rule Box, discard 1 Energy from that Pokémon" (customhb
+  // Zacian ex Beheamoth Blade): "that Pokémon" is the Defending Pokémon the condition names.
+  const namesDefender = /^if your opponent's active pokémon /.test(sentence);
   for (let at = sentence.indexOf(', '); at > 0; at = sentence.indexOf(', ', at + 2)) {
-    const effect = sentence.slice(at + 2);
+    const slice = sentence.slice(at + 2);
+    const effect = namesDefender ? slice.replace(/\b(from|attached to) that pokémon$/, "$1 your opponent's active pokémon") : slice;
     if (templates.some(([re]) => re.test(effect))) return [sentence, sentence.slice(3, at), effect];
   }
   return null;
@@ -2434,7 +2469,7 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     const templates = chained && !handChain && !optionalChain && !switchChain ? [...CHAIN_TEMPLATES, ...TEMPLATES] : TEMPLATES;
     // Ariados Spider Trap (sm7-6): a status printed after a switch of the opponent's Active lands on
     // the new Active, so it runs as a step after the switch (attack-status.mjs leaves it alone).
-    const afterGust = previous?.type === 'atkGust' && /^your opponent's active pokémon is now (.+)$/.exec(rest);
+    const afterGust = previous?.type === 'atkGust' && /^your opponent's (?:new )?active pokémon is now (.+)$/.exec(rest);
     if (afterGust) {
       result.after.push(...conditionList(afterGust[1]).map((condition) => ({ type: 'atkApplyCondition', condition })));
       continue;
@@ -2483,7 +2518,7 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
 
   // "This attack does N damage for each card put in the Lost Zone in this way": the Lost
   // Zone step is the cost the damage counts, so it runs before damage and is counted.
-  if (/for each (?:energy )?cards? (?:you )?put in the lost zone in this way/.test(normalized)) {
+  if (/(?:for each|times the number of) (?:energy )?cards? (?:you )?put in the lost zone in this way/.test(normalized)) {
     const costs = result.after.filter((step) => step.type.startsWith('atkLostZone'));
     result.after = result.after.filter((step) => !costs.includes(step));
     result.before.push(...costs.map((step) => ({ ...step, countsForDamage: true })));
