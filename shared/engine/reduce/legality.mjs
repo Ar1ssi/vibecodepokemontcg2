@@ -23,8 +23,8 @@ import {
   abilityAttackCostDiscount, applyEnergyMultiplier, abilityActivationBlockReason,
   abilitySupporterLimit, abilitySetupActive, abilityPlayLocks, abilityEvolvePermission,
   abilityEvolveLock, abilityEvolutionCardLock, abilityRetreatLock, abilitySummonRestricted,
-  abilityFirstTurnAttack, extraAttackAvailable, abilityAttackHandMinimum, abilityAttackLockReason, abilityBenchLimit, abilityOpponentAttackCostIncrease,
-  sideContextFor, abilityRetreatsPerTurn,
+  abilityFirstTurnAttack, extraAttackAvailable, abilityAttackHandMinimum, abilityAttackLockReason, benchLimitOfSide, abilityOpponentAttackCostIncrease,
+  sideContextFor, abilityRetreatsPerTurn, abilityPutIntoPlayTypeLock,
 } from '../rules/ability-combat.mjs';
 import { handEnergyForDiscard, handCardsForLostZone } from '../effects/attack-steps.mjs';
 import { legacyAttachTargets } from '../effects/trainer-steps.mjs';
@@ -826,8 +826,8 @@ export function validateLegality(state, command) {
       if (payload.to === 'bench' && payload.from !== 'bench') {
         const bench = player.zones?.bench || [];
         const benchPokemonCount = bench.filter((c) => !c.attachedTo).length;
-        // Sudowoodo Roadblock lowers the limit below 5.
-        if (benchPokemonCount >= abilityBenchLimit(sideContextFor(state, playerId))) {
+        // Stadiums and Abilities move the limit off 5 (benchLimitOfSide).
+        if (benchPokemonCount >= benchLimitOfSide(sideContextFor(state, playerId))) {
           return { allowed: false, reason: 'bench_full' };
         }
       }
@@ -889,6 +889,8 @@ export function validateLegality(state, command) {
             reason: `${cardRef.card.name} can only be put into play by its Ability's effect.`,
           };
         }
+        const typeLock = cardRef && abilityPutIntoPlayTypeLock(cardRef.card, sideContextFor(state, playerId));
+        if (typeLock) return { allowed: false, reason: typeLock };
       }
 
       return { allowed: true };
@@ -919,6 +921,9 @@ export function validateLegality(state, command) {
           ? playLockReason(player, attachKinds, state.turn?.number || 1)
           : null;
         if (attachLock) return { allowed: false, reason: attachLock };
+        // Evolving puts the evolution card into play (Eternal Zone keeps out non-{D} Pokémon).
+        const evolveTypeLock = isPokemon(cardRef.card) && abilityPutIntoPlayTypeLock(cardRef.card, sideContextFor(state, playerId));
+        if (evolveTypeLock) return { allowed: false, reason: evolveTypeLock };
         // A Tool attached from the hand is played, so an Ability play lock reaches it
         // (Dark Vileplume Hay Fever locks every Trainer card).
         if (isToolOrMachineTrainer(cardRef.card)) {
@@ -1541,6 +1546,7 @@ export function validateLegality(state, command) {
           handNames: (player.zones?.hand || []).map((c) => c?.name || ''),
           benchCount: (player.zones?.bench || []).filter((c) => !c.attachedTo)
             .length,
+          benchLimit: benchLimitOfSide(sideContextFor(state, playerId)),
           opponentBenchCount: (opponent?.zones?.bench || []).filter(
             (c) => !c.attachedTo
           ).length,
@@ -1665,7 +1671,7 @@ export function validateLegality(state, command) {
         if (opt?.kind === 'search-bench') {
           const bench = player.zones?.bench || [];
           const benchPokemonCount = bench.filter((c) => !c.attachedTo).length;
-          if (benchPokemonCount >= 5) {
+          if (benchPokemonCount >= benchLimitOfSide(sideContextFor(state, playerId))) {
             return { allowed: false, reason: 'bench_full' };
           }
         }

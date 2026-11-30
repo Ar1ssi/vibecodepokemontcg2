@@ -54,7 +54,7 @@ import {
   abilityDamagedReturnsAttackerEnergy,
   abilityPrizesToLostZone,
   abilityPoisonHeal,
-  abilityBenchLimit,
+  benchLimitOfSide,
   abilityKoDeniesPrizes,
 } from '../../shared/engine/rules/ability-combat.mjs';
 import {
@@ -391,7 +391,7 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     }
     ask('counterMoveLock', () => abilityCounterMoveLock(p1));
     // Glimmora ex Dust Field: p1's holder caps the Bench p2 may have.
-    ask('benchLimit', () => abilityBenchLimit(p2));
+    ask('benchLimit', () => benchLimitOfSide(p2));
     // Customhb passives: each reader sees a board that can show it (a Dragon / Metal / EX
     // opponent, a same-named Bench, the holder as the attacker or the Knocked Out).
     ask('sleepLock', () => abilitySleepLock(p1));

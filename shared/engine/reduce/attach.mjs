@@ -24,7 +24,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import {
   abilityEnergyAttachCounters, healBlockedByAbility, abilityAttachMakesSelfAsleep, abilityDoubleHandAttach,
-  abilityEnergyEvolution, abilityToolAttachCondition, abilityBenchLimit,
+  abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide,
 } from '../rules/ability-combat.mjs';
 import { pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
@@ -219,7 +219,7 @@ function offerAttachBenchSearch(draft, { top, energy, playerId, side }) {
   const offer = parseAttachBenchSearch(top, energy, side);
   if (!offer) return false;
   const player = draft.players[playerId];
-  if (rootsIn(player.zones.bench).length >= abilityBenchLimit(side)) return false;
+  if (rootsIn(player.zones.bench).length >= benchLimitOfSide(side)) return false;
   const wanted = offer.name.toLowerCase();
   const options = (player.zones.deck || []).filter(
     (c) => isPokemon(c) && isBasicPokemon(c) && String(c.name || '').toLowerCase() === wanted
@@ -247,7 +247,7 @@ export function resumeAttachBenchSearch(draft, { selection, resumeToken, activeR
   if (!player) return;
   const deck = player.zones.deck || [];
   const picked = deck.find((c) => (selection || []).includes(c.instanceId) && isPokemon(c));
-  if (picked && rootsIn(player.zones.bench).length < abilityBenchLimit(abilitySideContext(draft, token.initiatorPlayerId))) {
+  if (picked && rootsIn(player.zones.bench).length < benchLimitOfSide(abilitySideContext(draft, token.initiatorPlayerId))) {
     deck.splice(deck.indexOf(picked), 1);
     picked.enteredPlayTurn = draft.turn?.number ?? null;
     player.zones.bench.push(picked);

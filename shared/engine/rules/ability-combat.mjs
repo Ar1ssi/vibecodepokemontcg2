@@ -67,9 +67,12 @@ import {
   isVmaxCard,
   isUltraBeastCard,
   isBasicEnergy,
+  isTeraCard,
 } from './card-classify.mjs';
 import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
-import { stadiumBlocksToolEffects } from './stadium-effects.mjs';
+import { stadiumBlocksToolEffects, parseStadiumBenchLimit } from './stadium-effects.mjs';
+import { typeForSymbol } from './energy-symbols.mjs';
+import { cardPrintedText } from './trainer-card-text.mjs';
 import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
 import { isAbilityCard } from './ability-effects.mjs';
@@ -867,6 +870,7 @@ export function sideContextFor(state, playerId) {
     turnNumber: state.turn?.number,
     powersOff: powersOffActive(state),
     toolEffectsBlocked: Boolean(state.stadium) && stadiumBlocksToolEffects(state.stadium),
+    stadium: state.stadium || null,
   };
 }
 
@@ -1961,7 +1965,7 @@ export function abilityActivationBlockReason(card, ctx = {}) {
       ? "This Pokémon's Ability can't be used from the discard pile."
       : 'This ability can only be used while this Pokémon is in your discard pile.';
   }
-  if (rulesEnabled && zone === 'discard' && Array.isArray(ctx.sideBench) && sideTops(ctx.sideBench).length >= 5) {
+  if (rulesEnabled && zone === 'discard' && Array.isArray(ctx.sideBench) && sideTops(ctx.sideBench).length >= benchLimitOfSide(ctx)) {
     return 'Your Bench is full.';
   }
   if (rulesEnabled && zone !== 'discard' && isHandActivatedAbility(card) !== (zone === 'hand')) {
@@ -1975,7 +1979,7 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     rulesEnabled &&
     /your bench isn't full/.test(handText) &&
     Array.isArray(ctx.sideBench) &&
-    sideTops(ctx.sideBench).length >= 5
+    sideTops(ctx.sideBench).length >= benchLimitOfSide(ctx)
   ) {
     return 'Your Bench is full.';
   }
@@ -2338,8 +2342,82 @@ export function abilitySleepLock(ctx = {}) {
  * caps it (Sudowoodo Roadblock, sm2-66: "Your opponent can't have more than 4 Benched Pokémon";
  * Glimmora ex Dust Field: the same cap "as long as this Pokémon is in the Active Spot").
  */
-export function abilityBenchLimit(ctx = {}) {
-  let limit = 5;
+/**
+ * The most Pokémon a side may have on its Bench (`ctx` from sideContextFor, which carries the
+ * Stadium in play). Raised by Sky Field, Area Zero Underdepths (with a Tera Pokémon in play) or an
+ * own Ability such as Eternatus VMAX Eternal Zone; lowered by Collapsed Stadium, Giant Stump,
+ * Narrow Gym or an opposing Sudowoodo Roadblock / Glimmora ex. When effects disagree the smaller
+ * number wins ("If more than one effect changes the number of Benched Pokémon allowed, use the
+ * smaller number", Roadblock sm2-66), so a "can't" always beats a "can".
+ */
+export function benchLimitOfSide(ctx = {}) {
+  const stadium = stadiumBenchLimitForSide(ctx);
+  const raised = Math.max(BASE_BENCH_LIMIT, abilityBenchExpansion(ctx), stadium ?? 0);
+  const lowered = Math.min(abilityBenchRestriction(ctx), stadium ?? Infinity);
+  return Math.min(raised, lowered);
+}
+
+/** benchLimitOfSide for `playerId` in `state`. */
+export function benchLimitFor(state, playerId) {
+  return state && playerId ? benchLimitOfSide(sideContextFor(state, playerId)) : BASE_BENCH_LIMIT;
+}
+
+const BASE_BENCH_LIMIT = 5;
+
+// Area Zero Underdepths (sv7-131): "Each player who has any Tera Pokémon in play can have up to 8
+// Pokémon on their Bench." Sky Field raises it for everyone; Collapsed Stadium lowers it.
+function stadiumBenchLimitForSide(ctx) {
+  const stadium = ctx.stadium?.card || ctx.stadium;
+  const limit = stadium ? parseStadiumBenchLimit(stadium) : null;
+  if (!limit) return null;
+  const needsTera = limit > BASE_BENCH_LIMIT && /tera pok[eé]mon/.test(lower(cardPrintedText(stadium)));
+  if (needsTera && !(ctx.sideCards || []).some((c) => isPokemon(c) && isTeraCard(c))) return null;
+  return limit;
+}
+
+// Eternatus VMAX Eternal Zone (swsh3-117): "If all of your Pokémon in play are {D} type, you can
+// have up to 8 Pokémon on your Bench".
+function abilityBenchExpansion(ctx) {
+  let limit = BASE_BENCH_LIMIT;
+  const mine = dedupe(sideInPlay(ctx));
+  for (const holder of mine) {
+    const text = cardAbilityText(holder);
+    const m = text.match(/you can have up to (\d+) pok[eé]mon on your bench/);
+    if (!m || isAbilitySuppressed(holder, ctx)) continue;
+    const typeGate = /if all of your pok[eé]mon in play are \{([a-z])\} type/.exec(text);
+    if (typeGate && !mine.every((c) => pokemonHasType(c, typeForSymbol(typeGate[1])))) continue;
+    limit = Math.max(limit, Number(m[1]));
+  }
+  return limit;
+}
+
+const pokemonHasType = (card, type) =>
+  Boolean(type) && (card.types || []).some((t) => lower(t) === type);
+
+/**
+ * Eternatus VMAX Eternal Zone: "... and you can't put non-{D} Pokémon into play." The reason a
+ * Pokémon `card` (played from the hand or evolving) can't come into play on this side, or null.
+ */
+export function abilityPutIntoPlayTypeLock(card, ctx = {}) {
+  if (!isPokemon(card)) return null;
+  const mine = dedupe(sideInPlay(ctx));
+  for (const holder of mine) {
+    const text = cardAbilityText(holder);
+    const m = /you can't put non-\{([a-z])\} pok[eé]mon into play/.exec(text);
+    if (!m || isAbilitySuppressed(holder, ctx)) continue;
+    const type = typeForSymbol(m[1]);
+    // Both clauses hang on "If all of your Pokémon in play are {D} type".
+    if (!mine.every((c) => pokemonHasType(c, type))) continue;
+    if (!pokemonHasType(card, type)) {
+      return `${holder.name}: you can't put non-${type[0].toUpperCase()}${type.slice(1)} Pokémon into play.`;
+    }
+  }
+  return null;
+}
+
+/** The lowest Bench cap an opposing Ability puts on this side (Infinity when none does). */
+function abilityBenchRestriction(ctx = {}) {
+  let limit = Infinity;
   const holderCtx = opponentHolderCtx(ctx);
   for (const holder of dedupe(opponentInPlay(ctx))) {
     const text = cardAbilityText(holder);

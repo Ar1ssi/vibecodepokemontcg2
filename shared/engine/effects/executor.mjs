@@ -28,7 +28,7 @@ import { effectTextFor, stepRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
   healLocked, addAttackMarker, markerFromTurn, markerUntilTurn,
 } from '../rules/attack-markers.mjs';
-import { healBlockedByAbility, abilityBenchLimit, sideContextFor } from '../rules/ability-combat.mjs';
+import { healBlockedByAbility, benchLimitOfSide, sideContextFor } from '../rules/ability-combat.mjs';
 import { classifyEnergyEffect, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import {
   isSingleStrikeCard,
@@ -150,9 +150,9 @@ function healTargetAllowed(draft, player, root, step) {
   return true;
 }
 
-/** A player's Bench limit: 5, or fewer under an opposing Sudowoodo Roadblock. */
+/** A player's Bench limit (benchLimitOfSide: Stadiums, Eternal Zone, Roadblock). */
 function benchLimitOf(draft, player) {
-  return player?.playerId ? abilityBenchLimit(sideContextFor(draft, player.playerId)) : 5;
+  return player?.playerId ? benchLimitOfSide(sideContextFor(draft, player.playerId)) : 5;
 }
 
 /** Whether executeSteps has a handler for a step kind (switch case or handler table). */

@@ -49,7 +49,7 @@ import {
 } from '../rules/attack-markers.mjs';
 import { eachFilterMatches } from '../rules/each-filter.mjs';
 import { energyRemovalGuarded } from '../rules/legacy-attached-trainer.mjs';
-import { abilityPreventsAttackEffects, healBlockedByAbility, sideContextFor, abilityBenchLimit } from '../rules/ability-combat.mjs';
+import { abilityPreventsAttackEffects, healBlockedByAbility, sideContextFor, benchLimitOfSide } from '../rules/ability-combat.mjs';
 import { evolvedView, rareCandyOptions, ownedCards } from '../rules/evolved-pokemon.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
 import {
@@ -1443,9 +1443,9 @@ function attachFromZone(ctx) {
 
 // ── Bench placement / recovery ──────────────────────────────────────────────
 
-// Room on a Bench: 5, or fewer under Sudowoodo Roadblock when the board is known.
+// Room on a Bench: benchLimitOfSide when the board is known, else the printed 5.
 function benchSpace(player, draft = null) {
-  const limit = draft ? abilityBenchLimit(sideContextFor(draft, player.playerId)) : BENCH_LIMIT;
+  const limit = draft ? benchLimitOfSide(sideContextFor(draft, player.playerId)) : BENCH_LIMIT;
   return Math.max(0, limit - benchRootsOf(player).length);
 }
 
