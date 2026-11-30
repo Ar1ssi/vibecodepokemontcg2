@@ -170,6 +170,41 @@ test('HB 721 Umbreon Dark Shield: "prevent all damage done to your Benched {D} P
   assert.equal(benchDamage(mon('Fire Bench', { types: ['Fire'] })), 30, 'Benched non-{D} Pokémon is not');
 });
 
+// Source: exported log ptcg-log_public_1_20261130-200741 (Sylveon on an Eevee stack; Fusion Bolt hit Benched {Y} Zacian ex and Diancie).
+test('Sylveon Fairy Shield: an Evolution on the Bench still shields Benched {Y} Pokémon', () => {
+  const eevee = mon('Eevee', { hp: 60 });
+  const sylveon = mon('Sylveon', {
+    stage: 'Stage 1',
+    types: ['Fairy'],
+    attachedTo: eevee.instanceId,
+    abilities: [{ name: 'Fairy Shield', type: 'Ability', text: 'As long as this Pokémon is in play, prevent all damage done to your Benched {Y} Pokémon.' }],
+  });
+  const sweep = { name: 'Sweep', cost: [], damage: '', text: "This attack does 20 damage to each of your opponent's Benched Pokémon." };
+  const benchDamage = (benched) => {
+    const state = game({ p1: [mon('Sweeper', { attacks: [sweep] })], p2: [mon('Def')], p2Bench: [benched, eevee, sylveon] });
+    return attack(state).state.players.p2.zones.bench.find((c) => c.instanceId === benched.instanceId).damage || 0;
+  };
+  assert.equal(benchDamage(mon('Fairy Bench', { types: ['Fairy'] })), 0, 'Benched {Y} Pokémon is protected');
+  assert.equal(benchDamage(mon('Fire Bench', { types: ['Fire'] })), 20, 'Benched non-{Y} Pokémon is not');
+});
+
+// Source: exported log ptcg-log_public_1_20261130-194428 (two Luxurious Capes on an Antique Jaw Fossil -> Tyrunt -> Tyrantrum stack).
+test('Pokémon Tool slots are counted on the stack root, whichever card of the stack the Tool is dropped on', () => {
+  const basic = mon('Tyrunt', { hp: 80 });
+  const stage1 = mon('Tyrantrum', { stage: 'Stage 1', attachedTo: basic.instanceId });
+  const state = game({ p1: [mon('Active')], p1Bench: [basic, stage1] });
+  const cape = () => trainer('Luxurious Cape', 'Pokémon Tool', { text: 'If the Pokémon this card is attached to doesn’t have a Rule Box, it gets +100 HP.' });
+  const [first, second] = [cape(), cape()];
+  state.players.p1.zones.hand.push(first, second);
+  const attach = (st, tool, target) =>
+    applyCommand(st, { type: 'attachCard', playerId: 'p1', payload: { instanceId: tool.instanceId, targetInstanceId: target.instanceId } }, createRng(3));
+  const one = attach(state, first, basic);
+  assert.equal(one.error, null, 'the first Tool attaches');
+  const two = attach(one.state, second, stage1);
+  assert.ok(two.error, 'a second Tool dropped on the Evolution is refused');
+  assert.equal(two.state.players.p1.zones.bench.filter((c) => c.attachedTo === basic.instanceId && c.name === 'Luxurious Cape').length, 1);
+});
+
 test('HB 574 Sky Pillar: {N} Pokémon take 20 less damage only from Pokémon with {W}, {F} or {P} Energy', () => {
   const water = mon('Waterish');
   const fire = mon('Fireish');

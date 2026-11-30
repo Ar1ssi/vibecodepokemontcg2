@@ -1055,10 +1055,12 @@ export function validateLegality(state, command) {
         }
         const tmReason = tmAttachBlockReason(state, cardRef.card, payload.targetInstanceId);
         if (tmReason) return { allowed: false, reason: tmReason };
-        const targetZoneCards =
-          targetRef.player?.zones?.[targetRef.zoneId] || [];
-        const currentTools = attachedTools(targetRef.card, targetZoneCards);
-        const maxTools = toolCapacity(targetRef.card, targetZoneCards);
+        // Tools attach to the stack ROOT (attach.mjs), so count them there and read the slot
+        // Ability from the top Evolution, whichever card of the stack the drop landed on.
+        const toolHost = findCard(state, attachmentHostId(state, payload.targetInstanceId)) || targetRef;
+        const targetZoneCards = toolHost.player?.zones?.[toolHost.zoneId] || [];
+        const currentTools = attachedTools(toolHost.card, targetZoneCards);
+        const maxTools = toolCapacity(topPokemonCard(targetZoneCards, toolHost.card), targetZoneCards);
         if (currentTools.length >= maxTools) {
           return {
             allowed: false,
