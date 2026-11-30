@@ -452,3 +452,10 @@ test('Enhanced Hammer asks which Special Energy only when the Pokémon holds dif
   assert.deepEqual(optionNames(res.prompts[0]).sort(), ['Double Turbo Energy', 'Gift Energy']);
   assert.ok(res.state.players.p2.zones.discard.some((c) => c.name === 'Gift Energy'));
 });
+
+test('Welder as printed also attaches Nitro Fire Energy (Special Energy providing {R}), not Special Water', () => {
+  const printed = 'Attach up to 2 {R} Energy cards from your hand to 1 of your Pokémon. If you do, draw 3 cards.';
+  const nitro = createCard({ instanceId: nextId++, name: 'Nitro Fire Energy', type: 'Energy', supertype: 'Energy', subtypes: ['Special'], energyType: 'Normal' });
+  const res = play(board({ p1: { hand: [nitro, water()] } }), trainer('Welder', 'Supporter', printed));
+  assert.deepEqual(optionNames(res.prompts[0]), ['Nitro Fire Energy']);
+});
