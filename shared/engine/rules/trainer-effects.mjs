@@ -2193,8 +2193,14 @@ function parseTrainerStepsInner(lower) {
       return { steps, recognizable: true };
     }
 
+    // Tool Box: "reveal any number of Pokémon Tool cards you find there" — only that kind is
+    // offered, and every one of them may be taken (not just the first).
+    const anyNumberKind = lower.includes('discard any number of them')
+      ? null
+      : knownKindWhat(lower.match(/reveal any number of (.+?) cards? you find there/)?.[1]);
     let pick = 'any';
-    if (lower.includes('discard any number of them')) pick = 'discard';
+    if (anyNumberKind) pick = anyNumberKind;
+    else if (lower.includes('discard any number of them')) pick = 'discard';
     // Energy Loto (Guardians Rising): "You may reveal an Energy card you find there".
     else if (/reveal an energy card you find there/.test(lower)) pick = 'Energy';
     else if (lower.includes('supporter card')) pick = 'Supporter';
@@ -2223,6 +2229,7 @@ function parseTrainerStepsInner(lower) {
       ...(lower.includes('put them on the bottom of your deck') ? { restToBottom: true } : {}),
       ...(takeN ? { takeUpTo: Number(takeN[2]) } : {}),
       ...(takeN && !takeN[1] ? { takeExact: true } : {}),
+      ...(anyNumberKind ? { takeUpTo: m ? Number(m[1]) : 7 } : {}),
       ...(restTo ? { restTo } : {}),
       ...(declineDiscardDraw ? { restTo: 'discard', drawIfNoneTaken: 1 } : {}),
     });

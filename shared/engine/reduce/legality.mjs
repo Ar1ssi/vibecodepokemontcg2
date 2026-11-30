@@ -561,11 +561,38 @@ export function passiveCostDiscountReads(state, playerId, active) {
   return reads.filter((read) => read?.count > 0);
 }
 
-/** `passiveCostDiscountReads` for an in-play Pokémon, looked up by card (the view's injected form). */
+/**
+ * `{ ignoreAll, ignoreColorless }` the Pokémon's abilities grant for its attack costs
+ * (Cramorant Lost Provisions, Nidoking, …), read with the board facts their conditions need.
+ */
+function abilityCostIgnores(state, playerId, active) {
+  const player = state.players?.[playerId];
+  const holderRef = findCard(state, active.instanceId);
+  const opponent = state.players?.[Object.keys(state.players || {}).find((id) => id !== playerId)];
+  return abilityAttackCostDiscount(inPlayView(state, active), {
+    sideCards: [...(player?.zones?.active || []), ...(player?.zones?.bench || [])],
+    opponentSideCards: [...(opponent?.zones?.active || []), ...(opponent?.zones?.bench || [])],
+    // A Benched holder (Dark Genes) keeps its Bench position for Active-only discounts.
+    zone: holderRef?.zoneId === 'bench' ? 'bench' : 'active',
+    isActive: holderRef?.zoneId !== 'bench',
+    opponentHandCount: (opponent?.zones?.hand || []).length,
+    ownLostZoneCount: (player?.zones?.lostZone || []).length,
+  });
+}
+
+/**
+ * `passiveCostDiscountReads` for an in-play Pokémon, looked up by card (the view's injected form),
+ * plus an `{ ignore: 'all' | 'colorless' }` read when an ability ignores Energy in its attack
+ * costs — the client prices the attack panel from these, so it must see that too.
+ */
 export function costDiscountsFor(state, card) {
   const ref = card ? findCard(state, card.instanceId) : null;
   if (!ref || !['active', 'bench'].includes(ref.zoneId)) return [];
-  return passiveCostDiscountReads(state, ref.playerId, card);
+  const reads = passiveCostDiscountReads(state, ref.playerId, card);
+  const ignores = abilityCostIgnores(state, ref.playerId, card);
+  if (ignores.ignoreAll) reads.push({ count: 0, symbol: null, ignore: 'all' });
+  else if (ignores.ignoreColorless) reads.push({ count: 0, symbol: null, ignore: 'colorless' });
+  return reads;
 }
 
 /**
@@ -624,18 +651,7 @@ export function attackCostPayable(state, playerId, active, attack) {
   if (effectiveCost.length > 0) {
     effectiveCost = applyCostDiscount(effectiveCost, discounts.filter(Boolean));
   }
-  const abilityCost = abilityAttackCostDiscount(activeView, {
-    sideCards,
-    opponentSideCards: [
-      ...(opponent?.zones?.active || []),
-      ...(opponent?.zones?.bench || []),
-    ],
-    // A Benched holder (Dark Genes) keeps its Bench position for Active-only discounts.
-    zone: holderRef?.zoneId === 'bench' ? 'bench' : 'active',
-    isActive: holderRef?.zoneId !== 'bench',
-    opponentHandCount: (opponent?.zones?.hand || []).length,
-    ownLostZoneCount: (state.players?.[playerId]?.zones?.lostZone || []).length,
-  });
+  const abilityCost = abilityCostIgnores(state, playerId, active);
   if (abilityCost.ignoreAll) {
     effectiveCost = [];
   } else if (abilityCost.ignoreColorless) {

@@ -114,10 +114,16 @@ export function listAttacks(card, opts = {}) {
 
   return attacks.map((atk, i) => {
     const rawCost = atk.cost || [];
-    const effectiveCost =
+    let effectiveCost =
       passiveDiscount + stadiumDiscount > 0 && rawCost.length > 0
         ? applyCostDiscount(rawCost, discounts)
         : rawCost;
+    // An ability that ignores Energy in the attack cost (Cramorant Lost Provisions): the server
+    // applies it after the discounts, and so does the panel.
+    if (passiveReads.some((read) => read?.ignore === 'all')) effectiveCost = [];
+    else if (passiveReads.some((read) => read?.ignore === 'colorless')) {
+      effectiveCost = effectiveCost.filter((symbol) => symbol !== 'Colorless');
+    }
 
     const payable = canPayAttackCost(energyTypes, effectiveCost);
     const gameUsedReason = rulesEnabled ? gameAllowanceReason(card, atk, oncePerGame) : '';

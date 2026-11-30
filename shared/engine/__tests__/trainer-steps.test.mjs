@@ -285,6 +285,37 @@ test('lookAtTop (Bug Catching Set): only {G} Pokémon / Basic {G} Energy offered
   );
 });
 
+// Source: customhb-1025 (set.json, from swsh11-168) printed effect text.
+test('lookAtTop (Tool Box): only Pokémon Tools are offered, any number may be taken', () => {
+  const game = setup();
+  const toolA = tool('Air Balloon');
+  const toolB = tool('Choice Belt');
+  const item = card({ name: 'Potion', type: 'Trainer', trainerType: 'Item' });
+  const mon = pokemon('Pidgey');
+  const basicEnergy = energy();
+  game.p1.zones.deck.push(toolA, item, mon, toolB, basicEnergy);
+  const { res } = play(
+    game,
+    'Look at the top 7 cards of your deck. You may reveal any number of Pokémon Tool cards you find there and put them into your hand. Shuffle the other cards back into your deck.'
+  );
+  assert.deepEqual(ids(res.pendingChoice.options).sort(), ids([toolA, toolB]).sort());
+  assert.equal(res.pendingChoice.max, 2);
+  const done = resolve(game, res, [toolA.instanceId, toolB.instanceId]);
+  assert.deepEqual(ids(zone(done, 'p1', 'hand')).sort(), ids([toolA, toolB]).sort());
+  assert.deepEqual(ids(zone(done, 'p1', 'deck')).sort(), ids([item, mon, basicEnergy]).sort());
+});
+
+test('lookAtTop (Tool Box): no Tool in the top cards offers nothing', () => {
+  const game = setup();
+  game.p1.zones.deck.push(card({ name: 'Potion', type: 'Trainer', trainerType: 'Item' }), pokemon('Pidgey'));
+  const { res } = play(
+    game,
+    'Look at the top 7 cards of your deck. You may reveal any number of Pokémon Tool cards you find there and put them into your hand. Shuffle the other cards back into your deck.'
+  );
+  assert.equal(res.pendingChoice ?? null, null);
+  assert.equal(zone(res, 'p1', 'hand').length, 0);
+});
+
 test('lookAtTop (Raifort): discard any number of the top 5', () => {
   const game = setup();
   const top = [card({ name: 'a' }), card({ name: 'b' }), card({ name: 'c' })];
