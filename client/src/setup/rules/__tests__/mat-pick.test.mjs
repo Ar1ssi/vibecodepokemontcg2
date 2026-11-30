@@ -273,3 +273,19 @@ test('planMatToggle: copies of another stack are not mistaken for the clicked on
   const picked = new Set([entries[0].card]);
   assert.deepEqual(planMatToggle(entries, picked, entries[0].card, 3), { add: null, remove: entries[0].card });
 });
+
+test('an exact candidate (a Tool in its host container) is hit on its own card, not the host or a sibling Tool', () => {
+  const container = new MockElement('div');
+  container.classList = new MockClassList(['play-container']);
+  const host = new MockElement('img', container);
+  const toolImg = new MockElement('img', container);
+  const otherToolImg = new MockElement('img', container);
+  const tool = { name: 'Choice Belt', exact: true, image: toolImg };
+  const other = { name: 'Rescue Board', exact: true, image: otherToolImg };
+
+  const entries = [buildMatPickEntry(tool), buildMatPickEntry(other)];
+  assert.equal(entries[0].container, null);
+  assert.equal(findMatPickHit(entries, toolImg), tool);
+  assert.equal(findMatPickHit(entries, otherToolImg), other);
+  assert.equal(findMatPickHit(entries, host), null, 'the Pokémon holding the Tools is not a candidate');
+});

@@ -14,10 +14,10 @@ export function buildMatPickEntry(card, imageAnchorFn = null) {
     ? imageAnchorFn(img)
     : (img?.parentElement?.closest?.('.mat-holo') ?? img);
   const targetEl = anchor || card?.wrapper || img;
-  const container =
-    img?.closest?.('.play-container') ||
-    targetEl?.closest?.('.play-container') ||
-    null;
+  // `exact` candidates (a Tool, which shares its host's container) are hit on the card alone.
+  const container = card?.exact
+    ? null
+    : img?.closest?.('.play-container') || targetEl?.closest?.('.play-container') || null;
   // Identical copies stacked in the hand share one click target (`stackKey`, see planMatToggle).
   return { card, img, targetEl, container, stackKey: card?.stackKey ?? null };
 }

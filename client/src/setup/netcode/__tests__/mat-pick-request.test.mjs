@@ -259,3 +259,45 @@ test("Peonia's hand candidates carry a stackKey per printing; in-play and Prize 
   const inPlay = buildMatPickerRequest(choice(), registryOf([record(1, 'active'), record(2, 'bench')])).candidates;
   assert.ok(inPlay.every((x) => !('stackKey' in x)));
 });
+
+// Lost Vacuum (Lost Zone cards): "Choose a Pokémon Tool attached to any Pokémon, or any Stadium in
+// play, and put it in the Lost Zone." The Tools and the Stadium are clicked where they sit.
+const LOST_VACUUM = {
+  prompt: 'Lost Vacuum: Choose a Pokémon Tool or Stadium in play to put in the Lost Zone',
+  options: [{ instanceId: 40, name: 'Choice Belt' }, { instanceId: 41, name: 'Gravity Mountain' }],
+  min: 1,
+  max: 1,
+  cancellable: false,
+  resumeToken: { stepIndex: 1, steps: [{ type: 'lostZoneCost', count: 1 }, { type: 'toolOrStadiumToLostZone' }] },
+};
+const toolRecord = (instanceId, zone = 'active') => ({ ...record(instanceId, zone, 'Choice Belt'), card: { name: 'Choice Belt', attachedTo: 1 } });
+
+test('a Lost Vacuum pick maps the attached Tools and the Stadium to exact mat candidates', () => {
+  const registry = registryOf([toolRecord(40, 'bench'), record(41, 'stadium', 'Gravity Mountain')]);
+  const req = buildMatPickerRequest(LOST_VACUUM, registry);
+
+  assert.ok(req, 'the Tool and the Stadium are click targets');
+  assert.equal(req.title, LOST_VACUUM.prompt);
+  assert.deepEqual(req.candidates.map((c) => c.instanceId), [40, 41]);
+  assert.equal(req.candidates[0].image, registry.get(40).element);
+  assert.ok(req.candidates.every((c) => c.exact === true), 'a Tool is hit on its own card, not its host container');
+  assert.equal(req.cancellable, false);
+  assert.equal(req.max, 1);
+});
+
+test('a Tool or Stadium pick is a mat pick only for the Lost Vacuum step', () => {
+  const registry = () => registryOf([toolRecord(40), record(41, 'stadium')]);
+  const { resumeToken, ...bare } = LOST_VACUUM;
+  assert.equal(buildMatPickerRequest(bare, registry()), null, 'no step: an attached card is not a mat target');
+  assert.equal(
+    buildMatPickerRequest({ ...LOST_VACUUM, resumeToken: { stepIndex: 0, steps: [{ type: 'lostZoneCost', count: 1 }] } }, registry()),
+    null,
+    'the hand cost of the same card keeps the carousel'
+  );
+  assert.equal(
+    buildMatPickerRequest(LOST_VACUUM, registryOf([toolRecord(40), record(41, 'hand')])),
+    null,
+    'a hand card mixed in disqualifies the pick'
+  );
+  assert.equal(buildMatPickerRequest(LOST_VACUUM, registryOf([toolRecord(40), { instanceId: 41, zone: 'stadium' }])), null, 'a missing element');
+});
