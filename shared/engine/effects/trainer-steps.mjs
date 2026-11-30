@@ -3981,7 +3981,11 @@ function switchHasTarget(ctx, step) {
   const benched = (who) => (who?.zones.bench || []).filter((c) => !c.attachedTo);
   if (step.type === 'switchOwn') return benched(ctx.player).length > 0;
   if (step.type !== 'switchOpponent') return true;
-  return benched(ctx.opponent).some((c) => step.filter !== 'V' || isVCard(c));
+  return benched(ctx.opponent).some(
+    (c) =>
+      (step.filter !== 'V' || isVCard(c)) &&
+      (step.filter !== 'MegaEx' || /^mega .* ex$/i.test(String(topPokemonCard(ctx.opponent, c)?.name || '').trim()))
+  );
 }
 
 /** A Supporter mode's "during this turn, attacks do N more damage" boost (parseTurnDamageBonus shape). */
