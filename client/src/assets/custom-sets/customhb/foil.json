@@ -66,8 +66,8 @@
   },
   "010": {
    "tcgl": "swsh3_1",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "010-front.webp",
    "wp": "010-wp.webp"
   },
@@ -143,8 +143,8 @@
   },
   "021": {
    "tcgl": "swsh8_22",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "021-front.webp",
    "wp": "021-wp.webp"
   },
@@ -255,8 +255,8 @@
   },
   "037": {
    "tcgl": "swshbsp_154",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "037-front.webp",
    "wp": "037-wp.webp"
   },
@@ -276,8 +276,8 @@
   },
   "040": {
    "tcgl": "swsh10_117",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "040-front.webp",
    "wp": "040-wp.webp"
   },
@@ -815,15 +815,15 @@
   },
   "117": {
    "tcgl": "swsh3_99",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "117-front.webp",
    "wp": "117-wp.webp"
   },
   "118": {
    "tcgl": "swsh6_99",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "118-front.webp",
    "wp": "118-wp.webp"
   },
@@ -920,8 +920,8 @@
   },
   "132": {
    "tcgl": "swshbsp_55",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "132-front.webp",
    "wp": "132-wp.webp"
   },
@@ -941,8 +941,8 @@
   },
   "135": {
    "tcgl": "swsh10_101",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "135-front.webp",
    "wp": "135-wp.webp"
   },
@@ -983,8 +983,8 @@
   },
   "141": {
    "tcgl": "swshbsp_258",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "141-front.webp",
    "wp": "141-wp.webp"
   },
@@ -1025,8 +1025,8 @@
   },
   "147": {
    "tcgl": "swsh9_96",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "147-front.webp",
    "wp": "147-wp.webp"
   },
@@ -1053,8 +1053,8 @@
   },
   "151": {
    "tcgl": "swsh6_112",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "151-front.webp",
    "wp": "151-wp.webp"
   },
@@ -1822,6 +1822,13 @@
    "front": "260-front.webp",
    "wp": "260-wp.webp"
   },
+  "261": {
+   "tcgl": "sv1_65",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "261-front.webp",
+   "wp": "261-wp.webp"
+  },
   "262": {
    "tcgl": "me4_27",
    "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
@@ -1884,6 +1891,13 @@
    "material": "MAT_Cards3D_FlatSilver",
    "front": "270-front.webp",
    "wp": "270-wp.webp"
+  },
+  "271": {
+   "tcgl": "sv10_69",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "271-front.webp",
+   "wp": "271-wp.webp"
   },
   "272": {
    "tcgl": "sm8_172",
@@ -1969,6 +1983,13 @@
    "front": "283-front.webp",
    "wp": "283-wp.webp"
   },
+  "284": {
+   "tcgl": "swsh11_27",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "284-front.webp",
+   "wp": "284-wp.webp"
+  },
   "285": {
    "tcgl": "swsh9_144",
    "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
@@ -2003,6 +2024,13 @@
    "material": "MAT_Cards3D_FlatSilver",
    "front": "289-front.webp",
    "wp": "289-wp.webp"
+  },
+  "290": {
+   "tcgl": "sv4_27",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "290-front.webp",
+   "wp": "290-wp.webp"
   },
   "291": {
    "tcgl": "sv4-5_15",
@@ -2852,8 +2880,8 @@
   },
   "407": {
    "tcgl": "swsh12_70",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "407-front.webp",
    "wp": "407-wp.webp"
   },
@@ -3021,8 +3049,8 @@
   },
   "431": {
    "tcgl": "swsh8_158",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "431-front.webp",
    "wp": "431-wp.webp"
   },
@@ -3035,8 +3063,8 @@
   },
   "433": {
    "tcgl": "swsh8_73",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "433-front.webp",
    "wp": "433-wp.webp"
   },
@@ -3198,8 +3226,8 @@
   },
   "454": {
    "tcgl": "swsh12-5_113",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "454-front.webp",
    "wp": "454-wp.webp"
   },
@@ -3387,8 +3415,8 @@
   },
   "481": {
    "tcgl": "swshbsp_105",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "481-front.webp",
    "wp": "481-wp.webp"
   },
@@ -3443,15 +3471,15 @@
   },
   "489": {
    "tcgl": "swshbsp_107",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "489-front.webp",
    "wp": "489-wp.webp"
   },
   "490": {
    "tcgl": "swshbsp_106",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "490-front.webp",
    "wp": "490-wp.webp"
   },
@@ -3628,8 +3656,8 @@
   },
   "514": {
    "tcgl": "swsh10-5_30",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "514-front.webp",
    "wp": "514-wp.webp"
   },
@@ -3668,6 +3696,21 @@
    "front": "519-front.webp",
    "wp": "519-wp.webp"
   },
+  "520": {
+   "tcgl": "swsh12-5_53",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "520-front.webp",
+   "wp": "520-wp.webp"
+  },
+  "521": {
+   "tcgl": "me5_27",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "521-front.webp",
+   "etch": "521-etch.webp",
+   "wp": "521-wp.webp"
+  },
   "522": {
    "tcgl": "sv7_50",
    "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
@@ -3681,6 +3724,14 @@
    "material": "MAT_Cards3D_FlatSilver",
    "front": "523-front.webp",
    "wp": "523-wp.webp"
+  },
+  "524": {
+   "tcgl": "sv7_51",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "524-front.webp",
+   "etch": "524-etch.webp",
+   "wp": "524-wp.webp"
   },
   "525": {
    "tcgl": "sv4_65",
@@ -3853,8 +3904,8 @@
   },
   "549": {
    "tcgl": "swsh12-5_100",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "549-front.webp",
    "wp": "549-wp.webp"
   },
@@ -3867,8 +3918,8 @@
   },
   "551": {
    "tcgl": "swsh10_113",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "551-front.webp",
    "wp": "551-wp.webp"
   },
@@ -3881,15 +3932,15 @@
   },
   "553": {
    "tcgl": "swsh10_39",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "553-front.webp",
    "wp": "553-wp.webp"
   },
   "554": {
    "tcgl": "swsh11_130",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "554-front.webp",
    "wp": "554-wp.webp"
   },
@@ -4056,8 +4107,8 @@
   },
   "578": {
    "tcgl": "swsh9_122",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "578-front.webp",
    "wp": "578-wp.webp"
   },
@@ -4201,15 +4252,15 @@
   },
   "598": {
    "tcgl": "swsh2_121",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "598-front.webp",
    "wp": "598-wp.webp"
   },
   "599": {
    "tcgl": "swsh7_70",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "599-front.webp",
    "wp": "599-wp.webp"
   },
@@ -4327,8 +4378,8 @@
   },
   "616": {
    "tcgl": "swsh7_28",
-   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
-   "material": "MAT_Cards3D_SvUltra",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
    "front": "616-front.webp",
    "wp": "616-wp.webp"
   },
@@ -4861,6 +4912,3273 @@
    "material": "MAT_Cards3D_FlatSilver",
    "front": "690-front.webp",
    "wp": "690-wp.webp"
+  },
+  "691": {
+   "tcgl": "bw4_21",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "691-front.webp",
+   "wp": "691-wp.webp"
+  },
+  "692": {
+   "tcgl": "bw4_50",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "692-front.webp",
+   "wp": "692-wp.webp"
+  },
+  "693": {
+   "tcgl": "bw3_34",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "693-front.webp",
+   "wp": "693-wp.webp"
+  },
+  "694": {
+   "tcgl": "sv4_82",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "694-front.webp",
+   "wp": "694-wp.webp"
+  },
+  "695": {
+   "tcgl": "sv2_104",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "695-front.webp",
+   "wp": "695-wp.webp"
+  },
+  "696": {
+   "tcgl": "sv4_85",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "696-front.webp",
+   "wp": "696-wp.webp"
+  },
+  "697": {
+   "tcgl": "me1_108",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "697-front.webp",
+   "wp": "697-wp.webp"
+  },
+  "698": {
+   "tcgl": "me1_107",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "698-front.webp",
+   "wp": "698-wp.webp"
+  },
+  "699": {
+   "tcgl": "me2_84",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "699-front.webp",
+   "etch": "699-etch.webp",
+   "wp": "699-wp.webp"
+  },
+  "700": {
+   "tcgl": "sv2_15",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "700-front.webp",
+   "wp": "700-wp.webp"
+  },
+  "701": {
+   "tcgl": "sv9_18",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "701-front.webp",
+   "wp": "701-wp.webp"
+  },
+  "702": {
+   "tcgl": "sv2_13",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "702-front.webp",
+   "wp": "702-wp.webp"
+  },
+  "703": {
+   "tcgl": "sv2_14",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "703-front.webp",
+   "wp": "703-wp.webp"
+  },
+  "704": {
+   "tcgl": "me2-5_35",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "704-front.webp",
+   "wp": "704-wp.webp"
+  },
+  "705": {
+   "tcgl": "me3_15",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "705-front.webp",
+   "wp": "705-wp.webp"
+  },
+  "706": {
+   "tcgl": "me2-5_157",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "706-front.webp",
+   "wp": "706-wp.webp"
+  },
+  "707": {
+   "tcgl": "me2-5_156",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "707-front.webp",
+   "wp": "707-wp.webp"
+  },
+  "708": {
+   "tcgl": "me5_20",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "708-front.webp",
+   "wp": "708-wp.webp"
+  },
+  "709": {
+   "tcgl": "sm8_64",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "709-front.webp",
+   "wp": "709-wp.webp"
+  },
+  "710": {
+   "tcgl": "sm8_66",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "710-front.webp",
+   "wp": "710-wp.webp"
+  },
+  "711": {
+   "tcgl": "sm3_81",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "711-front.webp",
+   "wp": "711-wp.webp"
+  },
+  "712": {
+   "tcgl": "sv6_150",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "712-front.webp",
+   "wp": "712-wp.webp"
+  },
+  "713": {
+   "tcgl": "me5-5_64",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "713-front.webp",
+   "wp": "713-wp.webp"
+  },
+  "714": {
+   "tcgl": "me1_25",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "714-front.webp",
+   "wp": "714-wp.webp"
+  },
+  "715": {
+   "tcgl": "me3_25",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "715-front.webp",
+   "wp": "715-wp.webp"
+  },
+  "716": {
+   "tcgl": "me5-5_66",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "716-front.webp",
+   "wp": "716-wp.webp"
+  },
+  "717": {
+   "tcgl": "sv3-5_133",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "717-front.webp",
+   "wp": "717-wp.webp"
+  },
+  "718": {
+   "tcgl": "sv3-5_136",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "718-front.webp",
+   "wp": "718-wp.webp"
+  },
+  "719": {
+   "tcgl": "sv3-5_134",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "719-front.webp",
+   "wp": "719-wp.webp"
+  },
+  "720": {
+   "tcgl": "sv3-5_135",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "720-front.webp",
+   "wp": "720-wp.webp"
+  },
+  "721": {
+   "tcgl": "sv3_130",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "721-front.webp",
+   "wp": "721-wp.webp"
+  },
+  "722": {
+   "tcgl": "sv3_86",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "722-front.webp",
+   "wp": "722-wp.webp"
+  },
+  "723": {
+   "tcgl": "sv8-5_40",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "723-front.webp",
+   "wp": "723-wp.webp"
+  },
+  "724": {
+   "tcgl": "sv6_11",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "724-front.webp",
+   "wp": "724-wp.webp"
+  },
+  "725": {
+   "tcgl": "sv6_54",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "725-front.webp",
+   "wp": "725-wp.webp"
+  },
+  "726": {
+   "tcgl": "sm10_13",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "726-front.webp",
+   "wp": "726-wp.webp"
+  },
+  "727": {
+   "tcgl": "sm10_14",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "727-front.webp",
+   "wp": "727-wp.webp"
+  },
+  "728": {
+   "tcgl": "sm10_15",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "728-front.webp",
+   "wp": "728-wp.webp"
+  },
+  "729": {
+   "tcgl": "me2-5_111",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "729-front.webp",
+   "wp": "729-wp.webp"
+  },
+  "730": {
+   "tcgl": "sv10_145",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "730-front.webp",
+   "wp": "730-wp.webp"
+  },
+  "731": {
+   "tcgl": "xy4_97",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "731-front.webp",
+   "wp": "731-wp.webp"
+  },
+  "732": {
+   "tcgl": "xy4_98",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "732-front.webp",
+   "wp": "732-wp.webp"
+  },
+  "733": {
+   "tcgl": "bwbsp_32",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "733-front.webp",
+   "wp": "733-wp.webp"
+  },
+  "734": {
+   "tcgl": "zsv10-5_171",
+   "shader": "TPCi/Cards3D/HoloFoil/Rainbow",
+   "material": "MAT_Cards3D_Rainbow",
+   "front": "734-front.webp",
+   "etch": "734-etch.webp",
+   "wp": "734-wp.webp"
+  },
+  "735": {
+   "tcgl": "zsv10-5_172",
+   "shader": "TPCi/Cards3D/HoloFoil/Rainbow",
+   "material": "MAT_Cards3D_Rainbow",
+   "front": "735-front.webp",
+   "etch": "735-etch.webp",
+   "wp": "735-wp.webp"
+  },
+  "736": {
+   "tcgl": "rsv10-5_173",
+   "shader": "TPCi/Cards3D/HoloFoil/Rainbow",
+   "material": "MAT_Cards3D_Rainbow",
+   "front": "736-front.webp",
+   "etch": "736-etch.webp",
+   "wp": "736-wp.webp"
+  },
+  "737": {
+   "tcgl": "swsh12_57",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "737-front.webp",
+   "wp": "737-wp.webp"
+  },
+  "738": {
+   "tcgl": "sv9_144",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "738-front.webp",
+   "wp": "738-wp.webp"
+  },
+  "739": {
+   "tcgl": "sv4_168",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "739-front.webp",
+   "wp": "739-wp.webp"
+  },
+  "740": {
+   "tcgl": "sv8-5_115",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "740-front.webp",
+   "wp": "740-wp.webp"
+  },
+  "741": {
+   "tcgl": "sv3_187",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "741-front.webp",
+   "wp": "741-wp.webp"
+  },
+  "742": {
+   "tcgl": "swsh5_109",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "742-front.webp",
+   "wp": "742-wp.webp"
+  },
+  "743": {
+   "tcgl": "swshbsp_259",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "743-front.webp",
+   "wp": "743-wp.webp"
+  },
+  "744": {
+   "tcgl": "",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "744-front.webp",
+   "wp": "744-wp.webp"
+  },
+  "746": {
+   "tcgl": "sm2_22",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "746-front.webp",
+   "wp": "746-wp.webp"
+  },
+  "747": {
+   "tcgl": "sm8_132",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "747-front.webp",
+   "wp": "747-wp.webp"
+  },
+  "748": {
+   "tcgl": "sm1_42",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "748-front.webp",
+   "wp": "748-wp.webp"
+  },
+  "749": {
+   "tcgl": "swsh11_75",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "749-front.webp",
+   "wp": "749-wp.webp"
+  },
+  "750": {
+   "tcgl": "swsh11_146",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "750-front.webp",
+   "wp": "750-wp.webp"
+  },
+  "751": {
+   "tcgl": "rsv10-5_61",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "751-front.webp",
+   "wp": "751-wp.webp"
+  },
+  "752": {
+   "tcgl": "me2-5_137",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "752-front.webp",
+   "wp": "752-wp.webp"
+  },
+  "753": {
+   "tcgl": "sm2_50",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "753-front.webp",
+   "wp": "753-wp.webp"
+  },
+  "754": {
+   "tcgl": "rsv10-5_59",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "754-front.webp",
+   "wp": "754-wp.webp"
+  },
+  "755": {
+   "tcgl": "sm2_51",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "755-front.webp",
+   "wp": "755-wp.webp"
+  },
+  "756": {
+   "tcgl": "",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "756-front.webp",
+   "wp": "756-wp.webp"
+  },
+  "757": {
+   "tcgl": "",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "757-front.webp",
+   "wp": "757-wp.webp"
+  },
+  "758": {
+   "tcgl": "",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "758-front.webp",
+   "wp": "758-wp.webp"
+  },
+  "759": {
+   "tcgl": "sm11-5_73",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "759-front.webp",
+   "wp": "759-wp.webp"
+  },
+  "760": {
+   "tcgl": "sm11-5_117",
+   "shader": "TPCi/Cards3D/HoloFoil/Rainbow",
+   "material": "MAT_Cards3D_Rainbow",
+   "front": "760-front.webp",
+   "etch": "760-etch.webp",
+   "wp": "760-wp.webp"
+  },
+  "761": {
+   "tcgl": "sm11-5_99",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "761-front.webp",
+   "wp": "761-wp.webp"
+  },
+  "762": {
+   "tcgl": "sm11-5_100",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "762-front.webp",
+   "wp": "762-wp.webp"
+  },
+  "764": {
+   "tcgl": "sm12_35",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "764-front.webp",
+   "wp": "764-wp.webp"
+  },
+  "765": {
+   "tcgl": "xy4_66",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "765-front.webp",
+   "wp": "765-wp.webp"
+  },
+  "766": {
+   "tcgl": "me2-5_153",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "766-front.webp",
+   "wp": "766-wp.webp"
+  },
+  "767": {
+   "tcgl": "sv3_164",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "767-front.webp",
+   "wp": "767-wp.webp"
+  },
+  "768": {
+   "tcgl": "sv3_163",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "768-front.webp",
+   "wp": "768-wp.webp"
+  },
+  "769": {
+   "tcgl": "sv3_162",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "769-front.webp",
+   "wp": "769-wp.webp"
+  },
+  "770": {
+   "tcgl": "me1_65",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "770-front.webp",
+   "wp": "770-wp.webp"
+  },
+  "771": {
+   "tcgl": "sv3_102",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "771-front.webp",
+   "wp": "771-wp.webp"
+  },
+  "772": {
+   "tcgl": "me1_66",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "772-front.webp",
+   "wp": "772-wp.webp"
+  },
+  "773": {
+   "tcgl": "me1_61",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "773-front.webp",
+   "wp": "773-wp.webp"
+  },
+  "774": {
+   "tcgl": "bw6_10",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "774-front.webp",
+   "wp": "774-wp.webp"
+  },
+  "775": {
+   "tcgl": "sm2_59",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "775-front.webp",
+   "wp": "775-wp.webp"
+  },
+  "776": {
+   "tcgl": "swsh11_76",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "776-front.webp",
+   "wp": "776-wp.webp"
+  },
+  "777": {
+   "tcgl": "me1_50",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "777-front.webp",
+   "etch": "777-etch.webp",
+   "wp": "777-wp.webp"
+  },
+  "778": {
+   "tcgl": "me1_36",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "778-front.webp",
+   "etch": "778-etch.webp",
+   "wp": "778-wp.webp"
+  },
+  "779": {
+   "tcgl": "sv4-5_17",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "779-front.webp",
+   "wp": "779-wp.webp"
+  },
+  "780": {
+   "tcgl": "svbsp_64",
+   "shader": "TPCi/Cards3D/HoloFoil/Cosmos",
+   "material": "MAT_Cards3D_Cosmos",
+   "front": "780-front.webp",
+   "wp": "780-wp.webp"
+  },
+  "781": {
+   "tcgl": "sv2_60",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "781-front.webp",
+   "wp": "781-wp.webp"
+  },
+  "782": {
+   "tcgl": "me1_35",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "782-front.webp",
+   "wp": "782-wp.webp"
+  },
+  "783": {
+   "tcgl": "sm5_38",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "783-front.webp",
+   "wp": "783-wp.webp"
+  },
+  "784": {
+   "tcgl": "me5-5_102",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "784-front.webp",
+   "wp": "784-wp.webp"
+  },
+  "785": {
+   "tcgl": "swsh4_119",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "785-front.webp",
+   "wp": "785-wp.webp"
+  },
+  "786": {
+   "tcgl": "sv4_126",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "786-front.webp",
+   "wp": "786-wp.webp"
+  },
+  "787": {
+   "tcgl": "xy7_58",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "787-front.webp",
+   "wp": "787-wp.webp"
+  },
+  "788": {
+   "tcgl": "swsh11_133",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "788-front.webp",
+   "wp": "788-wp.webp"
+  },
+  "789": {
+   "tcgl": "swsh11_135",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "789-front.webp",
+   "wp": "789-wp.webp"
+  },
+  "790": {
+   "tcgl": "swsh3-5_47",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "790-front.webp",
+   "wp": "790-wp.webp"
+  },
+  "791": {
+   "tcgl": "sv8_130",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "791-front.webp",
+   "wp": "791-wp.webp"
+  },
+  "792": {
+   "tcgl": "sv8-5_70",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "792-front.webp",
+   "wp": "792-wp.webp"
+  },
+  "793": {
+   "tcgl": "sv8-5_69",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "793-front.webp",
+   "wp": "793-wp.webp"
+  },
+  "794": {
+   "tcgl": "sm12_137",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "794-front.webp",
+   "wp": "794-wp.webp"
+  },
+  "795": {
+   "tcgl": "sm12_138",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "795-front.webp",
+   "wp": "795-wp.webp"
+  },
+  "796": {
+   "tcgl": "smbsp_236",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "796-front.webp",
+   "wp": "796-wp.webp"
+  },
+  "797": {
+   "tcgl": "xy2_72",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "797-front.webp",
+   "wp": "797-wp.webp"
+  },
+  "798": {
+   "tcgl": "xy7_59",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "798-front.webp",
+   "wp": "798-wp.webp"
+  },
+  "799": {
+   "tcgl": "xy2_73",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "799-front.webp",
+   "wp": "799-wp.webp"
+  },
+  "800": {
+   "tcgl": "xy4_77",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "800-front.webp",
+   "wp": "800-wp.webp"
+  },
+  "801": {
+   "tcgl": "xy2_74",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "801-front.webp",
+   "wp": "801-wp.webp"
+  },
+  "802": {
+   "tcgl": "sm6_94",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "802-front.webp",
+   "wp": "802-wp.webp"
+  },
+  "803": {
+   "tcgl": "sv1_32",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "803-front.webp",
+   "etch": "803-etch.webp",
+   "wp": "803-wp.webp"
+  },
+  "804": {
+   "tcgl": "sv3_28",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "804-front.webp",
+   "wp": "804-wp.webp"
+  },
+  "805": {
+   "tcgl": "sm9_16",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "805-front.webp",
+   "wp": "805-wp.webp"
+  },
+  "806": {
+   "tcgl": "swsh8_31",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "806-front.webp",
+   "wp": "806-wp.webp"
+  },
+  "807": {
+   "tcgl": "sv3-5_38",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "807-front.webp",
+   "wp": "807-wp.webp"
+  },
+  "808": {
+   "tcgl": "sm8_45",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "808-front.webp",
+   "wp": "808-wp.webp"
+  },
+  "809": {
+   "tcgl": "sv6-5_8",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "809-front.webp",
+   "wp": "809-wp.webp"
+  },
+  "810": {
+   "tcgl": "swsh3_28",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "810-front.webp",
+   "wp": "810-wp.webp"
+  },
+  "811": {
+   "tcgl": "swsh4_36",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "811-front.webp",
+   "wp": "811-wp.webp"
+  },
+  "812": {
+   "tcgl": "swsh3_43",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "812-front.webp",
+   "wp": "812-wp.webp"
+  },
+  "813": {
+   "tcgl": "swsh3_33",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "813-front.webp",
+   "wp": "813-wp.webp"
+  },
+  "814": {
+   "tcgl": "swsh1_39",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "814-front.webp",
+   "wp": "814-wp.webp"
+  },
+  "815": {
+   "tcgl": "sv8_28",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "815-front.webp",
+   "wp": "815-wp.webp"
+  },
+  "816": {
+   "tcgl": "swsh3-5_9",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "816-front.webp",
+   "wp": "816-wp.webp"
+  },
+  "817": {
+   "tcgl": "svbsp_24",
+   "shader": "TPCi/Cards3D/HoloFoil/Cosmos",
+   "material": "MAT_Cards3D_Cosmos",
+   "front": "817-front.webp",
+   "wp": "817-wp.webp"
+  },
+  "818": {
+   "tcgl": "sv3-5_59",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "818-front.webp",
+   "wp": "818-wp.webp"
+  },
+  "819": {
+   "tcgl": "sv6_99",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "819-front.webp",
+   "wp": "819-wp.webp"
+  },
+  "820": {
+   "tcgl": "swsh12_90",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "820-front.webp",
+   "wp": "820-wp.webp"
+  },
+  "821": {
+   "tcgl": "sv6_100",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "821-front.webp",
+   "wp": "821-wp.webp"
+  },
+  "822": {
+   "tcgl": "sv3-5_74",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "822-front.webp",
+   "wp": "822-wp.webp"
+  },
+  "823": {
+   "tcgl": "sv3-5_75",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "823-front.webp",
+   "wp": "823-wp.webp"
+  },
+  "824": {
+   "tcgl": "sv3-5_76",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "824-front.webp",
+   "wp": "824-wp.webp"
+  },
+  "825": {
+   "tcgl": "swsh8_137",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "825-front.webp",
+   "wp": "825-wp.webp"
+  },
+  "826": {
+   "tcgl": "zsv10-5_51",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "826-front.webp",
+   "wp": "826-wp.webp"
+  },
+  "827": {
+   "tcgl": "sv10_12",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "827-front.webp",
+   "wp": "827-wp.webp"
+  },
+  "828": {
+   "tcgl": "sv8_114",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "828-front.webp",
+   "wp": "828-wp.webp"
+  },
+  "829": {
+   "tcgl": "sv3_123",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "829-front.webp",
+   "wp": "829-wp.webp"
+  },
+  "830": {
+   "tcgl": "sv2_126",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "830-front.webp",
+   "wp": "830-wp.webp"
+  },
+  "831": {
+   "tcgl": "sv9_84",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "831-front.webp",
+   "wp": "831-wp.webp"
+  },
+  "832": {
+   "tcgl": "sm12_124",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "832-front.webp",
+   "wp": "832-wp.webp"
+  },
+  "833": {
+   "tcgl": "sv2_117",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "833-front.webp",
+   "wp": "833-wp.webp"
+  },
+  "834": {
+   "tcgl": "swsh7_91",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "834-front.webp",
+   "wp": "834-wp.webp"
+  },
+  "835": {
+   "tcgl": "swsh3-5_30",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "835-front.webp",
+   "wp": "835-wp.webp"
+  },
+  "836": {
+   "tcgl": "swsh10_92",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "836-front.webp",
+   "wp": "836-wp.webp"
+  },
+  "837": {
+   "tcgl": "swsh10_93",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "837-front.webp",
+   "wp": "837-wp.webp"
+  },
+  "838": {
+   "tcgl": "swsh10_94",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "838-front.webp",
+   "wp": "838-wp.webp"
+  },
+  "839": {
+   "tcgl": "sv2_69",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "839-front.webp",
+   "wp": "839-wp.webp"
+  },
+  "840": {
+   "tcgl": "sv2_70",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "840-front.webp",
+   "wp": "840-wp.webp"
+  },
+  "841": {
+   "tcgl": "sv6_68",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "841-front.webp",
+   "wp": "841-wp.webp"
+  },
+  "842": {
+   "tcgl": "sv2_71",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "842-front.webp",
+   "wp": "842-wp.webp"
+  },
+  "843": {
+   "tcgl": "sv6_70",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "843-front.webp",
+   "wp": "843-wp.webp"
+  },
+  "844": {
+   "tcgl": "me2-5_64",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "844-front.webp",
+   "wp": "844-wp.webp"
+  },
+  "845": {
+   "tcgl": "xybsp_47",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "845-front.webp",
+   "wp": "845-wp.webp"
+  },
+  "846": {
+   "tcgl": "sv6_75",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "846-front.webp",
+   "wp": "846-wp.webp"
+  },
+  "847": {
+   "tcgl": "sv8_68",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "847-front.webp",
+   "wp": "847-wp.webp"
+  },
+  "848": {
+   "tcgl": "sv8_67",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "848-front.webp",
+   "wp": "848-wp.webp"
+  },
+  "849": {
+   "tcgl": "me5_23",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "849-front.webp",
+   "wp": "849-wp.webp"
+  },
+  "850": {
+   "tcgl": "sm7_52",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "850-front.webp",
+   "wp": "850-wp.webp"
+  },
+  "851": {
+   "tcgl": "swsh4_52",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "851-front.webp",
+   "wp": "851-wp.webp"
+  },
+  "852": {
+   "tcgl": "me5-5_122",
+   "shader": "TPCi/Cards3D/HoloFoil/Rainbow",
+   "material": "MAT_Cards3D_Rainbow",
+   "front": "852-front.webp",
+   "wp": "852-wp.webp"
+  },
+  "853": {
+   "tcgl": "me5_72",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "853-front.webp",
+   "wp": "853-wp.webp"
+  },
+  "854": {
+   "tcgl": "me5_73",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "854-front.webp",
+   "wp": "854-wp.webp"
+  },
+  "855": {
+   "tcgl": "me5_76",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "855-front.webp",
+   "wp": "855-wp.webp"
+  },
+  "856": {
+   "tcgl": "me3_68",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "856-front.webp",
+   "wp": "856-wp.webp"
+  },
+  "857": {
+   "tcgl": "me3_69",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "857-front.webp",
+   "wp": "857-wp.webp"
+  },
+  "858": {
+   "tcgl": "zsv10-5_80",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "858-front.webp",
+   "wp": "858-wp.webp"
+  },
+  "859": {
+   "tcgl": "rsv10-5_79",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "859-front.webp",
+   "wp": "859-wp.webp"
+  },
+  "860": {
+   "tcgl": "sv9_159",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "860-front.webp",
+   "wp": "860-wp.webp"
+  },
+  "861": {
+   "tcgl": "sv9_190",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "861-front.webp",
+   "etch": "861-etch.webp",
+   "wp": "861-wp.webp"
+  },
+  "862": {
+   "tcgl": "sv6_166",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "862-front.webp",
+   "wp": "862-wp.webp"
+  },
+  "863": {
+   "tcgl": "sv5_161",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "863-front.webp",
+   "wp": "863-wp.webp"
+  },
+  "864": {
+   "tcgl": "sv2_190",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "864-front.webp",
+   "wp": "864-wp.webp"
+  },
+  "865": {
+   "tcgl": "sv2_193",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "865-front.webp",
+   "wp": "865-wp.webp"
+  },
+  "866": {
+   "tcgl": "swsh6_158",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "866-front.webp",
+   "wp": "866-wp.webp"
+  },
+  "867": {
+   "tcgl": "sv8_252",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "867-front.webp",
+   "etch": "867-etch.webp",
+   "wp": "867-wp.webp"
+  },
+  "868": {
+   "tcgl": "swsh2_171",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "868-front.webp",
+   "wp": "868-wp.webp"
+  },
+  "869": {
+   "tcgl": "sm11_212",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "869-front.webp",
+   "wp": "869-wp.webp"
+  },
+  "870": {
+   "tcgl": "sm11_213",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "870-front.webp",
+   "wp": "870-wp.webp"
+  },
+  "871": {
+   "tcgl": "swsh12_168",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "871-front.webp",
+   "wp": "871-wp.webp"
+  },
+  "872": {
+   "tcgl": "swsh12_138",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "872-front.webp",
+   "wp": "872-wp.webp"
+  },
+  "873": {
+   "tcgl": "sm5_84",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "873-front.webp",
+   "wp": "873-wp.webp"
+  },
+  "874": {
+   "tcgl": "me5_62",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "874-front.webp",
+   "wp": "874-wp.webp"
+  },
+  "875": {
+   "tcgl": "swsh10_110",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "875-front.webp",
+   "wp": "875-wp.webp"
+  },
+  "876": {
+   "tcgl": "me5_61",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "876-front.webp",
+   "wp": "876-wp.webp"
+  },
+  "877": {
+   "tcgl": "swsh10_77",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "877-front.webp",
+   "wp": "877-wp.webp"
+  },
+  "878": {
+   "tcgl": "me5_44",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "878-front.webp",
+   "wp": "878-wp.webp"
+  },
+  "879": {
+   "tcgl": "rsv10-5_50",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "879-front.webp",
+   "wp": "879-wp.webp"
+  },
+  "880": {
+   "tcgl": "swsh12_146",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "880-front.webp",
+   "wp": "880-wp.webp"
+  },
+  "881": {
+   "tcgl": "rsv10-5_51",
+   "shader": "TPCi/Cards3D/HoloFoil/Tinsel",
+   "material": "MAT_Cards3D_Tinsel",
+   "front": "881-front.webp",
+   "wp": "881-wp.webp"
+  },
+  "882": {
+   "tcgl": "me3_45",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "882-front.webp",
+   "wp": "882-wp.webp"
+  },
+  "883": {
+   "tcgl": "xy3_62",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "883-front.webp",
+   "wp": "883-wp.webp"
+  },
+  "884": {
+   "tcgl": "me3_44",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "884-front.webp",
+   "wp": "884-wp.webp"
+  },
+  "885": {
+   "tcgl": "sm6_68",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "885-front.webp",
+   "wp": "885-wp.webp"
+  },
+  "886": {
+   "tcgl": "me3_23",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "886-front.webp",
+   "wp": "886-wp.webp"
+  },
+  "887": {
+   "tcgl": "me3_24",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "887-front.webp",
+   "wp": "887-wp.webp"
+  },
+  "888": {
+   "tcgl": "sv7_38",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "888-front.webp",
+   "wp": "888-wp.webp"
+  },
+  "889": {
+   "tcgl": "zsv10-5_22",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "889-front.webp",
+   "wp": "889-wp.webp"
+  },
+  "890": {
+   "tcgl": "me5_17",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "890-front.webp",
+   "wp": "890-wp.webp"
+  },
+  "891": {
+   "tcgl": "sv6_155",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "891-front.webp",
+   "wp": "891-wp.webp"
+  },
+  "892": {
+   "tcgl": "sm3_117",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "892-front.webp",
+   "wp": "892-wp.webp"
+  },
+  "893": {
+   "tcgl": "sm3_118",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "893-front.webp",
+   "wp": "893-wp.webp"
+  },
+  "894": {
+   "tcgl": "swsh9_139",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "894-front.webp",
+   "wp": "894-wp.webp"
+  },
+  "895": {
+   "tcgl": "swsh12_147",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "895-front.webp",
+   "wp": "895-wp.webp"
+  },
+  "896": {
+   "tcgl": "sm8_52",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "896-front.webp",
+   "wp": "896-wp.webp"
+  },
+  "897": {
+   "tcgl": "swsh7_146",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "897-front.webp",
+   "wp": "897-wp.webp"
+  },
+  "898": {
+   "tcgl": "me3_80",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "898-front.webp",
+   "wp": "898-wp.webp"
+  },
+  "899": {
+   "tcgl": "sv3-5_155",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "899-front.webp",
+   "wp": "899-wp.webp"
+  },
+  "900": {
+   "tcgl": "xy5_136",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "900-front.webp",
+   "wp": "900-wp.webp"
+  },
+  "901": {
+   "tcgl": "me5_81",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "901-front.webp",
+   "wp": "901-wp.webp"
+  },
+  "902": {
+   "tcgl": "me5_78",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "902-front.webp",
+   "wp": "902-wp.webp"
+  },
+  "903": {
+   "tcgl": "me4_76",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "903-front.webp",
+   "wp": "903-wp.webp"
+  },
+  "904": {
+   "tcgl": "me4_81",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "904-front.webp",
+   "wp": "904-wp.webp"
+  },
+  "905": {
+   "tcgl": "me4_79",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "905-front.webp",
+   "wp": "905-wp.webp"
+  },
+  "906": {
+   "tcgl": "me3_78",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "906-front.webp",
+   "wp": "906-wp.webp"
+  },
+  "907": {
+   "tcgl": "me2-5_214",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "907-front.webp",
+   "wp": "907-wp.webp"
+  },
+  "908": {
+   "tcgl": "me2-5_215",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "908-front.webp",
+   "wp": "908-wp.webp"
+  },
+  "909": {
+   "tcgl": "me2_88",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "909-front.webp",
+   "wp": "909-wp.webp"
+  },
+  "910": {
+   "tcgl": "me2_86",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "910-front.webp",
+   "wp": "910-wp.webp"
+  },
+  "911": {
+   "tcgl": "me2_91",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "911-front.webp",
+   "wp": "911-wp.webp"
+  },
+  "912": {
+   "tcgl": "me1_113",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "912-front.webp",
+   "wp": "912-wp.webp"
+  },
+  "913": {
+   "tcgl": "me1_126",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "913-front.webp",
+   "wp": "913-wp.webp"
+  },
+  "914": {
+   "tcgl": "me1_128",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "914-front.webp",
+   "wp": "914-wp.webp"
+  },
+  "915": {
+   "tcgl": "rsv10-5_81",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "915-front.webp",
+   "wp": "915-wp.webp"
+  },
+  "916": {
+   "tcgl": "sv10_168",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "916-front.webp",
+   "wp": "916-wp.webp"
+  },
+  "917": {
+   "tcgl": "sv8-5_110",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "917-front.webp",
+   "wp": "917-wp.webp"
+  },
+  "918": {
+   "tcgl": "sv8_163",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "918-front.webp",
+   "wp": "918-wp.webp"
+  },
+  "919": {
+   "tcgl": "sv8_165",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "919-front.webp",
+   "wp": "919-wp.webp"
+  },
+  "920": {
+   "tcgl": "sv8_168",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "920-front.webp",
+   "wp": "920-wp.webp"
+  },
+  "921": {
+   "tcgl": "sv8_169",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "921-front.webp",
+   "wp": "921-wp.webp"
+  },
+  "922": {
+   "tcgl": "sv8_171",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "922-front.webp",
+   "wp": "922-wp.webp"
+  },
+  "923": {
+   "tcgl": "sv8_170",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "923-front.webp",
+   "wp": "923-wp.webp"
+  },
+  "924": {
+   "tcgl": "sv8_174",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "924-front.webp",
+   "wp": "924-wp.webp"
+  },
+  "925": {
+   "tcgl": "sv8_184",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "925-front.webp",
+   "wp": "925-wp.webp"
+  },
+  "926": {
+   "tcgl": "sv7_132",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "926-front.webp",
+   "wp": "926-wp.webp"
+  },
+  "927": {
+   "tcgl": "sv7_140",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "927-front.webp",
+   "wp": "927-wp.webp"
+  },
+  "928": {
+   "tcgl": "sv7_139",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "928-front.webp",
+   "wp": "928-wp.webp"
+  },
+  "929": {
+   "tcgl": "sv6-5_55",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "929-front.webp",
+   "wp": "929-wp.webp"
+  },
+  "930": {
+   "tcgl": "sv6-5_56",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "930-front.webp",
+   "wp": "930-wp.webp"
+  },
+  "931": {
+   "tcgl": "sv6_144",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "931-front.webp",
+   "wp": "931-wp.webp"
+  },
+  "932": {
+   "tcgl": "sv5_146",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "932-front.webp",
+   "wp": "932-wp.webp"
+  },
+  "933": {
+   "tcgl": "sv5_151",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "933-front.webp",
+   "wp": "933-wp.webp"
+  },
+  "934": {
+   "tcgl": "sv5_160",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "934-front.webp",
+   "wp": "934-wp.webp"
+  },
+  "935": {
+   "tcgl": "sv4-5_81",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "935-front.webp",
+   "wp": "935-wp.webp"
+  },
+  "936": {
+   "tcgl": "sv4_167",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "936-front.webp",
+   "wp": "936-wp.webp"
+  },
+  "937": {
+   "tcgl": "sv3-5_157",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "937-front.webp",
+   "wp": "937-wp.webp"
+  },
+  "938": {
+   "tcgl": "sv3-5_162",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "938-front.webp",
+   "wp": "938-wp.webp"
+  },
+  "939": {
+   "tcgl": "sv3_192",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "939-front.webp",
+   "wp": "939-wp.webp"
+  },
+  "940": {
+   "tcgl": "sv3_193",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "940-front.webp",
+   "wp": "940-wp.webp"
+  },
+  "941": {
+   "tcgl": "sv3_188",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "941-front.webp",
+   "wp": "941-wp.webp"
+  },
+  "942": {
+   "tcgl": "sv2_173",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "942-front.webp",
+   "wp": "942-wp.webp"
+  },
+  "943": {
+   "tcgl": "sv2_174",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "943-front.webp",
+   "wp": "943-wp.webp"
+  },
+  "944": {
+   "tcgl": "sv2_180",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "944-front.webp",
+   "wp": "944-wp.webp"
+  },
+  "945": {
+   "tcgl": "sv2_186",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "945-front.webp",
+   "wp": "945-wp.webp"
+  },
+  "946": {
+   "tcgl": "sv2_182",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "946-front.webp",
+   "wp": "946-wp.webp"
+  },
+  "947": {
+   "tcgl": "sm4_93",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "947-front.webp",
+   "wp": "947-wp.webp"
+  },
+  "948": {
+   "tcgl": "sm4_92",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "948-front.webp",
+   "wp": "948-wp.webp"
+  },
+  "949": {
+   "tcgl": "sm4_96",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "949-front.webp",
+   "wp": "949-wp.webp"
+  },
+  "950": {
+   "tcgl": "sm9_156",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "950-front.webp",
+   "wp": "950-wp.webp"
+  },
+  "951": {
+   "tcgl": "sm12_187",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "951-front.webp",
+   "wp": "951-wp.webp"
+  },
+  "952": {
+   "tcgl": "sv8_177",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "952-front.webp",
+   "wp": "952-wp.webp"
+  },
+  "953": {
+   "tcgl": "sv8_180",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "953-front.webp",
+   "wp": "953-wp.webp"
+  },
+  "954": {
+   "tcgl": "swsh6_135",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "954-front.webp",
+   "wp": "954-wp.webp"
+  },
+  "955": {
+   "tcgl": "swsh2_160",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "955-front.webp",
+   "wp": "955-wp.webp"
+  },
+  "956": {
+   "tcgl": "sm11_207",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "956-front.webp",
+   "wp": "956-wp.webp"
+  },
+  "957": {
+   "tcgl": "sm11_187",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "957-front.webp",
+   "wp": "957-wp.webp"
+  },
+  "958": {
+   "tcgl": "sm10_168",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "958-front.webp",
+   "wp": "958-wp.webp"
+  },
+  "959": {
+   "tcgl": "sm10_179",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "959-front.webp",
+   "wp": "959-wp.webp"
+  },
+  "960": {
+   "tcgl": "sv1_183",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "960-front.webp",
+   "wp": "960-wp.webp"
+  },
+  "961": {
+   "tcgl": "sm11_173",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "961-front.webp",
+   "wp": "961-wp.webp"
+  },
+  "962": {
+   "tcgl": "me3_63",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "962-front.webp",
+   "wp": "962-wp.webp"
+  },
+  "963": {
+   "tcgl": "sv10_71",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "963-front.webp",
+   "wp": "963-wp.webp"
+  },
+  "965": {
+   "tcgl": "me2-5_191",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "965-front.webp",
+   "wp": "965-wp.webp"
+  },
+  "966": {
+   "tcgl": "sm11_57",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "966-front.webp",
+   "wp": "966-wp.webp"
+  },
+  "967": {
+   "tcgl": "sv2_64",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "967-front.webp",
+   "wp": "967-wp.webp"
+  },
+  "968": {
+   "tcgl": "swsh11_53",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "968-front.webp",
+   "wp": "968-wp.webp"
+  },
+  "969": {
+   "tcgl": "swsh11_58",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "969-front.webp",
+   "wp": "969-wp.webp"
+  },
+  "970": {
+   "tcgl": "me6_23",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "970-front.webp",
+   "wp": "970-wp.webp"
+  },
+  "971": {
+   "tcgl": "swsh3-5_63",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "971-front.webp",
+   "wp": "971-wp.webp"
+  },
+  "972": {
+   "tcgl": "swsh4_151",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "972-front.webp",
+   "wp": "972-wp.webp"
+  },
+  "973": {
+   "tcgl": "swsh3-5_64",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "973-front.webp",
+   "wp": "973-wp.webp"
+  },
+  "974": {
+   "tcgl": "sm5_50",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "974-front.webp",
+   "wp": "974-wp.webp"
+  },
+  "975": {
+   "tcgl": "sm5_41",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "975-front.webp",
+   "wp": "975-wp.webp"
+  },
+  "976": {
+   "tcgl": "sm5_40",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "976-front.webp",
+   "wp": "976-wp.webp"
+  },
+  "977": {
+   "tcgl": "sm5_24",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "977-front.webp",
+   "wp": "977-wp.webp"
+  },
+  "978": {
+   "tcgl": "sm5_14",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "978-front.webp",
+   "wp": "978-wp.webp"
+  },
+  "979": {
+   "tcgl": "sm1_131",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "979-front.webp",
+   "wp": "979-wp.webp"
+  },
+  "980": {
+   "tcgl": "sm3_122",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "980-front.webp",
+   "wp": "980-wp.webp"
+  },
+  "981": {
+   "tcgl": "sm5_110",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "981-front.webp",
+   "wp": "981-wp.webp"
+  },
+  "982": {
+   "tcgl": "swsh12_165",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "982-front.webp",
+   "wp": "982-wp.webp"
+  },
+  "983": {
+   "tcgl": "swsh10-5_48",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "983-front.webp",
+   "etch": "983-etch.webp",
+   "wp": "983-wp.webp"
+  },
+  "984": {
+   "tcgl": "swsh12-5_104",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "984-front.webp",
+   "etch": "984-etch.webp",
+   "wp": "984-wp.webp"
+  },
+  "985": {
+   "tcgl": "swsh12-5_66",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "985-front.webp",
+   "etch": "985-etch.webp",
+   "wp": "985-wp.webp"
+  },
+  "986": {
+   "tcgl": "swsh8_23",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "986-front.webp",
+   "etch": "986-etch.webp",
+   "wp": "986-wp.webp"
+  },
+  "987": {
+   "tcgl": "swsh8_157",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "987-front.webp",
+   "etch": "987-etch.webp",
+   "wp": "987-wp.webp"
+  },
+  "988": {
+   "tcgl": "swsh1_142",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "988-front.webp",
+   "etch": "988-etch.webp",
+   "wp": "988-wp.webp"
+  },
+  "989": {
+   "tcgl": "swsh3_20",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "989-front.webp",
+   "etch": "989-etch.webp",
+   "wp": "989-wp.webp"
+  },
+  "990": {
+   "tcgl": "swsh5_86",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "990-front.webp",
+   "etch": "990-etch.webp",
+   "wp": "990-wp.webp"
+  },
+  "991": {
+   "tcgl": "swsh5_88",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "991-front.webp",
+   "etch": "991-etch.webp",
+   "wp": "991-wp.webp"
+  },
+  "992": {
+   "tcgl": "swsh3-5_23",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "992-front.webp",
+   "etch": "992-etch.webp",
+   "wp": "992-wp.webp"
+  },
+  "993": {
+   "tcgl": "me3_31",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "993-front.webp",
+   "etch": "993-etch.webp",
+   "wp": "993-wp.webp"
+  },
+  "994": {
+   "tcgl": "swsh2_86",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "994-front.webp",
+   "wp": "994-wp.webp"
+  },
+  "995": {
+   "tcgl": "sv9_75",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "995-front.webp",
+   "wp": "995-wp.webp"
+  },
+  "996": {
+   "tcgl": "sv3_82",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "996-front.webp",
+   "wp": "996-wp.webp"
+  },
+  "997": {
+   "tcgl": "sv8-5_45",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "997-front.webp",
+   "wp": "997-wp.webp"
+  },
+  "998": {
+   "tcgl": "svbsp_198",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "998-front.webp",
+   "wp": "998-wp.webp"
+  },
+  "999": {
+   "tcgl": "swsh1_81",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "999-front.webp",
+   "wp": "999-wp.webp"
+  },
+  "1000": {
+   "tcgl": "swsh1_82",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1000-front.webp",
+   "wp": "1000-wp.webp"
+  },
+  "1001": {
+   "tcgl": "swshbsp_111",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1001-front.webp",
+   "wp": "1001-wp.webp"
+  },
+  "1002": {
+   "tcgl": "sv2_97",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1002-front.webp",
+   "wp": "1002-wp.webp"
+  },
+  "1003": {
+   "tcgl": "svbsp_4",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "1003-front.webp",
+   "wp": "1003-wp.webp"
+  },
+  "1004": {
+   "tcgl": "sv9_69",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "1004-front.webp",
+   "wp": "1004-wp.webp"
+  },
+  "1005": {
+   "tcgl": "sm11-5_144",
+   "shader": "TPCi/Cards3D/HoloFoil/Rainbow",
+   "material": "MAT_Cards3D_Rainbow",
+   "front": "1005-front.webp",
+   "etch": "1005-etch.webp",
+   "wp": "1005-wp.webp"
+  },
+  "1006": {
+   "tcgl": "sm11-5_71",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1006-front.webp",
+   "wp": "1006-wp.webp"
+  },
+  "1007": {
+   "tcgl": "sm11-5_72",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1007-front.webp",
+   "wp": "1007-wp.webp"
+  },
+  "1008": {
+   "tcgl": "swsh4-5_76",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1008-front.webp",
+   "wp": "1008-wp.webp"
+  },
+  "1009": {
+   "tcgl": "sv4-5_160",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1009-front.webp",
+   "etch": "1009-etch.webp",
+   "wp": "1009-wp.webp"
+  },
+  "1010": {
+   "tcgl": "swsh2_89",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1010-front.webp",
+   "wp": "1010-wp.webp"
+  },
+  "1011": {
+   "tcgl": "swsh2_90",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1011-front.webp",
+   "wp": "1011-wp.webp"
+  },
+  "1012": {
+   "tcgl": "swsh11_50",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1012-front.webp",
+   "wp": "1012-wp.webp"
+  },
+  "1013": {
+   "tcgl": "swsh11_79",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1013-front.webp",
+   "wp": "1013-wp.webp"
+  },
+  "1014": {
+   "tcgl": "swsh11_107",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1014-front.webp",
+   "wp": "1014-wp.webp"
+  },
+  "1015": {
+   "tcgl": "swsh11_111",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1015-front.webp",
+   "wp": "1015-wp.webp"
+  },
+  "1016": {
+   "tcgl": "swsh11_148",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1016-front.webp",
+   "wp": "1016-wp.webp"
+  },
+  "1017": {
+   "tcgl": "swsh11_155",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1017-front.webp",
+   "wp": "1017-wp.webp"
+  },
+  "1018": {
+   "tcgl": "swsh11_157",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1018-front.webp",
+   "wp": "1018-wp.webp"
+  },
+  "1019": {
+   "tcgl": "swsh11_161",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1019-front.webp",
+   "wp": "1019-wp.webp"
+  },
+  "1020": {
+   "tcgl": "swsh11_163",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1020-front.webp",
+   "wp": "1020-wp.webp"
+  },
+  "1021": {
+   "tcgl": "swsh11_162",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1021-front.webp",
+   "wp": "1021-wp.webp"
+  },
+  "1022": {
+   "tcgl": "me1_67",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1022-front.webp",
+   "wp": "1022-wp.webp"
+  },
+  "1023": {
+   "tcgl": "sv4_139",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "1023-front.webp",
+   "wp": "1023-wp.webp"
+  },
+  "1024": {
+   "tcgl": "swsh11_160",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1024-front.webp",
+   "wp": "1024-wp.webp"
+  },
+  "1025": {
+   "tcgl": "swsh11_168",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1025-front.webp",
+   "wp": "1025-wp.webp"
+  },
+  "1026": {
+   "tcgl": "swsh4_122",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1026-front.webp",
+   "wp": "1026-wp.webp"
+  },
+  "1027": {
+   "tcgl": "swsh5_138",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1027-front.webp",
+   "wp": "1027-wp.webp"
+  },
+  "1028": {
+   "tcgl": "swsh5_137",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1028-front.webp",
+   "wp": "1028-wp.webp"
+  },
+  "1029": {
+   "tcgl": "swshbsp_147",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1029-front.webp",
+   "wp": "1029-wp.webp"
+  },
+  "1030": {
+   "tcgl": "sv3-5_153",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1030-front.webp",
+   "wp": "1030-wp.webp"
+  },
+  "1031": {
+   "tcgl": "sv3-5_139",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1031-front.webp",
+   "wp": "1031-wp.webp"
+  },
+  "1032": {
+   "tcgl": "sv3-5_138",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1032-front.webp",
+   "wp": "1032-wp.webp"
+  },
+  "1033": {
+   "tcgl": "sm7_90",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1033-front.webp",
+   "wp": "1033-wp.webp"
+  },
+  "1034": {
+   "tcgl": "sm4_70",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1034-front.webp",
+   "wp": "1034-wp.webp"
+  },
+  "1035": {
+   "tcgl": "smbsp_178",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1035-front.webp",
+   "wp": "1035-wp.webp"
+  },
+  "1036": {
+   "tcgl": "sv3-5_63",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1036-front.webp",
+   "wp": "1036-wp.webp"
+  },
+  "1037": {
+   "tcgl": "swsh4_44",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1037-front.webp",
+   "etch": "1037-etch.webp",
+   "wp": "1037-wp.webp"
+  },
+  "1041": {
+   "tcgl": "sm7-5_48",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1041-front.webp",
+   "wp": "1041-wp.webp"
+  },
+  "1042": {
+   "tcgl": "sm6_73",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1042-front.webp",
+   "wp": "1042-wp.webp"
+  },
+  "1043": {
+   "tcgl": "sm5_63",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1043-front.webp",
+   "wp": "1043-wp.webp"
+  },
+  "1044": {
+   "tcgl": "sm5_90",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1044-front.webp",
+   "wp": "1044-wp.webp"
+  },
+  "1045": {
+   "tcgl": "sm7_109",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1045-front.webp",
+   "wp": "1045-wp.webp"
+  },
+  "1046": {
+   "tcgl": "sm3_88",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1046-front.webp",
+   "wp": "1046-wp.webp"
+  },
+  "1047": {
+   "tcgl": "sm3_21",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1047-front.webp",
+   "wp": "1047-wp.webp"
+  },
+  "1048": {
+   "tcgl": "sm6_82",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1048-front.webp",
+   "wp": "1048-wp.webp"
+  },
+  "1049": {
+   "tcgl": "sm6_20",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1049-front.webp",
+   "wp": "1049-wp.webp"
+  },
+  "1050": {
+   "tcgl": "sm9_96",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1050-front.webp",
+   "wp": "1050-wp.webp"
+  },
+  "1051": {
+   "tcgl": "sm6_79",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1051-front.webp",
+   "wp": "1051-wp.webp"
+  },
+  "1052": {
+   "tcgl": "sm6_90",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1052-front.webp",
+   "wp": "1052-wp.webp"
+  },
+  "1053": {
+   "tcgl": "sm8_159",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1053-front.webp",
+   "wp": "1053-wp.webp"
+  },
+  "1054": {
+   "tcgl": "sm8_121",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1054-front.webp",
+   "wp": "1054-wp.webp"
+  },
+  "1055": {
+   "tcgl": "sm4_63",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1055-front.webp",
+   "wp": "1055-wp.webp"
+  },
+  "1056": {
+   "tcgl": "sm3-5_53",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1056-front.webp",
+   "wp": "1056-wp.webp"
+  },
+  "1057": {
+   "tcgl": "sm11-5_80",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1057-front.webp",
+   "wp": "1057-wp.webp"
+  },
+  "1058": {
+   "tcgl": "sm11-5_81",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1058-front.webp",
+   "wp": "1058-wp.webp"
+  },
+  "1059": {
+   "tcgl": "sm11-5_125",
+   "shader": "TPCi/Cards3D/HoloFoil/Rainbow",
+   "material": "MAT_Cards3D_Rainbow",
+   "front": "1059-front.webp",
+   "etch": "1059-etch.webp",
+   "wp": "1059-wp.webp"
+  },
+  "1060": {
+   "tcgl": "sm11-5_116",
+   "shader": "TPCi/Cards3D/HoloFoil/Rainbow",
+   "material": "MAT_Cards3D_Rainbow",
+   "front": "1060-front.webp",
+   "etch": "1060-etch.webp",
+   "wp": "1060-wp.webp"
+  },
+  "1061": {
+   "tcgl": "smbsp_50",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1061-front.webp",
+   "wp": "1061-wp.webp"
+  },
+  "1062": {
+   "tcgl": "smbsp_32",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1062-front.webp",
+   "wp": "1062-wp.webp"
+  },
+  "1063": {
+   "tcgl": "smbsp_66",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1063-front.webp",
+   "wp": "1063-wp.webp"
+  },
+  "1064": {
+   "tcgl": "smbsp_62",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1064-front.webp",
+   "wp": "1064-wp.webp"
+  },
+  "1065": {
+   "tcgl": "smbsp_71",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1065-front.webp",
+   "wp": "1065-wp.webp"
+  },
+  "1066": {
+   "tcgl": "sm3_99",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1066-front.webp",
+   "wp": "1066-wp.webp"
+  },
+  "1067": {
+   "tcgl": "sm7-5_41",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1067-front.webp",
+   "wp": "1067-wp.webp"
+  },
+  "1068": {
+   "tcgl": "sv3_169",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1068-front.webp",
+   "wp": "1068-wp.webp"
+  },
+  "1069": {
+   "tcgl": "bw6_84",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1069-front.webp",
+   "wp": "1069-wp.webp"
+  },
+  "1070": {
+   "tcgl": "sm11_79",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1070-front.webp",
+   "wp": "1070-wp.webp"
+  },
+  "1071": {
+   "tcgl": "sm2_57",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1071-front.webp",
+   "wp": "1071-wp.webp"
+  },
+  "1072": {
+   "tcgl": "sm3_63",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1072-front.webp",
+   "wp": "1072-wp.webp"
+  },
+  "1073": {
+   "tcgl": "sm4_57",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1073-front.webp",
+   "wp": "1073-wp.webp"
+  },
+  "1074": {
+   "tcgl": "smbsp_59",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1074-front.webp",
+   "wp": "1074-wp.webp"
+  },
+  "1075": {
+   "tcgl": "sm2_45",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1075-front.webp",
+   "wp": "1075-wp.webp"
+  },
+  "1076": {
+   "tcgl": "smbsp_68",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1076-front.webp",
+   "wp": "1076-wp.webp"
+  },
+  "1077": {
+   "tcgl": "sm11_25",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1077-front.webp",
+   "wp": "1077-wp.webp"
+  },
+  "1078": {
+   "tcgl": "sm6_95",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1078-front.webp",
+   "wp": "1078-wp.webp"
+  },
+  "1079": {
+   "tcgl": "swsh2_92",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1079-front.webp",
+   "wp": "1079-wp.webp"
+  },
+  "1080": {
+   "tcgl": "swshbsp_96",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1080-front.webp",
+   "etch": "1080-etch.webp",
+   "wp": "1080-wp.webp"
+  },
+  "1081": {
+   "tcgl": "swsh4_152",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1081-front.webp",
+   "wp": "1081-wp.webp"
+  },
+  "1082": {
+   "tcgl": "me1_100",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "1082-front.webp",
+   "etch": "1082-etch.webp",
+   "wp": "1082-wp.webp"
+  },
+  "1083": {
+   "tcgl": "sv8_203",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1083-front.webp",
+   "wp": "1083-wp.webp"
+  },
+  "1084": {
+   "tcgl": "sv8_239",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "1084-front.webp",
+   "etch": "1084-etch.webp",
+   "wp": "1084-wp.webp"
+  },
+  "1085": {
+   "tcgl": "sm11_78",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1085-front.webp",
+   "wp": "1085-wp.webp"
+  },
+  "1086": {
+   "tcgl": "sv8_76",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "1086-front.webp",
+   "wp": "1086-wp.webp"
+  },
+  "1087": {
+   "tcgl": "sm7-5_44",
+   "shader": "TPCi/Cards3D/HoloFoil/SunLava",
+   "material": "MAT_Cards3D_SunLava",
+   "front": "1087-front.webp",
+   "wp": "1087-wp.webp"
+  },
+  "1088": {
+   "tcgl": "sv10_40",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1088-front.webp",
+   "wp": "1088-wp.webp"
+  },
+  "1089": {
+   "tcgl": "sm7-5_5",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1089-front.webp",
+   "wp": "1089-wp.webp"
+  },
+  "1090": {
+   "tcgl": "sm7-5_6",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1090-front.webp",
+   "wp": "1090-wp.webp"
+  },
+  "1091": {
+   "tcgl": "xy3_14",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1091-front.webp",
+   "wp": "1091-wp.webp"
+  },
+  "1092": {
+   "tcgl": "swsh5_110",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1092-front.webp",
+   "etch": "1092-etch.webp",
+   "wp": "1092-wp.webp"
+  },
+  "1093": {
+   "tcgl": "swshbsp_102",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1093-front.webp",
+   "etch": "1093-etch.webp",
+   "wp": "1093-wp.webp"
+  },
+  "1094": {
+   "tcgl": "swsh7_101",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1094-front.webp",
+   "etch": "1094-etch.webp",
+   "wp": "1094-wp.webp"
+  },
+  "1095": {
+   "tcgl": "swsh3_34",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1095-front.webp",
+   "etch": "1095-etch.webp",
+   "wp": "1095-wp.webp"
+  },
+  "1096": {
+   "tcgl": "swshbsp_103",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1096-front.webp",
+   "etch": "1096-etch.webp",
+   "wp": "1096-wp.webp"
+  },
+  "1097": {
+   "tcgl": "swsh3_2",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1097-front.webp",
+   "etch": "1097-etch.webp",
+   "wp": "1097-wp.webp"
+  },
+  "1098": {
+   "tcgl": "sv3-5_7",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1098-front.webp",
+   "wp": "1098-wp.webp"
+  },
+  "1099": {
+   "tcgl": "sv3-5_8",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1099-front.webp",
+   "wp": "1099-wp.webp"
+  },
+  "1100": {
+   "tcgl": "sv3-5_9",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "1100-front.webp",
+   "wp": "1100-wp.webp"
+  },
+  "1101": {
+   "tcgl": "bw7_31",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1101-front.webp",
+   "wp": "1101-wp.webp"
+  },
+  "1102": {
+   "tcgl": "swsh9_138",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1102-front.webp",
+   "wp": "1102-wp.webp"
+  },
+  "1103": {
+   "tcgl": "swsh6_146",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1103-front.webp",
+   "wp": "1103-wp.webp"
+  },
+  "1104": {
+   "tcgl": "swsh5_135",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1104-front.webp",
+   "wp": "1104-wp.webp"
+  },
+  "1105": {
+   "tcgl": "swsh4_149",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1105-front.webp",
+   "wp": "1105-wp.webp"
+  },
+  "1106": {
+   "tcgl": "swsh2_158",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1106-front.webp",
+   "wp": "1106-wp.webp"
+  },
+  "1107": {
+   "tcgl": "sm12_198",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1107-front.webp",
+   "wp": "1107-wp.webp"
+  },
+  "1108": {
+   "tcgl": "sm12_201",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1108-front.webp",
+   "wp": "1108-wp.webp"
+  },
+  "1109": {
+   "tcgl": "sm11-5_65",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1109-front.webp",
+   "wp": "1109-wp.webp"
+  },
+  "1110": {
+   "tcgl": "sm10_177",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1110-front.webp",
+   "wp": "1110-wp.webp"
+  },
+  "1111": {
+   "tcgl": "sm9_133",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1111-front.webp",
+   "wp": "1111-wp.webp"
+  },
+  "1112": {
+   "tcgl": "sm8_173",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1112-front.webp",
+   "wp": "1112-wp.webp"
+  },
+  "1113": {
+   "tcgl": "sm7_139",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1113-front.webp",
+   "wp": "1113-wp.webp"
+  },
+  "1114": {
+   "tcgl": "sm7_150",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1114-front.webp",
+   "wp": "1114-wp.webp"
+  },
+  "1115": {
+   "tcgl": "sm6_114",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1115-front.webp",
+   "wp": "1115-wp.webp"
+  },
+  "1116": {
+   "tcgl": "sm5_135",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1116-front.webp",
+   "wp": "1116-wp.webp"
+  },
+  "1117": {
+   "tcgl": "sv10_181",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1117-front.webp",
+   "wp": "1117-wp.webp"
+  },
+  "1118": {
+   "tcgl": "sv8-5_129",
+   "shader": "TPCi/Cards3D/HoloFoil/AceFoil",
+   "material": "MAT_Cards3D_AceFoil",
+   "front": "1118-front.webp",
+   "etch": "1118-etch.webp",
+   "wp": "1118-wp.webp"
+  },
+  "1119": {
+   "tcgl": "sv4_166",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1119-front.webp",
+   "wp": "1119-wp.webp"
+  },
+  "1120": {
+   "tcgl": "sv3-5_165",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1120-front.webp",
+   "wp": "1120-wp.webp"
+  },
+  "1121": {
+   "tcgl": "sv3_191",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1121-front.webp",
+   "wp": "1121-wp.webp"
+  },
+  "1122": {
+   "tcgl": "swsh12_163",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1122-front.webp",
+   "wp": "1122-wp.webp"
+  },
+  "1123": {
+   "tcgl": "swsh12_160",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1123-front.webp",
+   "wp": "1123-wp.webp"
+  },
+  "1124": {
+   "tcgl": "swsh10_151",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1124-front.webp",
+   "wp": "1124-wp.webp"
+  },
+  "1125": {
+   "tcgl": "swsh10_145",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1125-front.webp",
+   "wp": "1125-wp.webp"
+  },
+  "1126": {
+   "tcgl": "swsh10_152",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1126-front.webp",
+   "wp": "1126-wp.webp"
+  },
+  "1127": {
+   "tcgl": "swsh4-5_62",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1127-front.webp",
+   "wp": "1127-wp.webp"
+  },
+  "1128": {
+   "tcgl": "swsh4-5_61",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1128-front.webp",
+   "wp": "1128-wp.webp"
+  },
+  "1129": {
+   "tcgl": "swsh4_155",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1129-front.webp",
+   "wp": "1129-wp.webp"
+  },
+  "1130": {
+   "tcgl": "swsh6_75",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1130-front.webp",
+   "etch": "1130-etch.webp",
+   "wp": "1130-wp.webp"
+  },
+  "1131": {
+   "tcgl": "swsh6_46",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1131-front.webp",
+   "etch": "1131-etch.webp",
+   "wp": "1131-wp.webp"
+  },
+  "1132": {
+   "tcgl": "swsh1_138",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1132-front.webp",
+   "wp": "1132-wp.webp"
+  },
+  "1133": {
+   "tcgl": "swsh1_139",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1133-front.webp",
+   "wp": "1133-wp.webp"
+  },
+  "1134": {
+   "tcgl": "swsh3_116",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1134-front.webp",
+   "wp": "1134-wp.webp"
+  },
+  "1135": {
+   "tcgl": "swsh3_117",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1135-front.webp",
+   "etch": "1135-etch.webp",
+   "wp": "1135-wp.webp"
+  },
+  "1136": {
+   "tcgl": "sv8_141",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1136-front.webp",
+   "wp": "1136-wp.webp"
+  },
+  "1137": {
+   "tcgl": "swsh6_74",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1137-front.webp",
+   "wp": "1137-wp.webp"
+  },
+  "1138": {
+   "tcgl": "swsh6_45",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1138-front.webp",
+   "wp": "1138-wp.webp"
+  },
+  "1139": {
+   "tcgl": "sm11_203",
+   "shader": "TPCi/Cards3D/HoloFoil/AceFoil",
+   "material": "MAT_Cards3D_AceFoil",
+   "front": "1139-front.webp",
+   "wp": "1139-wp.webp"
+  },
+  "1140": {
+   "tcgl": "sm12_190",
+   "shader": "TPCi/Cards3D/HoloFoil/AceFoil",
+   "material": "MAT_Cards3D_AceFoil",
+   "front": "1140-front.webp",
+   "wp": "1140-wp.webp"
+  },
+  "1141": {
+   "tcgl": "sm11_195",
+   "shader": "TPCi/Cards3D/HoloFoil/AceFoil",
+   "material": "MAT_Cards3D_AceFoil",
+   "front": "1141-front.webp",
+   "wp": "1141-wp.webp"
+  },
+  "1142": {
+   "tcgl": "sv8-5_94",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1142-front.webp",
+   "wp": "1142-wp.webp"
+  },
+  "1143": {
+   "tcgl": "me2-5_197",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1143-front.webp",
+   "wp": "1143-wp.webp"
+  },
+  "1144": {
+   "tcgl": "xy10_104",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1144-front.webp",
+   "wp": "1144-wp.webp"
+  },
+  "1145": {
+   "tcgl": "xy6_86",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1145-front.webp",
+   "wp": "1145-wp.webp"
+  },
+  "1146": {
+   "tcgl": "me5_79",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1146-front.webp",
+   "wp": "1146-wp.webp"
+  },
+  "1147": {
+   "tcgl": "me1_132",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1147-front.webp",
+   "wp": "1147-wp.webp"
+  },
+  "1148": {
+   "tcgl": "sv4_140",
+   "shader": "TPCi/Cards3D/HoloFoil/SvUltra",
+   "material": "MAT_Cards3D_SvUltra",
+   "front": "1148-front.webp",
+   "wp": "1148-wp.webp"
+  },
+  "1149": {
+   "tcgl": "sv8_134",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1149-front.webp",
+   "wp": "1149-wp.webp"
+  },
+  "1150": {
+   "tcgl": "",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1150-front.webp",
+   "wp": "1150-wp.webp"
+  },
+  "1151": {
+   "tcgl": "sm2_116",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1151-front.webp",
+   "wp": "1151-wp.webp"
+  },
+  "1152": {
+   "tcgl": "swsh2_50",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1152-front.webp",
+   "etch": "1152-etch.webp",
+   "wp": "1152-wp.webp"
+  },
+  "1153": {
+   "tcgl": "swsh1_55",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1153-front.webp",
+   "wp": "1153-wp.webp"
+  },
+  "1154": {
+   "tcgl": "swsh1_56",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1154-front.webp",
+   "wp": "1154-wp.webp"
+  },
+  "1155": {
+   "tcgl": "swsh1_58",
+   "shader": "TPCi/Cards3D/HoloFoil/SvHolo",
+   "material": "MAT_Cards3D_SvHolo",
+   "front": "1155-front.webp",
+   "wp": "1155-wp.webp"
+  },
+  "1156": {
+   "tcgl": "swsh2_49",
+   "shader": "TPCi/Cards3D/HoloFoil/SunPillar",
+   "material": "MAT_Cards3D_SunPillar",
+   "front": "1156-front.webp",
+   "wp": "1156-wp.webp"
+  },
+  "1157": {
+   "tcgl": "swsh8_224",
+   "shader": "TPCi/Cards3D/HoloFoil/FlatSilver",
+   "material": "MAT_Cards3D_FlatSilver",
+   "front": "1157-front.webp",
+   "wp": "1157-wp.webp"
   }
  }
 }

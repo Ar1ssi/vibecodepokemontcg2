@@ -1,6 +1,6 @@
 # Homebrew: changelog
 
-Changes from each printed card, 2026-11-12 20:35.
+Changes from each printed card, 2026-12-01 02:19.
 
 ## Weedle (me04-001)
 
@@ -65,11 +65,10 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Butterfree V (swsh3-1)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 190 → 120
 - Stage: Basic → Stage 2
 - Evolves from: none → Metapod
-- Mega Evolution rule: added
 - Attack Dizzying Poison: name: Dizzying Poison → Sleep Powder; text: “Your opponent’s Active Pokémon is now Confused and Poisoned.” → “Your opponent’s Active Pokémon is now Asleep”
 - Attack Blasting Wind: name: Blasting Wind → Butterfly’s Blessing; cost: {G}{G}{C} → {G}{C}{C}; damage: 130 → 110; text: none → “Heal 20 damage from all of your Benched Pokémon”
 - Resistance: none → Fighting -30
@@ -142,7 +141,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Rillaboom V (swsh8-22)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 190
 - Stage: Basic → Stage 2
 - Evolves from: none → Thwackey
@@ -154,7 +153,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Whimsicott (sv08.5-008)
 
 - HP: 100 → 80
-- Ability Wafting Heal: name: Wafting Heal → Prankster; text: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may heal all damage from your Active {G} Pokémon. If you healed any damage in this way, discard all Energy from that Pokémon.” → “Neither Active Pokémon can recover from sleep during Pokémon Checkup, except Whimsicott”
+- Ability removed: Wafting Heal: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may heal all damage from your Active {G} Pokémon. If you healed any damage in this way, discard all Energy from that Pokémon.”
 - Attack Seed Bomb: name: Seed Bomb → Cotton Breeze; cost: {G} → {G}{C}; damage: 40 → none; text: none → “Move all damage counters from one of your Benched Pokémon onto the Defending Pokémon”
 - Resistance: none → Dragon -30
 - Illustrator: “Mizue” → none
@@ -193,6 +192,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Net Ball (sm8-187)
 
 - Restyled as a Scarlet & Violet Trainer
+- Text: “Search your deck for a Basic {G} Pokémon or a {G} Energy card, reveal it, and put it into your hand. Then, shuffle your deck.” → “Search your deck for a Basic {G} Pokémon or a Basic {G} Energy card, reveal it, and put it into your hand. Then, shuffle your deck.”
 
 ## Gardenia's Vigor (swsh10-143)
 
@@ -247,7 +247,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Dragonite V (swshp-SWSH154)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 230 → 190
 - Stage: Basic → Stage 2
 - Evolves from: none → Dragonair
@@ -259,7 +259,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Restyled as a Mega Evolution card
 - Attack Knock Away: cost: {W}{C} → {G}{C}
-- Weakness: Dragon ×2 → none
+- Weakness: Dragon ×2 → Fairy ×2
 - Resistance: none → Lightning -30
 
 ## Gabite (bw6-89)
@@ -267,12 +267,12 @@ Changes from each printed card, 2026-11-12 20:35.
 - Restyled as a Mega Evolution card
 - HP: 80 → 90
 - Attack Dragonslice: cost: {W}{F} → {G}{F}; damage: 20 → 50
-- Weakness: Dragon ×2 → none
+- Weakness: Dragon ×2 → Fairy ×2
 - Resistance: none → Lightning -30
 
 ## Garchomp V (swsh10-117)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 200 → 190
 - Stage: Basic → Stage 2
 - Evolves from: none → Gabite
@@ -410,20 +410,20 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Bagon (sv09-112)
 
-- Weakness: none → Dragon ×2
-- Resistance: none → Lightning -30
+- Weakness: none → Fairy ×2
+- Resistance: none → Fire -30
 
 ## Shelgon (sv09-113)
 
-- Weakness: none → Dragon ×2
-- Resistance: none → Lightning -30
+- Weakness: none → Fairy ×2
+- Resistance: none → Fire -30
 
 ## Salamence ex (sv09-114)
 
 - HP: 320 → 180
 - Attack Dragon Impact: damage: 300 → 180
-- Weakness: none → Dragon ×2
-- Resistance: none → Grass -30
+- Weakness: none → Fairy ×2
+- Resistance: none → Fire -30
 
 ## Salamence (swsh7-109)
 
@@ -464,6 +464,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Charmander (sv03.5-004)
 
+- HP: 70 → 60
 - Resistance: none → Grass -30
 
 ## Charmeleon (sv03.5-005)
@@ -487,8 +488,8 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Excadrill ex (sv10.5b-046)
 
-- HP: 270 → 180
-- Attack Piercing Drill: cost: {F}{F} → {F}; text: “This attack also does 60 damage to 1 of your opponent’s Benched Pokémon that has any damage counters on it. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack also does 20 damage to 1 of your opponent’s Benched Pokémon that has any damage counters on it. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- HP: 270 → 160
+- Attack Piercing Drill: cost: {F}{F} → {F}; damage: 60 → 50; text: “This attack also does 60 damage to 1 of your opponent’s Benched Pokémon that has any damage counters on it. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack also does 20 damage to 1 of your opponent’s Benched Pokémon that has any damage counters on it. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
 - Attack Rock Tumble: damage: 200 → 120
 - Weakness: none → Fire ×2
 - Resistance: none → Psychic -30
@@ -552,12 +553,13 @@ Changes from each printed card, 2026-11-12 20:35.
 - HP: 120 → 100
 - Attack Blazer: damage: 10+ → 50; text: “Turn 1 of your face-down Prize cards face up. If it’s a Fire Energy card, this attack does 50 more damage. (That Prize card remains face up for the rest of the game.)” → “Flip a coin. If heads, turn 1 of your face-down Prize cards face up. (That Prize card remains face up for the rest of the game.)”
 - Attack Fireball Circus: text: “Discard any number of Fire Energy cards from your hand. This attack does 50 damage for each card you discarded in this way.” → “This attack does 50 damage for each {R} Energy attached to all your Pokémon. Then discard all Energy attached to this Pokémon.”
+- Resistance: none → Grass -30
 
 ## Blacephalon (sm12-104)
 
 - Restyled as a Mega Evolution card
 - HP: 110 → 90
-- Attack Fireworks Bomb: name: Fireworks Bomb → Mind Blown; damage: none → 100; text: “Put 4 damage counters on your opponent’s Pokémon in any way you like. If your opponent has exactly 3 Prize cards remaining, put 12 damage counters on them instead.” → “You may put 5 damage counters on this Pokémon. If you do, this attack does 30 damage to each of your opponent’s Benched Pokémon.”
+- Attack Fireworks Bomb: name: Fireworks Bomb → Mind Blown; cost: {P}{C} → {P}{P}{C}; damage: none → 100; text: “Put 4 damage counters on your opponent’s Pokémon in any way you like. If your opponent has exactly 3 Prize cards remaining, put 12 damage counters on them instead.” → “You may put 5 damage counters on this Pokémon. If you do, this attack does 30 damage to each of your opponent’s Benched Pokémon.”
 
 ## Bulbasaur (sv03.5-001)
 
@@ -705,9 +707,8 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Galarian Moltres (swsh7-93)
 
 - Restyled as a Mega Evolution card
-- Ability removed: Malevolent Charge: “When you play this Pokémon from your hand onto your Bench during your turn, you may attach up to 2 Darkness Energy cards from your hand to this Pokémon.”
+- Ability Malevolent Charge: name: Malevolent Charge → Berserk; text: “When you play this Pokémon from your hand onto your Bench during your turn, you may attach up to 2 Darkness Energy cards from your hand to this Pokémon.” → “If this Pokémon’s HP is less than 40, you may search your deck for up to 3 {D} Energy cards and attach them to this Pokémon. Then, shuffle your deck.”
 - Attack Fiery Wrath: damage: 20+ → 80; text: “This attack does 50 more damage for each Prize card your opponent has taken.” → “If this Pokémon has less than 70 HP, this attack does 80 more damage.”
-- Attack added: {D}{C} Vengeance 20+: “This attack does 30 more damage for each Prize card your opponent has taken.”
 - Weakness: Grass ×2 → Fairy ×2
 - Resistance: none → Psychic -30
 
@@ -731,7 +732,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Galarian Slowbro V (swsh3-99)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 210 → 160
 - Stage: Basic → Stage 1
 - Evolves from: none → Galarian Slowpoke
@@ -740,13 +741,14 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Galarian Slowking V (swsh6-99)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 160
 - Stage: Basic → Stage 1
 - Evolves from: none → Galarian Slowpoke
 
 ## Drakloak (me02.5-159)
 
+- HP: 90 → 100
 - Weakness: none → Dragon ×2
 - Resistance: none → Fighting -30
 
@@ -755,6 +757,10 @@ Changes from each printed card, 2026-11-12 20:35.
 - Restyled as a Mega Evolution card
 - HP: 150 → 140
 - Attack Spooky Shot: name: Spooky Shot → Dragon Darts; damage: 120 → 60×; text: none → “Flip 2 coins. for each heads, this attack does 60 damage.”
+
+## Meltan (sv07-103)
+
+- Resistance: Grass -30 → Fairy -30
 
 ## Volcarona (sv08-025)
 
@@ -812,7 +818,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Hatterene V (swshp-SWSH055)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 200 → 190
 - Stage: Basic → Stage 2
 - Evolves from: none → Hattrem
@@ -831,7 +837,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Hisuian Samurott V (swsh10-101)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 170
 - Stage: Basic → Stage 2
 - Evolves from: none → Dewott
@@ -874,7 +880,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Gallade V (swshp-SWSH258)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 170
 - Stage: Basic → Stage 2
 - Evolves from: none → Kirlia
@@ -911,7 +917,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Aggron V (swsh9-096)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 230 → 200
 - Stage: Basic → Stage 2
 - Evolves from: none → Lairon
@@ -939,7 +945,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Metagross V (swsh6-112)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 180
 - Stage: Basic → Stage 2
 - Evolves from: none → Metang
@@ -1136,6 +1142,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Dimension Valley (xy4-93)
 
 - Restyled as a Scarlet & Violet Trainer
+- Text: “Each {P} Pokémon’s attacks (both yours and your opponent’s) cost {C} less.” → “Each {P}”
 
 ## Alolan Vulpix (sm12-39)
 
@@ -1283,6 +1290,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Kubfu (swsh6-93)
 
 - Restyled as a Mega Evolution card
+- HP: 70 → 60
 - Attack Training: text: “Search your deck for a basic Energy card and attach it to this Pokémon. Then, shuffle your deck.” → “Search your deck for a Basic Energy card and attach it to this Pokémon. Then, shuffle your deck.”
 - Resistance: none → Darkness -30
 
@@ -1334,10 +1342,10 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Mamoswine ex (sv09-079)
 
-- HP: 340 → 170
+- HP: 340 → 180
 - Attack Rumbling March: damage: 180+ → 80+
 - Weakness: Grass ×2 → Metal ×2
-- Resistance: none → Colorless -30
+- Resistance: none → Lightning -30
 - Illustrator: “Nisota Niso” → none
 
 ## Mamoswine (xy8-82)
@@ -1396,7 +1404,6 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Restyled as a Mega Evolution card
 - Attack Shadow Bullet: text: “This attack does 20 damage to 1 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack does 20 damage to 2 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
-- Resistance: Psychic −20 → Psychic -30
 
 ## Gengar (sm10-70)
 
@@ -1507,7 +1514,6 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Restyled as a Mega Evolution card
 - Ability Magnetic Circuit: name: Magnetic Circuit → Magnetic Pull; text: “As often as you like during your turn (before your attack), you may attach a Lightning Energy card from your hand to 1 of your Pokémon.” → “If this Pokémon is in the Active slot, and your opponents Active Pokémon is a {M} type, your opponent’s Active Pokémon can no longer retreat.”
-- Resistance: Metal -20 → Metal -30
 
 ## Magnezone ex (sv01-065)
 
@@ -1628,7 +1634,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Delphox V (swsh11-027)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 210 → 170
 - Stage: Basic → Stage 2
 - Evolves from: none → Braixen
@@ -1692,6 +1698,10 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Great Ball (swsh12.5-132)
 
 - Restyled as a Scarlet & Violet Trainer
+
+## Dusk Ball (sv08-175)
+
+- Text: “Look at the bottom 7 cards of your deck. You may reveal a Pokémon you find there and put it into your hand. Shuffle the other cards back into your deck.” → “Search your deck for a {D} Pokémon, reveal it, and put it into your hand. Shuffle your deck afterward.”
 
 ## Feather Ball (swsh10-141)
 
@@ -1783,6 +1793,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Crushing Hammer (swsh12.5-125)
 
 - Restyled as a Scarlet & Violet Trainer
+- Text: “Flip a coin. If heads, discard an Energy from 1 of your opponent’s Pokémon.” → “Flip a coin. If heads, discard an Energy from your opponent’s Active Pokémon.”
 
 ## Wait and See Hammer (sm8-192)
 
@@ -1854,6 +1865,10 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Text: “Once during each player’s turn, that player may search their deck for a Stage 1 Pokémon that evolves from 1 of their Basic Pokémon and put it onto that Pokémon to evolve it. If that Pokémon was evolved in this way, that player may search their deck for a Stage 2 Pokémon that evolves from that Pokémon and put it onto that Pokémon to evolve it. Then, that player shuffles their deck. (Players can’t evolve a Basic Pokémon during their first turn or a Basic Pokémon that was put into play this turn.)” → “Once during each player’s turn, that player may search their deck for a card that evolves from 1 of their Pokémon and put it onto that Pokémon. (This counts as evolving that Pokémon.) Then, that player shuffles their deck. (Players can’t evolve a Basic Pokémon during their first turn or a Basic Pokémon that was put into play this turn.)”
 
+## Poké Vital A (sv06.5-062)
+
+- Text: “Heal 150 damage from 1 of your Pokémon. / This card can’t be put into your hand or deck from the discard pile.” → “Heal 180 damage from 1 of your Pokémon. / This card can’t be put into your hand or deck from the discard pile.”
+
 ## Hero's Cape (sv05-152)
 
 - Text: “The Pokémon this card is attached to gets +100 HP.” → “The Pokémon this card is attached to gets +60 HP.”
@@ -1869,6 +1884,10 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Double Colorless Energy (sm1-136)
 
 - Restyled as a Mega Evolution Energy
+
+## Telepathic Psychic Energy (me03-088)
+
+- Text: “As long as this card is attached to a Pokémon, it provides {P} Energy. / When you attach this card from your hand to a {P} Pokémon, search your deck for up to 2 Basic {P} Pokémon and put them onto your Bench. Then, shuffle your deck.” → “As long as this card is attached to a Pokémon, it provides {P} Energy. / When you attach this card from your hand to a {P} Pokémon, search your deck for a Basic {P} Pokémon and put it onto your Bench. Then, shuffle your deck.”
 
 ## Salamence (xy6-57)
 
@@ -1913,7 +1932,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Mawile V (swsh12-070)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 200 → 130
 - Type: Psychic → Fairy
 - Attack Pouty Slap: cost: {P} → {Y}
@@ -1950,7 +1969,7 @@ Changes from each printed card, 2026-11-12 20:35.
 - Type: Metal → Fairy
 - Attack Rolling Attack: name: Rolling Attack → Wrench; cost: {M}{C}{C} → {M}; damage: 60 → 40
 - Attack added: {Y}{M}{C}{C} Fleur Cannon 90+: “If this Pokémon has any Special Energy attached, this attack does 60 more damage. Then, discard all Special Energy from this Pokémon.”
-- Resistance: Psychic -20 → Dragon -30
+- Resistance: Psychic -30 → Dragon -30
 
 ## Marill (me02.5-083)
 
@@ -1981,7 +2000,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Fairy Garden (xy10-100)
 
 - Restyled as a Scarlet & Violet Trainer
-- Text: “Each Pokémon that has any {Y} Energy attached to it (both yours and your opponent’s) has no Retreat Cost.” → “Once during each player’s turn, that player may discard a {Y} Energy card from their hand. If they do, they may search their deck for an Energy card. Then, that player shuffles their deck.”
+- Text: “Each Pokémon that has any {Y} Energy attached to it (both yours and your opponent’s) has no Retreat Cost.” → “Once during each player’s turn, that player may discard a {Y} Energy card from their hand. If they do, they may search their deck for a Basic Energy card. Then, that player shuffles their deck.”
 
 ## Fairy Energy (sm1-172)
 
@@ -2059,13 +2078,13 @@ Changes from each printed card, 2026-11-12 20:35.
 - HP: 210 → 140
 - Type: Psychic → Fairy
 - Attack Aurora Beam: name: Aurora Beam → Geocharge; cost: {P}{C} → {Y}; damage: 50 → none; text: none → “Search your deck for up to 2 {Y} Energy cards and attach them to this Pokémon. Then, shuffle your deck.”
-- Attack Rising Horns: name: Rising Horns → Monolithic Moonblast; cost: {P}{P}{C} → {Y}{Y}{Y}{C}; damage: 120+ → 200; text: “If your opponent’s Active Pokémon is a Pokémon ex, this attack does 100 more damage.” → “Discard an Energy from this Pokémon. This Pokémon can’t attack during your next turn.”
+- Attack Rising Horns: name: Rising Horns → Monolithic Moonblast; cost: {P}{P}{C} → {Y}{Y}{Y}{C}{C}; damage: 120+ → 200; text: “If your opponent’s Active Pokémon is a Pokémon ex, this attack does 100 more damage.” → “Discard an Energy from this Pokémon. This Pokémon can’t attack during your next turn.”
 - Weakness: none → Metal ×2
 - Resistance: none → Darkness -30
 
 ## Tyranitar V (swsh8-158)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 230 → 180
 - Type: Darkness → Fighting
 - Stage: Basic → Stage 2
@@ -2083,7 +2102,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Greninja V (swsh8-73)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 210 → 170
 - Type: Water → Darkness
 - Stage: Basic → Stage 2
@@ -2155,8 +2174,8 @@ Changes from each printed card, 2026-11-12 20:35.
 - Stage: Stage 2 → Mega
 - Evolves from: Charmeleon → Charizard
 - Mega Evolution rule: added
-- Attack Explosion Y: name: Explosion Y → Heat Wave; cost: {R}{R}{C} → {R}{R}; damage: none → 90; text: “Discard 3 Energy from this Pokémon, and this attack does 280 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack does 30 damage to each of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
-- Attack added: {R}{R}{C} Blast Burn: “Discard 3 Energy from this Pokémon, and this attack does 220 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Attack Explosion Y: name: Explosion Y → Heat Wave; cost: {R}{R}{C} → {R}{R}; damage: none → 80; text: “Discard 3 Energy from this Pokémon, and this attack does 280 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack does 30 damage to each of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Attack added: {R}{R}{R}{C} Blast Burn: “Discard 3 Energy from this Pokémon, and this attack does 220 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
 - Resistance: none → Grass -30
 
 ## Mega Charizard X ex (me02-013)
@@ -2166,8 +2185,9 @@ Changes from each printed card, 2026-11-12 20:35.
 - Stage: Stage 2 → Mega
 - Evolves from: Charmeleon → Charizard
 - Mega Evolution rule: added
-- Ability added: Dragon’s Ambition: “If this Pokémon discarded Energy last turn, draw a card.”
-- Attack Inferno X: name: Inferno X → Outrage; cost: {R}{R} → {R}{R}{D}{D}; damage: 90× → 240; text: “Discard any amount of {R} Energy from among your Pokémon, and this attack does 90 damage for each card you discarded in this way.” → “Flip a coin. If heads, discard 2 Energy from this Pokémon. If tails, This Pokémon is now Confused.”
+- Attack Inferno X: name: Inferno X → Dragon Pulse; cost: {R}{R} → {R}; damage: 90× → 50; text: “Discard any amount of {R} Energy from among your Pokémon, and this attack does 90 damage for each card you discarded in this way.” → “Discard the top card of your deck.”
+- Attack added: {R}{D} Outrage 150: “Discard the top 2 cards of your deck. This Pokémon is now Confused.”
+- Attack added: {R}{R}{D}{D} Flare Blitz 200: “This Pokémon does 60 damage to itself.”
 - Weakness: Water ×2 → Fighting ×2
 - Resistance: none → Grass -30
 
@@ -2213,7 +2233,7 @@ Changes from each printed card, 2026-11-12 20:35.
 - Stage: Basic → Mega
 - Evolves from: none → Diancie
 - Mega Evolution rule: added
-- Attack Garland Ray: cost: {P}{P} → {Y}{Y}
+- Attack Garland Ray: cost: {P}{P} → {Y}{Y}; damage: 120× → 80×; text: “Discard up to 2 Energy cards from this Pokémon, and this attack does 120 damage for each card you discarded in this way.” → “Discard up to 2 Energy cards from this Pokémon, and this attack does 80 damage for each card you discarded in this way.”
 - Resistance: none → Fire -30
 
 ## Mega Gengar ex (me02-056)
@@ -2239,7 +2259,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Mega Absol ex (me01-086)
 
-- HP: 280 → 180
+- HP: 280 → 150
 - Stage: Basic → Mega
 - Evolves from: none → Absol
 - Mega Evolution rule: added
@@ -2293,11 +2313,10 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Regigigas V (swsh12.5-113)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 240 → 130
 - Attack Hammer In: name: Hammer In → Creation; cost: {C}{C} → {W}{F}{M}; damage: 50 → 130; text: none → “You may discard any number of Energy cards attached to this Pokémon when you use this attack. If you do, draw 2 cards for each card you discarded in this way”
 - Attack Angry Whack: name: Angry Whack → Destruction; cost: {C}{C}{C} → {W}{L}{F}{M}{C}; damage: 100+ → 160; text: “This attack does 10 more damage for each damage counter on this Pokémon. This Pokémon is now Confused.” → “You may discard a Stadium card in play. If you do so, your opponent must discard 3 cards from their hand.”
-- Weakness: Fighting ×2 → none
 
 ## Regigigas (sv08.5-086)
 
@@ -2305,89 +2324,85 @@ Changes from each printed card, 2026-11-12 20:35.
 - Ability added: Continent Tow: “Once during your turn, you may search your deck for a Stadium and put it into your hand. Then, shuffle your deck.”
 - Attack Jewel Breaker: name: Jewel Breaker → Unified Attack; cost: {C}{C}{C}{C} → {C}{C}; damage: 100+ → 50+; text: “If your opponent’s Active Pokémon is a Tera Pokémon, this attack does 230 more damage.” → “This attack does 20 more damage for each Pokémon in play with the Unified Defense Ability.”
 - Attack added: {C}{C}{C}{C} Vise Grip 100+: “Discard 1 Energy from both Active Pokémon”
-- Weakness: Fighting ×2 → none
 
 ## Blissey ex (sv06-134)
 
-- HP: 300 → 150
+- HP: 300 → 170
 - Attack Return: name: Return → Egg Protector; damage: 180 → 80+; text: “You may draw cards until you have 6 cards in your hand.” → “If this Pokémon has any damage counters on it, this attack deals 50 more damage.”
-- Weakness: Fighting ×2 → none
 - Retreat: 4 → 3
 
 ## Blissey (sv01-145)
 
-- HP: 150 → 130
-- Attack Happy Cyclone: damage: 150 → 110
-- Weakness: Fighting ×2 → none
+- Ability Busybody Nurse: name: Busybody Nurse → Happiness Protector; text: “Once during your turn, you may use this Ability. Your Active Pokémon recovers from all Special Conditions.” → “As long as this Pokémon is in play, your opponent’s Pokémon and Trainer cards can’t discard or move Energy attached to your Active Pokémon.”
+- Attack Happy Cyclone: damage: 150 → 110; text: “Move all Energy from this Pokémon to 1 of your Benched Pokémon.” → none
+- Attack added: {C} Transfusion 0: “Move 3 damage counters from 1 of your Pokémon onto your opponent’s Active Pokémon.”
 
 ## Chansey (sv06-133)
 
 - HP: 120 → 90
 - Attack Boundless Power: name: Boundless Power → Self Defense; damage: 80 → none; text: “During your next turn, this Pokémon can’t attack.” → “This attack does 10 damage for each damage counter on this Pokémon.”
-- Weakness: Fighting ×2 → none
 
 ## Kangaskhan (sv10-151)
 
 - HP: 120 → 90
-- Weakness: Fighting ×2 → none
 
 ## Tauros (me04-069)
 
 - HP: 130 → 90
 - Attack Target Together: name: Target Together → Breaching Bull; damage: none → 50; text: “Choose 1 of your opponent’s Pokémon and flip a coin for each of your Pokémon in play that has "Tauros" in its name. This attack does 50 damage to the chosen Pokémon for each heads. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack also deals 20 damage to 1 of your opponent’s Benched Pokémon.”
-- Weakness: Fighting ×2 → none
 
 ## Porygon (sv04-142)
 
 - HP: 60 → 50
 - Attack Data Displacement: text: “Flip a coin. If heads, move an Energy from your opponent’s Active Pokémon to 1 of their Benched Pokémon.” → “Flip a coin. If heads, move 1 Energy from your opponent’s Active Pokémon to 1 of your opponent’s Benched Pokémon.”
-- Weakness: Fighting ×2 → none
 
 ## Porygon2 (sv04-143)
 
 - HP: 90 → 100
 - Ability added: Power Supply: “Once during your turn, you may discard an Energy from this Pokémon. If you do so, draw 2 cards.”
-- Attack Powered Ball: name: Powered Ball → Lossy Data; damage: 50 → 30; text: “Discard an Energy from this Pokémon.” → “Flip 2 coins. For each heads, discard an Energy attached to your opponent’s Active Pokémon.”
-- Weakness: Fighting ×2 → none
+- Attack Powered Ball: name: Powered Ball → Lossy Data; damage: 50 → 40; text: “Discard an Energy from this Pokémon.” → none
 
 ## Porygon-Z (sv04-144)
 
 - HP: 150 → 130
-- Ability Buggy Turbo: text: “Once during your turn, you may flip a coin. If heads, attach up to 4 Basic Energy cards from your discard pile to this Pokémon. If tails, discard an Energy from this Pokémon.” → “Once during your turn, you may flip a coin. If heads, attach a Basic Energy card from your discard pile to this Pokémon. If tails, discard an Energy from this Pokémon.”
-- Weakness: Fighting ×2 → none
+- Ability Buggy Turbo: name: Buggy Turbo → Data Corruption; text: “Once during your turn, you may flip a coin. If heads, attach up to 4 Basic Energy cards from your discard pile to this Pokémon. If tails, discard an Energy from this Pokémon.” → “Once during your turn, you may flip a coin. If heads, attach a Basic Energy card from your discard pile to this Pokémon. If tails, discard an Energy from this Pokémon.”
+- Attack Energized Attack: damage: 40× → 30×; text: “This attack does 40 damage for each Energy attached to this Pokémon.” → “This attack does 30 damage for each Energy attached to this Pokémon.”
 - Retreat: 2 → 1
 
 ## Rattata (me03-060)
 
-- Attack Take Down: name: Take Down → Pickup; damage: 30 → none; text: “This Pokémon also does 10 damage to itself.” → “Draw a card.”
+- Attack Take Down: name: Take Down → Pickup; damage: 30 → none; text: “This Pokémon also does 10 damage to itself.” → “Draw 2 cards.”
 - Attack added: {C}{C} Search Trash: “Shuffle the top 3 cards from your discard pile into your deck.”
-- Weakness: Fighting ×2 → none
 
 ## Raticate (me03-061)
 
 - HP: 90 → 70
 - Attack Retaliatory Incisors: name: Retaliatory Incisors → Gnaw; cost: {C} → {C}{C}; damage: 40× → 50; text: “This attack does 40 damage for each damage counter on all of your Benched Rattata.” → “You may discard any number of Energy cards attached to this Pokémon when you use this attack. If you do, discard that many cards from the top of your opponent’s deck.”
-- Weakness: Fighting ×2 → none
 
 ## Stoutland (sv10.5w-076)
 
 - HP: 160 → 140
-- Attack Odor Sleuth: text: “Flip 3 coins. Put a number of cards up to the number of heads from your discard pile into your hand.” → “Flip 3 coins. For each heads, put a card from your discard pile into your hand”
+- Attack Odor Sleuth: name: Odor Sleuth → Great Retriever; text: “Flip 3 coins. Put a number of cards up to the number of heads from your discard pile into your hand.” → “Flip 3 coins. For each heads, put a card from your discard pile into your hand”
 - Attack Special Fang: damage: 100+ → 70+; text: “If this Pokémon has any Special Energy attached, this attack does 100 more damage.” → “If this Pokémon has any Special Energy attached, this attack does 70 more damage.”
+- Weakness: none → Fighting ×2
 
 ## Herdier (sv10.5w-075)
 
+- Attack Roar: name: Roar → Fetch; text: “Switch out your opponent’s Active Pokémon to the Bench. (Your opponent chooses the new Active Pokémon.)” → “Attach a Basic Energy card from your discard pile to this Pokémon.”
 - Attack Lunge Out: cost: {C}{C}{C} → {C}{C}; damage: 70 → 50
+- Weakness: none → Fighting ×2
 
 ## Lillipup (sv10.5w-074)
 
-- Attack Play Rough: name: Play Rough → Play Nice; text: “Flip a coin. If heads, this attack does 20 more damage.” → “Flip a coin. If heads, this Pokémon takes 10 less damage during your opponent’s next turn.”
+- Attack Play Rough: name: Play Rough → Play Nice; damage: 10+ → 10; text: “Flip a coin. If heads, this attack does 20 more damage.” → “Flip a coin. If heads, this Pokémon takes 10 less damage during your opponent’s next turn.”
+- Weakness: none → Fighting ×2
 
 ## Doduo (sv03.5-084)
 
 - HP: 70 → 40
 - Ability added: Two Minds: “Once during your turn, you may look at the bottom 2 cards of your deck. You may move 1 of those cards to the top of your deck.”
 - Attack Reckless Charge: name: Reckless Charge → Flightless Charge; damage: 30 → 20; text: “This Pokémon also does 10 damage to itself.” → “Draw a card.”
+- Retreat: 1 → 0
 
 ## Dodrio (sv03.5-085)
 
@@ -2407,7 +2422,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Sky Field (xy6-89)
 
 - Restyled as a Scarlet & Violet Trainer
-- Text: “Each player can have 8 Pokémon on his or her Bench. / (When this card leaves play, each player discards Benched Pokémon until he or she has 5 Pokémon on the Bench. The owner of this card discards first.)” → “Once during each player’s turn, you may move 1 Energy card from 1 of your {C} Pokémon to another of your {C} Pokémon.”
+- Text: “Each player can have 8 Pokémon on his or her Bench. / (When this card leaves play, each player discards Benched Pokémon until he or she has 5 Pokémon on the Bench. The owner of this card discards first.)” → “All Active non-{C} Pokémon have their attacks cost {C} more”
 
 ## Moomoo Milk (sm8-185)
 
@@ -2419,33 +2434,32 @@ Changes from each printed card, 2026-11-12 20:35.
 - HP: 120 → 110
 - Ability added: Milk Drink: “Once per turn, if this Pokémon was healed during this turn, heal all of your Pokémon in play by 10 HP.”
 - Attack Lively Tackle: name: Lively Tackle → Big Belly Slam; damage: 60+ → 80; text: “If this Pokémon was healed during this turn, this attack does 90 more damage.” → “During your next turn, this Pokémon can’t attack.”
-- Weakness: Fighting ×2 → none
 
 ## Regice (sv09-042)
 
 - HP: 120 → 110
-- Ability added: Unified Defense: “Whenever you are damaged by an attack, take 10 less damage for each Pokémon with the Ability Unified Defense in play.”
+- Ability added: Unified Defense: “This Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
 - Attack Icicle: cost: {W}{C} → {W}
 - Resistance: none → Water -30
 
 ## Regirock (sv09-082)
 
 - HP: 130 → 110
-- Ability Rock Armor: name: Rock Armor → Unified Defense; text: “If this Pokémon has any Energy attached, it takes 30 less damage from attacks (after applying Weakness and Resistance).” → “Your Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
+- Ability Rock Armor: name: Rock Armor → Unified Defense; text: “If this Pokémon has any Energy attached, it takes 30 less damage from attacks (after applying Weakness and Resistance).” → “This Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
 - Attack Breaching Lariat: cost: {F}{F}{F} → {F}{F}{C}
 - Resistance: none → Lightning -30
 
 ## Registeel (sv08-125)
 
 - HP: 130 → 110
-- Ability added: Unified Defense: “Your Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
+- Ability added: Unified Defense: “This Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
 - Attack Raging Hammer: damage: 60+ → 20+
 
 ## Regieleki (swsh10-051)
 
 - Restyled as a Mega Evolution card
 - HP: 130 → 70
-- Ability added: Unified Defense: “Your Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
+- Ability added: Unified Defense: “This Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
 - Attack Electromagnetic Sonar: cost: {C} → {L}; text: “Put a Trainer card from your discard pile into your hand.” → “Draw 2 cards.”
 - Attack Targeted Bolt: name: Targeted Bolt → Overclocked Explosion; cost: {L}{L}{C} → {L}{L}{C}{C}; damage: none → 200; text: “Discard 2 Lightning Energy from this Pokémon. This attack does 120 damage to 1 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “After using this attack, this Pokémon is Knocked Out.”
 - Resistance: none → Metal -30
@@ -2455,12 +2469,12 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Restyled as a Mega Evolution card
 - HP: 130 → 100
-- Ability Dragon’s Hoard: name: Dragon’s Hoard → Unified Defense; text: “Once during your turn, if this Pokémon is in the Active Spot, you may draw cards until you have 4 cards in your hand. You can’t use more than 1 Dragon’s Hoard Ability each turn.” → “Your Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
+- Ability Dragon’s Hoard: name: Dragon’s Hoard → Unified Defense; text: “Once during your turn, if this Pokémon is in the Active Spot, you may draw cards until you have 4 cards in your hand. You can’t use more than 1 Dragon’s Hoard Ability each turn.” → “This Pokémon take 10 less damage from your opponent’s attacks for each Pokémon with the Ability Unified Defense in play.”
 - Attack Giant Fangs: cost: {G}{R}{C} → {R}{D}{C}; damage: 160 → 100; text: none → “Discard the top card of your opponent’s deck.”
 
 ## Gardevoir V (swshp-SWSH105)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 210 → 170
 - Type: Psychic → Fairy
 - Stage: Basic → Stage 2
@@ -2488,7 +2502,8 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Restyled as a Mega Evolution card
 - HP: 130 → 150
-- Attack Bite Off: text: “If your opponent’s Active Pokémon is a Pokémon-EX, this attack does 80 more damage.” → “If your opponent’s Active Pokémon is a Pokémon-EX, this attack does 40 more damage.”
+- Ability added: Excavation: “Once during your turn, you may search your deck for an {F} Energy card and attach it to your Active Pokémon. Then, shuffle your deck.”
+- Attack Bite Off: text: “If your opponent’s Active Pokémon is a Pokémon-EX, this attack does 80 more damage.” → “If your opponent’s Active Pokémon is a Pokémon ex, this attack does 40 more damage.”
 - Weakness: Grass ×2 → Water ×2
 - Resistance: none → Grass -30
 - Retreat: 0 → 2
@@ -2496,12 +2511,11 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Fletchling (xy1-113)
 
 - Restyled as a Mega Evolution card
-- Resistance: Fighting -20 → Fighting -30
 
 ## Fletchinder (xy1-27)
 
 - Restyled as a Mega Evolution card
-- Resistance: Fighting -20 → Grass -30
+- Resistance: Fighting -30 → Grass -30
 
 ## Talonflame (xy6-15)
 
@@ -2513,21 +2527,20 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Rapid Strike Urshifu V (swshp-SWSH107)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 160
 - Stage: Basic → Stage 1
 - Evolves from: none → Kubfu
-- Attack Spiral Kick: cost: {F}{C} → {F}{W}
-- Attack Sonic Legs: cost: {F}{F}{C} → {F}{F}{W}; text: “This attack also does 20 damage to 2 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack also does 40 damage to 2 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Attack Sonic Legs: cost: {F}{F}{C} → {F}{F}{F}; text: “This attack also does 20 damage to 2 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack also does 40 damage to 2 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
 - Resistance: none → Darkness -30
 
 ## Single Strike Urshifu V (swshp-SWSH106)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 150
 - Stage: Basic → Stage 1
 - Evolves from: none → Kubfu
-- Attack Low Kick: damage: 30 → 50
+- Attack Low Kick: cost: {F} → {F}{C}; damage: 30 → 50
 - Attack Brawny Knuckle: text: “This attack’s damage isn’t affected by Resistance.” → “This attack’s damage isn’t affected by Resistance. Discard an Energy from this Pokémon.”
 - Weakness: Psychic ×2 → Fairy ×2
 - Resistance: none → Darkness -30
@@ -2556,14 +2569,17 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - HP: 340 → 180
 - Stage: Stage 2 → Tera
-- Attack Mountain Hurl: cost: {F} → {L}; damage: 120 → 40; text: “Discard the top 2 cards of your deck.” → “Discard the top card of your opponent’s deck.”
-- Attack Lightning Rampage: name: Lightning Rampage → Wild Charge; cost: {F}{F} → {L}{L}; text: “If your Benched Pokémon have any damage counters on them, this attack does 100 more damage.” → “This Pokémon does 30 damage to itself.”
+- Evolves from: Pupitar → Tyranitar
+- Attack Mountain Hurl: cost: {F} → {L}; damage: 120 → 50; text: “Discard the top 2 cards of your deck.” → “Discard the top card of your opponent’s deck.”
+- Attack Lightning Rampage: name: Lightning Rampage → Tyrant’s Tax; cost: {F}{F} → {L}{L}{C}; damage: 150+ → 120; text: “If your Benched Pokémon have any damage counters on them, this attack does 100 more damage.” → “You may move 1 Energy attached to your opponent’s Active Pokémon to 1 of your Pokémon. If you do, your opponent’s Active Pokémon is now Paralyzed.”
 - Resistance: none → Lightning -30
 
 ## Charizard ex (sv04.5-054)
 
 - HP: 330 → 180
-- Ability Infernal Reign: text: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for up to 3 Basic {R} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.” → “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for up to 2 Basic {R} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.”
+- Stage: Stage 2 → Tera
+- Evolves from: Charmeleon → Charizard
+- Ability Infernal Reign: text: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for up to 3 Basic {R} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.” → “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for up to 2 Basic {D} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.”
 - Attack Burning Darkness: cost: {R}{R} → {D}{D}; damage: 180+ → 90+
 - Resistance: none → Psychic -30
 
@@ -2603,8 +2619,8 @@ Changes from each printed card, 2026-11-12 20:35.
 - Type: Dragon → Colorless
 - Stage: Stage 2 → Tera
 - Evolves from: Dragonair → Dragonite
-- Attack Wing Attack: name: Wing Attack → Air Cutter; damage: 70 → none; text: none → “This attack does 40 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
-- Attack Mighty Meteor: name: Mighty Meteor → Fly; cost: {W}{L} → {C}{C}{C}{C}; damage: 140+ → 100; text: “Flip a coin. If heads, this attack does 140 more damage. If tails, during your next turn, this Pokémon can’t attack.” → “During your opponent’s next turn, if their Active Pokémon tries to attack, your opponent flips a coin. If tails, this Pokémon takes no damage.”
+- Attack Wing Attack: name: Wing Attack → Air Cutter; damage: 70 → none; text: none → “This attack does 50 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Attack Mighty Meteor: name: Mighty Meteor → Fly; cost: {W}{L} → {C}{C}{C}{C}{C}; damage: 140+ → 180; text: “Flip a coin. If heads, this attack does 140 more damage. If tails, during your next turn, this Pokémon can’t attack.” → none
 
 ## Froslass (sv06-053)
 
@@ -2650,7 +2666,7 @@ Changes from each printed card, 2026-11-12 20:35.
 - Type: Water → Fire
 - Stage: Stage 1 → Tera
 - Evolves from: Magikarp → Gyarados
-- Attack Waterfall: name: Waterfall → Flamethrower; cost: {W}{W}{W} → {W}; damage: 100 → 50
+- Attack Waterfall: name: Waterfall → Flamethrower; cost: {W}{W}{W} → {W}; damage: 100 → 50; text: none → “Discard the top card of your opponent’s deck.”
 - Attack Tyrannical Tail: name: Tyrannical Tail → Atrocity; damage: 180+ → none; text: “If your opponent’s Active Pokémon already has any damage counters on it, this attack does 180 more damage.” → “Your opponent’s Active Pokémon is Knocked Out. Discard 3 Energy from this Pokémon.”
 - Weakness: Lightning ×2 → Fighting ×2
 - Resistance: none → Fairy -30
@@ -2677,13 +2693,13 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Name: Technical Machine: Devolution → Technical Machine: Trick
 - Text: “The Pokémon this card is attached to can use the attack on this card. (You still need the necessary Energy to use this attack.) If this card is attached to 1 of your Pokémon, discard it at the end of your turn.” → “The Pokémon this card is attached to can use the attack on this card. (You still need the necessary Energy to use this attack.) The Pokémon this card is attached to can have 1 more Pokémon Tool attached to it.”
-- Attack Devolution: name: Devolution → Trick; text: “Devolve each of your opponent’s evolved Pokémon by putting the highest Stage Evolution card on it into your opponent’s hand.” → “Move the Pokémon Tool attached to this Pokémon to your opponent’s Active Pokémon. If that Pokémon already has a Pokémon Tool attached to it, discard that Pokémon Tool and attach the moved Pokémon Tool to it instead.”
+- Attack Devolution: name: Devolution → Trick; cost: {C} → no cost; text: “Devolve each of your opponent’s evolved Pokémon by putting the highest Stage Evolution card on it into your opponent’s hand.” → “Move the Pokémon Tool attached to this Pokémon to your opponent’s Active Pokémon. If that Pokémon already has a Pokémon Tool attached to it, discard that Pokémon Tool and attach the moved Pokémon Tool to it instead.”
 
 ## Technical Machine: Evolution (sv04-178)
 
 - Name: Technical Machine: Evolution → Technical Machine: Growth
 - Text: “The Pokémon this card is attached to can use the attack on this card. (You still need the necessary Energy to use this attack.) If this card is attached to 1 of your Pokémon, discard it at the end of your turn.” → “The Pokémon this card is attached to can use the attack on this card. (You still need the necessary Energy to use this attack.)”
-- Attack Evolution: name: Evolution → Growth; text: “Choose up to 2 of your Benched Pokémon. For each of those Pokémon, search your deck for a card that evolves from that Pokémon and put it onto that Pokémon to evolve it. Then, shuffle your deck.” → “Search your deck for up to 2 Basic Energy cards and attach them to your Benched Pokémon in any way you like. Then, shuffle your deck.”
+- Attack Evolution: name: Evolution → Growth; text: “Choose up to 2 of your Benched Pokémon. For each of those Pokémon, search your deck for a card that evolves from that Pokémon and put it onto that Pokémon to evolve it. Then, shuffle your deck.” → “Search your deck for a Basic Energy card and attach it to one of your Benched Pokémon. Then, shuffle your deck.”
 
 ## Technical Machine: Turbo Energize (sv04-179)
 
@@ -2693,7 +2709,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Mewtwo V (swsh10.5-030)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 150
 - Attack Transfer Break: damage: 160 → 120
 
@@ -2721,13 +2737,14 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Zeraora V (swsh12.5-053)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 210 → 130
 - Attack Thunderous Bolt: name: Thunderous Bolt → Plasma Fists; damage: 190 → 150; text: “During your next turn, this Pokémon can’t attack.” → “During your opponent’s next turn, their Active Pokémon is treated as a {L} type.”
 - Resistance: none → Lightning -30
 
 ## Mega Zeraora ex (me05-027)
 
+- HP: 270 → 170
 - Stage: Basic → Mega
 - Evolves from: none → Zeraora
 - Mega Evolution rule: added
@@ -2761,6 +2778,7 @@ Changes from each printed card, 2026-11-12 20:35.
 - Attack Metal-bolize: name: Metal-bolize → Double Iron Bash; damage: none → 30×; text: “Search your deck for up to 2 Basic {M} Energy cards and attach them to this Pokémon. Then, shuffle your deck.” → “Flip 2 coins. This attack does 30 damage for each heads. If both are heads, your opponent’s Active Pokémon can’t attack during their next turn.”
 - Attack Full Metal Knuckle: name: Full Metal Knuckle → Fire Punch; cost: {C}{C}{C}{C} → {M}{R}; text: “This attack does 30 more damage for each {M} Energy attached to this Pokémon.” → “If your opponent’s Active Pokémon has any {M} or {G} Energy attached, this attack does 40 more damage.”
 - Attack added: {M}{W} Water Punch 30: “If your opponent’s Active Pokémon has any {R} or {F} Energy attached, this attack does 40 more damage.”
+- Resistance: Grass -30 → Fairy -30
 
 ## Zygarde (sm6-71)
 
@@ -2857,29 +2875,31 @@ Changes from each printed card, 2026-11-12 20:35.
 - Restyled as a Mega Evolution card
 - HP: 120 → 100
 - Type: Lightning → Fairy
-- Attack Electro Ball: cost: {L} → {Y}
-- Attack Nature Dive: name: Nature Dive → Discharge; cost: {L}{L}{C} → {Y}{L}{C}; damage: 100+ → 80; text: “If your opponent’s Active Pokémon is an Ultra Beast, this attack does 100 more damage, and discard 2 Energy from this Pokémon.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Paralyzed.”
+- Attack Electro Ball: cost: {L} → {C}
+- Attack Nature Dive: name: Nature Dive → Discharge; cost: {L}{L}{C} → {Y}{L}; damage: 100+ → 70; text: “If your opponent’s Active Pokémon is an Ultra Beast, this attack does 100 more damage, and discard 2 Energy from this Pokémon.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Paralyzed.”
 
 ## Tapu Lele (sm8-150)
 
 - Restyled as a Mega Evolution card
 - HP: 110 → 90
+- Type: Fairy → Fairy / Psychic
 - Ability removed: Charmed Charm: “Whenever you attach a Pokémon Tool card that has "Fairy Charm" in its name from your hand to this Pokémon during your turn, you may leave your opponent’s Active Pokémon Confused.”
-- Attack Magical Shot: cost: {Y}{C}{C} → {Y}{C}
-- Attack added: {Y}{P}{C} Psyshock 90+: “If your opponent’s Active Pokémon is weak to {P}, this attack does 50 more damage.”
+- Attack Magical Shot: cost: {Y}{C}{C} → {C}; damage: 70 → 40
+- Attack added: {Y}{P} Psyshock 90+: “If your opponent’s Active Pokémon is weak to {P}, this attack does 50 more damage.”
 
 ## Tapu Bulu (sm8-37)
 
 - Restyled as a Mega Evolution card
 - HP: 130 → 110
-- Type: Grass → Fairy
-- Attack Wild Tackle: name: Wild Tackle → Horn Leech; cost: {G}{G}{C} → {Y}{G}{C}; damage: 120 → 80; text: “Flip a coin. If tails, this Pokémon does 30 damage to itself.” → “Heal 30 damage from this Pokémon.”
+- Type: Grass → Fairy / Grass
+- Attack Heavy Punch: cost: {G}{C} → {C}
+- Attack Wild Tackle: name: Wild Tackle → Horn Leech; cost: {G}{G}{C} → {Y}{G}; damage: 120 → 80; text: “Flip a coin. If tails, this Pokémon does 30 damage to itself.” → “Heal 30 damage from this Pokémon.”
 - Resistance: none → Fighting -30
 
 ## Gardevoir (xy7-54)
 
 - Restyled as a Mega Evolution card
-- Attack Telekinesis: cost: {C}{C}{C} → {Y}{P}{C}; text: “This attack does 50 damage to 1 of your opponent’s Pokémon. This attack’s damage isn’t affected by Weakness or Resistance.” → “This attack does 50 damage to 1 of your opponent’s Pokémon. Move an Energy from that Pokémon to another of their Pokémon. This attack’s damage isn’t affected by Weakness or Resistance.”
+- Attack Telekinesis: cost: {C}{C}{C} → {Y}{P}; text: “This attack does 50 damage to 1 of your opponent’s Pokémon. This attack’s damage isn’t affected by Weakness or Resistance.” → “This attack does 70 damage to 1 of your opponent’s Pokémon. Move an Energy from that Pokémon to another of their Pokémon. This attack’s damage isn’t affected by Weakness or Resistance.”
 
 ## Mewtwo (sv03.5-150)
 
@@ -2910,9 +2930,8 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Kyogre ex (svp-178)
 
 - HP: 230 → 140
-- Ability added: Drizzle: “As long as this Pokémon is in play, Pokémon that have {W} or {L} Energy attached to them do 20 more damage with their attacks. Pokémon that have a {R} Weakness have no Weakness.”
-- Attack Winding Waves: cost: {W}{C}{C} → {W}{W}{C}
-- Attack Tidal Surge: name: Tidal Surge → Origin Pulse; cost: {W}{W}{C}{C} → {W}{W}{W}{C}; damage: 230 → 130
+- Attack Winding Waves: name: Winding Waves → PLACEHOLDER; cost: {W}{C}{C} → {W}{W}{C}; damage: 80 → 10; text: “You may switch out your opponent’s Active Pokémon to the Bench. (Your opponent chooses the new Active Pokémon.)” → none
+- Attack Tidal Surge: name: Tidal Surge → PLACEHOLDER; cost: {W}{W}{C}{C} → {W}{W}{W}{C}; damage: 230 → 50; text: “Discard 2 Energy from this Pokémon.” → none
 - Weakness: none → Lightning ×2
 - Resistance: none → Metal -30
 
@@ -2929,7 +2948,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Rayquaza V (swsh12.5-100)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 210 → 140
 - Ability added: Air Lock: “As long as this Pokémon is in play, Pokémon with the Drizzle or Drought Ability have no Abilities.”
 - Attack Dragon Pulse: damage: 40 → 50
@@ -2946,7 +2965,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Origin Forme Dialga V (swsh10-113)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 150
 - Attack Metal Coating: name: Metal Coating → Time Sickness; cost: {C} → {M}{M}; text: “Attach up to 2 Metal Energy cards from your discard pile to this Pokémon.” → “If your opponent’s Active Pokémon is a Basic Pokémon, put 1 damage counter on it during Pokémon Checkup. If your opponent’s Active Pokémon is an Evolution Pokémon, put 2 damage counters on it during Pokémon Checkup. This effect lasts until your opponent’s Active Pokémon is switched out.”
 - Attack Temporal Rupture: name: Temporal Rupture → Temporal Freeze; cost: {M}{M}{M}{C} → {M}{M}{M}{C}{C}; damage: 180 → 70; text: none → “Neither player can attack or retreat during their next turn. Trainer cards and Abilities can’t affect either Active Pokémon.”
@@ -2958,14 +2977,14 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Origin Forme Palkia V (swsh10-039)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 140
 - Attack Rule the Region: name: Rule the Region → Disruption; cost: {W} → {W}{W}; text: “Search your deck for a Stadium card, reveal it, and put it into your hand. Then, shuffle your deck.” → “Each player shuffles 2 cards from their hand into their deck. Then, each player draws 2 cards.”
 - Attack Hydro Break: name: Hydro Break → Spacial Rend; cost: {W}{W}{C} → {W}{W}{W}{C}; damage: 200 → none; text: “During your next turn, this Pokémon can’t attack.” → “Switch your opponent’s Active Pokémon with one of their Benched Pokémon. Move all cards attached from that Pokémon to the new Active Pokémon.”
 
 ## Giratina V (swsh11-130)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 150
 - Attack Abyss Seeking: name: Abyss Seeking → Shadow Claw; cost: {C} → {P}{C}; damage: none → 50; text: “Look at the top 4 cards of your deck and put 2 of them into your hand. Put the other cards in the Lost Zone.” → none
 - Attack Shred: name: Shred → Alpha Rage; cost: {G}{P}{C} → {P}{W}{M}{C}; damage: 160 → none; text: “This attack’s damage isn’t affected by any effects on your opponent’s Active Pokémon.” → “Choose 1 of your opponent’s Pokémon. That Pokémon attacks 1 of your opponent’s other Pokémon. This Pokémon can’t attack during your next turn.”
@@ -2978,13 +2997,12 @@ Changes from each printed card, 2026-11-12 20:35.
 - Ability Dimension Breach: text: “When you play this Pokémon from your hand onto your Bench during your turn, you may discard a Special Energy from your opponent’s Active Pokémon.” → “As long as this Pokémon is in play, all Pokémon have no Retreat Cost.”
 - Attack Fade to Black: cost: {P}{C}{C} → {P}{D}{C}; damage: 70 → 80
 - Attack added: {P} Giratina Punch 30
-- Resistance: Fighting -20 → Fighting -30
 
 ## Zekrom ex (sv10.5b-034)
 
 - HP: 230 → 140
 - Ability added: Teravolt: “This Pokémon’s attacks are not affected by Abilities or Resistance.”
-- Attack Voltage Burst: name: Voltage Burst → Bolt Strike; cost: {L}{L}{C} → {L}{L}{C}{C}; damage: 130+ → 130; text: “This attack does 50 more damage for each Prize card your opponent has taken. This Pokémon also does 30 damage to itself.” → “Your opponents Active Pokémon is now Paralyzed. Discard two Energy from this Pokémon.”
+- Attack Voltage Burst: name: Voltage Burst → Bolt Strike; cost: {L}{L}{C} → {L}{L}{C}{C}; damage: 130+ → 150; text: “This attack does 50 more damage for each Prize card your opponent has taken. This Pokémon also does 30 damage to itself.” → “Your opponents Active Pokémon is now Paralyzed. Discard 2 Energy from this Pokémon.”
 
 ## Zekrom (xy6-64)
 
@@ -2996,7 +3014,10 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Reshiram ex (sv09-030)
 
 - HP: 220 → 140
+- Ability added: Turboblaze: “This Pokémon’s attacks are not affected by Abilities or Resistance.”
 - Attack Scorching Fire: name: Scorching Fire → Blue Flare; cost: {R}{R}{C} → {R}{R}{R}{C}; damage: 200 → 150; text: “Discard an Energy from this Pokémon.” → “Your opponent’s Active Pokémon is now Burned. This Pokémon cant attack during your next turn.”
+- Weakness: Water ×2 → Fighting ×2
+- Resistance: none → Lightning -30
 
 ## Reshiram (xy6-63)
 
@@ -3013,34 +3034,38 @@ Changes from each printed card, 2026-11-12 20:35.
 - HP: 130 → 110
 - Attack Damage Rush: damage: 20 → 20×
 - Attack Cold Fire: name: Cold Fire → Freezing Fire; text: “Flip a coin. If heads, this attack does 40 more damage.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Burned. If tails, your opponent’s Active Pokémon is now Paralyzed.”
+- Resistance: none → Water -30
 
 ## Black Kyurem (bw7-100)
 
 - Restyled as a Mega Evolution card
 - HP: 130 → 110
 - Attack Dual Claw: name: Dual Claw → Dual Chop; damage: 20 → 30×; text: “Flip 2 coins. This attack does 20 damage times the number of heads.” → “Flip 2 coins. This attack does 30 damage times the number of heads.”
-- Attack Flash Freeze: damage: 100 → 150; text: “Discard an Energy attached to this Pokémon.” → “Discard an Energy from this Pokémon.”
+- Attack Flash Freeze: cost: {W}{L}{C}{C} → {L}{W}{C}{C}; damage: 100 → 150; text: “Discard an Energy attached to this Pokémon.” → “Discard an Energy from this Pokémon.”
+- Resistance: none → Water -30
 
 ## White Kyurem (xy10-21)
 
 - Restyled as a Mega Evolution card
 - HP: 130 → 110
-- Attack Burning Icicles: text: “If this Pokémon has any Fire Energy attached to it, this attack does 20 damage to 2 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “If this Pokémon has any {F} Energy attached to it, this attack does 20 damage to 2 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
-- Attack Blizzard Burn: name: Blizzard Burn → Fusion Flare
+- Attack Burning Icicles: text: “If this Pokémon has any Fire Energy attached to it, this attack does 20 damage to 2 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “Your opponent’s Active Pokémon is now Burned.”
+- Attack Blizzard Burn: name: Blizzard Burn → Fusion Flare; text: “This Pokémon can’t attack during your next turn.” → “If this Pokémon has any {R} Energy attached, this attack does 20 damage to each of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
 - Resistance: none → Grass -30
 
 ## Black Kyurem (xyp-XY160)
 
 - Restyled as a Mega Evolution card
 - HP: 130 → 110
-- Attack Frosty Thunder: name: Frosty Thunder → Fusion Bolt; text: “If this Pokémon has any Lightning Energy attached to it, this attack does 20 damage to each of your opponent’s Benched Pokémon. (Don’t apply weakness and Resistance for Benched Pokémon.)” → “If this Pokémon has any {L} Energy attached to it, this attack does 20 damage to each of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Attack Frosty Thunder: name: Frosty Thunder → Fusion Bolt; text: “If this Pokémon has any Lightning Energy attached to it, this attack does 20 damage to each of your opponent’s Benched Pokémon. (Don’t apply weakness and Resistance for Benched Pokémon.)” → “If this Pokémon has any {L} Energy attached to it, your opponent’s Active Pokémon is now Paralyzed.”
 - Resistance: none → Grass -30
 
 ## Kyurem (bwp-BW44)
 
 - Restyled as a Mega Evolution card
 - HP: 130 → 110
-- Attack Outrage: damage: 20 → 20+
+- Attack Outrage: name: Outrage → Call Forth Cold; cost: {C}{C} → {C}; damage: 20 → none; text: “Does 10 more damage for each damage counter on this Pokémon.” → “Search your deck for a {W} Energy card and put it into your hand. Then, shuffle your deck.”
+- Attack Glaciate: cost: {W}{W}{C} → {W}{W}
+- Resistance: none → Lightning -30
 
 ## Lunala (sm12-102)
 
@@ -3111,7 +3136,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Arceus V (swsh9-122)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 140
 - Ability added: Multitype: “This Pokémon’s type changes based on the most recently attached Energy.”
 - Attack Power Edge: cost: {C}{C}{C} → {C}{C}{C}{C}; damage: 130 → 110
@@ -3209,19 +3234,19 @@ Changes from each printed card, 2026-11-12 20:35.
 - Type: Fairy → Grass
 - Attack Fly Around: name: Fly Around → Sting; cost: {Y} → {G}; text: “If any damage is done to this Pokémon by attacks during your opponent’s next turn, flip a coin. If heads, prevent that damage.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Poisoned.”
 - Weakness: Metal ×2 → Darkness ×2
-- Resistance: Darkness -20 → Fighting -20
+- Resistance: Darkness -30 → Fighting -30
 
 ## Mega Rayquaza ex (me06-084)
 
-- HP: 280 → 180
+- HP: 280 → 170
 - Type: Colorless → Dragon
 - Stage: Basic → Mega
 - Evolves from: none → Rayquaza
 - Mega Evolution rule: added
 - Ability removed: Ruler’s Roar: “Once during your turn, when you play this Pokémon from your hand onto your Bench, you may use this Ability. Look at the top 4 cards of your deck and attach a Basic Energy card you find there to this Pokémon. Shuffle the other cards and put them on the bottom of your deck.”
-- Attack Storm Emerald: name: Storm Emerald → Meteor Shower; cost: {R}{L}{C} → {R}{L}; damage: 50× → none; text: “This attack does 50 damage for each <span class="energy-symbol Fire" title="Fire">Fire</span> Energy and each <span class="energy-symbol Lightning" title="Lightning">Lightning</span> Energy attached to all of your Pokémon.” → “This attack does 30 damage to each of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
-- Attack added: {R}{L}{C}{C} Dragon Ascent 170: “During your opponent’s next turn, this Pokémon takes 50 more damage from attacks.”
-- Attack added: {R}{W}{L}{G}{C} V-Create 180
+- Attack Storm Emerald: name: Storm Emerald → Meteor Shower; cost: {R}{L}{C} → {R}{L}; damage: 50× → none; text: “This attack does 50 damage for each {R} Energy and each {L} Energy attached to all of your Pokémon.” → “This attack does 30 damage to each of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Attack added: {R}{L}{C} Dragon Breath 100: “Flip a coin. If heads, attach an Energy card from your discard pile to this Pokémon.”
+- Attack added: {R}{R}{L}{L}{C} Dragon Ascent 210: “This Pokémon takes 50 more damage during its next turn.”
 - Weakness: Lightning ×2 → Dragon ×2
 - Illustrator: “takuyoa” → none
 
@@ -3232,7 +3257,7 @@ Changes from each printed card, 2026-11-12 20:35.
 - Stage: Basic → Mega
 - Evolves from: none → Golisopod
 - Mega Evolution rule: added
-- Attack Finishing Blow: name: Finishing Blow → First Impression; damage: 60+ → 140; text: “If your opponent’s Active Pokémon already has any damage counters on it, this attack does 160 more damage.” → “You can use this attack only if this Pokémon moved into your Active Spot this turn.”
+- Attack Finishing Blow: name: Finishing Blow → First Impression; damage: 60+ → 140; text: “If your opponent’s Active Pokémon already has any damage counters on it, this attack does 160 more damage.” → “You can use this attack only if this Pokémon moved into your Active Spot this turn, or if your Active Pokémon was Knocked Out by damage from an attack during your opponent’s last turn.”
 - Attack Quadruple Hold: cost: {C}{C}{C} → {G}{C}{C}; damage: 160 → 100
 - Resistance: none → Dragon -30
 - Illustrator: “5ban Graphics” → none
@@ -3241,8 +3266,8 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - HP: 320 → 170
 - Type: Darkness → Darkness / Psychic
-- Stage: Basic → Stage 1
-- Evolves from: none → Inkay
+- Stage: Basic → Mega
+- Evolves from: none → Malamar
 - Mega Evolution rule: added
 - Attack Psychic Marionette: damage: 70× → 30×; text: “This attack does 70 damage for each of your opponent’s Benched Pokémon.” → “This attack does 30 damage for each of your opponent’s Benched Pokémon.”
 - Attack Eerie Wave: damage: 200 → 120; text: “Your opponent’s Active Pokémon is now Confused.” → “Your opponent’s Active Pokémon is now Asleep.”
@@ -3261,7 +3286,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Malamar V (swsh2-121)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 210 → 140
 - Stage: Basic → Stage 1
 - Evolves from: none → Inkay
@@ -3269,7 +3294,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Golurk V (swsh7-70)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 150
 - Stage: Basic → Stage 1
 - Evolves from: none → Golett
@@ -3305,6 +3330,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Professor Elm’s Lecture (sm8-188)
 
 - Restyled as a Scarlet & Violet Trainer
+- Text: “Search your deck for up to 3 Pokémon with 60 HP or less, reveal them, and put them into your hand. Then, shuffle your deck.” → “Search your deck for up to 3 Pokémon with 60 HP or less and put them onto your Bench. Then, shuffle your deck.”
 
 ## Shrine of Punishment (sm7-143)
 
@@ -3340,7 +3366,7 @@ Changes from each printed card, 2026-11-12 20:35.
 
 ## Gyarados V (swsh7-28)
 
-- Restyled as a Scarlet & Violet ex card
+- Kept as printed (Pokémon V)
 - HP: 220 → 150
 - Stage: Basic → Stage 1
 - Evolves from: none → Magikarp
@@ -3355,6 +3381,7 @@ Changes from each printed card, 2026-11-12 20:35.
 - Restyled as a Mega Evolution card
 - Attack Quick Dive: name: Quick Dive → Crunch; cost: {C}{C} → {F}{C}; damage: none → 70; text: “This attack does 50 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “Discard a Special Energy attached to your opponent’s Active Pokémon.”
 - Attack Royal Blades: name: Royal Blades → Dragon Dive; cost: {F}{C}{C} → {G}{F}{C}; damage: 100 → 120+; text: “If you played Cynthia from your hand during this turn, this attack does 100 more damage.” → “Flip a coin. If heads, this attack does 20 more damage. if tails, discard 1 Energy from this Pokémon.”
+- Resistance: none → Lightning -30
 
 ## Genesect (bwp-BW99)
 
@@ -3369,6 +3396,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Broken Time-Space (pl1-104)
 
 - Restyled as a Scarlet & Violet Trainer
+- Text: “Each player may evolve a Pokémon that he or she just played or evolved during that turn.” → “[Placeholder]”
 
 ## Peonia (swsh6-149)
 
@@ -3404,14 +3432,15 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Restyled as a Mega Evolution card
 - Ability added: Trickster: “Once during your turn, if this Pokémon is in the Active Spot, you may move the Pokémon Tool attached to this Pokémon to your opponent’s Active Pokémon. If that Pokémon already has a Pokémon Tool attached to it, discard that Pokémon Tool and attach the moved Pokémon Tool to it instead.”
-- Attack Sneaky Pocket: text: “Put a card from your hand in the Lost Zone. If you do, draw 3 cards.” → “Put a card from your hand in the discard pile. If you do, your opponent discards a card from their hand.”
+- Attack Sneaky Pocket: text: “Put a card from your hand in the Lost Zone. If you do, draw 3 cards.” → “Put a card from your discard pile into your hand.”
 - Attack removed: {C}{C} Lost March 20×: “This attack does 20 damage for each of your Pokémon, except ◇ (Prism Star) Pokémon, in the Lost Zone.”
+- Flavour text: “This nuisance sneaks into people’s homes, where it hides important things and scatters cotton all over the place.” → “This nuisance is known to sneak into people’s homes, where it hides important things and scatters cotton all over the place.”
 
 ## Sableye (sv04.5-184)
 
 - Type: Darkness → Darkness / Psychic
 - Ability added: Trickster: “Once during your turn, if this Pokémon is in the Active Spot, you may move the Pokémon Tool attached to this Pokémon to your opponent’s Active Pokémon. If that Pokémon already has a Pokémon Tool attached to it, discard that Pokémon Tool and attach the moved Pokémon Tool to it instead.”
-- Attack Night Eyes: cost: {C} → {D}
+- Attack Night Eyes: cost: {C} → {D}; text: “Your opponent’s Active Pokémon is now Asleep.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Asleep.”
 - Attack removed: {D} Unseen Claw 20+: “If your opponent’s Active Pokémon is affected by a Special Condition, this attack does 70 more damage.”
 - Weakness: Grass ×2 → Fairy ×2
 - Resistance: none → Fighting -30
@@ -3420,19 +3449,30 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Type: Darkness → Darkness / Psychic
 - Ability added: Trickster: “Once during your turn, if this Pokémon is in the Active Spot, you may move the Pokémon Tool attached to this Pokémon to your opponent’s Active Pokémon. If that Pokémon already has a Pokémon Tool attached to it, discard that Pokémon Tool and attach the moved Pokémon Tool to it instead.”
-- Attack Night Eyes: cost: {C} → {D}
+- Attack Night Eyes: cost: {C} → {D}; text: “Your opponent’s Active Pokémon is now Asleep.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Asleep.”
 - Attack removed: {D} Unseen Claw 20+: “If your opponent’s Active Pokémon is affected by a Special Condition, this attack does 70 more damage.”
+- Weakness: Grass ×2 → Fairy ×2
+- Resistance: none → Fighting -30
 
 ## Steven’s Resolve (sm7-145)
 
 - Restyled as a Scarlet & Violet Trainer
 - Text: “Search your deck for up to 3 cards and put them into your hand. Then, shuffle your deck. Your turn ends.” → “Flip 2 coins. For each heads, shuffle a card from your discard pile back into your deck.”
 
+## Scizor (sv04.5-191)
+
+- Type: Metal → Grass
+- Ability added: Exoskeleton: “This Pokémon takes 30 less damage from attacks (after applying Weakness and Resistance).”
+- Attack Punishing Scissors: name: Punishing Scissors → Special Blow; cost: {M} → {G}{G}; damage: 10+ → 70+; text: “This attack does 50 more damage for each of your opponent’s Pokémon in play that has an Ability.” → “If your opponent’s Active Pokémon has any Special Energy attached to it, this attack does 40 more damage.”
+- Attack removed: {M}{M} Cut 70
+- Resistance: Grass -30 → Psychic -30
+
 ## Genesect ex (sv10.5b-067)
 
 - HP: 220 → 150
+- Type: Metal → Metal / Grass
 - Ability Metallic Signal: name: Metallic Signal → Drive Change; text: “Once during your turn, you may search your deck for up to 2 Evolution {M} Pokémon, reveal them, and put them into your hand. Then, shuffle your deck.” → “Once during your turn (before your attack), you may put a Pokémon Tool card attached to this Pokémon into your hand.”
-- Attack Protect Charge: name: Protect Charge → Rapid Blaster; cost: {M}{M}{C} → {M}{M}{M}; damage: 150 → 100+; text: “During your opponent’s next turn, this Pokémon takes 30 less damage from attacks (after applying Weakness and Resistance).” → “Discard as many Metal Energy attached to this Pokémon as you like. This attack does 20 more damage for each Energy card discarded in this way.”
+- Attack Protect Charge: name: Protect Charge → Rapid Blaster; cost: {M}{M}{C} → {M}{G}{C}; damage: 150 → 100+; text: “During your opponent’s next turn, this Pokémon takes 30 less damage from attacks (after applying Weakness and Resistance).” → “Discard as many Energy attached to this Pokémon as you like. This attack does 20 more damage for each Energy card discarded in this way.”
 
 ## Hatenna (swsh4.5sv-SV054)
 
@@ -3453,6 +3493,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Dreepy (swsh4.5sv-SV060)
 
 - Restyled as a Mega Evolution card
+- HP: 60 → 70
 - Type: Psychic → Dragon
 - Attack Quick Attack: name: Quick Attack → Petty Grudge; text: “Flip a coin. If heads, this attack does 10 more damage.” → none
 - Attack added: {R}{P} Bite 40
@@ -3460,6 +3501,8 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Drakloak (swsh4.5sv-SV061)
 
 - Restyled as a Mega Evolution card
+- HP: 90 → 100
+- Type: Psychic → Dragon
 - Ability added: Recon Directive: “Once during your turn, you may look at the top 2 cards of your deck and put 1 of them into your hand. Put the other card on the bottom of your deck.”
 - Attack Summon: name: Summon → Dragon Headbutt; cost: {C} → {R}{P}; damage: none → 70; text: “Search your deck for a Dreepy and put it onto your Bench. Then, shuffle your deck.” → none
 - Attack removed: {P}{P} Bite 40
@@ -3494,12 +3537,16 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Inkay (sma-SV17)
 
 - Restyled as a Mega Evolution card
+- Type: Psychic → Darkness
+- Attack Hypnosis: cost: {P} → {D}
+- Resistance: none → Fighting -30
 
 ## Malamar (sma-SV18)
 
 - Restyled as a Mega Evolution card
 - HP: 90 → 110
 - Type: Psychic → Darkness
+- Ability Psychic Recharge: name: Psychic Recharge → Recharge; text: “Once during your turn (before your attack), you may attach a Psychic Energy card from your discard pile to 1 of your Benched Pokémon.” → “Once during your turn (before your attack), you may attach a {D} Energy card from your discard pile to 1 of your Benched Pokémon.”
 - Attack Psychic Sphere: name: Psychic Sphere → Perplex; cost: {P}{P}{C} → {D}; damage: 60 → none; text: none → “Your opponent’s Active Pokémon is now Confused.”
 - Attack added: {D} Brain Crush 100: “If your opponent’s Active Pokémon isn’t Confused, this attack does nothing.”
 - Weakness: Psychic ×2 → Grass ×2
@@ -3520,6 +3567,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Magnemite (sma-SV27)
 
 - Restyled as a Mega Evolution card
+- Attack Searching Magnet: text: “Search your deck for up to 3 Metal Energy cards, reveal them, and put them into your hand. Then, shuffle your deck.” → “Search your deck for up to 2 {M} Energy cards, reveal them, and put them into your hand. Then, shuffle your deck.”
 
 ## Magneton (sma-SV28)
 
@@ -3582,7 +3630,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Paldean Tauros (sv08-018)
 
 - HP: 130 → 110
-- Type: Fire → Fire / Fighting
+- Type: Fire → Fighting / Fire
 - Attack Spirited Tackle: text: “If your opponent’s Active Pokémon is a Stage 1 Pokémon, this attack does 90 more damage.” → “If your opponent’s Active Pokémon is an Evolution Pokémon, this attack does 30 more damage.”
 - Weakness: Water ×2 → Fighting ×2
 - Resistance: none → Darkness -30
@@ -3590,8 +3638,8 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Paldean Tauros (sv08-039)
 
 - HP: 130 → 100
-- Type: Water → Water / Fighting
-- Attack Upthrusting Horns: text: “You may put 2 Energy attached to your opponent’s Active Stage 2 Pokémon into their hand.” → “You may put 2 Energy attached to your opponent’s Active Pokémon into their hand.”
+- Type: Water → Fighting / Water
+- Attack Upthrusting Horns: text: “You may put 2 Energy attached to your opponent’s Active Stage 2 Pokémon into their hand.” → “You may put an Energy attached to your opponent’s Active Pokémon into their hand.”
 - Attack Jet Headbutt: cost: {W}{W}{C} → {W}{C}{C}; text: none → “If this Pokémon has any {F} Energy attached, discard a random card from your opponent’s hand.”
 - Resistance: none → Darkness -30
 
@@ -3605,11 +3653,13 @@ Changes from each printed card, 2026-11-12 20:35.
 
 - Restyled as a Scarlet & Violet Trainer
 - Text: “The Genesect-EX this card is attached to can also use the attack on this card. (You still need the necessary Energy to use this attack.)” → “The Genesect this card is attached to can also use the attack on this card. (You still need the necessary Energy to use this attack.)”
+- Attack G Scope: cost: {G}{G}{C} → {M}{G}{C}
 
 ## G Booster (bw10-92)
 
 - Restyled as a Scarlet & Violet Trainer
-- Attack G Booster: cost: {G}{G}{C} → {G}{G}{C}{C}; text: “Discard 2 Energy attached to this Pokémon. This attack’s damage isn’t affected by any effects on the Defending Pokémon.” → “Discard 3 Energy attached to this Pokémon. This attack’s damage isn’t affected by any effects on the Defending Pokémon.”
+- Text: “The Genesect-EX this card is attached to can also use the attack on this card. (You still need the necessary Energy to use this attack.)” → “The Genesect this card is attached to can also use the attack on this card. (You still need the necessary Energy to use this attack.)”
+- Attack G Booster: cost: {G}{G}{C} → {M}{G}{C}{C}; text: “Discard 2 Energy attached to this Pokémon. This attack’s damage isn’t affected by any effects on the Defending Pokémon.” → “Discard 3 Energy attached to this Pokémon. This attack’s damage isn’t affected by any effects on the Defending Pokémon.”
 
 ## Crystal Wall (bw7-139)
 
@@ -3619,7 +3669,7 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Crystal Edge (bw7-138)
 
 - Restyled as a Scarlet & Violet Trainer
-- Text: “If this card is attached to White Kyurem-EX, each of its attacks does 50 more damage to the Active Pokémon (before applying Weakness and Resistance).” → “If this card is attached to White Kyurem, each of its attacks do 50 more damage to the Active Pokémon (before applying Weakness and Resistance).”
+- Text: “If this card is attached to White Kyurem-EX, each of its attacks does 50 more damage to the Active Pokémon (before applying Weakness and Resistance).” → “If this card is attached to White Kyurem, each of its attacks do 40 more damage to the Active Pokémon (before applying Weakness and Resistance).”
 
 ## Rock Guard (bw9-108)
 
@@ -3669,11 +3719,2296 @@ Changes from each printed card, 2026-11-12 20:35.
 ## Bronzong (xy10-61)
 
 - Restyled as a Mega Evolution card
+- HP: 100 → 90
 - Ability Metal Fortress: name: Metal Fortress → Metal Links; text: “Prevent all effects of your opponent’s attacks, including damage, done to your Benched Pokémon.” → “Once during your turn (before your attack), you may attach a {M} Energy card from your discard pile to 1 of your Benched Pokémon.”
+- Attack Guard Press: damage: 60 → 50
 
 ## Bronzor (xy4-60)
 
 - Restyled as a Mega Evolution card
+
+## Reshiram (bw4-21)
+
+- Restyled as a Mega Evolution card
+- HP: 130 → 110
+
+## Zekrom (bw4-50)
+
+- Restyled as a Mega Evolution card
+- HP: 130 → 110
+
+## Kyurem (bw3-34)
+
+- Restyled as a Mega Evolution card
+- HP: 130 → 110
+- Attack Outrage: name: Outrage → Call Forth Cold; cost: {C}{C} → {C}; damage: 20 → none; text: “Does 10 more damage for each damage counter on this Pokémon.” → “Search your deck for a {W} Energy card and put it into your hand. Then, shuffle your deck.”
+- Attack Glaciate: cost: {W}{W}{C} → {W}{W}
+- Resistance: none → Lightning -30
+
+## Tinkatink (sv04-082)
+
+- Type: Psychic → Fairy
+- Attack Mountain Scrounging: cost: {P} → {Y}
+- Attack Mumble: cost: {P} → {Y}
+- Weakness: Metal ×2 → Fire ×2
+- Resistance: none → Psychic -30
+
+## Tinkatuff (sv02-104)
+
+- Type: Psychic → Fairy
+- Attack Play Rough: cost: {C}{C} → {Y}{C}
+- Attack Pulverizing Press: cost: {P}{C}{C} → {Y}{M}{C}
+- Weakness: Metal ×2 → Fire ×2
+- Resistance: none → Psychic -30
+
+## Tinkaton (sv04-085)
+
+- HP: 130 → 140
+- Type: Psychic → Fairy
+- Attack Crushing Blow: cost: {P} → {Y}
+- Attack Alloyed Hammer: cost: {P} → {Y}{C}; damage: 60+ → 90+; text: “If this Pokémon has any {M} Energy attached, this attack does 120 more damage.” → “If this Pokémon has any {M} Energy attached, this attack does 40 more damage.”
+- Weakness: Metal ×2 → Fire ×2
+- Resistance: none → Psychic -30
+
+## Lopunny (me01-108)
+
+- Ability added: Bunny Business: “Once during your turn, you may search your deck for an Item card that has the word "Ball" in its name. Then, shuffle your deck.”
+- Attack Dashing Kick: name: Dashing Kick → True Love Strike; cost: {C} → {C}{C}{C}; damage: none → 90+; text: “This attack does 50 damage to 1 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This attack does 20 more damage for each {Y} Energy attached to this Pokémon”
+- Attack removed: {C}{C} Spiral Kick 60
+
+## Mega Lopunny ex (me02-084)
+
+- HP: 330 → 170
+- Stage: Stage 1 → Mega
+- Evolves from: Buneary → Lopunny
+- Attack Gale Thrust: name: Gale Thrust → Scissor Kick; cost: {C} → {C}{C}; damage: 60+ → 30+; text: “If this Pokémon moved from your Bench to the Active Spot this turn, this attack does 170 more damage.” → “Flip 2 coins. For each heads, this attack does 30 more damage.”
+- Attack Spiky Hopper: name: Spiky Hopper → Frustration; cost: {C}{C} → {C}{C}{C}; damage: 160 → 90+; text: “This attack’s damage isn’t affected by any effects on your opponent’s Active Pokémon.” → “This attack does 50 more damage if this Pokémon has any damage counters on it.”
+
+## Meowscarada ex (sv02-015)
+
+- HP: 310 → 160
+- Attack Scratching Nails: cost: {C}{C} → {G}{C}; damage: 100+ → 50+; text: “If your opponent’s Active Pokémon already has any damage counters on it, this attack does 120 more damage.” → “If your opponent’s Active Pokémon already has any damage counters on it, this attack does 70 more damage.”
+- Resistance: none → Water -30
+
+## Meowscarada (sv09-018)
+
+- HP: 160 → 120
+- Attack Rising Bloom: cost: {C}{C} → {G}{C}; text: “If your opponent’s Active Pokémon is a Pokémon ex, this attack does 90 more damage.” → “If your opponent’s Active Pokémon is a Pokémon ex, this attack does 60 more damage.”
+- Resistance: none → Water -30
+
+## Sprigatito (sv02-013)
+
+- Attack Dig Claws: name: Dig Claws → Growth; cost: {C}{C} → {G}; damage: 30 → none; text: none → “Search your deck for an Evolution Pokémon and put it into your hand. Then, shuffle your deck.”
+- Attack added: {G}{C} Cat’s eye 30: “Look at the top 3 cards of your deck.”
+- Resistance: none → Water -30
+
+## Salazzle (me02.5-035)
+
+- Attack Sudden Scorching: name: Sudden Scorching → Alluring Flame; cost: {C}{C} → {R}{R}; damage: none → 30; text: “Your opponent discards a card from their hand. If this Pokémon evolved from Salandit during this turn, your opponent discards 2 more cards.” → “Flip a coin. If heads, your opponent’s Active Pokémon is Paralyzed. If this Pokémon evolved from Salandit during this turn, discard an Energy from your opponent’s Active Pokémon.”
+- Attack Flamethrower: name: Flamethrower → Scorching Kiss; cost: {R}{C}{C} → {R}{R}{C}; damage: 130 → 90; text: “Discard an Energy from this Pokémon.” → “Your opponent’s Active Pokémon is Burned.”
+- Resistance: none → Grass -30
+
+## Salandit (me03-015)
+
+- HP: 70 → 50
+- Attack Fire Claws: name: Fire Claws → Call for Backup; damage: 20 → none; text: none → “Search your deck for up to 2 Salandit cards and put them in your hand. Then, shuffle your deck.”
+- Attack added: {R}{R} Pack Tactics 30+: “This attack does 10 more damage for each Salandit on your Bench.”
+- Resistance: none → Grass -30
+
+## Noivern (me02.5-157)
+
+- Attack Agility: name: Agility → Night Swoop; cost: {C}{C} → {D}{C}; damage: 40 → 30; text: “Flip a coin. If heads, during your opponent’s next turn, prevent all damage from and effects of attacks done to this Pokémon.” → “Switch out your opponent’s Active Pokémon with one of their Benched Pokémon. Then switch this Pokémon with one of your Benched Pokémon”
+- Attack Enhanced Blade: name: Enhanced Blade → Boomburst; cost: {P}{D} → {P}{D}{C}{C}; damage: 70+ → 140; text: “If this Pokémon has a Pokémon Tool attached, this attack does 70 more damage.” → “Discard 2 Energy cards from this Pokémon”
+- Weakness: none → Dragon ×2
+- Retreat: 0 → 1
+
+## Noibat (me02.5-156)
+
+- Attack Knickknack Carrying: name: Knickknack Carrying → Echolocate
+- Attack Bite: name: Bite → Screech
+- Weakness: none → Dragon ×2
+
+## Primarina (me05-020)
+
+- HP: 150 → 140
+- Type: Water → Fairy
+- Attack Aqua Return: name: Aqua Return → Sparkling Aria; cost: {W}{C} → {W}{Y}{C}; text: “Shuffle this Pokémon and all attached cards into your deck.” → “Remove all Special Conditions from this Pokémon. If this Pokémon has no Special Condition, heal 20 damage from 1 of your Benched Pokémon.”
+- Resistance: none → Darkness -30
+
+## Popplio (sm8-64)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Fire -30
+
+## Brionne (sm8-66)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Fire -30
+
+## Alolan Rattata (sm3-81)
+
+- Restyled as a Mega Evolution card
+- Attack Focus Energy: cost: no cost → {C}; text: “During your next turn, this Pokémon’s Bite attack’s base damage is 60.” → “During your next turn, this Pokémon’s Bite attack’s base damage is 50.”
+
+## Mewtwo ex (30th-064)
+
+- HP: 230 → 150
+- 30th Celebration logo: taken off
+- Attack Photon Bullets: text: “This attack does 50 damage to each of your opponent’s Pokémon ex. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “If your opponent has no Benched Pokémon, this attack does 60 damage to your opponent’s Active Pokémon. Otherwise, this attack does 30 damage to your opponent’s Active Pokémon and 30 damage to 1 of your opponent’s Benched Pokémon.”
+- Attack Psychic Powers: damage: 230 → none; text: “During your next turn, this Pokémon can’t use attacks.” → “This attack does 60 damage to each of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+
+## Volcanion (me01-025)
+
+- Type: Fire → Fire / Water
+- Ability added: Water Absorb: “If your opponent’s Active Pokémon has any {W} Energy attached, prevent all damage done to this Pokémon by that Pokémon.”
+- Attack Singe: name: Singe → Scald; damage: none → 40; text: “Your opponent’s Active Pokémon is now Burned.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Burned.”
+- Attack Backfire: name: Backfire → Hydro Burn; cost: {R}{R}{C} → {R}{R}{W}{W}; damage: 130 → 150; text: “Put 2 {R} Energy attached to this Pokémon into your hand.” → “This Pokémon cant attack during your next turn.”
+
+## Mew ex (30th-066)
+
+- HP: 160 → 140
+- 30th Celebration logo: taken off
+
+## Eevee (sv03.5-133)
+
+- HP: 70 → 60
+- Attack Colorful Friends: text: “Search your deck for up to 3 Pokémon of different types, reveal them, and put them into your hand. Then, shuffle your deck.” → “Search your deck for a card that evolves from this Pokémon and put it onto this Pokémon to evolve it. Then, shuffle your deck.”
+
+## Flareon (sv03.5-136)
+
+- HP: 130 → 110
+- Ability added: Fire Shield: “As long as this Pokémon is in play, prevent all damage done to your Benched {R} Pokémon.”
+- Attack Fighting Blaze: damage: 90+ → 90; text: “If your opponent’s Active Pokémon is a Pokémon ex or Pokémon V, this attack does 90 more damage.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Burned.”
+- Resistance: none → Metal -30
+
+## Vaporeon (sv03.5-134)
+
+- Ability added: Water Shield: “As long as this Pokémon is in play, prevent all damage done to your Benched {W} Pokémon.”
+- Attack Fighting Whirlpool: name: Fighting Whirlpool → Water Pulse; damage: 90+ → 90; text: “If your opponent’s Active Pokémon is a Pokémon ex or Pokémon V, this attack does 90 more damage.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Confused.”
+- Resistance: none → Metal -30
+
+## Jolteon (sv03.5-135)
+
+- HP: 110 → 100
+- Ability added: Lightning Shield: “As long as this Pokémon is in play, prevent all damage done to your Benched {L} Pokémon.”
+- Attack Fighting Lightning: damage: 90+ → 90; text: “If your opponent’s Active Pokémon is a Pokémon ex or Pokémon V, this attack does 90 more damage.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Paralyzed.”
+- Resistance: none → Metal -30
+
+## Umbreon (sv03-130)
+
+- Ability added: Dark Shield: “As long as this Pokémon is in play, prevent all damage done to your Benched {D} Pokémon.”
+- Attack Pitch-Black Blade: damage: 140 → 100; text: “During your next turn, this Pokémon can’t attack.” → none
+- Weakness: Grass ×2 → Fighting ×2
+- Resistance: none → Psychic -30
+
+## Espeon (sv03-086)
+
+- Ability added: Psy Shield: “As long as this Pokémon is in play, prevent all damage done to your Benched {P} Pokémon.”
+- Attack Psy Bolt: damage: 60 → 90; text: “Flip a coin. If heads, your opponent’s Active Pokémon is now Paralyzed.” → none
+
+## Sylveon (sv08.5-040)
+
+- Type: Psychic → Fairy
+- Ability Safeguard: name: Safeguard → Fairy Shield; text: “Prevent all damage done to this Pokémon by attacks from your opponent’s Pokémon ex.” → “As long as this Pokémon is in play, prevent all damage done to your Benched {Y} Pokémon.”
+- Attack Magical Shot: cost: {P}{C}{C} → {Y}{C}{C}
+- Resistance: none → Darkness -30
+
+## Leafeon (sv06-011)
+
+- Ability added: Grass Shield: “As long as this Pokémon is in play, prevent all damage done to your Benched {G} Pokémon.”
+- Attack Leaflet Blessings: text: “Attach a Basic {G} Energy card from your hand to 1 of your Benched Pokémon. If you do, heal all damage from that Pokémon.” → “Attach a Basic {G} Energy card from your hand to 1 of your Benched Pokémon. If you do, heal 50 damage from that Pokémon.”
+- Resistance: none → Lightning -30
+
+## Glaceon (sv06-054)
+
+- HP: 120 → 110
+- Ability added: Ice Zone: “The Weakness of each of your opponent’s {N} Pokémon in play is now {W}. (Apply Weakness as ×2.)”
+- Weakness: Metal ×2 → Fire ×2
+- Resistance: none → Water -30
+
+## Bellsprout (sm10-13)
+
+- Restyled as a Mega Evolution card
+- Weakness: Fire ×2 → Psychic ×2
+- Resistance: none → Lightning -30
+
+## Weepinbell (sm10-14)
+
+- Restyled as a Mega Evolution card
+- Attack Burning Venom: name: Burning Venom → Venom; text: “Your opponent’s Active Pokémon is now Burned and Poisoned.” → “Your opponent’s Active Pokémon is Poisoned.”
+- Weakness: Fire ×2 → Psychic ×2
+- Resistance: none → Lightning -30
+
+## Victreebel (sm10-15)
+
+- Restyled as a Mega Evolution card
+- Ability added: Acid Trap: “Once during your turn (before your attack), you may discard a {G} Energy attached to this Pokémon. If you do, your opponent’s Active Pokémon is now Burned and Poisoned.”
+- Attack removed: {G} Reactive Poison 10+: “This attack does 60 more damage for each Special Condition affecting your opponent’s Active Pokémon.”
+- Weakness: Fire ×2 → Psychic ×2
+- Resistance: none → Lightning -30
+
+## Cynthia's Garchomp ex (me02.5-111)
+
+- Name: Cynthia’s Garchomp → Garchomp
+- HP: 330 → 180
+- Evolves from: Cynthia’s Gabite → Gabite
+- Trainer's medallion: taken off
+- Attack Corkscrew Dive: damage: 100 → 50
+- Attack Draconic Buster: name: Draconic Buster → Garchomp Kick; cost: {F}{F} → {F}{F}{C}{C}; damage: 260 → none; text: “Discard all Energy from this Pokémon.” → “This attack does 150 damage to one of your opponent’s Pokémon. (Don’t apply Weakness or Resistance for Benched Pokémon).”
+- Weakness: Grass ×2 → Dragon ×2
+- Resistance: none → Fire -30
+
+## Steven's Metagross ex (sv10-145)
+
+- Name: Steven’s Metagross → Metagross
+- HP: 340 → 180
+- Type: Metal → Metal / Psychic
+- Evolves from: Steven’s Metang → Metang
+- Trainer's medallion: taken off
+- Attack Metal Stomp: damage: 200 → 130
+- Attack added: {P} Confuse Ray 50: “Your opponent’s Active Pokémon is now Confused.”
+
+## Head Ringer Team Flare Hyper Gear (xy4-97)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Jamming Net Team Flare Hyper Gear (xy4-98)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Victini (bwp-BW32)
+
+- Restyled as a Mega Evolution card
+
+## Victini (sv10.5b-171)
+
+- Ability added: Victory Power: “Once during your turn, if this Pokémon has any {R} Energy attached, after you flip any coins for an attack, you may ignore all effects of those coin flips and begin flipping those coins again. You can’t use more than 1 Victory Star Ability each turn.”
+- Attack V-Force: name: V-Force → Stored Power; cost: {R}{R} → {R}{C}; damage: 120 → 50; text: “If you have 4 or fewer Benched Pokémon, this attack does nothing.” → “Move all Energy attached to this Pokémon to 1 of your Benched Pokémon.”
+- Resistance: none → Metal -30
+
+## Zekrom ex (sv10.5b-172)
+
+- HP: 230 → 140
+- Ability added: Teravolt: “This Pokémon’s attacks are not affected by Abilities or Resistance.”
+- Attack Voltage Burst: name: Voltage Burst → Bolt Strike; cost: {L}{L}{C} → {L}{L}{C}{C}; damage: 130+ → 150; text: “This attack does 50 more damage for each Prize card your opponent has taken. This Pokémon also does 30 damage to itself.” → “Your opponent’s Active Pokémon is now Paralyzed. Discard 2 Energy from this Pokémon.”
+
+## Reshiram ex (sv10.5w-173)
+
+- HP: 230 → 140
+- Ability added: Turboblaze: “This Pokémon’s attacks are not affected by Abilities or Resistance.”
+- Attack Slash: name: Slash → Fire Wing; cost: {C}{C} → {R}; damage: 50 → 40
+- Attack Blazing Burst: name: Blazing Burst → Blue Flare; cost: {R}{R}{C} → {R}{R}{R}{C}; damage: 130+ → 150; text: “This attack does 50 more damage for each Prize card your opponent has taken. Discard an Energy from this Pokémon.” → “Your opponent’s Active Pokémon is now Burned. This Pokémon cant use Blue Flare during your next turn.”
+- Weakness: Water ×2 → Fighting ×2
+- Resistance: none → Lightning -30
+
+## Regieleki V (swsh12-057)
+
+- Kept as printed (Pokémon V)
+- HP: 200 → 120
+- Attack Switching Bolt: damage: 30 → 50
+- Attack Lightning Wall: name: Lightning Wall → Rising Voltage; cost: {L}{C}{C} → {L}{L}{L}; text: “During your opponent’s next turn, this Pokémon takes 100 less damage from attacks (after applying Weakness and Resistance).” → “If this Pokémon has any Special Energy attached, your opponent’s Active Pokémon is now Paralyzed.”
+- Resistance: none → Metal -30
+- Retreat: 1 → 0
+
+## Black Belt's Training (sv09-144)
+
+- Text: “During this turn, attacks used by your Pokémon do 40 more damage to your opponent’s Active Pokémon ex (before applying Weakness and Resistance).” → “You can use this card only if you discard 3 other cards from your hand. / Search your deck for up to 2 {F} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.”
+
+## Brassius (sv03-187)
+
+- Text: “Count the cards in your hand, shuffle those cards into your deck, then draw that many cards plus 1.” → “Search your deck for a Supporter card, reveal it, and put it into your hand. Then, shuffle your deck.”
+
+## Corviknight V (swsh5-109)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 180
+- Stage: Basic → Stage 2
+- Evolves from: none → Corvisquire
+- Attack Clutch: name: Clutch → Defog; cost: {M} → {C}; damage: 30 → none; text: “During your opponent’s next turn, the Defending Pokémon can’t retreat.” → “Discard the Stadium in play.”
+- Attack Sky Hurricane: name: Sky Hurricane → Iron Head; cost: {M}{M}{C} → {M}{M}; damage: 190 → 80; text: “During your next turn, this Pokémon can’t use Sky Hurricane.” → “Flip 3 coins. If at least 2 of them are heads, your opponent’s Active Pokémon can’t attack during their next turn.”
+- Attack added: {M}{M}{M}{C} Brave Bird 160: “This Pokémon does 40 damage to itself.”
+
+## Giratina V (swshp-SWSH259)
+
+- Kept as printed (Pokémon V)
+- HP: 220 → 140
+- Attack Abyss Seeking: name: Abyss Seeking → Shadow Strike; cost: {C} → {P}{R}; text: “Look at the top 4 cards of your deck and put 2 of them into your hand. Put the other cards in the Lost Zone.” → “This attack does 40 damage to 2 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Attack Shred: name: Shred → Shadow Force; cost: {G}{P}{C} → {P}{R}{C}{C}; damage: 160 → none; text: “This attack’s damage isn’t affected by any effects on your opponent’s Active Pokémon.” → “During your opponent’s next turn, this Pokémon takes no damage and isn’t affected by any effects of Trainer cards or Abilities. At the end of your opponent’s next turn, this attack does 150 damage to their Active Pokémon. This Pokémon can’t use Shadow Force during your next turn. This Pokémon can’t retreat during your next turn.”
+- Weakness: none → Darkness ×2
+- Resistance: none → Water -30
+
+## Kyogre (ja-M6-080)
+
+- Set in English from the Japanese print M6-080 (カイオーガ): card text as me06-026 prints it
+- HP: 150 → 140
+- Made a Pokémon ex
+- Ability added: Drizzle: “As long as this Pokémon is in play, Pokémon that have {W} or {L} Energy attached to them do 20 more damage with their attacks. Pokémon that have a {R} Weakness have no Weakness. You cannot have more than one Drizzle Active at once.”
+- Attack Waterfall: name: Waterfall → Winding Waves; damage: 40 → 70
+- Attack Brutal Whirlpool: name: Brutal Whirlpool → Origin Pulse; cost: {W}{W}{C} → {W}{W}{C}{C}; damage: 100 → 150; text: “If a Stadium that has "Legendary" in its name is in play, this attack also does 50 damage to each of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “Discard 2 Energy from this Pokémon.”
+- Resistance: none → Metal -30
+
+## Groudon (sv04-199)
+
+- HP: 130 → 140
+- Made a Pokémon ex
+- Ability added: Drought: “As long as this Pokémon is in play, Pokémon that have {F} or {R} Energy attached to them do 20 more damage with their attacks. Pokémon that have a {W} Weakness have no Weakness. You cannot have more than one Drought Active at once.”
+- Attack Swelling Power: name: Swelling Power → Fire Punch; cost: {C} → {F}; damage: none → 40; text: “Attach a Basic {F} Energy card from your hand to 1 of your Pokémon.” → none
+- Attack Magma Purge: name: Magma Purge → Precipice Blades; cost: {F}{F}{C} → {F}{F}{F}{C}; damage: 60× → 160; text: “Discard up to 4 Energy from your Pokémon. This attack does 60 damage for each card you discarded in this way.” → “This Pokémon can’t attack during your next turn.”
+- Resistance: none → Fighting -30
+
+## Alolan Ninetales GX (sm2-22)
+
+- Kept as printed (Pokémon-GX)
+- HP: 210 → 150
+- Resistance: none → Darkness -30
+
+## Alolan Ninetales GX (sm8-132)
+
+- Kept as printed (Pokémon-GX)
+- HP: 200 → 140
+- Attack Sublimation GX: name: Sublimation GX → Hate Crime GX
+
+## Primarina GX (sm1-42)
+
+- Kept as printed (Pokémon-GX)
+- HP: 250 → 180
+- Resistance: none → Fighting -30
+
+## Hisuian Zorua (swsh11-075)
+
+- Restyled as a Mega Evolution card
+
+## Hisuian Zoroark V (swsh11-146)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 140
+- Stage: Basic → Stage 1
+- Evolves from: none → Hisuian Zorua
+- Attack Void Return: cost: no cost → {C}; text: “You may switch this Pokémon with 1 of your Benched Pokémon.” → “Your opponent’s Active Pokémon is now Asleep. You may switch this Pokémon with 1 of your Benched Pokémon.”
+- Attack Shadow Cyclone: text: “Move an Energy from this Pokémon to 1 of your Benched Pokémon.” → “Move an Energy from your opponent’s Active Pokémon to 1 of their Benched Pokémon.”
+- Weakness: none → Darkness ×2
+- Resistance: none → Fighting -30
+
+## Zorua (sv10.5w-061)
+
+- HP: 70 → 60
+- Attack Take Down: name: Take Down → Collect; cost: {D} → {C}; text: “This Pokémon also does 10 damage to itself.” → “Draw a card.”
+- Attack added: {D} Moonless Madness: “Your opponent’s Active Pokémon is now Confused.”
+
+## N's Zoroark ex (me02.5-137)
+
+- Name: N’s Zoroark → Zoroark
+- Evolves from: N’s Zorua → Zorua
+- Trainer's medallion: taken off
+- Attack Night Joker: name: Night Joker → Beat Up; cost: {D}{D} → {C}{C}; damage: none → 20×; text: “Choose 1 of your Benched N’s Pokémon’s attacks and use it as this attack.” → “This attack does 20 damage for each of your Pokémon in play.”
+
+## Trubbish (sm2-50)
+
+- Restyled as a Mega Evolution card
+- Type: Psychic → Darkness
+- Attack Stomp Off: cost: {P} → {D}
+- Attack Drool: cost: {P}{C}{C} → {D}{C}{C}
+- Resistance: none → Fairy -30
+
+## Trubbish (sv10.5w-059)
+
+- HP: 70 → 60
+- Attack Drool: name: Drool → Stomp Off; text: none → “Discard the top card of your opponent’s deck.”
+- Attack Sludge Bomb: damage: 20 → 40
+- Weakness: none → Psychic ×2
+- Resistance: none → Fairy -30
+
+## Garbodor (sm2-51)
+
+- Restyled as a Mega Evolution card
+- Type: Psychic → Darkness
+- Attack Trashalanche: cost: {P} → {D}
+- Attack Acid Spray: cost: {P}{C}{C} → {D}{C}{C}
+
+## Mega Lucario Z ex (me07-058)
+
+- HP: 330 → 160
+- Type: Metal → Metal / Fighting
+- Stage: Stage 1 → Mega
+- Evolves from: Riolu → Lucario
+- Ability Aura Seeker: name: Aura Seeker → Nimble; text: “Once during your turn, if this Pokémon is in the Active Spot, you may use this Ability. Search your deck for a Supporter card, reveal it, and put it into your hand. Then, shuffle your deck.” → “If this Pokémon has any Energy attached it has no Retreat Cost.”
+- Attack Dancing Fist: damage: 120+ → 70+; text: “If your opponent’s Active Pokémon is a Pokémon ex, this attack does 120 more damage.” → “If your opponent’s Active Pokémon is a Pokémon ex, this attack does 70 more damage.”
+- Attack added: {M} Accelerate 30: “Draw a card.”
+
+## Mega Absol Z ex (me07-031)
+
+- HP: 270 → 150
+- Type: Psychic → Psychic / Darkness
+- Stage: Basic → Mega
+- Evolves from: none → Absol
+- Ability added: Mercy Killing: “You can use this Ability only if your opponent’s Active Pokémon has 30 HP or less. You may Knock Out your opponent’s Active Pokémon.”
+- Attack Blood-Red Fear: damage: 160 → 100
+
+## Mega Garchomp Z ex (me07-068)
+
+- HP: 360 → 170
+- Stage: Stage 2 → Mega
+- Evolves from: Gabite → Garchomp
+- Attack Draconic Avenger: name: Draconic Avenger → Scorching Sands; cost: {W}{F} → {F}{F}; damage: 30× → 60; text: “This attack does 30 damage for each {N} Pokémon in your discard pile.” → “Your opponent’s Active Pokémon is now Burned.”
+- Attack Sonic Edge: name: Sonic Edge → Hyper Beam; cost: {W}{F}{C} → {G}{F}{F}{C}; damage: 240 → 120; text: “This attack’s damage isn’t affected by any effects on your opponent’s Active Pokémon.” → “Flip a coin. If heads, discard an Energy attached to your opponent’s Active Pokémon.”
+- Weakness: none → Dragon ×2
+- Resistance: none → Fire -30
+- Retreat: 1 → 0
+
+## Wimpod (sma-SV4)
+
+- Restyled as a Mega Evolution card
+- Ability Wimp Out: text: “During your first turn, this Pokémon has no Retreat Cost.” → “If your opponent has any Pokémon ex in play, this Pokémon has no Retreat Cost.”
+- Attack Gnaw: cost: {G}{C}{C} → {G}{C}
+
+## Golisopod-GX (sma-SV48)
+
+- Kept as printed (Pokémon-GX)
+- HP: 210 → 150
+- Weakness: Fire ×2 → Colorless ×2
+- Resistance: none → Fighting -30
+
+## Beldum (sma-SV30)
+
+- Restyled as a Mega Evolution card
+- Type: Metal → Psychic
+- Attack Core Beam: name: Core Beam → Spinning Attack; cost: {M} → {P}; damage: 20 → 10; text: “Discard a Metal Energy from this Pokémon.” → none
+- Attack added: {P}{P} Beam 30
+
+## Metang (sma-SV31)
+
+- Restyled as a Mega Evolution card
+- Type: Metal → Psychic
+- Attack Ram: name: Ram → Optimized Compute; cost: {C} → {P}; damage: 20 → none; text: none → “Draw 2 cards.”
+- Attack Core Beam: name: Core Beam → Confuse Ray; cost: {M}{M}{C} → {P}{P}; damage: 80 → 70; text: “Discard a Metal Energy from this Pokémon.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Confused.”
+
+## Metagross GX (sm2-157a)
+
+- Kept as printed (Pokémon-GX)
+- HP: 250 → 180
+- Type: Metal → Psychic
+- Ability removed: Geotech System: “Once during your turn (before your attack), you may attach a Psychic or Metal Energy card from your discard pile to your Active Pokémon.”
+- Attack Giga Hammer: name: Giga Hammer → Confusion; cost: {M}{M}{C} → {P}; damage: 150 → 40; text: “This Pokémon can’t use Giga Hammer during your next turn.” → none
+- Attack Algorithm GX: name: Algorithm GX → Extrasensory; cost: {C} → {P}{P}; damage: none → 80; text: “Search your deck for up to 5 cards and put them into your hand. Then, shuffle your deck. (You can’t use more than 1 GX attack in a game.)” → none
+- Attack added: {P}{P}{P} Zen Headbutt 120
+- Attack added: {P}{P}{P}{C}{C} Metagross Punch 200: “Discard 2 Energy from this Pokémon.”
+- Weakness: Fire ×2 → Darkness ×2
+- Resistance: Psychic -30 → Metal -30
+
+## Volcarona GX (sm12-35)
+
+- Kept as printed (Pokémon-GX)
+- HP: 210 → 170
+- Attack Backfire: damage: 160 → 150
+
+## Klefki (xy4-66)
+
+- Restyled as a Mega Evolution card
+- Attack Call for Family: cost: {M} → {C}
+
+## Rayquaza (me02.5-153)
+
+- Type: Dragon → Colorless
+- Ability added: Weightless: “Your {C} Pokémon in play have no Retreat Cost.”
+- Attack Breakthrough Assault: name: Breakthrough Assault → Turbo Storm; cost: {L}{C} → {C}; damage: 20+ → none; text: “If this Pokémon moved from your Bench to the Active Spot this turn, this attack does 90 more damage.” → “Attach an Energy card from your discard pile to one of your Benched Pokémon.”
+- Attack Dragon Claw: name: Dragon Claw → Lockdown; cost: {R}{L}{C} → {C}{C}{C}; damage: 130 → 70; text: none → “Your opponent’s Active Pokémon can’t retreat.”
+
+## Pidgeot ex (sv03-164)
+
+- HP: 280 → 160
+
+## Pidgeotto (sv03-163)
+
+- Attack added: {C} Quick Attack 30: “Draw 2 cards.”
+
+## Greavard (me01-065)
+
+- HP: 80 → 60
+
+## Houndstone ex (sv03-102)
+
+- HP: 260 → 130
+- Attack Big Bite: damage: 30 → 50
+- Attack Last Respects: damage: 160+ → 90+; text: “This attack does 10 more damage for each {P} Pokémon in your discard pile.” → “This attack does 30 more damage for each {P} Pokémon in your discard pile.”
+
+## Houndstone (me01-066)
+
+- HP: 140 → 110
+
+## Nincada (bw6-10)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Lightning -30
+
+## Dhelmise (sm2-59)
+
+- Restyled as a Mega Evolution card
+- HP: 120 → 110
+- Ability Steelworker: text: “Your Metal Pokémon’s attacks do 10 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).” → “Your {M} Pokémon’s attacks do 10 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).”
+
+## Hisuian Zoroark (swsh11-076)
+
+- Restyled as a Mega Evolution card
+
+## Mega Manectric ex (me01-050)
+
+- HP: 330 → 170
+- Stage: Stage 1 → Mega
+- Evolves from: Electrike → Manectric
+- Mega Evolution rule: added
+- Attack Flash Ray: damage: 120 → 60
+- Attack Riotous Blasting: damage: 200+ → 140+; text: “You may discard all Energy from this Pokémon and have this attack do 130 more damage.” → “You may discard all Energy from this Pokémon and have this attack do 80 more damage.”
+
+## Mega Abomasnow ex (me01-036)
+
+- HP: 350 → 170
+- Type: Water → Water / Grass
+- Stage: Stage 1 → Mega
+- Evolves from: Snover → Abomasnow
+- Mega Evolution rule: added
+- Attack Hammer-lanche: damage: 100× → 70×; text: “Discard the top 6 cards of your deck, and this attack does 100 damage for each Basic {W} Energy card that you discarded in this way.” → “Discard the top 6 cards of your deck, and this attack does 70 damage for each Basic {W} or {G} Energy card that you discarded in this way.”
+- Attack Frost Barrier: damage: 200 → 150
+- Resistance: none → Lightning -30
+
+## Frigibax (sv04.5-017)
+
+- Resistance: none → Lightning -30
+
+## Arctibax (svp-064)
+
+- Resistance: none → Lightning -30
+
+## Baxcalibur (sv02-060)
+
+- Ability Super Cold: name: Super Cold → Thermal Exchange; text: “As often as you like during your turn, you may attach a Basic {W} Energy card from your hand to 1 of your Pokémon.” → “If this Pokémon takes damage from a {R} Pokémon, its attacks do 30 more damage until its switched out.”
+- Attack added: {C} Cut 30
+- Resistance: none → Lightning -30
+
+## Snover (me01-035)
+
+- HP: 90 → 60
+- Attack Beat: name: Beat → Powder Snow; damage: 10 → none; text: none → “Your opponent’s Active Pokémon is now Asleep.”
+- Resistance: none → Lightning -30
+
+## Abomasnow (sm5-38)
+
+- Restyled as a Mega Evolution card
+- HP: 130 → 140
+- Ability Blessings of the Frost: text: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may attach a Water Energy card from your discard pile to 1 of your Pokémon.” → “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may attach a {W} Energy card from your discard pile to 1 of your Pokémon.”
+- Resistance: none → Lightning -30
+
+## Jirachi ex (30th-102)
+
+- HP: 160 → 120
+- 30th Celebration logo: taken off
+- Attack Swift: damage: 150 → 100
+
+## Jirachi (swsh4-119)
+
+- Restyled as a Mega Evolution card
+- HP: 70 → 80
+- Attack Amazing Star: name: Amazing Star → Wish; cost: {P}{F}{M} → {C}; text: “Search your deck for up to 7 basic Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.” → “At the end of your next turn, heal 100 damage from your Active Pokémon.”
+
+## Goomy (xy7-58)
+
+- Restyled as a Mega Evolution card
+- Ability removed: Water Down: “Whenever you attach a Water Energy card from your hand to this Pokémon, you may search your deck for Goomy and put it onto your Bench. Shuffle your deck afterward.”
+- Attack Stampede: cost: {Y}{C} → {M}{C}
+- Resistance: none → Fire -30
+
+## Hisuian Sliggoo (swsh11-133)
+
+- Restyled as a Mega Evolution card
+- Type: Dragon → Metal
+- Attack Rigidify: cost: no cost → {C}
+- Attack Gentle Slap: cost: {W}{M} → {M}
+
+## Hisuian Goodra V (swsh11-135)
+
+- Kept as printed (Pokémon V)
+- HP: 220 → 200
+- Type: Dragon → Metal
+- Stage: Basic → Stage 2
+- Evolves from: none → Hisuian Sliggoo
+- Attack Slip-’n’-Trip: cost: {W}{M} → {M}{C}; damage: 60 → 50
+- Attack Rolling Shell: cost: {W}{M}{C} → {M}{C}{C}; damage: 140 → 120
+- Weakness: none → Fighting ×2
+- Resistance: none → Psychic -30
+
+## Duraludon V (swsh3.5-47)
+
+- Kept as printed (Pokémon V)
+- HP: 220 → 140
+
+## Archaludon ex (sv08-130)
+
+- HP: 300 → 150
+- Attack Metal Defender: damage: 220 → 150
+
+## Archaludon (sv08.5-070)
+
+- HP: 180 → 140
+- Attack Iron Blaster: damage: 160 → 120
+
+## Alolan Sandshrew (sm12-137)
+
+- Restyled as a Mega Evolution card
+
+## Alolan Sandslash (sm12-138)
+
+- Restyled as a Mega Evolution card
+
+## Alolan Sandslash GX (smp-SM236)
+
+- Kept as printed (Pokémon-GX)
+- HP: 200 → 140
+- Type: Water → Metal
+- Attack Frost Breath: name: Frost Breath → Steel Rush; cost: {W}{C}{C} → {M}; damage: 120 → 50; text: none → “Draw 2 cards.”
+- Attack Spiky Storm GX: name: Spiky Storm GX → Metal Claw; cost: {W}{C}{C} → {M}{C}{C}; damage: none → 120; text: “This attack does 100 damage to each of your opponent’s Pokémon that has any damage counters on it. (Don’t apply Weakness and Resistance for Benched Pokémon.) (You can’t use more than 1 GX attack in a game.)” → “Discard an Energy from your opponent’s Active Pokémon.”
+
+## Goomy (xy2-72)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Water -30
+
+## Sliggoo (xy7-59)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Water -30
+
+## Sliggoo (xy2-73)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Water -30
+
+## Goodra (xy4-77)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Water -30
+
+## Goodra (xy2-74)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Water -30
+
+## Goodra (sm6-94)
+
+- Restyled as a Mega Evolution card
+- Ability Hydration: text: “Whenever you attach a Water Energy card from your hand to this Pokémon, heal 20 damage from it.” → “Whenever you attach a {W} Energy card from your hand to this Pokémon, heal 20 damage from it.”
+- Resistance: none → Water -30
+
+## Arcanine ex (sv01-032)
+
+- HP: 280 → 150
+- Stage: Stage 1 → Tera
+- Evolves from: Growlithe → Arcanine
+- Attack Raging Claws: name: Raging Claws → Crunch; cost: {R}{R} → {R}{C}; damage: 30+ → 40; text: “This attack does 10 more damage for each damage counter on this Pokémon.” → “Flip a coin. If heads, discard an Energy from your opponent’s Active Pokémon.”
+- Attack Bright Flame: damage: 250 → 170
+- Resistance: none → Grass -30
+
+## Vulpix (sv03-028)
+
+- Weakness: Water ×2 → Fighting ×2
+- Resistance: none → Metal -30
+
+## Ninetales (sm9-16)
+
+- Restyled as a Mega Evolution card
+- Ability Nine Temptations: text: “Once during your turn (before your attack), you may discard 2 Fire Energy cards from your hand. If you do, switch 1 of your opponent’s Benched Pokémon with their Active Pokémon.” → “Once during your turn (before your attack), you may discard 2 {R} Energy cards from your hand. If you do, switch 1 of your opponent’s Benched Pokémon with their Active Pokémon.”
+- Weakness: Water ×2 → Fighting ×2
+- Resistance: none → Metal -30
+
+## Ninetales (swsh8-31)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Grass -30
+
+## Ninetales ex (sv03.5-038)
+
+- HP: 260 → 130
+- Attack Mirrored Flames: damage: 80+ → 80; text: “If you have the same number of cards in your hand as your opponent, this attack does 140 more damage.” → “If you have fewer cards in your hand than your opponent, draw cards until you have the same number of cards in your hand as your opponent.”
+- Resistance: none → Grass -30
+
+## Houndour (sm8-45)
+
+- Restyled as a Mega Evolution card
+- Weakness: Water ×2 → Fighting ×2
+- Resistance: none → Psychic -30
+
+## Houndoom (sv06.5-008)
+
+- Attack Snarl: text: “During your opponent’s next turn, attacks used by the Defending Pokémon do 100 less damage (before applying Weakness and Resistance).” → “During your opponent’s next turn, attacks used by the Defending Pokémon do 60 less damage (before applying Weakness and Resistance).”
+- Weakness: Water ×2 → Fighting ×2
+- Resistance: none → Psychic -30
+
+## Galarian Darmanitan (swsh3-28)
+
+- Restyled as a Mega Evolution card
+- Attack Frozen Heat: cost: {W}{W}{C} → {R}{R}{C}; damage: 110+ → 110; text: “You may discard all Water Energy from this Pokémon. If you do, this attack does 60 more damage.” → “If this Pokémon has any {W} Energy attached, discard a random card from your opponent’s hand.”
+- Resistance: none → Grass -30
+
+## Galarian Darmanitan V (swsh4-36)
+
+- Kept as printed (Pokémon V)
+- HP: 220 → 130
+- Type: Water → Fire
+- Stage: Basic → Stage 1
+- Evolves from: none → Galarian Darumaka
+- Attack Frozen Slice: name: Frozen Slice → Flare Blitz; cost: {W}{W}{C} → {R}{R}{C}; damage: 190 → 140+; text: “This Pokémon also does 30 damage to itself.” → “You may discard 2 cards from your hand. If you do, this attack does 40 more damage.”
+- Weakness: Metal ×2 → Water ×2
+- Resistance: none → Grass -30
+
+## Galarian Darumaka (swsh3-43)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Water -30
+
+## Centiskorch V (swsh3-33)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 130
+- Stage: Basic → Stage 1
+- Evolves from: none → Sizzlipede
+- Attack Burning Train: damage: 180 → 190
+- Weakness: Water ×2 → Fighting ×2
+- Resistance: none → Grass -30
+
+## Centiskorch (swsh1-39)
+
+- Restyled as a Mega Evolution card
+- HP: 130 → 100
+- Attack Hundred Foot Flames: text: “For each Fire Energy attached to this Pokémon, discard the top card of your opponent’s deck.” → “For each {R} Energy attached to this Pokémon, discard the top card of your opponent’s deck.”
+- Resistance: none → Grass -30
+
+## Centiskorch (sv08-028)
+
+- HP: 130 → 100
+- Resistance: none → Grass -30
+
+## Sizzlipede (swsh3.5-9)
+
+- Restyled as a Mega Evolution card
+
+## Growlithe (svp-024)
+
+- HP: 90 → 50
+- Attack Fire Claws: damage: 70 → 60
+- Resistance: none → Grass -30
+
+## Arcanine (sv03.5-059)
+
+- HP: 150 → 120
+- Attack Dynamite Fang: damage: 240 → 140
+- Resistance: none → Metal -30
+
+## Hisuian Growlithe (sv06-099)
+
+- HP: 80 → 60
+- Weakness: Grass ×2 → Water ×2
+- Resistance: none → Colorless -30
+
+## Hisuian Arcanine V (swsh12-090)
+
+- Kept as printed (Pokémon V)
+- HP: 230 → 150
+- Stage: Basic → Stage 1
+- Evolves from: none → Hisuian Growlithe
+- Ability Irresistible Force: text: “As often as you like during your turn, you may move a Fighting Energy from 1 of your other Pokémon to this Pokémon.” → “As often as you like during your turn, you may move a {F} Energy from 1 of your other Pokémon to this Pokémon.”
+- Attack Rock Bullet: text: “This attack does 30 more damage for each Fighting Energy attached to this Pokémon.” → “This attack does 30 more damage for each {F} Energy attached to this Pokémon.”
+- Weakness: Grass ×2 → Water ×2
+- Resistance: none → Colorless -30
+
+## Hisuian Arcanine (sv06-100)
+
+- Attack Proud Fangs: text: “If your Benched Pokémon have any damage counters on them, this attack does 90 more damage.” → “If your Benched Pokémon have any damage counters on them, this attack does 60 more damage.”
+
+## Geodude (sv03.5-074)
+
+- HP: 80 → 70
+- Resistance: none → Colorless -30
+
+## Graveler (sv03.5-075)
+
+- HP: 110 → 100
+- Attack Heavy Impact: name: Heavy Impact → Rollout; text: none → “Flip a coin. If heads, draw 2 cards. If tails, discard the top 2 cards of your opponent’s deck.”
+- Resistance: none → Colorless -30
+
+## Golem ex (sv03.5-076)
+
+- HP: 330 → 170
+- Attack Dynamic Roll: text: “During your next turn, attacks used by this Pokémon do 120 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).” → “During your next turn, attacks used by this Pokémon do 60 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).”
+- Attack Rock Blaster: cost: {F}{C}{C} → {F}{F}{C}{C}; damage: 180 → 150
+- Resistance: none → Colorless -30
+
+## Golem (swsh8-137)
+
+- Restyled as a Mega Evolution card
+- HP: 180 → 160
+- Ability Desperate Blast: text: “If this Pokémon is in the Active Spot and is Knocked Out by damage from an attack from your opponent’s Pokémon, put 10 damage counters on the Attacking Pokémon.” → “If this Pokémon is in the Active Spot and is Knocked Out by damage from an attack from your opponent’s Pokémon, put 8 damage counters on the Attacking Pokémon.”
+- Attack Double-Edge: damage: 160 → 130
+- Resistance: none → Colorless -30
+
+## Dwebble (sv10.5b-051)
+
+- Weakness: none → Grass ×2
+- Resistance: none → Colorless -30
+
+## Crustle (sv10-012)
+
+- Type: Grass → Fighting
+- Attack Superb Scissors: cost: {G}{C}{C} → {F}{C}{C}
+- Weakness: Fire ×2 → Water ×2
+- Resistance: none → Colorless -30
+
+## Glimmet (sv08-114)
+
+- HP: 70 → 60
+- Weakness: Grass ×2 → Water ×2
+- Resistance: none → Colorless -30
+
+## Glimmora ex (sv03-123)
+
+- HP: 270 → 140
+- Weakness: Grass ×2 → Water ×2
+- Resistance: none → Colorless -30
+
+## Glimmora (sv02-126)
+
+- Weakness: Grass ×2 → Water ×2
+- Resistance: none → Colorless -30
+
+## Rockruff (sv09-084)
+
+- HP: 70 → 60
+- Weakness: Grass ×2 → Water ×2
+- Resistance: none → Colorless -30
+
+## Lycanroc (sm12-124)
+
+- Restyled as a Mega Evolution card
+- Ability Boiling Blood: text: “If your opponent has any Pokémon-GX or Pokémon-EX in play, this Pokémon’s attacks cost ColorlessColorlessColorless less.” → “If your opponent has any Pokémon ex in play, this Pokémon’s attacks cost {C}{C}{C} less.”
+- Weakness: Grass ×2 → Water ×2
+- Resistance: none → Colorless -30
+
+## Lycanroc ex (sv02-117)
+
+- HP: 260 → 150
+- Attack Scary Fangs: damage: 140 → 80; text: “During your opponent’s next turn, if this Pokémon is damaged by an attack (even if it is Knocked Out), put 10 damage counters on the Attacking Pokémon.” → “During your opponent’s next turn, if this Pokémon is damaged by an attack (even if it is Knocked Out), put 6 damage counters on the Attacking Pokémon.”
+- Resistance: none → Colorless -30
+
+## Lycanroc V (swsh7-91)
+
+- Kept as printed (Pokémon V)
+- HP: 200 → 130
+- Stage: Basic → Stage 1
+- Evolves from: none → Rockruff
+- Attack Crashing Fangs: damage: 200 → 160
+- Resistance: none → Colorless -30
+
+## Lycanroc (swsh3.5-30)
+
+- Restyled as a Mega Evolution card
+- HP: 120 → 110
+- Resistance: none → Colorless -30
+
+## Hisuian Sneasel (swsh10-092)
+
+- Restyled as a Mega Evolution card
+- HP: 70 → 50
+- Type: Darkness → Fighting
+- Attack Claw Slash: cost: {D}{C} → {F}{C}
+- Weakness: Fighting ×2 → Psychic ×2
+- Resistance: none → Grass -30
+
+## Hisuian Sneasler (swsh10-093)
+
+- Restyled as a Mega Evolution card
+- HP: 120 → 100
+- Type: Darkness → Fighting
+- Ability Carry and Climb: text: “As long as this Pokémon is on your Bench, your Active Pokémon’s Retreat Cost is ColorlessColorless less.” → “As long as this Pokémon is on your Bench, your Active Pokémon’s Retreat Cost is {C}{C} less.”
+- Attack Claw Slash: cost: {D}{C} → {F}{C}
+- Weakness: Fighting ×2 → Psychic ×2
+- Resistance: none → Grass -30
+
+## Hisuian Sneasler V (swsh10-094)
+
+- Kept as printed (Pokémon V)
+- HP: 190 → 130
+- Type: Darkness → Fighting
+- Stage: Basic → Stage 1
+- Evolves from: none → Hisuian Sneasel
+- Attack Poison Claws: cost: no cost → {C}
+- Attack Dire Claw: cost: {D}{C} → {F}{C}; damage: 80× → 80; text: “This attack does 80 damage for each Special Condition affecting your opponent’s Active Pokémon.” → “Flip a coin. If heads, your opponent’s Active Pokémon is now Poisoned and Confused. If tails, your opponent’s Active Pokémon is now Burned and Asleep.”
+- Weakness: Fighting ×2 → Psychic ×2
+- Resistance: none → Grass -30
+
+## Shinx (sv02-069)
+
+- HP: 70 → 60
+- Resistance: none → Metal -30
+
+## Luxio (sv02-070)
+
+- Resistance: none → Metal -30
+
+## Luxray ex (sv06-068)
+
+- HP: 310 → 180
+- Attack Piercing Gaze: cost: {C}{C} → {L}{C}; damage: 120 → 60
+- Attack Volt Strike: damage: 250 → 180
+- Resistance: none → Metal -30
+
+## Luxray (sv02-071)
+
+- HP: 150 → 140
+- Attack Wild Charge: damage: 180 → 120
+- Resistance: none → Metal -30
+
+## Heliolisk (me02.5-064)
+
+- HP: 120 → 100
+- Attack Powerful Bolt: damage: 70× → 40×; text: “Flip a coin for each Energy attached to this Pokémon. This attack does 70 damage for each heads.” → “Flip a coin for each Energy attached to this Pokémon. This attack does 40 damage for each heads.”
+- Resistance: none → Metal -30
+
+## Heliolisk (xyp-XY47)
+
+- Restyled as a Mega Evolution card
+- Ability Dry Skin: text: “Any damage done to this Pokémon by attacks from your opponent’s Water Pokémon is reduced by 30 (after applying Weakness and Resistance).” → “Any damage done to this Pokémon by attacks from your opponent’s {W} Pokémon is reduced by 30 (after applying Weakness and Resistance).”
+
+## Wattrel (sv06-075)
+
+- HP: 60 → 50
+
+## Kilowattrel ex (sv08-068)
+
+- HP: 260 → 140
+
+## Kilowattrel (sv08-067)
+
+- Ability added: Flashing Draw: “You must discard a Basic {L} Energy from this Pokémon in order to use this Ability. Once during your turn, you may draw cards until you have 6 cards in your hand.”
+- Attack Storm Bolt: damage: 160 → 140
+
+## Electrike (me05-023)
+
+- HP: 70 → 60
+- Resistance: none → Metal -30
+
+## Manectric (sm7-52)
+
+- Restyled as a Mega Evolution card
+- Ability Electric Start: name: Electric Start → Absolute Voltage; text: “If you go second, and if this Pokémon is in your hand when you are setting up to play, you may put it face down as your Active Pokémon or on your Bench.” → “When you play this Pokémon from your hand to evolve one of your Pokémon, put a damage counter on your opponent’s Active Pokémon for each Energy card attached to all Pokémon.”
+- Attack Double Charge: text: “You may attach up to 2 basic Energy cards from your hand to 1 of your Benched Pokémon.” → “You may attach up to 2 Basic Energy cards from your hand to 1 of your Benched Pokémon.”
+
+## Manectric (swsh4-52)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Metal -30
+
+## Hisuian Zorua (30th-122)
+
+- 30th Celebration logo: taken off
+- Weakness: Fighting ×2 → Darkness ×2
+- Resistance: none → Fighting -30
+
+## Lucky Energy (swsh6-158)
+
+- Restyled as a Mega Evolution Energy
+
+## Capture Energy (swsh2-171)
+
+- Restyled as a Mega Evolution Energy
+
+## Recycle Energy (sm11-212)
+
+- Restyled as a Mega Evolution Energy
+
+## Weakness Guard Energy (sm11-213)
+
+- Restyled as a Mega Evolution Energy
+
+## Regenerative Energy (swsh12-168)
+
+- Restyled as a Mega Evolution Energy
+- Name: Regenerative Energy → Powerful Colorless Energy
+- Text: “As long as this card is attached to a Pokémon, it provides {C} Energy. / Whenever you play a Pokémon from your hand to evolve the Pokémon V this card is attached to, heal 100 damage from that Pokémon.” → “As long as this card is attached to a Pokémon, it provides {C} Energy. / The attacks of the {C} Pokémon this card is attached to do 20 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).”
+
+## Lugia V (swsh12-138)
+
+- Kept as printed (Pokémon V)
+- HP: 220 → 140
+- Ability added: Silver Sparkle: “If Lugia V is your Active Pokémon and is damaged by an opponent’s attack (even if Lugia V is Knocked Out), flip a coin. If heads, choose an Energy card attached to the Attacking Pokémon and return it to your opponent’s hand.”
+- Attack Read the Wind: name: Read the Wind → Elemental Blast; cost: {C} → {R}{W}{L}; damage: none → 180; text: “Discard a card from your hand. If you do, draw 3 cards.” → “Discard a {R} Energy, {W} Energy, and {L} Energy attached to Lugia V.”
+- Attack removed: {C}{C}{C}{C} Aero Dive 130: “You may discard a Stadium in play.”
+
+## Shieldon (sm5-84)
+
+- Restyled as a Mega Evolution card
+- Evolves from: Unidentified Fossil → Antique Armor Fossil
+- Mega Evolution rule: added
+- Ability added: Overcoat: “This Pokémon cannot be affected by any Special Conditions.”
+- Attack Take Down: name: Take Down → Shield Bash; damage: 50 → 30+; text: “This Pokémon does 10 damage to itself.” → “This attack does 10 more damage for each damage counter on itself”
+- Attack removed: {M}{M}{C} Confront 80
+- Resistance: Psychic -30 → Grass -30
+
+## Bastiodon (me05-062)
+
+- Attack Hammer In: damage: 160 → 100; text: none → “Discard 1 Energy from your opponent’s Active Pokémon.”
+
+## Bastiodon (swsh10-110)
+
+- Restyled as a Mega Evolution card
+- Type: Metal → Fighting
+- Ability Primal Fortress: text: “Your Pokémon take 30 less damage from attacks from your opponent’s Pokémon V (after applying Weakness and Resistance).” → “Your Pokémon take 30 less damage from attacks from your opponent’s Pokémon ex (after applying Weakness and Resistance).”
+- Attack Iron Tackle: name: Iron Tackle → Primal Slam; cost: {M}{M}{C} → {F}{F}{C}; damage: 180 → 120
+- Weakness: Fire ×2 → Grass ×2
+- Resistance: Grass -30 → Lightning -30
+
+## Shieldon (me05-061)
+
+- Type: Metal → Fighting
+- Attack Smithereen Smash: name: Smithereen Smash → Rock Tomb; cost: {M}{C} → {F}{C}; damage: 50 → 30; text: “Discard an Energy from your opponent’s Active Pokémon.” → “Your opponent’s Acitve Pokémon can’t retreat until the start of your next turn.”
+- Attack added: {F}{C} Rock Slide: “Flip a coin. If heads, your opponent’s Active Pokémon can’t attack during their next turn.”
+- Weakness: Fire ×2 → Grass ×2
+- Resistance: Grass -30 → Lightning -30
+- Retreat: 3 → 2
+
+## Rampardos (swsh10-077)
+
+- Restyled as a Mega Evolution card
+- HP: 170 → 140
+- Attack Headbutt Bounce: name: Headbutt Bounce → Reckless Smash; cost: {F} → {F}{F}; damage: 60 → 90; text: none → “Discard the top card of your deck.”
+- Attack Jurassic Hammer: cost: {F}{F} → {F}{F}{C}; damage: 240 → 140
+
+## Cranidos (me05-044)
+
+- HP: 100 → 80
+- Attack Push Down: damage: 70 → 60
+- Resistance: none → Lightning -30
+
+## Archen (sv10.5w-050)
+
+- Attack Acrobatics: text: “Flip 2 coins. This attack does 30 more damage for each heads.” → “This attack does 20 more damage for each {C} in your opponent’s Active Pokémon’s Retreat Cost.”
+- Weakness: none → Lightning ×2
+- Resistance: none → Fighting -30
+- Retreat: 1 → 0
+
+## Archen (swsh12-146)
+
+- Restyled as a Mega Evolution card
+- HP: 80 → 100
+- Evolves from: Unidentified Fossil → Antique Plume Fossil
+- Ability added: Newly Hatched: “Once during your turn, when you play this Pokémon from your hand to evolve 1 of your Pokémon, you may use this Ability. Draw 2 cards.”
+- Attack removed: {C}{C}{C} Claw Slash 80
+
+## Archeops (sv10.5w-051)
+
+- HP: 140 → 120
+- Ability Ancient Wing: text: “Once during your turn, if this Pokémon is in the Active Spot, you may devolve 1 of your opponent’s evolved Pokémon by putting the highest Stage Evolution card on it into your opponent’s hand.” → “Once during your turn, if this Pokémon is in the Active Spot, you may devolve 1 of your opponent’s Evolved Pokémon by putting the highest Stage Evolution card on it into your opponent’s hand.”
+- Attack Rock Throw: name: Rock Throw → Undefeated; cost: {F}{C} → {F}{C}{C}; damage: 100 → 100+; text: none → “If your opponent has not taken any Prize cards, this attack does 50 more damage”
+- Weakness: none → Lightning ×2
+- Resistance: none → Fighting -30
+- Retreat: 1 → 0
+
+## Tyrantrum (me03-045)
+
+- HP: 180 → 150
+- Ability Tyrannically Gutsy: text: “If this Pokémon has any Special Energy attached, it gets +150 HP.” → “If this Pokémon has any Special Energy attached, it gets +50 HP.”
+- Attack Wreak Havoc: damage: 160 → 90
+- Resistance: none → Lightning -30
+
+## Tyrantrum (xy3-62)
+
+- Restyled as a Mega Evolution card
+- Type: Fighting → Dragon
+- Attack Chew Up: cost: {F}{C}{C} → {F}{D}; damage: 60+ → 50+; text: “If your opponent’s Active Pokémon has any Special Energy attached to it, this attack does 90 more damage.” → “If your opponent’s Active Pokémon has any Special Energy attached to it, this attack does 60 more damage.”
+- Attack Giga Impact: name: Giga Impact → Meteor Impact; cost: {F}{F}{C}{C} → {F}{D}{C}; damage: 150 → 100+; text: “This Pokémon can’t attack during your next turn.” → “If there is a Stadium in play, this attack does 50 more damage. Then, discard that Stadium.”
+- Weakness: Grass ×2 → Dragon ×2
+- Resistance: none → Fire -30
+
+## Tyrunt (me03-044)
+
+- HP: 100 → 90
+- Resistance: none → Lightning -30
+
+## Tyrunt (sm6-68)
+
+- Restyled as a Mega Evolution card
+- HP: 90 → 100
+- Type: Fighting → Dragon
+- Evolves from: Unidentified Fossil → Antique Jaw Fossil
+- Ability added: In Fighting: “Once during your turn, you may discard a Benched Pokémon and all cards attached to it in order to draw 2 cards.”
+- Attack Crunch: name: Crunch → Runty Kick; cost: {F} → {F}{D}; damage: 20 → 50; text: “Flip a coin. If heads, discard an Energy from your opponent’s Active Pokémon.” → none
+- Attack removed: {F}{C} Hammer In 40
+- Weakness: Grass ×2 → Dragon ×2
+- Resistance: none → Fire -30
+
+## Amaura (me03-023)
+
+- HP: 100 → 90
+- Resistance: none → Colorless -30
+
+## Aurorus (me03-024)
+
+- HP: 170 → 150
+- Ability Tundra Wall: text: “All of your Pokémon that have any {W} Energy attached take 50 less damage from attacks from your opponent’s Pokémon (after applying Weakness and Resistance). The effect of Tundra Wall doesn’t stack.” → “All of your Pokémon that have any {W} Energy attached take 30 less damage from attacks from your opponent’s Pokémon (after applying Weakness and Resistance). The effect of Tundra Wall doesn’t stack.”
+- Attack Freezing Chill: damage: 150 → 100
+- Resistance: none → Colorless -30
+
+## Carracosta (sv07-038)
+
+- Attack Tidal Wave: name: Tidal Wave → Shell Smash; damage: 150 → 90+; text: none → “This attack does 20 more damage for each time you have used this attack. This Pokémon takes 20 more damage from attacks for each time you have used this attack.”
+- Resistance: none → Fire -30
+
+## Tirtouga (sv10.5b-022)
+
+- Attack Surf: name: Surf → Flip Turn; cost: {W}{C}{C} → {W}{C}; damage: 80 → 50; text: none → “You may switch this Pokémon with one of your Benched Pokémon.”
+- Weakness: none → Lightning ×2
+- Resistance: none → Fire -30
+
+## Relicanth (me05-017)
+
+- Ability added: Antique Search: “Once during your turn, you may use this Ability. Search your deck for an Item that has“Antique” in its name and put it onto your Bench. Then, shuffle your deck.”
+- Attack Fossil Beatdown: damage: 10+ → 30+; text: “This attack does 30 more damage for each of your Benched Pokémon that has "Antique" in its name.” → “This attack does 10 more damage for each of your Benched Pokémon that has "Antique" in its name.”
+- Resistance: none → Fire -30
+
+## Lana (sm3-117)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Mount Lanakila (sm3-118)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Fresh Water Set (swsh9-139)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Archeops (swsh12-147)
+
+- Restyled as a Mega Evolution card
+- HP: 150 → 120
+- Ability Primal Turbo: text: “Once during your turn, you may search your deck for up to 2 Special Energy cards and attach them to 1 of your Pokémon. Then, shuffle your deck.” → “Once during your turn, you may search your deck for a Special Energy card and attach it to 1 of your {C} Pokémon. Then, shuffle your deck. You can’t use more than 1 Primal Turbo per turn.”
+- Attack Speed Wing: cost: {C}{C}{C} → {C}{C}{C}{C}
+- Retreat: 1 → 2
+
+## Blacephalon GX (sm8-52)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 130
+- Resistance: none → Fairy -30
+
+## Dream Ball (swsh7-146)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Repeat Ball (xy5-136)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Cycling Road (sv03.5-157)
+
+- Text: “Once during each player’s turn, that player may discard a Basic Energy card from their hand in order to draw a card.” → “Once during each player’s turn, that player may discard a card from their hand in order to draw a card.”
+
+## Bravery Charm (sv02-173)
+
+- Text: “The Basic Pokémon this card is attached to gets +50 HP.” → “If the Basic Pokémon this card is attached to doesn’t have a Rule Box and can evolve, it has +50 HP. If this card is attached to an Evolution Pokémon, discard this card.”
+
+## Devoured Field (sm4-93)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Dashing Pouch (sm4-92)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Lusamine (sm4-96)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Viridian Forest (sm9-156)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “Once during each player’s turn, that player may discard a card from their hand. If they do, that player searches their deck for a basic Energy card, reveals it, and puts it into their hand. Then, that player shuffles their deck.” → “Once during each player’s turn, that player may discard a card from their hand. If they do, that player searches their deck for a Basic Energy card, reveals it, and puts it into their hand. Then, that player shuffles their deck.”
+
+## Chaotic Swell (sm12-187)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Dyna Tree Hill (swsh6-135)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Galar Mine (swsh2-160)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Slumbering Forest (sm11-207)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Blizzard Town (sm11-187)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Dust Island (sm10-168)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Martial Arts Dojo (sm10-179)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “The attacks of non-Ultra Beast Pokémon that have any basic {F} Energy attached to them (both yours and your opponent’s) do 10 more damage to the opponent’s Active Pokémon (before applying Weakness and Resistance). If the attacking player has more Prize cards remaining than their opponent, those attacks do 40 more damage instead.” → “The attacks of non-Ultra Beast Pokémon that have any Basic {F} Energy attached to them (both yours and your opponent’s) do 10 more damage to the opponent’s Active Pokémon (before applying Weakness and Resistance). If the attacking player has more Prize cards remaining than their opponent, those attacks do 40 more damage instead.”
+
+## Munchlax (sm11-173)
+
+- Restyled as a Mega Evolution card
+- Weakness: none → Fighting ×2
+- Retreat: 0 → 2
+
+## Snorlax (me03-063)
+
+- Stage: Basic → Stage 1
+- Evolves from: none → Munchlax
+- Ability added: Block: “As long as this Pokémon is in the Active Spot, your opponent’s Active Pokémon can’t retreat.”
+
+## Ethan's Pichu (sv10-071)
+
+- Name: Ethan’s Pichu → Pichu
+- Trainer's medallion: taken off
+
+## Pikachu ex (sv08.5-028)
+
+- HP: 190 → 100
+- Stage: Basic → Stage 1
+- Evolves from: none → Pichu
+- Attack Tail Whap: name: Tail Whap → Quick Attack
+- Attack Thunder: name: Thunder → Volt Tackle; damage: 220 → 150; text: “This Pokémon also does 30 damage to itself.” → “This Pokémon does 50 damage to itself.”
+- Resistance: none → Metal -30
+
+## Light Ball (me02.5-191)
+
+- Text: “Attacks used by the Pikachu ex this card is attached to do 50 more damage to your opponent’s Active Pokémon ex (before applying Weakness and Resistance).” → “Attacks used by the Pikachu ex this card is attached to do 30 more damage to your opponent’s Active Pokémon ex (before applying Weakness and Resistance).”
+
+## Alolan Raichu (sm11-57)
+
+- Restyled as a Mega Evolution card
+
+## Raichu (sv02-064)
+
+- Stage: Stage 1 → Stage 2
+- Evolves from: Pikachu ex → Pikachu
+- Attack Thunderbolt: damage: 200 → 150
+
+## Raichu (swsh11-053)
+
+- Restyled as a Mega Evolution card
+- Ability added: Evoshock: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may leave your opponent’s Active Pokémon Paralyzed.”
+- Attack Thunder Shock: cost: {L} → {L}{L}{C}; damage: 30 → 100
+- Attack removed: {L}{C}{C} Ace Spark 100+: “If you have used your VSTAR Power, this attack does 120 more damage.”
+- Weakness: none → Fighting ×2
+- Resistance: none → Metal -30
+
+## Rotom V (swsh11-058)
+
+- Kept as printed (Pokémon V)
+- HP: 190 → 100
+
+## Rotom Bike (swsh3.5-63)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Drone Rotom (swsh4-151)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Rotom Phone (swsh3.5-64)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Rotom (sm5-50)
+
+- Restyled as a Mega Evolution card
+
+## Frost Rotom (sm5-41)
+
+- Restyled as a Mega Evolution card
+
+## Wash Rotom (sm5-40)
+
+- Restyled as a Mega Evolution card
+
+## Heat Rotom (sm5-24)
+
+- Restyled as a Mega Evolution card
+
+## Mow Rotom (sm5-14)
+
+- Restyled as a Mega Evolution card
+
+## Rotom Dex (sm1-131)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Rotom Dex—Poké Finder Mode (sm3-122)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Fan Rotom (sm5-110)
+
+- Restyled as a Mega Evolution card
+
+## Unidentified Fossil (swsh12-165)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Melmetal VMAX (swsh10.5-048)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 230
+- Attack G-Max Juggernaut: damage: 160+ → 130+; text: “This attack does 60 more damage for each extra Metal Energy attached to this Pokémon (in addition to this attack’s cost). You can’t add more than 120 damage in this way.” → “This attack does 20 more damage for each extra Metal Energy attached to this Pokémon (in addition to this attack’s cost). You can’t add more than 100 damage in this way.”
+
+## Duraludon VMAX (swsh12.5-104)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 200
+- Attack G-Max Pulverization: damage: 220 → 130
+
+## Hatterene VMAX (swsh12.5-066)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 320 → 250
+
+## Rillaboom VMAX (swsh8-23)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 230
+- Attack G-Max Drum Solo: damage: 180 → 160
+
+## Gengar VMAX (swsh8-157)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 320 → 220
+- Attack Fear and Panic: text: “This attack does 60 damage for each of your opponent’s Pokémon V and Pokémon-GX in play.” → “This attack does 60 damage for each of your opponent’s Pokémon ex and Pokémon-GX in play.”
+- Attack G-Max Swallow Up: damage: 250 → 170
+
+## Snorlax VMAX (swsh1-142)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 340 → 240
+- Attack G-Max Fall: cost: {C}{C}{C} → {C}{C}{C}{C}; damage: 60+ → 50+; text: “This attack does 30 more damage for each of your Benched Pokémon.” → “This attack does 20 more damage for each of your Benched Pokémon.”
+
+## Charizard VMAX (swsh3-20)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 230
+
+## Single Strike Urshifu VMAX (swsh5-86)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 230
+
+## Rapid Strike Urshifu VMAX (swsh5-88)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 230
+- Attack Gale Thrust: text: “If this Pokémon moved from your Bench to the Active Spot this turn, this attack does 120 more damage.” → “If this Pokémon moved from your Bench to the Active Spot this turn, this attack does 60 more damage.”
+
+## Alcremie VMAX (swsh3.5-23)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 310 → 200
+- Type: Psychic → Fairy
+- Attack Adornment: text: “For each of your Benched Pokémon, search your deck for a Psychic Energy card and attach it to that Pokémon. Then, shuffle your deck.” → “For each of your Benched Pokémon, search your deck for a {Y} Energy card and attach it to that Pokémon. Then, shuffle your deck.”
+- Attack G-Max Whisk: cost: {P}{P} → {Y}{Y}; damage: 60× → 40×; text: “Discard any amount of Energy from your Pokémon. This attack does 60 damage for each card you discarded in this way.” → “Discard any amount of Energy from your Pokémon. This attack does 40 damage for each card you discarded in this way.”
+
+## Mega Clefable ex (me03-031)
+
+- HP: 320 → 170
+- Type: Psychic → Fairy
+- Stage: Stage 1 → Mega
+- Evolves from: Clefairy → Clefable
+- Mega Evolution rule: added
+- Attack Shooting Moons: cost: {P}{P} → {Y}{Y}; damage: 120+ → 70+; text: “You may discard up to 4 Energy cards from your hand, and this attack does 40 more damage for each card you discarded in this way.” → “You may discard up to 4 Energy cards from your hand, and this attack does 30 more damage for each card you discarded in this way.”
+- Resistance: none → Fighting -30
+
+## Milcery (swsh2-86)
+
+- Restyled as a Mega Evolution card
+- Type: Psychic → Fairy
+
+## Alcremie ex (sv09-075)
+
+- HP: 250 → 150
+- Type: Psychic → Fairy
+- Attack Whipped Shot: cost: {P}{C}{C} → {Y}{C}; damage: 160 → 90
+- Attack added: {Y} Bakery Bunker: “During your next turn, your Benched Pokémon can’t take damage, and this Pokémon takes 50 less damage from attacks.”
+- Resistance: none → Fighting -30
+
+## Clefable ex (sv03-082)
+
+- HP: 260 → 150
+- Type: Psychic → Fairy
+- Ability Lunar Zone: text: “All of your Pokémon that have {P} Energy attached have no Retreat Cost.” → “All of your Pokémon that have {Y} Energy attached have no Retreat Cost.”
+- Attack Wondrous Moon: cost: {P}{P}{P} → {Y}{Y}{Y}; damage: 170 → 130; text: “You may move any amount of {P} Energy from your Pokémon to your other Pokémon in any way you like.” → “You may move any amount of Energy from your Pokémon to your other Pokémon in any way you like.”
+- Attack added: {Y} Moonlight: “Discard an Energy from this Pokémon and heal all damage from it.”
+- Resistance: none → Darkness -30
+
+## Fezandipiti (sv08.5-045)
+
+- Type: Psychic → Fairy
+- Attack Energy Feather: cost: {P} → {Y}
+- Resistance: none → Psychic -30
+
+## Zacian ex (svp-198)
+
+- HP: 220 → 140
+- Type: Metal → Fairy
+- Attack Steel Armament: cost: {C} → {Y}; damage: 20 → 30
+- Attack Slashing Strike: name: Slashing Strike → Beheamoth Blade; cost: {M}{M}{C} → {Y}{M}{C}; damage: 210 → 100+; text: “During your next turn, this Pokémon can’t use Slashing Strike.” → “If your opponent’s Active Pokémon is a Pokémon ex or VMAX, this attack does 100 more damage.”
+
+## Galarian Ponyta (swsh1-81)
+
+- Restyled as a Mega Evolution card
+- HP: 70 → 60
+
+## Galarian Rapidash (swsh1-82)
+
+- Restyled as a Mega Evolution card
+- Type: Psychic → Fairy
+- Attack Psychic: name: Psychic → Stampede; cost: {P}{C} → {Y}{P}; damage: 30+ → 30×; text: “This attack does 30 more damage for each Energy attached to your opponent’s Active Pokémon.” → “This attack does 30 damage for each {Y} or {P} Pokémon you have in play.”
+
+## Galarian Rapidash V (swshp-SWSH111)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 140
+- Type: Psychic → Fairy
+- Attack Psychic: cost: {P}{P} → {Y}{P}; damage: 60+ → 90+; text: “This attack does 30 more damage for each Energy attached to your opponent’s Active Pokémon.” → “This attack does 20 more damage for each Energy attached to your opponent’s Active Pokémon.”
+
+## Mimikyu (sv02-097)
+
+- Type: Psychic → Fairy
+- Attack Ghost Eye: cost: {P}{C} → {Y}{P}
+
+## Mimikyu ex (svp-004)
+
+- HP: 190 → 120
+- Type: Psychic → Fairy
+- Attack Void Return: cost: {P} → {Y}
+- Attack Energy Burst: cost: {P}{C}{C} → {Y}{P}{C}
+- Resistance: none → Fighting -30
+
+## Mimikyu ex (sv09-069)
+
+- HP: 190 → 120
+- Type: Psychic → Fairy
+- Attack Mischievous Hands: cost: {P}{C} → {Y}{P}; text: “Choose 2 of your opponent’s Pokémon and put 3 damage counters on each of them.” → “Choose 2 of your opponent’s Pokémon and put 4 damage counters on each of them.”
+- Attack Ghostly Trip: cost: {P}{P}{C} → {Y}{P}{C}; damage: 120 → 100
+
+## Gardevoir-GX (sma-SV75)
+
+- Kept as printed (Pokémon-GX)
+- HP: 230 → 170
+- Attack Infinite Force: damage: 30 → 30×
+- Attack Twilight-GX: text: “Shuffle 10 cards from your discard pile into your deck. (You can’t use more than 1 GX attack in a game.)” → “Shuffle 8 cards from your discard pile into your deck. (You can’t use more than 1 GX attack in a game.)”
+
+## Rowlet (sma-SV2)
+
+- Restyled as a Mega Evolution card
+
+## Dartrix (sma-SV3)
+
+- Restyled as a Mega Evolution card
+- Attack Leaf Blade: damage: 50 → 50+
+
+## Decidueye (swsh4.5sv-SV003)
+
+- Restyled as a Mega Evolution card
+- Ability Deep Forest Camo: text: “Prevent all damage done to this Pokémon by attacks from your opponent’s Pokémon V and Pokémon-GX.” → “Prevent all damage done to this Pokémon by attacks from your opponent’s Pokémon ex”
+
+## Mimikyu (sv04.5-160)
+
+- Type: Psychic → Fairy
+- Attack Ghost Eye: cost: {P}{C} → {Y}{P}
+
+## Dreepy (swsh2-89)
+
+- Restyled as a Mega Evolution card
+
+## Drakloak (swsh2-90)
+
+- Restyled as a Mega Evolution card
+
+## Cramorant (swsh11-050)
+
+- Restyled as a Mega Evolution card
+
+## Comfey (swsh11-079)
+
+- Restyled as a Mega Evolution card
+
+## Barbaracle (swsh11-107)
+
+- Restyled as a Mega Evolution card
+
+## Stonjourner (swsh11-111)
+
+- Restyled as a Mega Evolution card
+
+## Bouffalant (swsh11-148)
+
+- Restyled as a Mega Evolution card
+
+## Colress's Experiment (swsh11-155)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Fantina (swsh11-157)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “You can use this card only if you have 10 or more cards in the Lost Zone. / During your opponent’s next turn, all of your Pokémon take 120 less damage from attacks from your opponent’s Pokémon V (after applying Weakness and Resistance). (This includes Pokémon that come into play during that turn.)” → “You can use this card only if you have 10 or more cards in the Lost Zone. / During your opponent’s next turn, all of your Pokémon take 120 less damage from attacks from your opponent’s Pokémon ex (after applying Weakness and Resistance). (This includes Pokémon that come into play during that turn.)”
+
+## Lost City (swsh11-161)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Mirage Gate (swsh11-163)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “You can use this card only if you have 7 or more cards in the Lost Zone. / Search your deck for up to 2 basic Energy cards of different types and attach them to your Pokémon in any way you like. Then, shuffle your deck.” → “You can use this card only if you have 7 or more cards in the Lost Zone. / Search your deck for up to 2 Basic Energy cards of different types and attach them to your Pokémon in any way you like. Then, shuffle your deck.”
+
+## Lost Vacuum (swsh11-162)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Gholdengo ex (sv04-139)
+
+- HP: 260 → 140
+- Attack Make It Rain: text: “Discard any number of Basic Energy cards from your hand. This attack does 50 damage for each card you discarded in this way.” → “Put any number of Basic Energy cards from your hand into the Lost Zone. This attack does 50 damage for each card you discarded in this way.”
+- Resistance: Grass -30 → Fairy -30
+
+## Lake Acuity (swsh11-160)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Tool Box (swsh11-168)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Excadrill (swsh4-122)
+
+- Restyled as a Mega Evolution card
+- Ability added: Excavation: “Once during your turn, you may attach a Pokémon Tool from your discard pile to this Pokémon.”
+- Attack removed: {M}{M}{C} Slashing Claw 130
+
+## Tower of Waters (swsh5-138)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Tower of Darkness (swsh5-137)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Rayquaza V (swshp-SWSH147)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 140
+- Type: Dragon → Colorless
+- Attack Dragon Pulse: name: Dragon Pulse → Dragon Rush; cost: {L} → {C}
+- Attack Spiral Burst: cost: {R}{L} → {C}{C}{C}{C}; text: “You may discard up to 2 basic {R} Energy or up to 2 basic {L} Energy from this Pokémon. This attack does 80 more damage for each card you discarded in this way.” → “This attack does 40 more damage for each Special Energy attached to this Pokémon.”
+- Weakness: none → Water ×2
+- Resistance: none → Fighting -30
+
+## Omastar (sv03.5-139)
+
+- Ability Primordial Tentacles: name: Primordial Tentacles → Primordial Sacrifice; text: “As long as this Pokémon is in the Active Spot, your opponent’s Active Pokémon can’t retreat.” → “Once during your turn, you may discard 1 of your Benched Pokémon and move all Energy attached to that Pokémon to this Pokémon.”
+
+## Omanyte (sv03.5-138)
+
+- Ability added: Deep Sea Dive: “You must discard a Basic {W} Energy from this Pokémon in order to use this Ability. Once during your turn, you may draw cards until you have 6 cards in your hand.”
+
+## Scizor GX (sm7-90)
+
+- Kept as printed (Pokémon-GX)
+- HP: 210 → 150
+- Ability Danger Perception: text: “If this Pokémon’s remaining HP is 100 or less, its attacks do 80 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).” → “If this Pokémon’s remaining HP is 70 or less, its attacks do 40 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).”
+- Attack Steel Wing: cost: {M}{C} → {M}{M}; damage: 80 → 50
+
+## Kartana GX (sm4-70)
+
+- Kept as printed (Pokémon-GX)
+- HP: 170 → 120
+- Attack Gale Blade: name: Gale Blade → Cut Down; cost: {M}{C}{C} → {M}{C}; damage: 70 → 70+; text: “You may shuffle this Pokémon and all cards attached to it into your deck.” → “This attack does 10 more damage for each 10 more maximum HP your opponent’s Active Pokémon has than this Pokémon.”
+
+## Melmetal GX (smp-SM178)
+
+- Kept as printed (Pokémon-GX)
+- HP: 220 → 170
+- Resistance: Psychic -30 → Fairy -30
+
+## Pikachu VMAX (swsh4-44)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 310 → 180
+- Attack G-Max Volt Tackle: text: “You may discard all Energy from this Pokémon. If you do, this attack does 150 more damage.” → “You may discard all Energy from this Pokémon. If you do, this attack does 120 more damage.”
+
+## Espeon GX (sm1-140)
+
+- Kept as printed (Pokémon-GX)
+- Type: Psychic → Fire
+- Stage: Stage 1 → Basic
+
+## Tauros GX (sm1-100)
+
+- Kept as printed (Pokémon-GX)
+- Type: Colorless → Water
+- Stage: Basic → Stage 1
+- Evolves from: none → Eevee
+
+## White Kyurem GX (sm7.5-48)
+
+- Kept as printed (Pokémon-GX)
+- HP: 190 → 140
+- Attack Shred: damage: 40 → 20
+- Attack Raging Blade: text: “If this Pokémon has any damage counters on it, this attack does 80 more damage.” → “If this Pokémon has any damage counters on it, this attack does 30 more damage.”
+- Attack Dragon Nova GX: damage: 200 → 160
+- Weakness: Fairy ×2 → Metal ×2
+- Resistance: none → Water -30
+
+## Zygarde GX (sm6-73)
+
+- Kept as printed (Pokémon-GX)
+- HP: 200 → 180
+- Weakness: Grass ×2 → Dragon ×2
+- Resistance: none → Fire -30
+
+## Dawn Wings Necrozma GX (sm5-63)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 140
+
+## Dusk Mane Necrozma GX (sm5-90)
+
+- Kept as printed (Pokémon-GX)
+- HP: 190 → 140
+- Attack Meteor Tempest: text: “Discard 3 Energy from this Pokémon.” → “Put 2 Energy attached to this Pokémon into the Lost Zone.”
+- Attack Sun’s Eclipse GX: damage: 250 → 200
+
+## Rayquaza GX (sm7-109)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 140
+- Ability Stormy Winds: text: “When you play this Pokémon from your hand onto your Bench during your turn, you may discard the top 3 cards of your deck. If you do, attach a basic Energy card from your discard pile to this Pokémon.” → “When you play this Pokémon from your hand onto your Bench during your turn, you may discard the top 3 cards of your deck. If you do, attach a Basic Energy card from your discard pile to this Pokémon.”
+- Attack Dragon Break: text: “This attack does 30 damage times the amount of basic Grass and basic Lightning Energy attached to your Pokémon.” → “This attack does 30 damage times the amount of Basic Grass and Basic Lightning Energy attached to your Pokémon.”
+- Resistance: none → Fire -30
+
+## Darkrai GX (sm3-88)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 120
+- Attack Dead End GX: cost: {D}{D}{C} → {D}{C}; text: “If your opponent’s Active Pokémon is affected by a Special Condition, that Pokémon is Knocked Out. (You can’t use more than 1 GX attack in a game.)” → “Your opponent’s Active Pokémon is now Burned, Poisoned, and Asleep. Your opponent’s Active Pokémon can’t retreat or recover from Special Conditions.”
+
+## Ho-Oh GX (sm3-21)
+
+- Kept as printed (Pokémon-GX)
+- HP: 190 → 150
+
+## Dialga GX (sm6-82)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 150
+
+## Palkia GX (sm6-20)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 150
+
+## Hoopa GX (sm9-96)
+
+- Kept as printed (Pokémon-GX)
+- HP: 190 → 130
+- Attack Rogue Ring: text: “Search your deck for up to 2 cards and put them into your hand. Then, shuffle your deck.” → “Search your deck for up to 2 Energy cards and put them into your hand. Then, shuffle your deck.”
+
+## Yveltal GX (sm6-79)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 140
+- Attack Doom Count GX: name: Doom Count GX → Oblivion GX; cost: {D} → {D}{D}{D}; damage: none → 120; text: “If your opponent’s Active Pokémon has exactly 4 damage counters on it, that Pokémon is Knocked Out. (You can’t use more than 1 GX attack in a game.)” → “Move all damage counters on this Pokémon to your opponent’s Active Pokémon. (You can’t use more than 1 GX attack in a game.)”
+
+## Xerneas GX (sm6-90)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 150
+
+## Lugia GX (sm8-159)
+
+- Kept as printed (Pokémon-GX)
+- HP: 190 → 150
+- Attack Psychic: name: Psychic → Recover; cost: {C}{C}{C} → {C}; damage: 30+ → none; text: “This attack does 30 more damage times the amount of Energy attached to your opponent’s Active Pokémon.” → “Discard an Energy from this Pokémon and remove all damage counters from it.”
+- Attack Lost Purge GX: cost: {C}{C}{C} → {C}{C}{C}{C}{C}
+
+## Tyranitar GX (sm8-121)
+
+- Kept as printed (Pokémon-GX)
+- HP: 250 → 180
+
+## Guzzlord GX (sm4-63)
+
+- Kept as printed (Pokémon-GX)
+- HP: 210 → 160
+
+## Zoroark GX (sm3.5-53)
+
+- Kept as printed (Pokémon-GX)
+- HP: 210 → 140
+
+## Froakie (sma-SV11)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Metal -30
+
+## Frogadier (sma-SV12)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Metal -30
+
+## Greninja-GX (sma-SV56)
+
+- Kept as printed (Pokémon-GX)
+- HP: 230 → 170
+- Ability Shuriken Flurry: text: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may put 3 damage counters on 1 of your opponent’s Pokémon.” → “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may put 4 damage counters on 1 of your opponent’s Pokémon.”
+- Attack Shadowy Hunter-GX: text: “This attack does 130 damage to 1 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.) (You can’t use more than 1 GX attack in a game.)” → “This attack does 150 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.) (You can’t use more than 1 GX attack in a game.)”
+- Resistance: none → Metal -30
+
+## Decidueye-GX (sma-SV47)
+
+- Kept as printed (Pokémon-GX)
+- HP: 240 → 170
+- Attack Hollow Hunt-GX: text: “Put 3 cards from your discard pile into your hand. (You can’t use more than 1 GX attack in a game.)” → “Put 2 cards from your discard pile into your hand. (You can’t use more than 1 GX attack in a game.)”
+- Resistance: none → Fighting -30
+
+## Tapu Koko GX (smp-SM50)
+
+- Kept as printed (Pokémon-GX)
+- HP: 170 → 140
+
+## Tapu Bulu GX (smp-SM32)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 150
+
+## Pheromosa GX (smp-SM66)
+
+- Kept as printed (Pokémon-GX)
+- HP: 170 → 120
+- Attack Cruel Spike: damage: 60 → 80
+
+## Golisopod GX (smp-SM62)
+
+- Kept as printed (Pokémon-GX)
+- HP: 210 → 150
+- Weakness: Fire ×2 → Colorless ×2
+- Resistance: none → Fighting -30
+
+## Kommo-o GX (smp-SM71)
+
+- Kept as printed (Pokémon-GX)
+- HP: 240 → 180
+
+## Noivern GX (sm3-99)
+
+- Kept as printed (Pokémon-GX)
+- HP: 200 → 160
+
+## Altaria GX (sm7.5-41)
+
+- Kept as printed (Pokémon-GX)
+- HP: 200 → 160
+- Resistance: none → Fighting -30
+
+## Altaria (bw6-84)
+
+- Restyled as a Mega Evolution card
+- HP: 70 → 80
+- Ability Fight Song: text: “Your Dragon Pokémon’s attacks do 20 more damage to the Active Pokémon (before applying Weakness and Resistance).” → “Your {N} Pokémon’s attacks do 20 more damage to the Active Pokémon (before applying Weakness and Resistance).”
+- Resistance: none → Fighting -30
+
+## Jirachi GX (sm11-79)
+
+- Kept as printed (Pokémon-GX)
+- HP: 160 → 140
+
+## Toxapex GX (sm2-57)
+
+- Kept as printed (Pokémon-GX)
+- HP: 210 → 160
+- Attack Spike Cannon: name: Spike Cannon → Annoyance; damage: 30× → 30; text: “Flip 4 coins. This attack does 30 damage for each heads.” → “Discard the top card of your opponent’s deck.”
+- Attack Super Intense Poison: text: “Your opponent’s Active Pokémon is now Poisoned. Put 10 damage counters instead of 1 on that Pokémon between turns.” → “Your opponent’s Active Pokémon is now Poisoned. Put 6 damage counters instead of 1 on that Pokémon between turns.”
+- Resistance: none → Metal -30
+
+## Necrozma GX (sm3-63)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 140
+- Weakness: Psychic ×2 → Darkness ×2
+- Resistance: none → Fighting -30
+
+## Buzzwole GX (sm4-57)
+
+- Kept as printed (Pokémon-GX)
+- HP: 190 → 150
+- Resistance: none → Grass -30
+
+## Marshadow GX (smp-SM59)
+
+- Kept as printed (Pokémon-GX)
+- Attack Peerless Hundred Blows GX: text: “This attack does 50 damage times the amount of basic Energy attached to this Pokémon. (You can’t use more than 1 GX attack in a game.)” → “This attack does 50 damage times the amount of Basic Energy attached to this Pokémon. (You can’t use more than 1 GX attack in a game.)”
+
+## Vikavolt GX (sm2-45)
+
+- Kept as printed (Pokémon-GX)
+- HP: 240 → 190
+
+## Xurkitree GX (smp-SM68)
+
+- Kept as printed (Pokémon-GX)
+- HP: 180 → 140
+
+## Heatran GX (sm11-25)
+
+- Kept as printed (Pokémon-GX)
+- HP: 190 → 140
+- Resistance: none → Fairy -30
+
+## Ultra Necrozma GX (sm6-95)
+
+- Kept as printed (Pokémon-GX)
+- HP: 190 → 160
+- Stage: Basic → Stage 1
+- Evolves from: none → Necrozma
+- Attack Photon Geyser: damage: 20+ → 90+; text: “Discard all basic Psychic Energy from this Pokémon. This attack does 80 more damage for each card you discarded in this way.” → “If your opponent’s Active Pokémon is weak to {M} or {P}, this attack does 90 more damage.”
+- Attack Sky-Scorching Light GX: name: Sky-Scorching Light GX → Light That Burns The Sky GX; cost: {M}{P} → {M}{P}{C}; text: “You can use this attack only if the total of both players’ remaining Prize cards is 6 or less. Put 6 damage counters on each of your opponent’s Pokémon. (You can’t use more than 1 GX attack in a game.)” → “Choose 1 of your opponent’s Pokémon that has a Rule Box. That Pokémon is Knocked Out. You take 1 fewer Prize card.”
+- Resistance: none → Water -20
+
+## Dragapult V (swsh2-92)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 170
+- Type: Psychic → Dragon
+- Stage: Basic → Stage 2
+- Evolves from: none → Drakloak
+- Attack Jet Assault: cost: {P}{P} → {P}{R}; damage: 60+ → 50+; text: “If this Pokémon moved from your Bench to the Active Spot this turn, this attack does 80 more damage.” → “If this Pokémon moved from your Bench to the Active Spot this turn, this attack does 40 more damage.”
+- Attack Bite: name: Bite → Phantom Dive; cost: {P} → {P}{P}{R}{C}; damage: 30 → 140; text: none → “You may discard any amount of Energy from this Pokémon. For each Energy card discarded in this way, put 2 damage counters on your opponent’s Benched Pokémon in any way you like.”
+- Attack order: Jet Assault, Phantom Dive
+
+## Dragapult V (swshp-SWSH096)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 170
+- Type: Psychic → Dragon
+- Stage: Basic → Stage 2
+- Evolves from: none → Drakloak
+- Attack Jet Assault: cost: {P}{P} → {P}{R}; damage: 60+ → 50+; text: “If this Pokémon moved from your Bench to the Active Spot this turn, this attack does 80 more damage.” → “If this Pokémon moved from your Bench to the Active Spot this turn, this attack does 40 more damage.”
+- Attack Bite: name: Bite → Phantom Dive; cost: {P} → {P}{R}{C}{C}; damage: 30 → 160; text: none → “Discard as much Energy as you like from this Pokémon. For each Energy discarded in this way, place 2 damage counters on your opponent’s Benched Pokémon in any way you like.”
+- Attack order: Jet Assault, Phantom Dive
+
+## Hero's Medal (swsh4-152)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Mega Latias ex (me01-100)
+
+- HP: 280 → 160
+- Type: Dragon → Dragon / Psychic
+- Stage: Basic → Mega
+- Evolves from: none → Latias
+- Attack Strafe: damage: 40 → 30
+- Attack Illusory Impulse: name: Illusory Impulse → Luster Purge; cost: {R}{P}{C} → {W}{P}{C}; damage: 300 → 80; text: “Discard all Energy from this Pokémon.” → “Discard all Energy from this Pokémon and your opponent’s Active Pokémon.”
+- Weakness: none → Fairy ×2
+- Resistance: none → Lightning -30
+
+## Latios (sv08-203)
+
+- HP: 120 → 140
+- Made a Pokémon ex
+- Ability added: Gentle Jet: “As long as this Pokémon is in the Active Spot, once during your turn, you may draw a card.”
+
+## Latias ex (sv08-239)
+
+- HP: 210 → 130
+- Attack Eon Blade: damage: 200 → 150
+
+## Latios GX (sm11-78)
+
+- Kept as printed (Pokémon-GX)
+- HP: 170 → 130
+- Ability Power Bind: text: “If you have 4 or fewer Pokémon in play, this Pokémon can’t attack.” → “As long as this Pokémon is in play, whenever your opponent attaches a Special Energy card from their hand to 1 of their Pokémon, put 2 damage counters on that Pokémon.”
+- Attack Tag Purge: name: Tag Purge → Recon Return; cost: {P}{C}{C} → {P}{P}; damage: 120 → 40; text: “During your opponent’s next turn, prevent all damage done to this Pokémon by attacks from TAG TEAM Pokémon.” → “Draw a card. Switch this Pokémon with one of your Benched Pokémon.”
+- Attack Clear Vision GX: name: Clear Vision GX → Jetstream GX; text: “For the rest of this game, your opponent can’t use any GX attacks. (You can’t use more than 1 GX attack in a game.)” → “For the rest of this game, your Pokémon have no Retreat Cost. (You can’t use more than 1 GX attack in a game.)”
+- Weakness: Psychic ×2 → Grass ×2
+- Resistance: none → Fighting -20
+- Retreat: 0 → 1
+
+## Latias ex (sv08-076)
+
+- HP: 210 → 140
+- Ability Skyliner: text: “Your Basic Pokémon in play have no Retreat Cost.” → “As long as this Pokémon is in play, you may retreat twice per turn.”
+- Attack Eon Blade: name: Eon Blade → Calm Mind; cost: {P}{P}{C} → {P}; damage: 200 → none; text: “During your next turn, this Pokémon can’t attack.” → “Search your deck for a Basic Energy card and attach it to one of your Pokémon. Switch this Pokémon with one of your Benched Pokémon.”
+
+## Salamence GX (sm7.5-44)
+
+- Kept as printed (Pokémon-GX)
+- HP: 250 → 180
+- Ability Dragon Lift: name: Dragon Lift → Intimidate; text: “Your Pokémon in play have no Retreat Cost, except Pokémon-GX and Pokémon-EX.” → “As long as this Pokémon is in your Active Spot, your opponent’s Active Pokémon’s attacks do 20 less damage (before applying Weakness and Resistance).”
+- Attack Bright Flame: damage: 200 → 150
+- Attack Flame Jet GX: name: Flame Jet GX → Meteor GX; cost: {R}{C}{C} → {R}{R}{W}{W}{W}; text: “This attack does 120 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.) (You can’t use more than 1 GX attack in a game.)” → “This attack does 100 damage to each of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.) (You can’t use more than 1 GX attack in a game.)”
+- Resistance: none → Fire -30
+
+## Torchic (sv10-040)
+
+- HP: 70 → 60
+- Resistance: none → Metal -30
+
+## Combusken (sm7.5-5)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Metal -30
+
+## Blaziken (sm7.5-6)
+
+- Restyled as a Mega Evolution card
+- HP: 150 → 130
+- Ability Firestarter: text: “Once during your turn (before your attack), you may attach a Fire Energy card from your discard pile to 1 of your Benched Pokémon.” → “Once during your turn (before your attack), you may attach a {R} Energy card from your discard pile to 1 of your Benched Pokémon.”
+- Attack Fire Stream: text: “Discard a Fire Energy from this Pokémon. This attack does 20 damage to each of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “Discard a {R} Energy from this Pokémon. This attack does 20 damage to each of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Resistance: none → Metal -30
+- Retreat: 2 → 1
+
+## Blaziken (xy3-14)
+
+- Restyled as a Mega Evolution card
+- Resistance: none → Metal -30
+- Retreat: 2 → 1
+
+## Corviknight VMAX (swsh5-110)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 320 → 220
+- Attack G-Max Hurricane: damage: 240 → 170
+
+## Venusaur VMAX (swshp-SWSH102)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 230
+- Attack G-Max Bloom: cost: {G}{G}{C}{C} → {G}{G}{G}{C}{C}; damage: 210 → 180
+- Attack removed: {C}{C} Forest Storm 30×: “This attack does 30 damage for each {G} Energy attached to all of your Pokémon.”
+
+## Garbodor VMAX (swsh7-101)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 230
+- Attack G-Max Malodor: damage: 120 → 80
+- Weakness: Fighting ×2 → Psychic ×2
+- Resistance: none → Fairy -30
+
+## Centiskorch VMAX (swsh3-34)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 320 → 200
+- Attack G-Max Centiferno: text: “This attack does 40 more damage for each Fire Energy attached to this Pokémon. If you did any damage with this attack, you may attach a Fire Energy card from your discard pile to this Pokémon.” → “This attack does 30 more damage for each Fire Energy attached to this Pokémon. If you did any damage with this attack, you may attach a Fire Energy card from your discard pile to this Pokémon.”
+
+## Blastoise VMAX (swshp-SWSH103)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 330 → 230
+- Attack Grand Falls: damage: 120 → 60
+- Attack G-Max Bombard: damage: 220 → 180
+
+## Butterfree VMAX (swsh3-2)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 300 → 180
+- Attack G-Max Toxbreeze: damage: 150 → 120; text: “Your opponent’s Active Pokémon is now Confused and Poisoned.” → “Your opponent’s Active Pokémon is now Paralyzed and Poisoned.”
+
+## Squirtle (sv03.5-007)
+
+- Resistance: none → Metal -30
+
+## Wartortle (sv03.5-008)
+
+- Resistance: none → Metal -30
+
+## Blastoise ex (sv03.5-009)
+
+- HP: 330 → 180
+- Attack Twin Cannons: damage: 140× → 70×; text: “Discard up to 2 Basic {W} Energy cards from your hand. This attack does 140 damage for each card you discarded in this way.” → “Discard up to 2 Basic {W} Energy cards from your hand. This attack does 70 damage for each card you discarded in this way.”
+- Resistance: none → Metal -30
+
+## Blastoise (bw7-31)
+
+- Restyled as a Mega Evolution card
+- Ability Deluge: text: “As often as you like during your turn (before your attack), you may attach a Water Energy card from your hand to 1 of your Pokémon.” → “As often as you like during your turn (before your attack), you may attach a {W} Energy card from your hand to 1 of your Pokémon.”
+- Attack Hydro Pump: damage: 60 → 60+; text: “Does 10 more damage for each Water Energy attached to this Pokémon.” → “This attack does 10 more damage for each Water Energy attached to this Pokémon.”
+- Weakness: Grass ×2 → Lightning ×2
+- Resistance: none → Metal -30
+
+## Cynthia's Ambition (swsh9-138)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “Draw cards until you have 5 cards in your hand. If any of your Pokémon were Knocked Out during your opponent’s last turn, draw cards until you have 8 cards in your hand instead.” → “Choose 1 of your Basic Pokémon in play. Search your deck for a Stage 2 card that evolves from that Pokémon, put that card onto the Basic Pokémon to evolve it, skipping the Stage 1. You can’t use this card during your first turn or on a Basic Pokémon that was put into play this turn. Your turn ends.”
+
+## Melony (swsh6-146)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Sordward & Shielbert (swsh5-135)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Cara Liss (swsh4-149)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Dan (swsh2-158)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “Draw 2 cards. You and your opponent play Rock-Paper-Scissors until someone wins. If you win, draw 2 more cards.” → “Draw 2 cards. You and your opponent play Rock-Paper-Scissors until someone wins. If you win, draw 2 more cards. If they win, they draw 2 cards.”
+
+## Mallow & Lana (sm12-198)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Professor Oak’s Setup (sm12-201)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Sabrina’s Suggestion (sm115-65)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Koga’s Trap (sm10-177)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Bill’s Analysis (sm9-133)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Faba (sm8-173)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## The Masked Royal (sm7-139)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “Attach a basic Energy card from your hand to one of your Stage 2 {G}, {R}, or {W} Pokémon.” → “Attach a Basic Energy card from your hand to one of your Stage 2 {G}, {R}, or {W} Pokémon.”
+
+## Underground Expedition (sm7-150)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Ultra Recon Squad (sm6-114)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Volkner (sm5-135)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Quad Stone (swsh12-163)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Leafy Camo Poncho (swsh12-160)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “Whenever your opponent plays a Supporter card from their hand, prevent all effects of that card done to the Pokémon VSTAR or Pokémon VMAX this card is attached to.” → “Whenever your opponent plays a Supporter card from their hand, prevent all effects of that card done to the Pokémon-GX, Pokémon ex or Pokémon VMAX this card is attached to.”
+
+## Spicy Seasoned Curry (swsh10-151)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Gutsy Pickaxe (swsh10-145)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Supereffective Glasses (swsh10-152)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Rusted Sword (swsh4.5-62)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “The attacks of the Zacian V this card is attached to do 30 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).” → “The attacks of the Zacian this card is attached to do 30 more damage to your opponent’s Active Pokémon (before applying Weakness and Resistance).”
+
+## Rusted Shield (swsh4.5-61)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “The Zamazenta V this card is attached to gets +70 HP.” → “The Zamazenta this card is attached to gets +40 HP.”
+
+## Memory Capsule (swsh4-155)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Shadow Rider Calyrex VMAX (swsh6-75)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 320 → 160
+- Ability Underworld Door: text: “Once during your turn, you may attach a Psychic Energy card from your hand to 1 of your Benched Psychic Pokémon. If you attached Energy to a Pokémon in this way, draw 2 cards.” → “Once during your turn, you may attach a Basic Psychic Energy card from your hand to 1 of your Benched Psychic Pokémon. If you attached Energy to a Pokémon in this way, draw 2 cards.”
+- Attack Max Geist: text: “This attack does 30 more damage for each Psychic Energy attached to all of your Pokémon.” → “This attack does 20 more damage for each Psychic Energy attached to all of your Pokémon.”
+
+## Ice Rider Calyrex VMAX (swsh6-46)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 320 → 170
+- Attack Max Lance: text: “You may discard up to 2 Energy from this Pokémon. If you do, this attack does 120 more damage for each card you discarded in this way.” → “You may discard up to 2 Energy from this Pokémon. If you do, this attack does 80 more damage for each card you discarded in this way.”
+
+## Zacian V (swsh1-138)
+
+- Kept as printed (Pokémon V)
+- HP: 220 → 140
+- Ability Intrepid Sword: text: “Once during your turn, you may look at the top 3 cards of your deck and attach any number of Metal Energy cards you find there to this Pokémon. Put the other cards into your hand. If you use this Ability, your turn ends.” → “This Pokémon’s attacks do 10 more damage for each Energy attached to it.”
+- Attack Brave Blade: name: Brave Blade → Beheamoth Blade; damage: 230 → 90; text: “During your next turn, this Pokémon can’t attack.” → “If your opponent’s Active Pokémon has a Rule Box, discard 1 Energy from that Pokémon.”
+
+## Zamazenta V (swsh1-139)
+
+- Kept as printed (Pokémon V)
+- HP: 230 → 150
+- Ability Dauntless Shield: text: “Prevent all damage done to this Pokémon by attacks from your opponent’s Pokémon VMAX.” → “This Pokémon takes 10 less damage for each Energy attached to it.”
+- Attack Assault Tackle: name: Assault Tackle → Beheamoth Bash; text: “Discard a Special Energy from your opponent’s Active Pokémon.” → “If your opponent’s Active Pokémon has a Rule Box, during your opponent’s next turn, this Pokémon takes 50 less damage from attacks (after applying Weakness and Resistance).”
+
+## Eternatus V (swsh3-116)
+
+- Kept as printed (Pokémon V)
+- HP: 220 → 130
+- Attack Power Accelerator: text: “You may attach a Darkness Energy card from your hand to 1 of your Benched Pokémon.” → “You may attach a {D} Energy card from your hand to 1 of your Benched Pokémon.”
+- Attack Dynamax Cannon: text: “If your opponent’s Active Pokémon is a Pokémon VMAX, this attack does 120 more damage.” → “If your opponent’s Active Pokémon has a Rule Box, this attack does 120 more damage.”
+
+## Eternatus VMAX (swsh3-117)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 340 → 240
+
+## Eternatus (sv08-141)
+
+- HP: 150 → 120
+- Attack Dyna-Blast: text: “If your opponent’s Active Pokémon is a Pokémon ex, this attack does 80 more damage.” → “If your opponent’s Active Pokémon has a Rule Box, this attack does 80 more damage.”
+- Attack World Ender: damage: 230 → 150; text: “Discard a Stadium in play. If you can’t, this attack does nothing.” → “Discard a Stadium in play. During your opponent’s next turn, they can’t attach any Energy from their hand, or attach any Energy by using Abilities or Trainer cards. This Pokémon can’t use World Ender during your next turn.”
+- Weakness: none → Psychic ×2
+- Resistance: none → Lightning -30
+
+## Shadow Rider Calyrex V (swsh6-74)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 120
+- Attack Astral Barrage: text: “Choose 2 of your opponent’s Pokémon and put 5 damage counters on each of them.” → “Choose 2 of your opponent’s Pokémon and put 4 damage counters on each of them.”
+
+## Ice Rider Calyrex V (swsh6-45)
+
+- Kept as printed (Pokémon V)
+- HP: 210 → 130
+- Attack Pierce: damage: 40 → 10; text: none → “During your opponent’s next turn, they can’t play any Pokémon Tools or Stadium cards from their hand.”
+- Attack Glacial Lance: damage: 200 → 150; text: “Discard 2 Energy from this Pokémon.” → “Discard all Energy from this Pokémon.”
+- Resistance: none → Water -30
+
+## Normalium Z: Tackle (sm11-203)
+
+- Restyled as a Scarlet & Violet Trainer
+- Frame: ACE SPEC
+- Name: Normalium Z: Tackle → Normalium Z
+- Text: “If the Pokémon this card is attached to has the Tackle attack, it can use the GX attack on this card. (You still need the necessary Energy to use this attack.)” → “The {C} Pokémon this card is attached to can use the GX attack on this card. (You still need the necessary Energy to use this attack.)”
+- Attack Barreling Blitz: damage: 200+ → 150+
+
+## Dragonium Z: Dragon Claw (sm12-190)
+
+- Restyled as a Scarlet & Violet Trainer
+- Frame: ACE SPEC
+- Name: Dragonium Z: Dragon Claw → Dragonium Z
+- Text: “If the Pokémon this card is attached to has the Dragon Claw attack, it can use the GX attack on this card. (You still need the necessary Energy to use this attack.)” → “The {N} Pokémon this card is attached to can use the GX attack on this card. (You still need the necessary Energy to use this attack.)”
+- Attack Destructive Drake: damage: 80× → 70×; text: “Discard all basic Energy from this Pokémon. This attack does 80 damage for each card you discarded in this way.” → “Discard all Energy from this Pokémon. This attack does 70 damage for each card you discarded in this way.”
+
+## Flyinium Z: Air Slash (sm11-195)
+
+- Restyled as a Scarlet & Violet Trainer
+- Frame: ACE SPEC
+- Name: Flyinium Z: Air Slash → Flyinium Z
+- Text: “If the Pokémon this card is attached to has the Air Slash attack, it can use the GX attack on this card. (You still need the necessary Energy to use this attack.)” → “The {C} Pokémon this card is attached to can use the GX attack on this card. (You still need the necessary Energy to use this attack.)”
+- Attack Speeding Skystrike: damage: 180 → 170
+
+## Area Zero Underdepths (sv08.5-094)
+
+- Text: “Each player who has any Tera Pokémon in play can have up to 8 Pokémon on their Bench. / If a player no longer has any Tera Pokémon in play, that player discards Pokémon from their Bench until they have 5. When this card leaves play, both players discard Pokémon from their Bench until they have 5, and the player who played this card discards first.” → “Each player can Terastilize their Pokémon on the same turn that Pokémon evolved. Whenever a player Terastilizes 1 of their Pokémon, each player draws a card.”
+
+## Mega Catcher (xy10-104)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “Switch 1 of your opponent’s Benched Mega Evolution Pokémon with his or her Active Pokémon.” → “Switch 1 of your opponent’s Benched Mega Evolution Pokémon ex with his or her Active Pokémon.”
+
+## Mega Turbo (xy6-86)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “Attach a basic Energy card from your discard pile to 1 of your Mega Evolution Pokémon.” → “Attach a Basic Energy card from your discard pile to 1 of your Mega Evolution Pokémon ex.”
+
+## Altaria ex (sv04-140)
+
+- HP: 260 → 140
+- Attack Light Pulse: damage: 140 → 90
+
+## Altaria (sv08-134)
+
+- Weakness: none → Fighting ×2
+- Resistance: none → Fire -30
+
+## Darkest Day (scratch-9ab0ca8e3b2c)
+
+- Made from scratch: own picture on the Scarlet & Violet Trainer frame
+- Name: New Trainer → Darkest Day
+- Trainer type: Item → Stadium
+- Text: none → “Once during each players turn, that player may search their deck for a Pokémon VMAX that evolves from one of your Pokémon in play and put it on top of that Pokémon. Pokémon VMAX take 10 less damage for each Energy attached to them. (Players can’t evolve a Basic Pokémon during their first turn or a Basic Pokémon that was put into play this turn.)”
+- Illustrator: none → “Team Kato”
+
+## Aether Paradise Conservation Area (sm2-116)
+
+- Restyled as a Scarlet & Violet Trainer
+
+## Inteleon VMAX (swsh2-50)
+
+- Kept as printed (Pokémon VMAX)
+- HP: 320 → 220
+- Attack Hydro Snipe: damage: 60 → 50
+- Attack Max Bullet: damage: 160 → none; text: “This attack also does 60 damage to 1 of your opponent’s Benched Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)” → “This does 150 damage to 1 of your opponent’s Pokémon. (Don’t apply Weakness and Resistance for Benched Pokémon.)”
+- Resistance: none → Metal -30
+
+## Sobble (swsh1-55)
+
+- Restyled as a Mega Evolution card
+- HP: 70 → 50
+- Resistance: none → Metal -30
+
+## Drizzile (swsh1-56)
+
+- Restyled as a Mega Evolution card
+- Ability removed: Shady Dealings: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for a Trainer card, reveal it, and put it into your hand. Then, shuffle your deck.”
+- Resistance: none → Metal -30
+
+## Inteleon (swsh1-58)
+
+- Restyled as a Mega Evolution card
+- HP: 160 → 130
+- Ability Shady Dealings: text: “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for up to 2 Trainer cards, reveal them, and put them into your hand. Then, shuffle your deck.” → “When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for a Trainer card, reveal it, and put it into your hand. Then, shuffle your deck.”
+- Resistance: none → Metal -30
+
+## Inteleon V (swsh2-49)
+
+- Kept as printed (Pokémon V)
+- HP: 200 → 170
+- Stage: Basic → Stage 2
+- Evolves from: none → Drizzile
+- Attack Aqua Report: damage: 130 → 100
+- Resistance: none → Metal -30
+
+## Adventurer's Discovery (swsh8-224)
+
+- Restyled as a Scarlet & Violet Trainer
+- Text: “Search your deck for up to 3 Pokémon V, reveal them, and put them into your hand. Then, shuffle your deck.” → “Search your deck for up to 2 Pokémon ex, reveal them, and put them into your hand. Then, shuffle your deck.”
 
 ## Unchanged
 
@@ -3681,7 +6016,6 @@ Changes from each printed card, 2026-11-12 20:35.
 - Haban Berry (sv08.5-111)
 - Rookidee (sv02-164)
 - Dreepy (me02.5-158)
-- Meltan (sv07-103)
 - Larvesta (sv10.5b-015)
 - Pawniard (me02.5-146)
 - Kadabra (me01-055)
@@ -3704,7 +6038,6 @@ Changes from each printed card, 2026-11-12 20:35.
 - Judge (me03-076)
 - Air Balloon (me02.5-181)
 - Love Ball (sv06-156)
-- Dusk Ball (sv08-175)
 - Energy Swatter (me03-073)
 - Energy Retrieval (sv10.5w-082)
 - Energy Recycler (sv10-164)
@@ -3734,7 +6067,6 @@ Changes from each printed card, 2026-11-12 20:35.
 - Precious Trolley (sv08-185)
 - Dangerous Laser (sv06.5-058)
 - Neutralization Zone (sv06.5-060)
-- Poké Vital A (sv06.5-062)
 - Hyper Aroma (sv06-152)
 - Secret Box (sv06-163)
 - Unfair Stamp (sv06-165)
@@ -3755,7 +6087,6 @@ Changes from each printed card, 2026-11-12 20:35.
 - Growing Grass Energy (me03-086)
 - Nitro Fire Energy (me04-086)
 - Rocky Fighting Energy (me03-087)
-- Telepathic Psychic Energy (me03-088)
 - Legacy Energy (sv06-167)
 - Enriching Energy (sv08-191)
 - Neo Upper Energy (sv05-162)
@@ -3777,10 +6108,97 @@ Changes from each printed card, 2026-11-12 20:35.
 - Kingambit (sv04.5-187)
 - Sneasel (sv04.5-182)
 - Weavile (sv04.5-183)
-- Scizor (sv04.5-191)
 - Scyther (sv04.5-095)
 - Riolu (sv04.5-173)
 - Lucario (sv04.5-174)
 - Energy Switch (sv01-173)
 - Beldum (sv09-061)
 - Boss's Orders (me02.5-183)
+- Buneary (me01-107)
+- Floragato (sv02-014)
+- Handheld Fan (sv06-150)
+- Volcanion (me03-025)
+- Norman (sv04-168)
+- Larry's Skill (sv08.5-115)
+- Pidgey (sv03-162)
+- Shedinja (me01-061)
+- Jirachi (sv04-126)
+- Duraludon (sv08.5-069)
+- Helioptile (sv06-070)
+- Antique Armor Fossil (me05-072)
+- Antique Skull Fossil (me05-073)
+- Fossil Quarry (me05-076)
+- Antique Jaw Fossil (me03-068)
+- Antique Sail Fossil (me03-069)
+- Antique Cover Fossil (sv10.5b-080)
+- Antique Plume Fossil (sv10.5w-079)
+- Spiky Energy (sv09-159)
+- Spiky Energy (sv09-190)
+- Boomerang Energy (sv06-166)
+- Mist Energy (sv05-161)
+- Jet Energy (sv02-190)
+- Therapeutic Energy (sv02-193)
+- Jet Energy (sv08-252)
+- Lana's Aid (sv06-155)
+- Poké Ball (me03-080)
+- Big Air Balloon (sv03.5-155)
+- Rust Syndicate Grunt (me05-081)
+- Gwynn (me05-078)
+- AZ's Tranquility (me04-076)
+- Roxie's Performance (me04-081)
+- Philippe (me04-079)
+- Lumiose Galette (me03-078)
+- Urbain (me02.5-214)
+- Waitress (me02.5-215)
+- Dizzying Valley (me02-088)
+- Blowtorch (me02-086)
+- Jumbo Ice Cream (me02-091)
+- Acerola's Mischief (me01-113)
+- Repel (me01-126)
+- Strange Timepiece (me01-128)
+- Cheren (sv10.5w-081)
+- Sacred Ash (sv10-168)
+- Glass Trumpet (sv08.5-110)
+- Babiri Berry (sv08-163)
+- Call Bell (sv08-165)
+- Colbur Berry (sv08-168)
+- Counter Gain (sv08-169)
+- Deduction Kit (sv08-171)
+- Cyrano (sv08-170)
+- Drayton (sv08-174)
+- Passho Berry (sv08-184)
+- Briar (sv07-132)
+- Occa Berry (sv07-140)
+- Lacey (sv07-139)
+- Binding Mochi (sv06.5-055)
+- Cassiopeia (sv06.5-056)
+- Caretaker (sv06-144)
+- Eri (sv05-146)
+- Heavy Baton (sv05-151)
+- Salvatore (sv05-160)
+- Moonlit Hill (sv04.5-081)
+- Mela (sv04-167)
+- Grabber (sv03.5-162)
+- Pokémon League Headquarters (sv03-192)
+- Poppy (sv03-193)
+- Geeta (sv03-188)
+- Calamitous Snowy Mountain (sv02-174)
+- Falkner (sv02-180)
+- Practice Studio (sv02-186)
+- Giacomo (sv02-182)
+- Gravity Mountain (sv08-177)
+- Lively Stadium (sv08-180)
+- Penny (sv01-183)
+- Heat Rotom ex (me06-023)
+- Gimmighoul (me01-067)
+- Antique Helix Fossil (sv03.5-153)
+- Abra (sv03.5-063)
+- Swablu (sv03-169)
+- TM Machine (sv10-181)
+- Sparkling Crystal (sv08.5-129)
+- Luxurious Cape (sv04-166)
+- Rigid Band (sv03.5-165)
+- Patrol Cap (sv03-191)
+- Nighttime Mine (me02.5-197)
+- Jett (me05-079)
+- Wally's Compassion (me01-132)
