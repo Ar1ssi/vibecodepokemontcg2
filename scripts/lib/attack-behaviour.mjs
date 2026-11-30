@@ -137,7 +137,14 @@ const MECH = [
   // Guzzlord-GX Eat Sloppily: the milled Energy is attached, so it never rests in the discard pile.
   ['mill-self', /discard the top (\d+ cards?|card) of your deck/, /^own:deck->discard$/, MILL_ATTACHES],
   ['mill-opp', /discard the top (\d+ cards?|card) of your opponent's deck/, /^opp:deck->discard$/],
+  // Dusk Mane / Dawn Wings Necrozma-GX (customhb): both decks, so the opponent's must move too.
+  ['mill-both', /discard the top \d+ cards? of both yours and your opponent's deck/, /^opp:deck->discard$/],
+  ['lost-zone-both', /put the top \d+ cards? of both yours and your opponent's deck (in|into) the lost zone/, /^opp:deck->lostZone$/],
   ['lost-zone', /(put|send)[^.]*(in|into) the lost zone/, /->lostZone$/],
+  // Alolan Ninetales-GX Moonblast (customhb): the marker lands on the Defending Pokémon.
+  ['outgoing-reduce', /(your opponent's active pokémon|the defending pokémon)(?:'s attacks)? (?:does|do) \d+ less damage/, /^opp:lock$/],
+  // Dialga-GX Roar of Time (customhb): a play lock on the opponent's evolutions.
+  ['lock-opp-evolve', /(they|your opponent) can't evolve/, /^opp:play-lock$/],
   // Locks leave no zone change: the snapshot's per-card locks/markers and per-player play locks
   // (oracle-harness.mjs) are their only evidence. Budew Itchy Pollen's Item lock parsed to
   // nothing and still read `ok` because its 10 damage counted as the effect.

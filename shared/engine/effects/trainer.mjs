@@ -18,6 +18,25 @@ import {
   attachLegacyTrainerTo,
 } from './trainer-steps.mjs';
 import { legacyAttachedTrainer } from '../rules/legacy-attached-trainer.mjs';
+import { abilityTrainersToLostZone } from '../rules/ability-combat.mjs';
+import { abilitySideContext, inPlayView, rootsIn } from '../reduce/shared.mjs';
+
+// Tyranitar-GX Lost Out: while an Active Pokémon on either side has it, a played Trainer goes to
+// its owner's Lost Zone instead of the discard pile.
+function playedTrainersGoToLostZone(draft) {
+  return Object.values(draft.players || {}).some((side) => {
+    const ctx = abilitySideContext(draft, side.playerId);
+    return rootsIn(side.zones?.active).some((root) => abilityTrainersToLostZone(inPlayView(draft, root), ctx));
+  });
+}
+
+/** Where a played Trainer ends up once its effect is done. */
+function discardPlayedTrainer(draft, owner, card) {
+  if (!playedTrainersGoToLostZone(draft)) return discardCardToPlayerZone(owner, card);
+  if (!Array.isArray(owner.zones.lostZone)) owner.zones.lostZone = [];
+  owner.zones.lostZone.push(card);
+  return 'lostZone';
+}
 
 /**
  * Discards the currently active stadium card, moving it to its owner's discard zone.
@@ -170,7 +189,7 @@ export function executeTrainer(draft, {
             if (p.flags) p.flags.stadiumUsedThisTurn = false;
           }
         } else {
-          discardCardToPlayerZone(ownerPlayer, foundBoardCard);
+          discardPlayedTrainer(draft, ownerPlayer, foundBoardCard);
         }
       }
     }
@@ -301,7 +320,7 @@ export function executeTrainer(draft, {
     const bIdx = (player.zones.board || []).findIndex((c) => c.instanceId === card.instanceId);
     if (bIdx >= 0) {
       const [boardCard] = player.zones.board.splice(bIdx, 1);
-      discardCardToPlayerZone(player, boardCard);
+      discardPlayedTrainer(draft, player, boardCard);
     }
     draft.pendingChoice = null;
     return { pendingChoice: null, completed: true };
@@ -327,7 +346,7 @@ export function executeTrainer(draft, {
   const bIdx = (player.zones.board || []).findIndex((c) => c.instanceId === card.instanceId);
   if (bIdx >= 0) {
     const [boardCard] = player.zones.board.splice(bIdx, 1);
-    discardCardToPlayerZone(player, boardCard);
+    discardPlayedTrainer(draft, player, boardCard);
   }
 
   draft.pendingChoice = null;

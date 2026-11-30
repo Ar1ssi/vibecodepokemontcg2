@@ -788,10 +788,11 @@ const TEMPLATES = [
 
   // Mill (the "for each card discarded" forms are deckMillScaling's; see parseAttackSteps)
   [
-    /^discard the top (?:(\d+) cards|card) (?:of|from) (your|your opponent's|each player's) deck$/,
+    // Dusk Mane Necrozma-GX (customhb): "Discard the top 5 cards of both yours and your opponent's deck."
+    /^discard the top (?:(\d+) cards|card) (?:of|from) (your|your opponent's|each player's|both (?:yours|your) and your opponent's) deck$/,
     (m) => ({
       type: 'atkMill',
-      side: m[2] === 'your' ? 'self' : m[2] === 'each player\'s' ? 'each' : 'opponent',
+      side: m[2] === 'your' ? 'self' : /^(?:each|both)/.test(m[2]) ? 'each' : 'opponent',
       count: m[1] ? Number(m[1]) : 1,
     }),
   ],
@@ -828,6 +829,15 @@ const TEMPLATES = [
         ...(m[5] ? { targetEx: true } : {}),
       };
     },
+  ],
+
+  // Zygarde-GX Cell Connector (customhb): an Energy card and a Pokémon Tool, both from the discard pile.
+  [
+    new RegExp(String.raw`^attach an? ${ENERGY_TYPE}energy card and an? pokémon tool from your discard pile to this pokémon$`),
+    (m, s) => [
+      { type: 'atkAttach', source: 'discard', count: 1, ...energyFilter(m[1], s), target: 'self' },
+      { type: 'atkAttachToolFromDiscard', target: 'self' },
+    ],
   ],
 
   // Draws
@@ -929,8 +939,13 @@ const TEMPLATES = [
 
   // Lost Zone
   [
-    /^put the top (?:(\d+) cards|card) of (your|your opponent's) deck in the lost zone$/,
-    (m) => ({ type: 'atkLostZoneDeckTop', side: m[2] === 'your' ? 'self' : 'opponent', count: m[1] ? Number(m[1]) : 1 }),
+    // Dawn Wings Necrozma-GX (customhb): "Put the top 3 cards of both yours and your opponent's deck into the Lost Zone."
+    /^put the top (?:(\d+) cards|card) of (your|your opponent's|both (?:yours|your) and your opponent's) deck in the lost zone$/,
+    (m) => ({
+      type: 'atkLostZoneDeckTop',
+      side: m[2] === 'your' ? 'self' : m[2] === "your opponent's" ? 'opponent' : 'each',
+      count: m[1] ? Number(m[1]) : 1,
+    }),
   ],
   [
     new RegExp(String.raw`^put (any number of|any amount of|as many|an?|\d+) ${ENERGY_TYPE}energy(?: cards?)? attached to (this pokémon|your pokémon|your opponent's active pokémon|1 of your opponent's pokémon)(?: as you like)? in the lost zone$`),
@@ -1290,6 +1305,11 @@ const TEMPLATES = [
     /^during your opponent's next turn, (?:they|your opponent) can't (?:play|attach) any (?:(.+?) )?(?:cards? )?from their hand(?: to any of their pokémon)?( to evolve their pokémon)?$/,
     (m) => playLockStep(m[1], m[2]),
   ],
+  // Dialga-GX Roar of Time (customhb): "During your opponent's next turn, they can't evolve any Pokémon."
+  [
+    /^during your opponent's next turn, (?:they|your opponent) can't evolve (?:any|their) pokémon$/,
+    () => playLockStep('pokémon', ' to evolve their pokémon'),
+  ],
   [
     /^during your opponent's next turn, their pokémon can't attack$/,
     () => ({ type: 'atkOppAttackLock' }),
@@ -1416,7 +1436,7 @@ const TEMPLATES = [
   // Heal (design 036 A6). Amounts are damage counters (`count`, so "For each heads" scales
   // them) or `all`; "heal 30 damage" is 3 counters.
   [
-    new RegExp(String.raw`^${HEAL} from (?:each|all) of your (benched )?(basic )?(?:\{([a-z])\} )?pokémon(?: that has any (?:\{([a-z])\} )?(energy) attached to it)?$`),
+    new RegExp(String.raw`^${HEAL} from (?:each|all) of your (benched )?(basic )?(?:\{([a-z])\} )?pokémon(?: (?:that has any|with an?) (?:\{([a-z])\} )?(energy) attached(?: to it)?)?$`),
     (m) => ({
       type: 'atkHealEach',
       ...healAmount(m[1], m[2]),
@@ -1790,6 +1810,11 @@ const BLOCKS = [
       take: m[2] ? Number(m[2]) : m[3] === 'it' ? 1 : Number(m[3]),
       rest: /lost zone/.test(m[4]) ? 'lostZone' : /bottom/.test(m[4]) ? 'bottom' : 'shuffle',
     }),
+  ],
+  // Tropius Fresh Harvest (customhb): the looked-at {G} Energy each heal the Active Pokémon.
+  [
+    /look at the top (\d+) cards of your deck\. for each \{([a-z])\} energy(?: card)? you find(?: there)?, heal (\d+) damage from your active pokémon\. shuffle your deck afterwards?\./g,
+    (m) => ({ type: 'atkLookTopHealPerEnergy', look: Number(m[1]), energyType: m[2].toUpperCase(), amount: Number(m[3]) }),
   ],
   // Dialga ex Time Twister (customhb set.json, the user's custom set): no shuffle afterward.
   [
@@ -2359,7 +2384,7 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
   // normalizer drops; the lowercase printing keeps an explicit marker for attacker filters.
   let normalized = normalizeAttackText(String(text || '').replace(/Pokémon-ex\b/g, 'Pokémon-ex-era'), selfName)
     // Keeps the Weakness order of timed damage changes as a token each sentence lifts off.
-    .replace(/\s*\((before|after) applying weakness and resistance\)/g, ' <wr:$1>')
+    .replace(/\s*\((before|after) applying weakness and resistance\.?\)/g, ' <wr:$1>')
     // Devoluter's "(excluding Pokémon LV.X)" limits the target, so it survives the strip below.
     .replace(/evolved pokémon \(excluding pokémon lv\.x\)/g, 'evolved pokémon but not pokémon lv.x')
     // Lt. Surge's Raticate Focus Energy: the "(base damage and damage to itself)" note widens the

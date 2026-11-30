@@ -927,6 +927,14 @@ export function parseStadiumOncePerTurn(card) {
       toType: SYMBOL_TO_TYPE[typedMove[2]],
     };
   }
+  // Claude's Dimension Valley (customhb-195): "they may move one of their Pokémon and all cards
+  // attached to the Lost Zone. If they do so, they draw as many cards as were put into the Lost Zone."
+  if (
+    /move (?:1|one) of (?:their|your|his or her) pok[eé]mon and all (?:cards )?attached (?:cards )?to the lost zone/.test(t) &&
+    /draw as many cards as were put into the lost zone/.test(t)
+  ) {
+    return { ...base, kind: 'lost-zone-move-draw', n: 1 };
+  }
   // Stark Mountain: move a {R}/{F} Energy between your own Pokémon.
   if (
     /choose a \{r\} or \{f\} energy attached to 1 of (?:his or her|their|your) pok[eé]mon and move/.test(

@@ -1182,7 +1182,9 @@ export function abilityWeaknessOverride(defender, ctx = {}) {
         /(?:\bit|this pok[eé]mon) has no weakness/.test(t) &&
         inPlayConditionMet(t, holder, holderCtx)
       ) {
-        return { none: true };
+        // Necrozma-GX Prism Armor (customhb): "This Pokémon has no Weakness and +10 Resistance."
+        const extraResistance = /has no weakness and \+(\d+) resistance/.exec(t);
+        return extraResistance ? { none: true, resistanceBonus: Number(extraResistance[1]) } : { none: true };
       }
 
       const both = t.match(
@@ -2577,6 +2579,20 @@ export function abilityKnockoutsToLostZone(card, ctx = {}) {
   if (!isPokemon(card)) return false;
   return (
     /as long as [^,.]+ is your active pok[eé]mon, if any of your opponent's pok[eé]mon would be knocked out, put that pok[eé]mon in the lost zone instead of discarding/.test(
+      cardAbilityText(card)
+    ) && !isAbilitySuppressed(card, ctx)
+  );
+}
+
+/**
+ * Tyranitar-GX Lost Out (customhb): "If this Pokémon is in the Active Spot, all Trainers played are
+ * put into the Lost Zone instead of the discard pile." The caller passes only Active holders; it
+ * covers both players' Trainers.
+ */
+export function abilityTrainersToLostZone(card, ctx = {}) {
+  if (!isPokemon(card)) return false;
+  return (
+    /if this pok[eé]mon is in the active spot, all trainers played are put (?:in|into) the lost zone instead of the discard pile/.test(
       cardAbilityText(card)
     ) && !isAbilitySuppressed(card, ctx)
   );
