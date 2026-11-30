@@ -281,6 +281,11 @@ function opponentBenchIsEvolved(player, root) {
   );
 }
 
+// "Mega Evolution Pokémon ex": printed as "Mega <name> ex" (rootMatchesTarget reads the same name).
+function isMegaExName(card) {
+  return /^mega .* ex$/i.test(String(card?.name || '').trim());
+}
+
 function inPlayRoots(player) {
   return [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => !c.attachedTo);
 }
@@ -1589,6 +1594,7 @@ export function executeSteps(draft, {
             !c.attachedTo &&
             (step.filter !== 'Basic' || !opponentBenchIsEvolved(opponent, c)) &&
             (step.filter !== 'V' || isVCard(c)) &&
+            (step.filter !== 'MegaEx' || isMegaExName(inPlayTop(opponent, c))) &&
             !shieldedTarget(opponent, c)
         );
         const oppActive = (opponent.zones.active || []).find((c) => !c.attachedTo);

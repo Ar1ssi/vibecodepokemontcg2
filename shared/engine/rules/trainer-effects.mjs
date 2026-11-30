@@ -2267,6 +2267,8 @@ function parseTrainerStepsInner(lower) {
         ...(lower.includes("opponent's benched basic pokémon") ? { filter: 'Basic' } : {}),
         // Serena: "Switch 1 of your opponent's Benched Pokémon V with their Active Pokémon."
         ...(/opponent's benched pok[ée]mon v\b/.test(lower) ? { filter: 'V' } : {}),
+        // Mega Catcher: "Switch 1 of your opponent's Benched Mega Evolution Pokémon ex with …"
+        ...(/opponent's benched mega evolution pok[ée]mon ex\b/.test(lower) ? { filter: 'MegaEx' } : {}),
         ...(condition ? { thenCondition: condition[1][0].toUpperCase() + condition[1].slice(1) } : {}),
       });
       // Guzma: "If you do, switch your Active Pokémon with 1 of your Benched Pokémon."
@@ -3915,7 +3917,10 @@ function describeStepBody(step) {
       if (step.oneEach) return `Look at the top ${step.count} cards; take ${step.oneEach.map((w) => `a ${w}`).join(' and ')} to hand, shuffle the rest.`;
       return `Look at the top ${step.count} cards; take ${Number(step.takeUpTo) > 1 ? `${step.takeExact ? '' : 'up to '}${step.takeUpTo}` : 'a'} ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, ${lookRestText(step)}.`;
     case 'lookAtBottom': return `Look at the bottom ${step.count} cards; take a ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, shuffle the rest.`;
-    case 'switchOpponent': return "Choose 1 of your opponent's Benched Pokémon to switch into the Active Spot.";
+    case 'switchOpponent':
+      return step.filter === 'MegaEx'
+        ? "Choose 1 of your opponent's Benched Mega Evolution Pokémon ex to switch into the Active Spot."
+        : "Choose 1 of your opponent's Benched Pokémon to switch into the Active Spot.";
     case 'turnDamageBonusTrainer': return `During this turn, attacks do ${step.bonus.amount} more damage to the opponent's Active Pokémon.`;
     case 'switchOwn': return 'Switch your Active Pokémon with 1 of your Benched Pokémon.';
     case 'discardCost': return `Discard ${step.count} other card${step.count > 1 ? 's' : ''} from your hand (cost).`;
