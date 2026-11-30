@@ -186,7 +186,7 @@ function passiveDetail(lower) {
   if (lower.includes("can't retreat")) return 'Retreat restriction — Poisoned Pokémon cannot retreat.';
   if (lower.includes('fewer prize card')) return 'Fewer Prize cards on KO — applies when the Pokémon is Knocked Out.';
   if (lower.includes('would be knocked out') && lower.includes('is not knocked out')) return 'KO prevention — applies when the condition is met.';
-  if (lower.includes('can use the attack on this card')) return 'Grants an attack — applies while attached.';
+  if (lower.includes('can use the attack on this card') || lower.includes('can use the gx attack on this card')) return 'Grants an attack — applies while attached.';
   if (lower.includes('costs 1 energy less') || lower.includes('cost 1 energy less')) return 'Attack cost reduction — applies automatically.';
   if (lower.includes('damage counters on the attacking pokémon')) {
     return 'Reactive tool damage — when the attached Pokémon is damaged or Knocked Out, put damage counters on the Attacking Pokémon (applied automatically by tool-combat).';
