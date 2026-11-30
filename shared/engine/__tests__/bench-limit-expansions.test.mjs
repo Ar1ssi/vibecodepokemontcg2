@@ -170,3 +170,63 @@ test('Eternal Zone with a non-{D} Pokémon already in play locks nothing out', (
   state.players.p1.zones.bench.push(mon('Colorless'));
   assert.ok(!benchFromHand(state, mon('Another Colorless')).error);
 });
+
+// Review follow-ups. Path to the Peak ASR 213 and Parallel City BKT 145: corpus rows.
+const PATH_TO_THE_PEAK =
+  'Pokémon with a Rule Box in play (both yours and your opponent’s) have no Abilities. (Pokémon V, Pokémon-GX, etc. have Rule Boxes.)';
+const PARALLEL_CITY =
+  'Choose which way this card faces before you play it. This ↓ player can’t have more than 3 Benched Pokémon. (When this card comes into play, this ↓ player discards Benched Pokémon until he or she has 3 Pokémon on the Bench.) Choose which way this card faces before you play it. Any damage done by attacks from this ↓ player’s {G}, {R}, or {W} Pokémon is reduced by 20 (before applying Weakness and Resistance).';
+
+test('an attack that searches for Basics onto the Bench gets the Sky Field room', async () => {
+  const { buildAttackSearchChoice } = await import('../reduce/attack-steps.mjs');
+  const state = board();
+  state.players.p1.zones.active.push(mon('Active'));
+  fillBench(state, 5);
+  state.stadium = stadium('Sky Field', SKY_FIELD);
+  const choice = buildAttackSearchChoice(state, { playerId: 'p1', oppId: 'p2', stages: [{ what: 'Basic Pokémon', count: 3, destination: 'bench' }] });
+  assert.equal(choice?.max, 3);
+});
+
+test('Parallel City caps nobody until its facing is tracked (I302), so no one is trimmed to 3', () => {
+  const state = board();
+  state.players.p1.zones.active.push(mon('Active'));
+  fillBench(state, 5);
+  state.stadium = stadium('Parallel City', PARALLEL_CITY);
+  assert.equal(benchLimitFor(state, 'p1'), 5);
+});
+
+test('Path to the Peak switches Eternal Zone off: back to 5 and non-{D} Pokémon may come into play', () => {
+  const state = board();
+  state.players.p1.zones.active.push(eternatus());
+  fillBench(state, 3, dark);
+  state.stadium = stadium('Path to the Peak', PATH_TO_THE_PEAK);
+  assert.equal(benchLimitFor(state, 'p1'), 5);
+  assert.ok(!benchFromHand(state, mon('Colorless Basic')).error);
+});
+
+test('Nest Ball under Eternal Zone offers only {D} Basics', () => {
+  const state = board();
+  state.players.p1.zones.active.push(eternatus());
+  state.players.p1.zones.deck.push(dark('Dark Basic'));
+  const ball = createCard({ instanceId: nextId++, name: 'Nest Ball', supertype: 'Trainer', subtypes: ['Item'], trainerType: 'Item', text: NEST_BALL });
+  state.players.p1.zones.hand.push(ball);
+  const res = command(state, 'p1', 'playTrainer', { instanceId: ball.instanceId });
+  assert.deepEqual(res.state.pendingChoice.options.map((c) => c.name), ['Dark Basic']);
+});
+
+test("the replaced Sky Field's owner trims first", () => {
+  const state = board();
+  state.turn = { player: 'p1', number: 5, phase: 'main' };
+  state.players.p1.zones.active.push(mon('Active'));
+  fillBench(state, 6);
+  for (let i = 0; i < 6; i++) state.players.p2.zones.bench.push(mon(`p2 Bench ${i}`));
+  state.stadium = stadium('Sky Field', SKY_FIELD);
+  state.stadium.ownerId = 'p2';
+  const next = stadium('Plain Stadium', 'Once during each player’s turn, that player may draw a card.');
+  state.players.p1.zones.hand.push(next);
+  let res = command(state, 'p1', 'moveCard', { instanceId: next.instanceId, from: 'hand', to: 'stadium' });
+  assert.equal(res.state.pendingChoice?.player, 'p2');
+  const pc = res.state.pendingChoice;
+  res = applyCommand(res.state, { type: 'resolveChoice', playerId: 'p2', payload: { choiceId: pc.choiceId, selection: [pc.options[0].instanceId] } }, createRng(4));
+  assert.equal(res.state.pendingChoice?.player, 'p1');
+});

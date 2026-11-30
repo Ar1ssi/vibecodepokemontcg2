@@ -56,6 +56,7 @@ import {
   abilityPreventsCardEffectsOnPlayer,
   benchLimitFor,
   healBlockedByAbility,
+  pokemonBarredFromPlay,
   sideContextFor,
 } from '../rules/ability-combat.mjs';
 import { TYPE_LETTER, holderSwitchOutLocked } from '../rules/tool-combat.mjs';
@@ -2878,7 +2879,9 @@ function reviveFromDiscard(ctx) {
   const side = step.side === 'opponent' ? opponent : player;
   if (!side) return skip(ctx, 'no_opponent');
   if (benchRootsOf(side).length >= benchLimitIn(ctx, side)) return skip(ctx, 'bench_full');
-  const basics = (side.zones.discard || []).filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
+  const basics = (side.zones.discard || []).filter(
+    (c) => isPokemon(c) && stageOf(c) === 'Basic' && !pokemonBarredFromPlay(ctx.draft, side.playerId, c)
+  );
   if (ctx.selection) {
     const card = basics.find((c) => c.instanceId === ctx.selection[0]);
     if (!card) return skip(ctx, 'target_not_found');

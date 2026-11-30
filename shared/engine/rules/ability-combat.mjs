@@ -70,7 +70,7 @@ import {
   isTeraCard,
 } from './card-classify.mjs';
 import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
-import { stadiumBlocksToolEffects, parseStadiumBenchLimit } from './stadium-effects.mjs';
+import { stadiumBlocksToolEffects, parseStadiumBenchLimit, stadiumAbilityBlockedFor } from './stadium-effects.mjs';
 import { typeForSymbol } from './energy-symbols.mjs';
 import { cardPrintedText } from './trainer-card-text.mjs';
 import { isSpecialEnergyCard } from './special-energy-parse.mjs';
@@ -2370,7 +2370,10 @@ function stadiumBenchLimitForSide(ctx) {
   const stadium = ctx.stadium?.card || ctx.stadium;
   const limit = stadium ? parseStadiumBenchLimit(stadium) : null;
   if (!limit) return null;
-  const needsTera = limit > BASE_BENCH_LIMIT && /tera pok[eé]mon/.test(lower(cardPrintedText(stadium)));
+  const text = lower(cardPrintedText(stadium));
+  // Parallel City caps only the player it faces, and the engine does not track its facing (I302).
+  if (/which way this card faces/.test(text)) return null;
+  const needsTera = limit > BASE_BENCH_LIMIT && /tera pok[eé]mon/.test(text);
   if (needsTera && !(ctx.sideCards || []).some((c) => isPokemon(c) && isTeraCard(c))) return null;
   return limit;
 }
@@ -2383,12 +2386,21 @@ function abilityBenchExpansion(ctx) {
   for (const holder of mine) {
     const text = cardAbilityText(holder);
     const m = text.match(/you can have up to (\d+) pok[eé]mon on your bench/);
-    if (!m || isAbilitySuppressed(holder, ctx)) continue;
+    if (!m || abilityOff(holder, ctx)) continue;
     const typeGate = /if all of your pok[eé]mon in play are \{([a-z])\} type/.exec(text);
     if (typeGate && !mine.every((c) => pokemonHasType(c, typeForSymbol(typeGate[1])))) continue;
     limit = Math.max(limit, Number(m[1]));
   }
   return limit;
+}
+
+// Suppressed by a Pokémon (Garbodor, Klefki) or by the Stadium (Path to the Peak on a Rule Box holder).
+const abilityOff = (holder, ctx) =>
+  isAbilitySuppressed(holder, ctx) || stadiumAbilityBlockedFor(holder, ctx.stadium?.card || ctx.stadium);
+
+/** abilityPutIntoPlayTypeLock for `playerId` in `state`: true when `card` may not enter play there. */
+export function pokemonBarredFromPlay(state, playerId, card) {
+  return Boolean(state && playerId && abilityPutIntoPlayTypeLock(card, sideContextFor(state, playerId)));
 }
 
 const pokemonHasType = (card, type) =>
@@ -2404,7 +2416,7 @@ export function abilityPutIntoPlayTypeLock(card, ctx = {}) {
   for (const holder of mine) {
     const text = cardAbilityText(holder);
     const m = /you can't put non-\{([a-z])\} pok[eé]mon into play/.exec(text);
-    if (!m || isAbilitySuppressed(holder, ctx)) continue;
+    if (!m || abilityOff(holder, ctx)) continue;
     const type = typeForSymbol(m[1]);
     // Both clauses hang on "If all of your Pokémon in play are {D} type".
     if (!mine.every((c) => pokemonHasType(c, type))) continue;

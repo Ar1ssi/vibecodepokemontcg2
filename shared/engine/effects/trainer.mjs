@@ -69,6 +69,8 @@ export function discardCurrentStadium(draft, events = [], initiatorPlayerId = nu
   }
 
   if (owner) {
+    // Sky Field / Area Zero leaving play: "The owner of this card discards first" (settleBenchLimits).
+    draft.__benchTrimFirst = owner.playerId;
     oldStadium.attachedTo = null;
     // A Prism Star Stadium goes to the Lost Zone, not the discard pile (App. 17).
     const to = discardCardToPlayerZone(owner, oldStadium);

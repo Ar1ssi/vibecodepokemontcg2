@@ -14,7 +14,7 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
-- I302 2026-11-29 P3 [rules] Bench-limit residues after benchLimitFor: Parallel City caps both players at 3 (no facing choice; needs a design); Eternal Zone's non-{D} lock gates hand plays/evolves only, not effect placements (Nest Ball); trims ignore "owner discards first"
+- I302 2026-11-29 P3 [rules] Bench-limit residues after benchLimitFor: Parallel City is ignored (no facing choice; needs a design); Eternal Zone's non-{D} lock covers hand plays, evolves, deck/discard searches, Call Energy, not Fossils/prize-to-Bench/opponent-hand placements
 - I301 2026-11-27 P3 [logging] `pnpm test` fails on Windows: disk-sink.test.mjs:17 `resolveLogDir` expects '/abs', path.resolve gives 'C:\abs' (POSIX-only assertion; CI on Linux passes). Fix: expect path.resolve('/abs').
 - I300 2026-11-24 P2 [rules] ability-combat.mjs damage shields ignore kind/type/attacker filters (Leavanny {G}, Dachsbun, Mew Neutral Shield), lend "it takes N less" to the side (Armarouge ex), read activated shields as permanent (Zamazenta VSTAR); Bench path reads only plain "your Pokémon" shields
 - I299 2026-11-24 P2 [rules] On-damage triggers (Silver Sparkle customhb-872, Lucky Energy, thorns, Rocky Helmet) fire only on an attack's main damage, not a chosen-target or damage-each hit on the Active (applyFlatDamageToTarget) — needs one shared helper

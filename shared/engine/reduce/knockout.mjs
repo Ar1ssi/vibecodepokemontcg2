@@ -1606,11 +1606,15 @@ export const BENCH_LIMIT_EFFECT = 'benchLimitTrim';
 /**
  * A Bench over its limit is trimmed (Sudowoodo Roadblock: "they discard Benched Pokémon until they
  * have 4"; Sky Field / Area Zero Underdepths leaving play or Eternal Zone switching off: down to 5).
- * The over-limit player picks which go, after any other pending choice.
+ * The over-limit player picks which go, after any other pending choice. The Stadium's owner goes
+ * first ("The player who played this card discards first"), whether it arrived or just left play.
  */
 export function settleBenchLimits(draft) {
   if (draft.pendingChoice) return;
-  for (const [playerId, player] of Object.entries(draft.players || {})) {
+  const first = draft.__benchTrimFirst || draft.stadium?.ownerId || null;
+  const ids = Object.keys(draft.players || {}).sort((a, b) => (b === first) - (a === first));
+  for (const playerId of ids) {
+    const player = draft.players[playerId];
     const bench = (player?.zones?.bench || []).filter((c) => !c.attachedTo);
     const excess = bench.length - benchLimitOfSide(sideContextFor(draft, playerId));
     if (excess <= 0) continue;
@@ -1626,6 +1630,7 @@ export function settleBenchLimits(draft) {
     });
     return;
   }
+  delete draft.__benchTrimFirst;
 }
 
 /** Discards the chosen Benched Pokémon and everything attached to them. */

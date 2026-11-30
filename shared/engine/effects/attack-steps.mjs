@@ -49,7 +49,7 @@ import {
 } from '../rules/attack-markers.mjs';
 import { eachFilterMatches } from '../rules/each-filter.mjs';
 import { energyRemovalGuarded } from '../rules/legacy-attached-trainer.mjs';
-import { abilityPreventsAttackEffects, healBlockedByAbility, sideContextFor, benchLimitOfSide } from '../rules/ability-combat.mjs';
+import { abilityPreventsAttackEffects, healBlockedByAbility, sideContextFor, benchLimitOfSide, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
 import { evolvedView, rareCandyOptions, ownedCards } from '../rules/evolved-pokemon.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
 import {
@@ -1458,13 +1458,17 @@ function atkBenchFromDeckTop(ctx) {
   const deck = player.zones.deck;
   const viewed = deck.slice(0, Math.min(step.look || 1, deck.length));
   if (ctx.selection) {
-    const picked = pickById(viewed, ctx.selection).slice(0, benchSpace(player, ctx.draft));
+    const picked = pickById(viewed, ctx.selection)
+      .filter((c) => !pokemonBarredFromPlay(ctx.draft, player.playerId, c))
+      .slice(0, benchSpace(player, ctx.draft));
     putOnBench(player, picked, 'deck', ctx.events);
     shuffleOwnDeck(player, ctx);
     return null;
   }
   if (viewed.length === 0) return skip(ctx, 'empty_deck');
-  const basics = viewed.filter((c) => isPokemon(c) && stageOf(c) === 'Basic');
+  const basics = viewed.filter(
+    (c) => isPokemon(c) && stageOf(c) === 'Basic' && !pokemonBarredFromPlay(ctx.draft, player.playerId, c)
+  );
   const space = benchSpace(player, ctx.draft);
   ctx.events.push({ type: 'cardsLookedAt', playerId: player.playerId, count: viewed.length });
   if (basics.length === 0 || space === 0) {

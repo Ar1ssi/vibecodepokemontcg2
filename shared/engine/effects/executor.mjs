@@ -28,7 +28,7 @@ import { effectTextFor, stepRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
   healLocked, addAttackMarker, markerFromTurn, markerUntilTurn,
 } from '../rules/attack-markers.mjs';
-import { healBlockedByAbility, benchLimitOfSide, sideContextFor } from '../rules/ability-combat.mjs';
+import { healBlockedByAbility, benchLimitOfSide, sideContextFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
 import { classifyEnergyEffect, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import {
   isSingleStrikeCard,
@@ -794,7 +794,8 @@ export function executeSteps(draft, {
           (!opponentNames || opponentNames.has(String(c?.name || '').toLowerCase())) &&
           (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter)) &&
           (!evolvesFrom || String(c?.evolvesFrom || '').toLowerCase() === evolvesFrom) &&
-          (!opponentTypes || (c?.types || []).some((t) => opponentTypes.has(String(t).toLowerCase())));
+          (!opponentTypes || (c?.types || []).some((t) => opponentTypes.has(String(t).toLowerCase()))) &&
+          !(dest === 'bench' && pokemonBarredFromPlay(draft, playerId, c));
 
         const attachKey = `${idx}:searchAttach`;
         const attachRoots = () =>
