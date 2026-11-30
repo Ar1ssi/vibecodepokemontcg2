@@ -462,6 +462,8 @@ export function buildServerAttackContext(
     // "for each …" scaling and coin-count reads (scaling-count.mjs).
     ownDiscardCards: zoneOf(own, 'discard').map(discardEntry),
     opponentDiscardCards: zoneOf(opponent, 'discard').map(discardEntry),
+    ownLostZoneCards: zoneOf(own, 'lostZone').map(discardEntry),
+    opponentLostZoneCards: zoneOf(opponent, 'lostZone').map(discardEntry),
     ownPokemon: [...rootPokemon(own, 'active').map(pokemonEntry(false)), ...ownBench.map(pokemonEntry(true))],
     opponentPokemon: [...rootPokemon(opponent, 'active').map(pokemonEntry(false)), ...opponentBench.map(pokemonEntry(true))],
     attackerAttachedCards: [...zoneOf(own, 'active'), ...zoneOf(own, 'bench')]

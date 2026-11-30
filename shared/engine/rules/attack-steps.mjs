@@ -934,6 +934,17 @@ const TEMPLATES = [
       ...energyFilter(m[2], s),
     }),
   ],
+  // Banette Lost Crush (hgss4-14), Darkrai & Cresselia LEGEND Lost Crisis (hgss4-100): the
+  // "Choose N Energy attached to … and put them in the Lost Zone" order of the same move.
+  [
+    new RegExp(String.raw`^choose (an?|\d+) ${ENERGY_TYPE}energy(?: cards?)? attached to (this pokémon|your pokémon|your opponent's active pokémon|1 of your opponent's pokémon) and put (?:it|them) in the lost zone$`),
+    (m, s) => ({
+      type: 'atkLostZoneEnergy',
+      from: { 'this pokémon': 'self', 'your pokémon': 'yours', "your opponent's active pokémon": 'opponentActive' }[m[3]] || 'opponentAny',
+      count: countOf(m[1]),
+      ...energyFilter(m[2], s),
+    }),
+  ],
   [
     /^(?:put all energy(?: cards)? attached to this pokémon in the lost zone|remove all energy cards attached to this pokémon and put them in the lost zone)$/,
     () => ({ type: 'atkLostZoneEnergy', from: 'self', all: true }),
@@ -2226,9 +2237,20 @@ export function parseAbilityEffectSteps(text, { selfName = '' } = {}) {
   // (ability-combat.mjs abilityActivationBlockReason).
   effect = effect.replace(/^if this pokémon was healed during this turn, (?:you may )?/, '');
   if (/^if /.test(effect)) return { steps: [], holderZone: null };
+  // Gholdengo ex Coin Bonus / Slurpuff Tasting: "… draw a card. If this Pokémon is in the Active
+  // Spot, draw 1 more card." The bonus draw runs only where it names (`whenHolder`).
+  const bonus = POSITION_BONUS_DRAW.exec(effect);
+  if (bonus) effect = effect.slice(0, bonus.index).trim();
   const parsed = parseAttackSteps(abilityRevealVoice(effect), { forAbility: true });
-  return { steps: [...parsed.before, ...parsed.after], holderZone };
+  const steps = [...parsed.before, ...parsed.after];
+  if (bonus && steps.length > 0) {
+    steps.push({ type: 'atkDraw', count: Number(bonus[2]), whenHolder: /bench/.test(bonus[1]) ? 'bench' : 'active' });
+  }
+  return { steps, holderZone };
 }
+
+const POSITION_BONUS_DRAW =
+  /\s*if this pokémon is (in the active spot|your active pokémon|on your bench), draw (\d+) more cards?\.?$/;
 
 // Abilities print a reveal in the player's voice ("have your opponent reveal their hand, and
 // then you choose …"); the attack templates read the attack voice ("your opponent reveals
@@ -2485,7 +2507,7 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
 
   // "This attack does N damage for each card put in the Lost Zone in this way": the Lost
   // Zone step is the cost the damage counts, so it runs before damage and is counted.
-  if (/for each (?:energy )?cards? (?:you )?put in the lost zone in this way/.test(normalized)) {
+  if (/(?:for each|times the number of) (?:energy )?cards? (?:you )?put in the lost zone in this way/.test(normalized)) {
     const costs = result.after.filter((step) => step.type.startsWith('atkLostZone'));
     result.after = result.after.filter((step) => !costs.includes(step));
     result.before.push(...costs.map((step) => ({ ...step, countsForDamage: true })));

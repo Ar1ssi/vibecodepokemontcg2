@@ -2544,7 +2544,21 @@ export function abilityLostZoneKnockouts(card, ctx = {}) {
   );
 }
 
-/** Magnezone Dual Brains: "During your turn, you may play 2 Supporter cards." → 2, else 1. */
+/**
+ * Gengar Catastrophe (hgss4-94, a Poké-Body): "As long as Gengar is your Active Pokémon, if any of
+ * your opponent's Pokémon would be Knocked Out, put that Pokémon in the Lost Zone instead of
+ * discarding. (Discard all cards attached to that Pokémon.)" The caller passes only Active holders.
+ */
+export function abilityKnockoutsToLostZone(card, ctx = {}) {
+  if (!isPokemon(card)) return false;
+  return (
+    /as long as [^,.]+ is your active pok[eé]mon, if any of your opponent's pok[eé]mon would be knocked out, put that pok[eé]mon in the lost zone instead of discarding/.test(
+      cardAbilityText(card)
+    ) && !isAbilitySuppressed(card, ctx)
+  );
+}
+
+/** Magnezone Dual Brains:"During your turn, you may play 2 Supporter cards." → 2, else 1. */
 export function abilitySupporterLimit(ctx = {}) {
   const dualBrains = sideTops(ctx.sideCards).some(
     (top) =>

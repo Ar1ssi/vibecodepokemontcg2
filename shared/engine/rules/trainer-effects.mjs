@@ -847,6 +847,9 @@ function parseSearchDeckKind(lower) {
   } else if (/search your deck for [^.]*\band discard (?:it|them)\b/.test(lower)) {
     // Brilliant Blender, Professor Burnet, Battle Compressor Team Flare Gear
     destination = 'discard';
+  } else if (/search your deck for [^.]*\band put (?:it|them) in the lost zone\b/.test(lower)) {
+    // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
+    destination = 'lostZone';
   }
 
   // Techno Radar (design 058): "Search your deck for up to 2 Future Pokémon".

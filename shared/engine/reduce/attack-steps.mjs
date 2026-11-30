@@ -62,7 +62,7 @@ export function buildAttackSearchChoice(
     return createPendingChoice({
       player: playerId,
       source: 'attack',
-      prompt: `Search your deck for up to ${Math.min(maxCount, matches.length)} ${what}.`,
+      prompt: `Search your deck for up to ${Math.min(maxCount, matches.length)} ${what}${dest === 'lostZone' ? ' to put in the Lost Zone' : ''}.`,
       // src is required for the client's card picker: apply-view's
       // openChoiceInCardPicker only uses the carousel when every option carries
       // art, otherwise it falls back to the face-down grid modal.

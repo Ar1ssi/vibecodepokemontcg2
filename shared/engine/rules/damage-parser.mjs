@@ -329,7 +329,10 @@ function timesAsForEach(text) {
       // damage for each damage counter on Granbull").
       const sentence = printed.replace(/plus (\d+) damage for each/, 'plus $1 more damage for each');
       const unit = /damage times the (?:amount|number) of (.+)/.exec(sentence)?.[1];
-      if (!unit || /\benergy\b/.test(unit)) return sentence;
+      // Magnezone Lost Burn (hgss4-96): "times the number of Energy cards put in the Lost Zone in
+      // this way" counts the cards the attack moved (ctx.lostZoned), not the Energy still attached.
+      const lostZoneCount = /put in the lost zone in this way/.test(unit ?? '');
+      if (!unit || (/\benergy\b/.test(unit) && !lostZoneCount)) return sentence;
       return sentence
         .replace(/plus (\d+) (?:more )?damage times the (?:amount|number) of/, 'plus $1 more damage for each')
         .replace(/(\d+) (more )?damage times the (?:amount|number) of/, '$1 $2damage for each');
