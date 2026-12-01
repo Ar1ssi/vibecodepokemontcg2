@@ -7,6 +7,9 @@ import { motes } from './_shared.mjs';
 
 const ZY_GREEN = Object.freeze({ deep: '#2E8A3C', body: '#B8FF8A', hot: '#F2E94A', core: '#FFFFFF' });
 const ZY_WHITE = Object.freeze({ deep: '#B8FF8A', body: '#E8FFD8', hot: '#FFFFFF', core: '#FFFFFF' });
+// The signature pass: the Z's lightning glows green round a white-hot filament; ZY_WHITE's body
+// lit the shader bolt's glow white over the defender (white only in the filament).
+const ZY_BOLT = Object.freeze({ deep: '#2E8A3C', body: '#5FD86A', hot: '#F4FFE8', core: '#FFFFFF' });
 const ZY_YELLOW = Object.freeze({ deep: '#A89A1E', body: '#F2E94A', hot: '#FFF9C0', core: '#FFFFFF' });
 
 // Zygarde: a white-green orb charges over it as it rises, then one Z-shaped green-white bolt
@@ -28,7 +31,7 @@ export const coreEnforcer = Object.freeze({
   beats: [
     { at: 0, until: 520, layer: 'front', drawer: 'coreCharge', params: { lead: 0, r0: 0.18, r1: 0.56, tint: ZY_GREEN } },
     { at: 600, until: 1100, layer: 'back', drawer: 'beam', params: { kind: 'widening', w: 0.5, tint: ZY_GREEN } },
-    { at: 800, until: 1500, layer: 'front', drawer: 'bolt', params: { from: 'attacker', segments: 3, jag: 0.3, branches: 0, rerollMs: 45, width: 0.18, tint: ZY_WHITE } },
+    { at: 800, until: 1500, layer: 'front', drawer: 'bolt', params: { from: 'attacker', segments: 3, jag: 0.3, branches: 0, rerollMs: 45, width: 0.18, tint: ZY_BOLT } },
     { at: 1000, until: 1200, layer: 'top', drawer: 'impactFlash', params: { r1: 0.8, r0: 0.3, tint: ZY_WHITE } },
     { at: 1000, until: 1500, layer: 'front', drawer: 'shards', params: { count: 8, arc: 360, distance: 1.1, tint: ZY_YELLOW } },
   ],

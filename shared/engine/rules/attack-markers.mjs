@@ -244,6 +244,10 @@ const WINDOW_PHRASES = [
     (body) => `when it attacks this pokémon, ${body}`,
   ],
   [/^(.+) during your opponent's next turn$/, 'opponentNextTurn'],
+  // Mega Lucario ex Close Combat (customhb-442, set.json record): "During your next turn, this Pokémon
+  // takes 50 more damage from attacks." Attacks reach this Pokémon only on the opponent's turn, so it
+  // reads as that turn (as Alcremie ex Bakery Bunker's "During your next turn" does).
+  [/^during your next turn, (this pokémon takes \d+ (?:more|less) damage.*)$/, 'opponentNextTurn'],
   [/^during your next turn, (.+)$/, 'yourNextTurn'],
   // Galarian Zapdos ex Bulk Up: lasts while this Pokémon stays in the Active Spot
   // (stampActivePromotions in reduce/knockout.mjs ends `whileActive` markers when it leaves).
@@ -424,7 +428,7 @@ const MARKER_BODIES = [
   // Design 036 A7/A8a. "Takes N more damage" / "is increased by N": computeAttackDamage adds
   // it when the attack does damage (after Weakness and Resistance unless printed before).
   [
-    /^(?:this pokémon takes (\d+) more damage from (?:attacks|your opponent's active pokémon)|any damage done to this pokémon by attacks is increased by (\d+))$/,
+    /^(?:this pokémon takes (\d+) more damage(?: from (?:attacks|your opponent's active pokémon))?|any damage done to this pokémon by attacks is increased by (\d+))$/,
     'self',
     null,
     (m, { wrOrder }) => incomingBonus(m[1] || m[2], wrOrder),

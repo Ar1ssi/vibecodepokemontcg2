@@ -47,7 +47,18 @@ import { executeTrainer } from '../effects/trainer.mjs';
 const draftRngs = new WeakMap();
 export const bindDraftRng = (draft, rng) => draftRngs.set(draft, rng);
 
-const TOOL_KO_TARGET_KINDS = { holder: 'holder', bench: 'bench', hand: 'hand' };
+/**
+ * A Knock Out whose whole stack goes to the Lost Zone: the attack's own rider (Tyranitar GX Lost
+ * Out) or Team Galactic Grunts' turn flag, which names every Pokémon on either side.
+ */
+function isLostZoneKnockout(draft, victimPlayerId) {
+  return (
+    draft.__attackLostZoneKnockouts === victimPlayerId ||
+    Object.values(draft.players || {}).some((p) => p.flags?.koLostZoneTurn)
+  );
+}
+
+const TOOL_KO_TARGET_KINDS ={ holder: 'holder', bench: 'bench', hand: 'hand' };
 
 /**
  * A victim-side Tool Energy move with a real choice (Exp. Share, Wishful Baton): which Energy
@@ -59,7 +70,7 @@ function queueToolKoEnergyChoice(draft, { spec, eff, victim, victimPlayerId, poo
   const targetKind = TOOL_KO_TARGET_KINDS[spec.to];
   if (spec.from !== 'victim' || !targetKind || count === 0) return false;
   // A Lost Zone Knock Out never puts the Energy in the discard pile to move it from.
-  if (draft.__attackLostZoneKnockouts === victimPlayerId) return false;
+  if (isLostZoneKnockout(draft, victimPlayerId)) return false;
   if (targetKind === 'holder' && (!eff.holder || eff.holder.instanceId === victim.instanceId)) return false;
   const energyChoice = pool.length > count && new Set(pool.map((c) => c.name)).size > 1;
   const player = draft.players[victimPlayerId];
@@ -301,7 +312,7 @@ export function settleKnockOutWins(draft, { events }) {
  */
 export function handleKnockout(
   draft,
-  { victimPlayerId, attackerPlayerId, victim, events, byAttack = false, byDamage = true, activeRng = null, deferWin = false }
+  { victimPlayerId, attackerPlayerId, victim, events, byAttack = false, byDamage = true, activeRng = null, deferWin = false, prizeDelta = 0 }
 ) {
   // Discard victim and attached cards from its zone (active or bench)
   const victimActive = draft.players[victimPlayerId]?.zones?.active || [];
@@ -410,6 +421,8 @@ export function handleKnockout(
         attackerIsEx: isExCard(attackerCard),
       })
   );
+  // The attack that Knocked it Out reduced the Prize cards its user takes (Light That Burns The Sky).
+  if (prizeDelta) prizeCount = Math.max(0, prizeCount + prizeDelta);
   if (legacyEnergyAttached && !legacyUsed && koByOpponentAttack) {
     if (!victimPlayer.flags) victimPlayer.flags = {};
     victimPlayer.flags.legacyPrizeReductionUsed = true;
@@ -460,7 +473,13 @@ export function handleKnockout(
   // Poipole Knockout Reviver: "your opponent can't take any Prize cards for it".
   if (activeAttackMarkers(draft, victimPlayerId, victim).some((marker) => marker.kind === 'noPrizesOnKo')) prizeCount = 0;
   // Glimmora Shattering Crystal: the victim's owner flips; heads pays no Prize cards for it.
-  const prizeDenial = prizeCount > 0 ? abilityKoDeniesPrizes(victimView, abilitySideContext(draft, victimPlayerId)) : null;
+  const prizeDenial =
+    prizeCount > 0
+      ? abilityKoDeniesPrizes(victimView, {
+          ...abilitySideContext(draft, victimPlayerId),
+          koByOpponentExAttack: koByOpponentAttack && isExCard(attackerCard),
+        })
+      : null;
   if (prizeDenial) {
     let denied = true;
     if (prizeDenial === 'coin') {
@@ -498,7 +517,7 @@ export function handleKnockout(
     isStadiumLostCity(draft.stadium?.card || draft.stadium) || opponentActiveLostZonesKnockouts(draft, victimPlayerId);
   const lostCityCard = (c) =>
     c.instanceId === victim.instanceId || (isPokemon(c) && !isAttachedAsEnergy(c) && !isAttachedAsTool(c));
-  const attackLostZone = draft.__attackLostZoneKnockouts === victimPlayerId;
+  const attackLostZone = isLostZoneKnockout(draft, victimPlayerId);
 
   // Ability energy-move-on-KO: record the victim's Energy an Ability may move
   // before the stack below is discarded (target chosen/executed at the tail).
@@ -1289,6 +1308,7 @@ export function resolveDamageCounterKnockouts(draft, { events }) {
           Object.keys(draft.players || {}).find((id) => id !== ref.playerId),
         victim,
         events,
+        prizeDelta: e.prizeDelta || 0,
         // Both Active Pokémon can be Knocked Out at once (Destined Fight): the win check
         // runs once for the whole batch so a two-KO tiebreak is not overwritten by the
         // second KO's lone comparison.

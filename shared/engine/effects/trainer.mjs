@@ -202,6 +202,9 @@ export function executeTrainer(draft, {
   const handIdx = (player.zones.hand || []).findIndex((c) => c.instanceId === card.instanceId);
   if (handIdx >= 0) {
     const [played] = player.zones.hand.splice(handIdx, 1);
+    // Banette ex Poltergeist counts these on the opponent's turn after (advanceTurn rebuilds flags).
+    if (!player.flags) player.flags = {};
+    player.flags.trainersPlayedCount = (player.flags.trainersPlayedCount || 0) + 1;
     if (isStadium(played)) {
       if (draft.stadium && draft.stadium.instanceId !== played.instanceId) {
         discardCurrentStadium(draft, events, playerId);

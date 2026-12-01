@@ -1090,6 +1090,12 @@ dependency.
   sideways arc (the slice 5 Fusion Flare `sky-attacker` geometry); Relic Song's notes are gold, not
   pastel; Tera Starstorm's stellar fringe is still subtle. No bench target (rec-move has none).
   Probe: median 16.8–17.3 ms on all; p95 53–127 ms.
+- Signature pass (2026-12-01, design 089 § D7 for signatures; the user: "flat and clip arty"): what
+  plays is `signature-pass.mjs` over these tables — contacts spread 900–1180 ms by family, and a
+  contact star on the defender becomes the element's contact flash (Blue Flare's too: rendered, it was the same sticker).
+  Spec edits: Fusion Flare's orb r1 0.75/0.8 → 0.36/0.38, Searing Shot's 0.9 → 0.55 (both filled
+  the board under the fire kit's 1.9 scale); Nature's Madness drops its lens glyph (a ring inside the dome);
+  Core Enforcer's bolt is ZY_BOLT (green glow, white filament): ZY_WHITE's body lit the shader bolt's glow white.
 
 ## Appendix S — per-move study entries
 One entry per move, by type, in the schema of `refs/065-study/STUDY-BRIEF.md`. The entries are the

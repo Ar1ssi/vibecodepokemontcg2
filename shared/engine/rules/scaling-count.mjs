@@ -45,6 +45,8 @@ export function normalizeUnit(unit, selfName = '') {
     .replace(/[“”]/g, '"')
     // Shieldon Shield Bash: "damage counter on itself" is "on this Pokémon".
     .replace(/\b(on|attached to) itself\b/g, '$1 this pokémon')
+    // Porygon2 Garbage Attack: the Lost Zone of both players, counted once (see lostZoneCount).
+    .replace(/ in the lost zone \(both yours and your opponent's\)/, " in both players' lost zones")
     // Empoleon / Grumpig: "Pokémon in play (both yours and your opponent's), excluding Grumpig".
     .replace(/ \(both yours and your opponent's\)/, '')
     // Jumpluff Lost March: "except {*} (Prism Star) Pokémon" (TCGdex sm12-147: "◇ (Prism Star)")
@@ -113,6 +115,7 @@ function pokemonMatcher(phrase) {
 /** A printed discard-pile card description → predicate over a ctx discard entry, or null. */
 function discardMatcher(phrase) {
   const text = lower(phrase).trim();
+  if (/^cards?$/.test(text)) return () => true;
   const named = /^supporter cards? that has "(.+?)" in its name$/.exec(text);
   if (named) return (c) => c.trainerKind === 'supporter' && lower(c.name).includes(named[1]);
   if (/^supporter cards?$/.test(text)) return (c) => c.trainerKind === 'supporter';
@@ -158,16 +161,17 @@ function discardCount(unit, ctx) {
 }
 
 // Porygon2 Garbage Attack (swsh11-141): "each Pokémon Tool card in the Lost Zone (both yours and
-// your opponent's)" — normalizeUnit drops the parenthesis, so an unowned Lost Zone is both sides'.
+// your opponent's)" — normalizeUnit turns the parenthesis into "both players' lost zones". A bare
+// "the Lost Zone" is the attacker's own (Arceus Purge: "for each card in the Lost Zone").
 // "Your Pokémon in the Lost Zone" (Lost March) stays with inPlayCount's Prism Star reading.
 function lostZoneCount(unit, ctx) {
-  const m = /^(.+?) in (?:the|(your|your opponent's)) lost zone$/.exec(unit);
+  const m = /^(.+?) in (?:(the|your|your opponent's) lost zone|(both players' lost zones))$/.exec(unit);
   if (!m || /^(?:of )?your /.test(m[1])) return null;
   const matches = discardMatcher(m[1]);
   const own = ctx.ownLostZoneCards;
   const opp = ctx.opponentLostZoneCards;
   if (!matches || !Array.isArray(own) || !Array.isArray(opp)) return null;
-  const pile = m[2] === 'your' ? own : m[2] ? opp : [...own, ...opp];
+  const pile = m[3] ? [...own, ...opp] : m[2] === "your opponent's" ? opp : own;
   return { count: pile.filter(matches).length, label: `${m[1]} in the Lost Zone` };
 }
 
@@ -232,6 +236,15 @@ function attachedCount(unit, ctx) {
   if (/^(?:different )?types? of basic energy cards? attached to this pokémon$/.test(unit)) {
     const types = new Set(cards.filter((c) => c.energy && c.basicEnergy).map((c) => lower(c.energyType)));
     return { count: types.size, label: 'types of basic Energy attached' };
+  }
+  // Haxorus Tri Charge (customhb-044): "40 times the number of unique Energy cards attached" —
+  // copies of one card (Basic {F} twice) count once; a special Energy counts apart from its basic.
+  if ((m = /^unique (?:\{([a-z])\} )?energy cards? attached to this pokémon$/.exec(unit))) {
+    const type = LETTER_TYPES[m[1]];
+    const names = cards
+      .filter((c) => c.energy && (!type || sameType(c.energyType, type)))
+      .map((c) => lower(c.name).replace(/^basic /, '').trim());
+    return { count: new Set(names).size, label: 'unique Energy cards attached' };
   }
   if (/^technical machine cards? attached to this pokémon$/.test(unit)) {
     return { count: cards.filter((c) => /technical machine/i.test(c.name)).length, label: 'Technical Machines attached' };
@@ -428,6 +441,14 @@ function handCount(unit, ctx) {
   return null;
 }
 
+// Banette ex Poltergeist (customhb-177, set.json record): "for each Trainer card your opponent played
+// during their last turn" — the opponent's flags keep that turn's count until their next turn starts.
+function lastTurnPlaysCount(unit, ctx) {
+  if (!/^trainer cards? your opponent played during their last turn$/.test(unit)) return null;
+  if (typeof ctx.opponentTrainersPlayedLastTurn !== 'number') return null;
+  return { count: ctx.opponentTrainersPlayedLastTurn, label: 'Trainer cards the opponent played last turn' };
+}
+
 /**
  * @param {string} unit Unit phrase, normalized by `normalizeUnit`
  * @param {object} ctx Server-built attack ctx
@@ -445,6 +466,7 @@ export function countUnit(unit, ctx = {}) {
     energyAcrossCount(text, ctx) ??
     counterCount(text, ctx) ??
     usesCount(text, ctx) ??
+    lastTurnPlaysCount(text, ctx) ??
     inPlayCount(text, ctx)
   );
 }

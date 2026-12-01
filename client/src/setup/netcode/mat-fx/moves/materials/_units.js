@@ -13,6 +13,10 @@ import { butterflyUnit } from '../max/max-drawers-gbf.js';
 import { withFxMod } from './_mods.js';
 
 const TAU = Math.PI * 2;
+/** The board's light comes from the screen's upper left (canvas degrees, y down). */
+const LIGHT_DEG = 225;
+/** A hex cell's raised face, as a share of its radius; the rest is bevel. */
+const HEX_FACE = 0.6;
 const rad = (deg) => (deg * Math.PI) / 180;
 
 /** Run `draw` translated to (x, y) and turned by `deg`, inside a save/restore pair. */
@@ -75,8 +79,17 @@ function ringsUnit(ctx, x, y, r, angleDeg, s, palette) {
 /** Body plus 14 triangular spikes 0.45 r long, turning 30°/s over a ~2 s tier-S beat (Sunsteel Strike). */
 function spikedUnit(ctx, x, y, r, angleDeg, s, palette) {
   if (!(r > 0)) return;
-  framed(ctx, x, y, 60 * s, () => {
-    ctx.fillStyle = rgbCss(palette.hot, 0.9);
+  const spin = 60 * s;
+  framed(ctx, x, y, spin, () => {
+    // The signature pass (design 089 § D7): a ball lit from the screen's upper left, its spikes
+    // bright on the lit side and falling to the body colour on the far one; two flat discs read
+    // as a sun icon.
+    const lx = Math.cos(rad(LIGHT_DEG - spin)) * r;
+    const ly = Math.sin(rad(LIGHT_DEG - spin)) * r;
+    const spikes = ctx.createLinearGradient(lx, ly, -lx, -ly);
+    spikes.addColorStop(0, rgbCss(palette.hot, 0.95));
+    spikes.addColorStop(1, rgbCss(palette.body, 0.75));
+    ctx.fillStyle = spikes;
     ctx.beginPath();
     for (let k = 0; k < 14; k += 1) {
       const a = (k * TAU) / 14;
@@ -87,8 +100,15 @@ function spikedUnit(ctx, x, y, r, angleDeg, s, palette) {
       ctx.closePath();
     }
     ctx.fill();
-    disc(ctx, r, palette.body, 1);
-    disc(ctx, r * 0.55, palette.core, 0.9);
+    const ball = ctx.createRadialGradient(lx * 0.4, ly * 0.4, 0, 0, 0, r);
+    ball.addColorStop(0, rgbCss(palette.core, 1));
+    ball.addColorStop(0.35, rgbCss(palette.hot, 1));
+    ball.addColorStop(0.75, rgbCss(palette.body, 1));
+    ball.addColorStop(1, rgbCss(palette.deep, 1));
+    ctx.fillStyle = ball;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
   });
 }
 
@@ -171,11 +191,17 @@ function crescentUnit(ctx, x, y, r, angleDeg, s, palette) {
       front.push([along + half, t * r]);
       back.push([along - half, t * r]);
     }
-    ctx.fillStyle = rgbCss(palette.body, 0.85);
+    // The signature pass (design 089 § D7): a blade lit along its leading edge, falling to shade
+    // at its back, where one flat fill read as a paper cut-out.
+    const blade = ctx.createLinearGradient(bow - thick, 0, bow + thick * 0.5, 0);
+    blade.addColorStop(0, rgbCss(palette.deep, 0.8));
+    blade.addColorStop(0.55, rgbCss(palette.body, 0.9));
+    blade.addColorStop(1, rgbCss(palette.hot, 0.95));
+    ctx.fillStyle = blade;
     poly(ctx, [...front, ...back.reverse()]);
     ctx.fill();
     ctx.strokeStyle = rgbCss(palette.core, 0.95);
-    ctx.lineWidth = 1;
+    ctx.lineWidth = Math.max(1, r * 0.05);
     ctx.beginPath();
     front.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
     ctx.stroke();
@@ -215,14 +241,33 @@ function fistUnit(ctx, x, y, r, angleDeg, s, palette) {
 }
 
 /** The glyph hexagon plate (body fill, 1 px core edge), tumbling: turned 360·s (Roar of Time). */
+/**
+ * A hex cell (Thousand Waves, Double Iron Bash, Roar of Time): a bevelled gem, its bevel facets lit
+ * by how much they face the screen's upper left (the board's light, whatever the cell's spin) and
+ * its raised face graded from that side. The signature pass (design 089 § D7): it was one flat fill.
+ */
 function hexUnit(ctx, x, y, r, angleDeg, s, palette) {
   if (!(r > 0)) return;
-  framed(ctx, x, y, 360 * s, () => {
+  const spin = 360 * s;
+  framed(ctx, x, y, spin, () => {
     const corners = hexCorners(r);
-    ctx.fillStyle = rgbCss(palette.body, 0.85);
-    poly(ctx, corners);
+    const inner = hexCorners(r * HEX_FACE);
+    const lx = Math.cos(rad(LIGHT_DEG - spin));
+    const ly = Math.sin(rad(LIGHT_DEG - spin));
+    corners.forEach((corner, k) => {
+      const next = corners[(k + 1) % 6];
+      const facing = ((corner[0] + next[0]) * lx + (corner[1] + next[1]) * ly) / (2 * r);
+      ctx.fillStyle = rgbCss(palette[facing > 0.3 ? 'hot' : facing < -0.3 ? 'deep' : 'body'], 0.9);
+      poly(ctx, [corner, next, inner[(k + 1) % 6], inner[k]]);
+      ctx.fill();
+    });
+    const face = ctx.createLinearGradient(lx * r * HEX_FACE, ly * r * HEX_FACE, -lx * r * HEX_FACE, -ly * r * HEX_FACE);
+    face.addColorStop(0, rgbCss(palette.hot, 0.9));
+    face.addColorStop(1, rgbCss(palette.body, 0.85));
+    ctx.fillStyle = face;
+    poly(ctx, inner);
     ctx.fill();
-    ctx.strokeStyle = rgbCss(palette.core, 1);
+    ctx.strokeStyle = rgbCss(palette.core, 0.8);
     ctx.lineWidth = 1;
     poly(ctx, corners);
     ctx.stroke();

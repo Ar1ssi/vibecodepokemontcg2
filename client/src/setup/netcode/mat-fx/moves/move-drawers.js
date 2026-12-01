@@ -66,6 +66,7 @@ import { monolithPose } from './max/ground-rock-steel-poses.mjs';
 import { prop, tornado, vine } from './max/max-drawers-gbf.js';
 // design 092 water-ice
 import { alphaOf, dissolveOf, elementsLive, emit, rgb01, stageAngle, stageLen, stageOf } from './elements/_emit.js';
+import { electricElements } from './elements/electric.js';
 import { auroraVeilPose, chiCrescentCentre, chiCrescentPose, splashCrownPose, surgeStonesPose } from './max/water-ice-poses.mjs';
 
 const TAU = Math.PI * 2;
@@ -117,6 +118,14 @@ const lifted = (draw, liftOf) => (ctx, lane, s, info) => {
 };
 
 /**
+ * The light on a design 065 unit (a crescent, a facet, a hex plate…) on the GPU canvas: a padded
+ * solid lit from the upper left with a rim and a glint (design 078 volume), so a thrown blade or
+ * crystal reads as an object, not a cut-out. Design 092's units were lit as they were drawn.
+ */
+const UNIT_VOLUME = Object.freeze({ volume: Object.freeze({ amount: 0.85, spec: 0.55, rim: 0.6, light: 120, bump: 0.4, bumpScale: 3, ambient: 0.35 }) });
+const LIT_UNITS = new Set(['rings', 'spiked', 'facet', 'hoop', 'crescent', 'fist', 'hex', 'wheel']);
+
+/**
  * A travelling / orbiting body: the material's own projectile for unit 'body' (063), else the
  * unit drawn in the material's palette at the body's alpha.
  */
@@ -128,7 +137,7 @@ const drawUnit = (ctx, material, unit, s, body) => {
   if (!(body.alpha > 0)) return;
   ctx.save();
   ctx.globalAlpha *= body.alpha;
-  UNITS[unit](ctx, body.x, body.y, body.r, body.headingDeg, s, material.palette);
+  withFxMod(ctx, LIT_UNITS.has(unit) ? UNIT_VOLUME : null, () => UNITS[unit](ctx, body.x, body.y, body.r, body.headingDeg, s, material.palette));
   ctx.restore();
 };
 
@@ -500,6 +509,40 @@ const slashArc = (ctx, lane, s, info) => {
   });
 };
 
+/** Dust puffs round a shockwave's front on the GPU canvas. */
+const WAVE_PUFFS = 12;
+
+/**
+ * A terrain wave on the GPU canvas (the signature pass, design 089 § D7): the ground throws up a
+ * ring of dust along the wave's front, lit by the move's own colour. A stroked ellipse on the
+ * cloth was a floor ring, the clip art the house rules cut.
+ */
+function waveFront(ctx, lane, info, c, wave) {
+  if (!(wave.r > 0) || !(wave.alpha > 0)) return;
+  const { palette } = info.material;
+  const tint = rgb01(info.material.smoke ?? palette.deep, 0.9);
+  const light = rgb01(palette.hot, 1.3);
+  const lift = ctx.fxLift ?? null;
+  for (let k = 0; k < WAVE_PUFFS; k += 1) {
+    const angle = (k / WAVE_PUFFS) * TAU + (info.seed ?? 0) * 0.37;
+    const x = c.x + Math.cos(angle) * wave.r;
+    const y = c.y + Math.sin(angle) * wave.r * 0.45;
+    ctx.fxLift = standOn({ x, y }, { z: 0.02, stand: 0.2 });
+    emit(ctx, 'smoke', {
+      at: stageOf(ctx, x, y),
+      radius: stageLen(ctx, lane.h * (0.1 + 0.04 * Math.sin(k * 2.3 + (info.seed ?? 0)))),
+      alpha: alphaOf(ctx, Math.min(1, wave.alpha * 1.4)),
+      seed: (info.seed ?? 0) + k * 1.7,
+      tint,
+      light,
+      density: 0.55,
+      rise: 0.7,
+      glow: 0.15,
+    });
+  }
+  ctx.fxLift = lift;
+}
+
 const terrain = (ctx, lane, s, info) => {
   const c = centreOf(lane, info.params.target);
   const pose = terrainPose(s, lane.h, info.seed, info.params);
@@ -514,6 +557,10 @@ const terrain = (ctx, lane, s, info) => {
     ctx.stroke();
   }
   for (const wave of pose.waves) {
+    if (elementsLive(ctx)) {
+      waveFront(ctx, lane, info, c, wave);
+      continue;
+    }
     ctx.strokeStyle = rgbCss(palette.body, wave.alpha);
     ctx.lineWidth = lane.h * 0.05;
     ctx.beginPath();
@@ -637,6 +684,9 @@ const strokePolyline = (ctx, points) => {
   ctx.stroke();
 };
 
+/** The widest a non-electric bolt is drawn by the shader, in card heights (electric's run 0.04–0.1). */
+const BORROWED_BOLT_MAX_W = 0.09;
+
 const bolt = (ctx, lane, s, info) => {
   const poses = boltPoses(s, lane, info.seed, info.elapsedMs, info.params);
   const pose = poses[0];
@@ -645,19 +695,26 @@ const bolt = (ctx, lane, s, info) => {
   // A material with its own lightning (electric) strokes the polylines in its jag passes. It is
   // also told which lines are trunks (one per bolt), where the trunks ran one re-roll ago and
   // which re-roll this is: a kit may taper the trunks, leave an afterimage and time the forks.
-  if (typeof info.material.jagStroke === 'function') {
+  // Lightning of any other type (a fairy's, a dragon's) is the same shader bolt in its own
+  // palette on the GPU canvas; stroked lines there read as flat paint.
+  const ownJag = typeof info.material.jagStroke === 'function';
+  if (ownJag || elementsLive(ctx)) {
     const trunks = [];
     poses.reduce((index, one) => {
       trunks.push(index);
       return index + 1 + one.branches.length;
     }, 0);
-    info.material.jagStroke(ctx, lines, {
-      width: pose.width,
+    const options = {
+      // Borrowed lightning keeps to the widths the shader bolt was tuned at: Core Enforcer's 'Z'
+      // is authored twice as thick for its canvas stroke and, lit, washed the board out.
+      width: ownJag ? pose.width : Math.min(pose.width, lane.h * BORROWED_BOLT_MAX_W),
       alpha: pose.alpha,
       trunks,
       afterimage: boltAfterimage(s, lane, info.seed, info.elapsedMs, info.params).map((one) => one.points),
       step: boltStep(info.elapsedMs, info.params),
-    });
+    };
+    if (ownJag) info.material.jagStroke(ctx, lines, options);
+    else electricElements.methods.jagStroke.call({ base: info.material }, ctx, lines, options);
     return;
   }
   const { palette } = info.material;
@@ -742,20 +799,44 @@ const glyphHex = (ctx, x, y, r, spin, palette, alpha) => {
   ctx.stroke();
 };
 
-const glyphHeart = (ctx, x, y, r, s, beatMs, palette, alpha, h) => {
-  const pulse = 1 + 0.06 * Math.sin(TAU * 2 * s * (beatMs / 1000));
-  const k = r * pulse;
-  ctx.translate(x, y);
+/** A heart of height 2k about the origin: two lobes over a point. */
+const heartPath = (ctx, k) => {
   ctx.beginPath();
-  // A heart of height 2r: two lobes over a point.
   ctx.moveTo(0, k * 1);
   ctx.bezierCurveTo(-k * 1.3, k * 0.1, -k * 0.9, -k * 1, 0, -k * 0.45);
   ctx.bezierCurveTo(k * 0.9, -k * 1, k * 1.3, k * 0.1, 0, k * 1);
   ctx.closePath();
-  ctx.fillStyle = rgbCss(palette.body, alpha * 0.5);
-  ctx.fill();
-  ctx.strokeStyle = rgbCss(palette.deep, alpha);
-  ctx.lineWidth = Math.max(1, h * 0.03);
+};
+/** The heart's light on the GPU canvas: a padded shield lit from the upper left, rimmed and glossed. */
+const HEART_VOLUME = Object.freeze({ volume: Object.freeze({ amount: 0.8, spec: 0.7, rim: 0.8, light: 120, bump: 0.5, bumpScale: 3, ambient: 0.4 }) });
+
+/**
+ * A heart shield (Springtide Storm, Heart Swap): translucent, brightest under its upper-left lobe
+ * and deepest at its rim, rimmed with its own light and glossed on the lit lobe. The signature
+ * pass (design 089 § D7): it was a flat pink fill with a dark outline, a sticker on the board.
+ */
+const glyphHeart = (ctx, x, y, r, s, beatMs, palette, alpha, h) => {
+  const pulse = 1 + 0.06 * Math.sin(TAU * 2 * s * (beatMs / 1000));
+  const k = r * pulse;
+  ctx.translate(x, y);
+  const fill = ctx.createRadialGradient(-k * 0.35, -k * 0.45, 0, 0, 0, k * 1.25);
+  fill.addColorStop(0, rgbCss(palette.hot, alpha * 0.55));
+  fill.addColorStop(0.55, rgbCss(palette.body, alpha * 0.38));
+  fill.addColorStop(1, rgbCss(palette.deep, alpha * 0.5));
+  withFxMod(ctx, HEART_VOLUME, () => {
+    heartPath(ctx, k);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  });
+  heartPath(ctx, k);
+  ctx.strokeStyle = rgbCss(palette.hot, alpha * 0.6);
+  ctx.lineWidth = Math.max(1, h * 0.02);
+  ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = rgbCss(palette.core, alpha * 0.7);
+  ctx.lineWidth = Math.max(1, h * 0.018);
+  ctx.beginPath();
+  ctx.arc(-k * 0.45, -k * 0.42, k * 0.3, (200 * Math.PI) / 180, (262 * Math.PI) / 180);
   ctx.stroke();
 };
 
@@ -804,11 +885,133 @@ const shadePath = (ctx, kind, x, y, rx, ry) => {
   }
 };
 
+/** Shade kinds that become shader volumes on the GPU canvas (a 092 bubble keeps its own lit canvas). */
+const VOLUME_KINDS = new Set(['dome', 'sphere', 'disc', 'giant']);
+/** Materials whose shade is ink: the inside of their dome is smoke, not light. */
+const INK_MATERIALS = new Set(['dark', 'ghost', 'poison']);
+/** A shell's largest radius, in card heights: it hugs the card it seals. */
+const SHELL_MAX_RADIUS = 0.72;
+const SHADE_GLOW_TEXTURE = 'TEX_VFX_Gradient_Radial.webp';
+const GIANT_PUFFS = 5;
+/** Where a giant stands: this many card heights beyond its card's centre, past the far edge. */
+const GIANT_FOOT = 0.45;
+
+/**
+ * The signature pass (design 089 § D7): a dome or sphere is a lit shell over the card — a plasma
+ * shell with no arcs, as design 092's dark dome, with ink inside for dark things — and a portal
+ * is a rift of the kit's smoke at the card's foot, lit at its edge. The canvas ellipse they replace
+ * was a flat translucent disc with a ring round it.
+ */
+function shadeVolume(ctx, lane, info, pose, c) {
+  const p = info.params;
+  const { palette } = info.material;
+  const a = alphaOf(ctx, pose.alpha);
+  if (p.kind === 'giant') {
+    shadeGiant(ctx, lane, info, pose, c, a);
+    return;
+  }
+  if (p.kind === 'disc') {
+    const foot = { x: c.x + pose.x, y: c.y + pose.y };
+    ctx.fxLift = burstLift(foot, { z: 0.02, stand: 0.1 });
+    const at = stageOf(ctx, foot.x, foot.y);
+    const radius = stageLen(ctx, pose.rx);
+    // A rift: a tight rim of the move's light round ink darker than the cloth.
+    emit(ctx, 'sprite', { texture: SHADE_GLOW_TEXTURE, at, size: radius * 1.7, colour: rgb01(palette.body, 1.2), alpha: a * 0.3 * (pose.rimAlpha > 0 ? 1 : 0.5) });
+    emit(ctx, 'smoke', {
+      at,
+      radius: radius * 0.9,
+      alpha: a * Math.max(0.6, p.fillAlpha ?? 1),
+      seed: info.seed * 0.71 + pose.swirl,
+      tint: rgb01(palette.deep, 0.45),
+      light: rgb01(palette.hot, 1.4),
+      density: 1,
+      rise: 0.1,
+      glow: 0.12,
+    });
+    return;
+  }
+  // Centred on the card it seals: a canvas dome's base sat on the card's near edge, a shell seen from above sits round it.
+  const centre = { x: c.x + pose.x, y: c.y };
+  ctx.fxLift = burstLift(centre, { z: 0.1, stand: 0.15 });
+  const at = stageOf(ctx, centre.x, centre.y);
+  // A shell seals the card it is cast on: no wider than that card (design 089's psychic field rule).
+  const cardHeight = ctx.stageUnit?.() ?? 0;
+  const radius = cardHeight > 0 ? Math.min(stageLen(ctx, pose.rx), cardHeight * SHELL_MAX_RADIUS) : stageLen(ctx, pose.rx);
+  if (INK_MATERIALS.has(info.material.key) && (p.fillAlpha ?? 1) > 0) {
+    emit(ctx, 'smoke', {
+      at,
+      radius: radius * 1.02,
+      alpha: a * (p.fillAlpha ?? 1),
+      seed: info.seed * 0.71,
+      tint: rgb01(palette.deep, 1),
+      light: rgb01(palette.body, 1.1),
+      density: 0.9,
+      rise: 0.15,
+      glow: 0.12,
+    });
+  } else {
+    emit(ctx, 'sprite', { texture: SHADE_GLOW_TEXTURE, at, size: radius * 1.8, colour: rgb01(palette[p.fill] ?? palette.body, 1), alpha: a * 0.3 * (p.fillAlpha ?? 1) });
+  }
+  emit(ctx, 'plasma', {
+    at,
+    radius,
+    alpha: a,
+    heat: 0,
+    arcs: 0,
+    shell: 1,
+    seed: info.seed,
+    hot: rgb01(palette.hot, 1.35),
+    glow: rgb01(palette.body, 1.15),
+  });
+}
+
+/**
+ * A shadow giant (Spectral Thief) on the GPU canvas: a column of the kit's ink smoke rising from
+ * behind the card's far edge (the canvas giant stood on the back layer, under the card), broad at
+ * its foot and narrowing to a head, its eyes two points of light.
+ */
+function shadeGiant(ctx, lane, info, pose, c, a) {
+  const { palette } = info.material;
+  const x = c.x + pose.x;
+  const foot = c.y - GIANT_FOOT * lane.h;
+  const centreY = foot - pose.ry;
+  ctx.fxLift = standOn({ x, y: foot }, { z: 0, stand: 0.45 });
+  for (let k = 0; k < GIANT_PUFFS; k += 1) {
+    const f = k / (GIANT_PUFFS - 1);
+    emit(ctx, 'smoke', {
+      at: stageOf(ctx, x, foot - f * pose.ry * 1.75),
+      radius: stageLen(ctx, pose.rx * (1.25 - 0.5 * f)),
+      alpha: a,
+      seed: info.seed * 0.53 + k * 1.9,
+      tint: rgb01(palette.deep, 0.8),
+      light: rgb01(palette.hot, 1.1),
+      density: 0.95,
+      rise: 0.3,
+      glow: 0.05,
+    });
+  }
+  if (!info.params.eyes) return;
+  for (const side of [-1, 1]) {
+    emit(ctx, 'sprite', {
+      texture: SHADE_GLOW_TEXTURE,
+      at: stageOf(ctx, x + side * pose.rx * 0.35, centreY - pose.ry * 0.55),
+      size: stageLen(ctx, pose.rx * 0.45),
+      aspect: 0.5,
+      colour: rgb01(GIANT_EYES, 2),
+      alpha: a,
+    });
+  }
+}
+
 const shade = (ctx, lane, s, info) => {
   const p = info.params;
   const pose = shadePose(s, lane.h, poseParams(info));
   if (!(pose.alpha > 0) || !(pose.rx > 0) || !(pose.ry > 0)) return;
   const c = anchorOf(lane, p);
+  if (elementsLive(ctx) && VOLUME_KINDS.has(p.kind)) {
+    shadeVolume(ctx, lane, info, pose, c);
+    return;
+  }
   const x = c.x + pose.x;
   const y = c.y + pose.y;
   const { palette } = info.material;
@@ -857,6 +1060,11 @@ const shade = (ctx, lane, s, info) => {
   }
 };
 
+/**
+ * Chain links (Malignant Chain): each a tube lit from the upper left — its stroke graded from the
+ * hot colour on the lit side to the deep one in shade, over a dark under-stroke — with a glint on
+ * its lit shoulder. The signature pass (design 089 § D7): a flat stroked ring read as a neon hoop.
+ */
 const chain = (ctx, lane, s, info) => {
   const pose = chainPose(s, lane.h, { ...info.params, length: lane.length });
   if (!(pose.alpha > 0)) return;
@@ -864,18 +1072,31 @@ const chain = (ctx, lane, s, info) => {
   const R = info.params.r * lane.h;
   const toScreen = (x, y) => ({ x: lane.bx + lane.ux * x + lane.nx * y, y: lane.by + lane.uy * x + lane.ny * y });
   const lane0 = (lane.angleDeg * Math.PI) / 180;
-  for (const [rgb, width, alpha] of [
-    [palette.body, lane.h * 0.025, 1],
-    [palette.hot, Math.max(1, lane.h * 0.008), 0.9],
-  ]) {
-    ctx.strokeStyle = rgbCss(rgb, alpha * pose.alpha);
-    ctx.lineWidth = width;
-    for (const link of pose.links) {
-      const at = toScreen(link.x, link.y);
+  ctx.lineCap = 'round';
+  for (const link of pose.links) {
+    const at = toScreen(link.x, link.y);
+    const turn = lane0 + (link.rotDeg * Math.PI) / 180;
+    const ring = () => {
       ctx.beginPath();
-      ctx.ellipse(at.x, at.y, R * 1.2, R, lane0 + (link.rotDeg * Math.PI) / 180, 0, TAU);
-      ctx.stroke();
-    }
+      ctx.ellipse(at.x, at.y, R * 1.2, R, turn, 0, TAU);
+    };
+    ctx.strokeStyle = rgbCss(palette.deep, 0.9 * pose.alpha);
+    ctx.lineWidth = lane.h * 0.034;
+    ring();
+    ctx.stroke();
+    const tube = ctx.createLinearGradient(at.x - R, at.y - R, at.x + R, at.y + R);
+    tube.addColorStop(0, rgbCss(palette.hot, pose.alpha));
+    tube.addColorStop(0.5, rgbCss(palette.body, pose.alpha));
+    tube.addColorStop(1, rgbCss(palette.deep, pose.alpha));
+    ctx.strokeStyle = tube;
+    ctx.lineWidth = lane.h * 0.022;
+    ring();
+    ctx.stroke();
+    ctx.strokeStyle = rgbCss(palette.core, 0.85 * pose.alpha);
+    ctx.lineWidth = Math.max(1, lane.h * 0.007);
+    ctx.beginPath();
+    ctx.ellipse(at.x, at.y, R * 1.2, R, turn, (200 * Math.PI) / 180 - turn, (250 * Math.PI) / 180 - turn);
+    ctx.stroke();
   }
 };
 

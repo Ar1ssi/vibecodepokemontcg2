@@ -14,7 +14,7 @@ import {
 } from '../rules/special-conditions.mjs';
 import { stadiumOnSwitchTriggers } from '../rules/stadium-triggers.mjs';
 import { inPlayEntries, parseOpponentSwitchDamage } from '../rules/ability-triggers.mjs';
-import { healBlockedByAbility, sideContextFor } from '../rules/ability-combat.mjs';
+import { healBlockedByAbility, sideContextFor, stadiumFor } from '../rules/ability-combat.mjs';
 
 /**
  * Applies one Stadium trigger descriptor to a Pokémon. `draft` is read only for the
@@ -81,7 +81,9 @@ export function applyStadiumSwitchTriggers(
     events,
   }
 ) {
-  const stadium = draft.stadium?.card || draft.stadium;
+  // Not For You: the Stadium does nothing to the shielded player's switch.
+  const shown = stadiumFor(draft, switchedInPlayerId ?? switchedOutPlayerId);
+  const stadium = shown?.card || shown;
   for (const effect of stadiumOnSwitchTriggers(stadium, {
     switchedOut,
     switchedIn,

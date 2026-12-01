@@ -359,6 +359,7 @@ export function executeStadium(draft, {
       steps.push({
         type: 'searchEvolve',
         chainStage2: !!opt.chainStage2,
+        ...(opt.searchWhat ? { what: opt.searchWhat } : {}),
       });
     } else if (opt.kind === 'draw') {
       steps.push({ type: 'draw', count: opt.n || 1 });

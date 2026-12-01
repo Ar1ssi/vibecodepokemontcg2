@@ -52,6 +52,16 @@ const energy = (t, attachedTo = null) =>
     type: 'Energy',
     attachedTo,
   });
+const specialEnergy = (attachedTo = null) =>
+  mk({ name: 'Probe Special Energy', supertype: 'Energy', subtypes: ['Special'], type: 'Energy', attachedTo });
+
+// Arceus Power Blast (customhb-1167): "Put a Special Energy attached to this card into the Lost Zone"
+// finds nothing on a holder that carries only Basic Energy, so it reads as a dropped clause.
+const SPECIAL_ENERGY_ON_SELF = /special energy(?: cards?)? attached to this (?:pokémon|pokemon|card)/i;
+const holderNeedsSpecialEnergy = (card) =>
+  [...(card?.attacks || []), ...(card?.abilities || [])].some((entry) =>
+    SPECIAL_ENERGY_ON_SELF.test(`${entry?.text || ''} ${entry?.effect || ''}`)
+  );
 const trainer = (name, subtype) =>
   mk({ name, supertype: 'Trainer', subtypes: [subtype], type: subtype });
 const tool = (name, attachedTo = null) =>
@@ -176,6 +186,7 @@ export function buildState(holder, holderZone) {
       ].map((t) => energy(t, active.instanceId))
     );
     z.active.push(tool('Held Tool', active.instanceId));
+    if (own && holderZone === 'active' && holderNeedsSpecialEnergy(active)) z.active.push(specialEnergy(active.instanceId));
     for (let b = 0; b < 3; b++) {
       const benched =
         own && holderZone === 'bench' && b === 0
@@ -189,6 +200,9 @@ export function buildState(holder, holderZone) {
       // One own Psychic off the Active: "{P} Energy attached to all of your Pokémon" counts 2,
       // not the 1 that makes correct damage equal the printed base (Mega Symphonia, Wonder Storm).
       z.bench.push(energy(own && b === 1 ? 'Psychic' : 'Grass', benched.instanceId));
+      if (own && holderZone === 'bench' && b === 0 && holderNeedsSpecialEnergy(benched)) {
+        z.bench.push(specialEnergy(benched.instanceId));
+      }
     }
     z.deck.push(...deckFor(pid));
     // "Search your deck for a Cynthia's Pokémon" (Cynthia's Gabite), "a Team Aqua Pokémon"

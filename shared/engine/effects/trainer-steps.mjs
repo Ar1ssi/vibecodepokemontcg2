@@ -11,6 +11,7 @@ import { shuffleInPlace } from '../rng.mjs';
 import { formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { isAttachedAsTool, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { isGxCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } from '../rules/card-classify.mjs';
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { becomeFossilPokemon } from '../rules/fossil.mjs';
@@ -59,6 +60,7 @@ import {
   healBlockedByAbility,
   pokemonBarredFromPlay,
   sideContextFor,
+  stadiumEffectsPrevented,
 } from '../rules/ability-combat.mjs';
 import { TYPE_LETTER, holderSwitchOutLocked } from '../rules/tool-combat.mjs';
 import { attachedTools, isPokemonToolCard, toolCapacity } from '../rules/ability-executors.mjs';
@@ -215,6 +217,7 @@ export function cardEffectShielded(draft, { owner, root, source }) {
   const zone = zoneOfRoot(owner, root);
   if (!zone) return false;
   if (freezeShields(draft, owner, root, source)) return true;
+  if (source === 'Stadium' && stadiumEffectsPrevented(draft, owner.playerId)) return true;
   const other = Object.values(draft?.players || {}).find((p) => p && p.playerId !== owner.playerId);
   const sideCtx = { ...sideContextFor(draft, owner.playerId), opponentPrizesLeft: other?.zones?.prizes?.length };
   return abilityPreventsCardEffects(evolvedView(zone, root), source, sideCtx);
@@ -2616,7 +2619,9 @@ function shuffleDiscardIntoDeck(ctx) {
   let moved = 0;
   for (const side of sides) {
     const discard = side.zones.discard || [];
-    const cards = ctx.step.what === 'Pokémon' ? discard.filter(isPokemon) : [...discard];
+    const cards = (ctx.step.what === 'Pokémon' ? discard.filter(isPokemon) : [...discard]).filter((c) =>
+      canLeaveDiscardTo(c, 'deck')
+    );
     if (cards.length === 0) continue;
     for (const card of cards) {
       removeFromZones(side, card);
@@ -4095,7 +4100,8 @@ function promoteAfterActiveLeaves(ctx, fallbackName = 'Ability') {
  * D4). `to`: 'knockOut' (Cofagrigus Six Feet Under, Milotic Energy Grace, Electrode-GX Extra
  * Energy Bomb — the reducer's KO flow gives Prizes), 'discard' (Unown Farewell Letter),
  * 'lostZone' (Banette Puppet Offering, Tapu Koko Prism Star), 'deckTop' (Misty's Psyduck
- * Flustered Leap). The Pokémon cards of the stack move; other attached cards are discarded.
+ * Flustered Leap). The Pokémon cards of the stack move; other attached cards are discarded
+ * unless `withAttached` (Chandelure Haunting Trade) sends them to the Lost Zone too.
  * `payDeckBottom`: first discard the bottom card of the deck, an unpayable cost when empty.
  */
 function selfLeavesAbility(ctx) {
@@ -4126,7 +4132,9 @@ function selfLeavesAbility(ctx) {
   for (const card of [root, ...attachedCards(player, root.instanceId)]) {
     removeFromZones(player, card);
     resetLeftPlay(card);
-    if (!isPokemon(card) || step.to === 'discard') discardCardToPlayerZone(player, card);
+    // `withAttached` (Chandelure Haunting Trade): the attached cards follow the Pokémon to the Lost Zone.
+    const keepsWithPokemon = isPokemon(card) || (step.withAttached && step.to === 'lostZone');
+    if (!keepsWithPokemon || step.to === 'discard') discardCardToPlayerZone(player, card);
     else if (step.to === 'lostZone') pushToLostZone(player, card);
     else player.zones.deck.unshift(card);
   }
@@ -4837,7 +4845,10 @@ export const FROM_DISCARD_OPTION = -202;
 // The deck mode is always legal (a search may fail to find); the discard mode needs a match.
 function searchOrRecover(ctx) {
   const { player, step } = ctx;
-  const matching = (zone) => (player.zones[zone] || []).filter((c) => matchesSearch(c, step.what));
+  const matching = (zone) =>
+    (player.zones[zone] || []).filter(
+      (c) => matchesSearch(c, step.what) && (zone !== 'discard' || canLeaveDiscardTo(c, 'hand'))
+    );
   const toHand = (card, from) => {
     removeFromZones(player, card);
     player.zones.hand.push(card);
@@ -4911,7 +4922,7 @@ function eachPlayerRecoverPokemon(ctx) {
   }
   for (; turn < order.length; turn++) {
     const owner = order[turn];
-    const candidates = (owner.zones.discard || []).filter(isPokemon);
+    const candidates = (owner.zones.discard || []).filter((c) => isPokemon(c) && canLeaveDiscardTo(c, 'hand'));
     if (candidates.length === 0) continue;
     return ctx.ask({
       player: owner.playerId,
@@ -6469,6 +6480,17 @@ function turnKoPrizeBonus(ctx) {
   return null;
 }
 
+// Team Galactic Grunts: "For the rest of this turn, any Pokémon that are Knocked Out are moved to the
+// Lost Zone along with all cards attached to them." reduce/knockout.mjs reads the flag on either
+// player (it covers both sides' Pokémon); reduce/turn.mjs clears it when the turn passes.
+function turnKoLostZone(ctx) {
+  const { player } = ctx;
+  if (!player.flags) player.flags = {};
+  player.flags.koLostZoneTurn = true;
+  ctx.events.push({ type: 'koLostZoneSet', playerId: player.playerId });
+  return null;
+}
+
 // Koga gym2-19: the reducer applies the condition after this turn's attack damages the Defending
 // Pokémon (flags are cleared when the turn passes).
 function turnAttackRider(ctx) {
@@ -6735,6 +6757,7 @@ export const EXTRA_STEP_HANDLERS = {
   shieldOwnPokemon,
   poisonedCannotRetreat,
   turnKoPrizeBonus,
+  turnKoLostZone,
   turnAttackRider,
   freeEvolve,
   energyAttachPlan,

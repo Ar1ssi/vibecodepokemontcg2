@@ -32,6 +32,9 @@ const REWRITES = [
   // Dusk Mane Necrozma-GX Meteor Tempest (customhb): "Put 2 Energy attached to this Pokémon into the
   // Lost Zone" is the printed "… in the Lost Zone".
   [/\binto the lost zone\b/gi, 'in the Lost Zone'],
+  // Arceus Power Blast (customhb-1167, from xyp-XY197): "a Special Energy attached to this card" is
+  // the Pokémon the energy is attached to.
+  [/\b(energy(?: cards?)? attached to) this card\b/gi, '$1 this Pokémon'],
   // "Then switch this Pokémon …" → "Then, switch this Pokémon …". Only before "switch": older
   // printings read "Then discard …" without the comma, and their parsers match it that way.
   [/(^|[.)] )then (?=switch )/gi, '$1Then, '],

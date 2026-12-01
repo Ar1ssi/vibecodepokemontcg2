@@ -90,7 +90,6 @@ export const naturesMadness = Object.freeze({
     star5(1000, 1450, DOME, 'back'),
     { at: 1000, until: 2000, layer: 'back', drawer: 'vignette', params: { target: 'defender', maxAlpha: 0.35, tint: PAD } },
     { at: 1050, until: 2200, layer: 'front', drawer: 'shade', params: { kind: 'sphere', r: 0.95, fill: 'deep', fillAlpha: 0.3, rimAlpha: 0.75, swirl: 40, tint: DOME } },
-    { at: 1200, until: 2200, layer: 'back', drawer: 'glyph', params: { r: 0.9, tint: DOME } },
   ],
   particles: [twinkles(1000, 8), twinkles(1500, 6, { kind: 'mote', gravity: 0 })],
   grain: 0.1,
