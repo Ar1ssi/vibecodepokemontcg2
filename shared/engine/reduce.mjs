@@ -60,10 +60,12 @@ import {
 } from './reduce/board.mjs';
 import { resolveChoiceCommand } from './reduce/choice.mjs';
 
-// The engine's public surface: applyCommand (below), validateLegality and attackExtrasFor.
+// The engine's public surface: applyCommand (below), validateLegality, attackExtrasFor, costDiscountsFor
+// and actionVerdictsFor (the view's Retreat / attack verdicts).
 export { validateLegality };
 export { attackExtrasFor } from './reduce/attack.mjs';
 export { costDiscountsFor } from './reduce/legality.mjs';
+export { actionVerdictsFor } from './reduce/action-verdicts.mjs';
 
 // undo (design 002 slice 3.4e / D6, I16): deterministic commandLog replay minus tail,
 // rebuilt from a fresh seeded state. Returns directly — the replayed state already carries

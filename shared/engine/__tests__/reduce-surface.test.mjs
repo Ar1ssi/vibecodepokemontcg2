@@ -5,14 +5,16 @@ import assert from 'node:assert/strict';
 import * as reduce from '../reduce.mjs';
 import { validateLegality } from '../reduce/legality.mjs';
 import { attackExtrasFor } from '../reduce/attack.mjs';
+import { actionVerdictsFor } from '../reduce/action-verdicts.mjs';
 
-test('reduce.mjs exports exactly applyCommand, costDiscountsFor, validateLegality and attackExtrasFor', () => {
-  assert.deepEqual(Object.keys(reduce).sort(), ['applyCommand', 'attackExtrasFor', 'costDiscountsFor', 'validateLegality']);
+test('reduce.mjs exports exactly applyCommand, actionVerdictsFor, costDiscountsFor, validateLegality and attackExtrasFor', () => {
+  assert.deepEqual(Object.keys(reduce).sort(), ['actionVerdictsFor', 'applyCommand', 'attackExtrasFor', 'costDiscountsFor', 'validateLegality']);
 });
 
 test('the re-exports are the domain modules’ own functions, with unchanged arity', () => {
   assert.equal(reduce.validateLegality, validateLegality);
   assert.equal(reduce.attackExtrasFor, attackExtrasFor);
+  assert.equal(reduce.actionVerdictsFor, actionVerdictsFor);
   assert.equal(reduce.applyCommand.length, 2); // (state, command, rng = null)
   assert.equal(reduce.validateLegality.length, 2); // (state, command)
   assert.equal(reduce.attackExtrasFor.length, 2); // (state, card)

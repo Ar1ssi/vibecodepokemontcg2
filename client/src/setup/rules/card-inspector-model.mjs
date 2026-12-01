@@ -407,6 +407,9 @@ export function buildInspectorModel(card, ctx = {}) {
     zone = 'active',
     attackWindow,
     frameKey = frameKeyFor(card),
+    // The server's own verdict on this Active Pokémon's Retreat and attacks (apply-view.js
+    // getAuthoritativeActionVerdicts): it has every cost reduction the client cannot see.
+    serverVerdicts = null,
   } = ctx;
 
   const name = String(card?.name ?? '');
@@ -490,7 +493,8 @@ export function buildInspectorModel(card, ctx = {}) {
   const attacks = renderedAttacks.map((raw, i) => {
     const { base, printed } = splitDamageLabel(raw?.damage);
     const entry = window[i] ?? byName.get(raw?.name) ?? null;
-    const payable = entry ? Boolean(entry.payable) : true;
+    const server = zone === 'active' ? serverVerdicts?.attacks?.[i] ?? null : null;
+    const payable = server ? Boolean(server.energy) : entry ? Boolean(entry.payable) : true;
     const onceUsed = entry ? Boolean(entry.onceUsed) : false;
 
     // Resolved through the real parser; falls back to the printed label whenever the
@@ -541,13 +545,14 @@ export function buildInspectorModel(card, ctx = {}) {
       reason:
         // `||` not `??`: listAttacks returns '' when there is nothing to explain, and an empty
         // tooltip is worse than no tooltip.
+        (server && !server.allowed ? server.reason : '') ||
         entry?.reason ||
         statusBlockReason ||
         (zone === 'bench' ? 'A benched Pokémon cannot attack.' : null),
       // The renderer wires clicks off `usable` alone, so every gate lives here rather than being
       // re-derived in the DOM layer.
-      usable: attackable && payable && !onceUsed && !statusBlockReason,
-      recede: attackable && (onceUsed || !payable),
+      usable: attackable && payable && !onceUsed && !statusBlockReason && (server ? server.allowed : true),
+      recede: attackable && (onceUsed || !payable || (server ? !server.allowed : false)),
     };
   });
 
@@ -576,10 +581,18 @@ export function buildInspectorModel(card, ctx = {}) {
       }
     : null;
 
-  const retreatSymbols = normalizeRetreatSymbols(card?.retreatCost);
+  const printedRetreat = normalizeRetreatSymbols(card?.retreatCost);
+  const serverRetreat = zone === 'active' ? serverVerdicts?.retreat ?? null : null;
+  // The cost after every reduction the server applied (Dark Aura, Float Stone, Abilities…).
+  const retreatSymbols = Number.isInteger(serverRetreat?.cost)
+    ? Array.from({ length: Math.max(0, serverRetreat.cost) }, () => 'Colorless')
+    : printedRetreat;
   const retreatable = interactive && zone === 'active';
-  const retreatGate = retreatable
-    ? retreatGateFor({
+  const retreatGate = !retreatable
+    ? { allowed: true, reason: null }
+    : serverRetreat
+      ? { allowed: Boolean(serverRetreat.allowed), reason: serverRetreat.reason || null }
+      : retreatGateFor({
         card,
         cost: retreatSymbols.length,
         energyTypes,
@@ -587,8 +600,7 @@ export function buildInspectorModel(card, ctx = {}) {
         // Benched team abilities (Latias ex Skyliner) free the Active's retreat.
         zoneCards: ctx.zoneCards ?? [],
         benchCards: ctx.benchCards ?? [],
-      })
-    : { allowed: true, reason: null };
+      });
 
   const abilityCount = ability ? 1 : 0;
   // attackZoneBounds returns null for a card with no attacks (E1/E5), so the band has to
