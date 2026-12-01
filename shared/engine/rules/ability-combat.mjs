@@ -29,6 +29,7 @@
 // `cardAbilityText` so the plural `abilities[]` server shape and singular
 // fixtures behave the same (I128).
 
+import { matchesSearch } from './search-match.mjs';
 import {
   cardAbilityText,
   parseDamageBonus,
@@ -256,6 +257,13 @@ function inPlayConditionMet(text, target, ctx) {
   // Cramorant Lost Provisions: a Lost Zone count the caller supplies; no count fails closed.
   const lostZoneNeed = text.match(/if you have (\d+) or more cards in the lost zone/);
   if (lostZoneNeed && !(Number(ctx.ownLostZoneCount) >= Number(lostZoneNeed[1]))) return false;
+  // Heat Rotom Roto Motor (customhb): "If you have 9 or more Pokémon Tool cards in your discard
+  // pile" counts the caller's own discard pile; no pile supplied fails closed.
+  const discardNeed = text.match(/if you have (\d+) or more (.+?) cards? in your discard pile/);
+  if (discardNeed) {
+    const matching = (ctx.ownDiscard || []).filter((card) => matchesSearch(card, discardNeed[2]));
+    if (matching.length < Number(discardNeed[1])) return false;
+  }
   const energyCondition =
     anyEnergy ||
     teamEnergy ||
@@ -1484,7 +1492,8 @@ export function abilityAttackCostDiscount(attacker, ctx = {}) {
     if (!t) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
     const all = t.match(
-      /ignore all energy in (?:the costs? of attacks used by this pok[eé]mon|this pok[eé]mon's attack costs?)/
+      // Heat Rotom Roto Motor (customhb): "… in the attack cost of each of this Pokémon's attacks".
+      /ignore all energy in (?:the costs? of attacks used by this pok[eé]mon|this pok[eé]mon's attack costs?|the attack cost of each of this pok[eé]mon's attacks)/
     );
     const colorless = t.match(
       /ignore all \{c\} energy in the costs? of attacks used by this pok[eé]mon/
