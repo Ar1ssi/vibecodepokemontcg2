@@ -1,6 +1,7 @@
 // Design 079 slice 5: the psychic element kit. Sigils (the glyph drawer) and orbs become lens
 // fields that bend and colour-split the board behind them inside turning psychic rings; the
-// halo is a pink light, a travelling orb trails motes. Ribbons keep the canvas kit's tongue.
+// halo is a pink light, a travelling orb trails motes. A tongue is a streak of light (the signature
+// pass, design 089 § D7).
 import { elementKit } from './_kit.js';
 import { alphaOf, dissolveOf, emit, rgb01, stageAngle, stageLen, stageOf } from './_emit.js';
 
@@ -87,4 +88,42 @@ function projectile(ctx, { x, y, r, headingDeg = 0, time = 0, seed = 0, alpha = 
   }
 }
 
-export const psychicElements = elementKit({ sigil, body, glow, projectile });
+const STREAK_TEXTURE = 'TEX_VFX_Trail_Soft.webp';
+const RAY_TEXTURE = 'TEX_VFX_Ray_Trail01.webp';
+/** Both streak textures lie along their width, bright at the left end, with the light in the middle half of their height. */
+const STREAK_FILL = 0.5;
+const MIN_ASPECT = 0.04;
+
+/**
+ * A psychic, fairy or stellar tongue (star arms, pillars, spirals, slashes): a streak of light
+ * that is brightest at its root and thins to nothing at its tip, a stranded ray of the hot colour
+ * down its middle and a soft glow at the root. The canvas tongue it replaces was a filled
+ * tapering shape: a five-arm star of them read as a sticker on the card.
+ */
+function tongue(ctx, spec, { alpha = 1, hot = 1 } = {}) {
+  if (!(spec?.length > 0) || !(spec.width > 0) || !(alpha > 0)) return;
+  const rad = spec.angleDeg * DEG;
+  const mid = stageOf(ctx, spec.x + Math.cos(rad) * spec.length * 0.5, spec.y + Math.sin(rad) * spec.length * 0.5);
+  const root = stageOf(ctx, spec.x, spec.y);
+  const length = stageLen(ctx, spec.length);
+  const width = stageLen(ctx, spec.width);
+  const heading = stageAngle(ctx, spec.angleDeg);
+  const a = alphaOf(ctx, alpha);
+  const dissolve = dissolveOf(ctx);
+  const heat = Math.min(1, Math.max(0, hot));
+  const aspect = (w) => Math.max(MIN_ASPECT, w / STREAK_FILL / length);
+  emit(ctx, 'sprite', { texture: GLOW_TEXTURE, at: root, size: width * 2.4, colour: rgb01(this.base.palette.body, 1.1), alpha: a * 0.35, dissolve });
+  emit(ctx, 'sprite', { texture: STREAK_TEXTURE, at: mid, size: length, aspect: aspect(width), alignDeg: heading, colour: rgb01(this.base.palette.body, 1.25), alpha: a * 0.75, dissolve });
+  emit(ctx, 'sprite', {
+    texture: RAY_TEXTURE,
+    at: mid,
+    size: length * 0.95,
+    aspect: aspect(width * 0.45),
+    alignDeg: heading,
+    colour: rgb01(this.base.palette.hot, 1.2 + 0.8 * heat),
+    alpha: a * (0.55 + 0.35 * heat),
+    dissolve,
+  });
+}
+
+export const psychicElements = elementKit({ sigil, body, glow, projectile, tongue });
