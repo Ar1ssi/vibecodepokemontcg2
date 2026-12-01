@@ -38,6 +38,7 @@ import { getZone } from '../zones/get-zone.js';
 import {
   getAuthoritativeStadiumArray,
   getAuthoritativeAttackExtras,
+  getAuthoritativeActionVerdicts,
   getAuthoritativeCostDiscounts,
   getAuthoritativeOncePerGame,
 } from '../netcode/apply-view.js';
@@ -418,6 +419,7 @@ const stampContextFor = (card, zone = 'active') => ({
   energyTypes: stampEnergyTypes(card),
   attacker: card,
   zone,
+  serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
   ...retreatBoardContext(),
   damageCtx: {
     attackerDamage: attackerDamageOf(card),
@@ -558,6 +560,8 @@ async function resolveLiveContext(card, zone = 'active') {
     extraAttacks: resolvedExtra,
     // The server's own cost-discount reads for this Pokémon (null without an authoritative view).
     passiveDiscounts: getAuthoritativeCostDiscounts(card?.instanceId),
+    // The server's Retreat / attack verdicts for this Active Pokémon (null elsewhere).
+    serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
     oncePerGame: getAuthoritativeOncePerGame(),
     attacker: card,
     zone,

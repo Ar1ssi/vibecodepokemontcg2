@@ -9,6 +9,8 @@ import { createCard } from '../cards.mjs';
 import { createRng } from '../rng.mjs';
 import { applyCommand } from '../reduce.mjs';
 import { computeEffectiveRetreatCost } from '../reduce/retreat.mjs';
+import { actionVerdictsFor } from '../reduce/action-verdicts.mjs';
+import { viewFor } from '../view.mjs';
 
 const SET = JSON.parse(
   fs.readFileSync(new URL('../../../client/src/assets/custom-sets/customhb/set.json', import.meta.url), 'utf8')
@@ -105,4 +107,33 @@ test("Aura Break is the owner's: the opponent's {Y} Energy does not count as {D}
   const me = mon('Me', { retreatCost: C3 });
   const state = game({ p1: [me, energy('Fairy', me)], p2: [mon('Def')], p1Bench: [YVELTAL()], p2Bench: [ZYGARDE()] });
   assert.equal(retreatCost(state, me), 3);
+});
+
+// The view's Retreat / attack verdicts (reduce/action-verdicts.mjs) carry what the client cannot
+// see: Dark Aura's reduced cost and Aura Break's Energy.
+
+test('action verdicts: Dark Aura lowers the Retreat cost the client is told; Aura Break pays a {D} attack', () => {
+  const me = mon('Me', {
+    retreatCost: C3,
+    attacks: [
+      { name: 'Dark', cost: ['Darkness', 'Darkness'], damage: '70', text: '' },
+      { name: 'Big', cost: ['Darkness', 'Darkness', 'Darkness'], damage: '200', text: '' },
+    ],
+  });
+  const state = game({ p1: [me, energy('Fairy', me), energy('Darkness', me)], p2: [mon('Def')], p1Bench: [YVELTAL(), ZYGARDE()] });
+  const verdicts = actionVerdictsFor(state, 'p1');
+  assert.equal(verdicts.activeId, me.instanceId);
+  assert.deepEqual(verdicts.retreat, { allowed: true, cost: 1 });
+  assert.equal(verdicts.attacks[0].allowed, true);
+  assert.equal(verdicts.attacks[1].allowed, false);
+  assert.equal(verdicts.attacks[1].energy, false);
+});
+
+test('action verdicts ride on the owner\'s view only', () => {
+  const me = mon('Me', { retreatCost: C3 });
+  const state = game({ p1: [me], p2: [mon('Def')], p1Bench: [mon('B')] });
+  const view = viewFor(state, 'p1', { actionVerdictsFor });
+  assert.equal(view.you.actionVerdicts.activeId, me.instanceId);
+  assert.equal(view.them.actionVerdicts, undefined);
+  assert.equal(viewFor(state, 'p1').you.actionVerdicts, undefined, 'no reader, no verdicts');
 });

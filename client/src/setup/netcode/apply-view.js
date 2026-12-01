@@ -435,10 +435,32 @@ export function getAuthoritativeCostDiscounts(instanceId) {
   return Array.isArray(list) ? list : [];
 }
 
+/**
+ * The server's verdict on the Retreat and attacks of the Active Pokémon `instanceId` belongs to
+ * (reduce/action-verdicts.mjs): `{ retreat: { allowed, reason?, cost }, attacks: [{ allowed,
+ * reason?, energy }] }`, attacks in attackIndex order. Your seat's, or the far seat's in a solo
+ * room. null when the view sent none or the card is not that Active Pokémon.
+ *
+ * @param {number} instanceId any card of the Pokémon (its root or its top Evolution)
+ * @returns {object|null}
+ */
+export function getAuthoritativeActionVerdicts(instanceId) {
+  for (const side of ['you', 'them']) {
+    const verdicts = lastAppliedView?.[side]?.actionVerdicts;
+    if (!verdicts) continue;
+    if (pokemonRootId(side, instanceId) === verdicts.activeId) return verdicts;
+  }
+  return null;
+}
+
 // The in-play root (the Basic) of one of your Pokémon cards: an evolved Pokémon's clickable card is
 // its top Evolution, attached to that root, so the lookup walks `attachedTo` up. null when absent.
 function ownPokemonRootId(instanceId) {
-  const you = lastAppliedView?.you;
+  return pokemonRootId('you', instanceId);
+}
+
+function pokemonRootId(side, instanceId) {
+  const you = lastAppliedView?.[side];
   if (!you || instanceId == null) return null;
   const zone = PLAY_ZONES
     .map((zoneId) => (Array.isArray(you.zones?.[zoneId]) ? you.zones[zoneId] : []))

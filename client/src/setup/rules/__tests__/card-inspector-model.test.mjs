@@ -663,6 +663,56 @@ test('model: a read-only (opponent) card is not retreatable (E7)', () => {
   assert.equal(m.retreatable, false);
 });
 
+// ── the server's verdicts (reduce/action-verdicts.mjs) ──────────────────────
+// The client cannot see every cost reduction (Dark Aura, Float Stone, Aura Break's Energy), so
+// when the server sent its verdict for this Active Pokémon the tiles follow it.
+
+test('model: a server Retreat verdict at a reduced cost makes the tile usable with less Energy', () => {
+  const oneFire = [{ type: 'Fire' }];
+  const guessed = buildInspectorModel(ARCANINE, { energyTypes: oneFire });
+  assert.equal(guessed.retreatUsable, false, 'the printed cost of 3 is not covered by 1 Energy');
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: oneFire,
+    serverVerdicts: { retreat: { allowed: true, cost: 1 }, attacks: [] },
+  });
+  assert.equal(m.retreatUsable, true);
+  assert.deepEqual(m.retreat, ['Colorless']);
+  assert.equal(m.retreatCount.needed, 1);
+});
+
+test("model: a server Retreat refusal greys the tile with the server's reason", () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    serverVerdicts: { retreat: { allowed: false, reason: "The Defending Pokémon can't retreat.", cost: 3 }, attacks: [] },
+  });
+  assert.equal(m.retreatUsable, false);
+  assert.match(m.retreatReason, /can't retreat/);
+});
+
+test('model: server attack verdicts decide payability, by attack index', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: [],
+    serverVerdicts: {
+      retreat: { allowed: true, cost: 0 },
+      attacks: [{ allowed: true, energy: true }, { allowed: false, reason: 'Not enough energy attached.', energy: false }],
+    },
+  });
+  assert.equal(m.attacks[0].payable, true);
+  assert.equal(m.attacks[0].usable, true);
+  assert.equal(m.attacks[1].payable, false);
+  assert.equal(m.attacks[1].usable, false);
+});
+
+test('model: server verdicts are ignored off the Active Spot', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    zone: 'bench',
+    serverVerdicts: { retreat: { allowed: true, cost: 0 }, attacks: [{ allowed: true, energy: true }] },
+  });
+  assert.equal(m.retreatable, false);
+  assert.deepEqual(m.retreat, ARCANINE.retreatCost);
+});
+
 // ── positional abilities (design 015) ──────────────────────────────────────
 // The panel is faithful to the engine by design, so once `listAbilities` became zone-aware the
 // inspector has to stop offering a positional ability from the Bench. Contrast Agile above: it is

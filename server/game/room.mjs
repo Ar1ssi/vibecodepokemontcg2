@@ -12,7 +12,7 @@ import { createRng } from '../../shared/engine/rng.mjs';
 import { DECK_FORMAT_TCG } from '../../shared/engine/formats.mjs';
 import { deckFormatMismatch } from '../../shared/engine/setup.mjs';
 import { deckPeekFor, viewFor, viewForSolo } from '../../shared/engine/view.mjs';
-import { applyCommand, attackExtrasFor, costDiscountsFor } from '../../shared/engine/reduce.mjs';
+import { actionVerdictsFor, applyCommand, attackExtrasFor, costDiscountsFor } from '../../shared/engine/reduce.mjs';
 import { benchLimitFor } from '../../shared/engine/rules/ability-combat.mjs';
 import { PROTOCOL_VERSION } from '../../shared/engine/commands.mjs';
 import { NO_JOURNAL } from '../log/journal.mjs';
@@ -45,7 +45,7 @@ export const TURN_ORDER_CHOICE_TIMEOUT_MS = 25000;
 const SOLO_SEATS = ['p1', 'p2'];
 
 // The injected readers `viewFor` projects the owner's attack extras and cost discounts with.
-const VIEW_READERS = { attackExtrasFor, costDiscountsFor, benchLimitFor };
+const VIEW_READERS = { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor };
 
 const BAD_SEAT = 'bad_seat';
 
