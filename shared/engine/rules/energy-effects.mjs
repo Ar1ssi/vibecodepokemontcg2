@@ -70,6 +70,8 @@ const isEnergyCard = (card) => {
   if (card.trainerType || /^(?:trainer|item|supporter|stadium|tool|pokémon tool)$/.test(lower(card.supertype || card.type))) {
     return false;
   }
+  // A Basic Pokémon carries the 'Basic' subtype too; it is never an Energy card.
+  if (/^pok[eé]mon$/.test(lower(card.supertype || card.type))) return false;
   const subs = subtypesOf(card);
   if (
     subs.includes('basic') ||

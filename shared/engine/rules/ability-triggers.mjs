@@ -689,6 +689,26 @@ export function parseOpponentTurnStartDraws(entries = [], ctx = {}) {
   return out;
 }
 
+// customhb Scizor GX Flight: "As long as this Pokémon is in play, every time you play a Supporter
+// card, draw a card." Read when `playerId` plays a Supporter: one draw per live holder on that side.
+const SUPPORTER_PLAY_DRAW =
+  /(?:^|\.\s)as long as this pok[eé]mon is in play, (?:every time|whenever) you play an? supporter(?: card)?(?: from your hand)?, draw (a|an|\d+) cards?(?:\.|$)/;
+
+/** `{ holder, playerId, source, count }` per live holder of `playerId` that draws on a Supporter play. */
+export function parseSupporterPlayDraws(entries = [], ctx = {}, playerId) {
+  const out = [];
+  for (const entry of entries) {
+    if (entry.playerId !== playerId) continue;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const match = SUPPORTER_PLAY_DRAW.exec(cardAbilityText(printed).replace(/’/g, "'"));
+    if (!match) continue;
+    const count = /^\d+$/.test(match[1]) ? Number(match[1]) : 1;
+    out.push({ holder: entry.card, playerId, source: printed.name, count });
+  }
+  return out;
+}
+
 // Volcarona Flame Body: "If this Pokémon was attacked last turn, flip a coin. If heads, your
 // opponents Active Pokémon is now Burned." Read at the holder's own Pokémon Checkup: the attack
 // that damaged it was on the opponent's turn, the turn before (`attackDamageTaken`, set by damage).

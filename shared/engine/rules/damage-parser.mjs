@@ -555,12 +555,12 @@ export function parseAttackDamage(
     total = per * discarded;
     components.push('per-hand-discarded');
     notes.push(`${per} × ${discarded} cards discarded in this way`);
-  } else if (text && /(?:does \d+ less damage|damage minus \d+ damage) for each/.test(text)) {
+  } else if (text && /(?:does \d+ (?:less damage|damage less)|damage minus \d+ damage) for each/.test(text)) {
     // Reduction scaling ("does 10 less damage for each damage counter on this Pokémon"; older
     // prints "does 100 damage minus 10 damage for each …").
-    const per = amount(text, /(?:does (\d+) less damage|damage minus (\d+) damage) for each/) ||
+    const per = amount(text, /(?:does (\d+) (?:less damage|damage less)|damage minus (\d+) damage) for each/) ||
       amount(text, /damage minus (\d+) damage for each/);
-    const unit = (text.match(/(?:less damage|damage minus \d+ damage) for each (.+)/) || [])[1] || '';
+    const unit = (text.match(/(?:less damage|damage less|damage minus \d+ damage) for each (.+)/) || [])[1] || '';
     const counted = serverCount(unit, ctx, attacker);
     components.push('per-each');
     if (counted) {
@@ -1059,6 +1059,8 @@ export function parseAttackDamage(
         notes.push('coin: tails → attack does nothing');
       } else {
         selfDamage += tailsSelf || amount(text, /do (\d+) damage to yourself/);
+        // High Jump Kick: "If tails, this attack does no damage and this Pokémon does 60 damage to itself."
+        if (/if tails, this attack does no damage/.test(text)) total = 0;
         components.push('coin');
         notes.push(`coin: tails → ${selfDamage} to self`);
       }
@@ -2127,6 +2129,9 @@ export function discardEnergyScaling(attackText) {
 
 function discardEnergyScalingClause(attackText) {
   const text = String(attackText || '').replace(/[‘’]/g, "'");
+  // Tapu Bulu GX Guardian of Alola GX: the discard count sets how many Energy are attached from
+  // the deck (atkDiscardOppEnergyAttachFromDeck); it never scales the printed damage.
+  if (/for each energy cards? discarded, search your deck and attach/i.test(text)) return null;
   // Blastoise-GX Rocket Splash shuffles the Energy into the deck instead ("for each card
   // you shuffled into your deck in this way"): destination 'deck'.
   const shuffled = /for each (?:energy )?card you shuffled into your deck/i.test(text);

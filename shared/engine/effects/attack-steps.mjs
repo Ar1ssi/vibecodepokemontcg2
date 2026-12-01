@@ -900,6 +900,26 @@ function atkDiscardOppEnergy(ctx) {
   });
 }
 
+// Tapu Bulu GX Guardian of Alola GX: "Discard all Energy from your opponent's Active Pokémon, then
+// for each Energy card discarded, search your deck and attach a {G} Energy to this Pokémon." The
+// search is mandatory and every card is identical in kind, so it takes up to one match per discard.
+function atkDiscardOppEnergyAttachFromDeck(ctx) {
+  const { player, opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const defender = activeOf(opponent);
+  const discarded = defender
+    ? removableEnergy(ctx, opponent, attachedCards(opponent, defender.instanceId).filter(isEnergy))
+    : [];
+  if (discarded.length === 0) return skip(ctx, 'nothing_to_discard');
+  for (const card of discarded) discardCard(ctx.draft, card, ctx.events);
+  const target = attackerRef(ctx)?.card;
+  if (!target) return null;
+  const matches = player.zones.deck.filter((c) => energyMatches(c, step)).slice(0, discarded.length);
+  for (const card of matches) attachTo(player, card, target, ctx.events);
+  shuffleOwnDeck(player, ctx);
+  return null;
+}
+
 // Technical Machine: Fluorite — search the deck for the primary kind; when none is found (or
 // none is taken), the Technical Machine that granted the attack is discarded and the fallback
 // kinds are searched one by one. Stages resume through the memo.
@@ -2634,8 +2654,14 @@ function atkCountersEachFiltered(ctx) {
     }
   }
   if (targets.length === 0) return skip(ctx, 'no_target');
-  for (const { owner, root } of targets) placeCounters(ctx, root, owner.playerId, (step.count || 1) * 10);
-  return null;
+  let placed = false;
+  for (const { owner, root } of targets) {
+    const multiplier = step.perEnergyOnTarget ? attachedCards(owner, root.instanceId).filter(isEnergy).length : 1;
+    if (multiplier === 0) continue;
+    placeCounters(ctx, root, owner.playerId, (step.count || 1) * multiplier * 10);
+    placed = true;
+  }
+  return placed ? null : skip(ctx, 'no_target');
 }
 
 function atkDoubleCountersEach(ctx) {
@@ -3968,8 +3994,9 @@ function healFilterMatches(owner, root, step) {
   if (step.basicOnly && !isBasicPokemon(top)) return false;
   if (step.pokemonType && !pokemonHasType(top, step.pokemonType)) return false;
   if (step.hasEnergy) {
+    const types = step.energyTypes || [step.energyType];
     const energy = attachedCards(owner, root.instanceId).filter((c) =>
-      energyMatches(c, { energyType: step.energyType })
+      types.some((energyType) => energyMatches(c, { energyType }))
     );
     if (energy.length === 0) return false;
   }
@@ -5081,6 +5108,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDiscardSelfEnergy: optional(atkDiscardSelfEnergy, () => 'Discard an Energy from this Pokémon'),
   atkMoveSelfEnergyToHand: optional(atkMoveSelfEnergyToHand, () => 'Return an Energy attached to this Pokémon to your hand'),
   atkDiscardOppEnergy: optional(atkDiscardOppEnergy, oppEnergyOffer),
+  atkDiscardOppEnergyAttachFromDeck,
   atkDiscardBothActiveEnergy: optional(
     atkDiscardBothActiveEnergy,
     () => 'Discard all Energy from both Active Pokémon'
@@ -5242,6 +5270,7 @@ export const ATTACK_STEP_HANDLERS = {
 const OPP_ACTIVE_EFFECTS = {
   atkGust: () => true,
   atkDiscardOppEnergy: (step) => step.scope === 'active',
+  atkDiscardOppEnergyAttachFromDeck: () => true,
   atkDiscardOppTools: (step) => step.scope === 'active',
   atkShuffleOppActive: () => true,
   atkLostZoneOppActive: () => true,

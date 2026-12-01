@@ -516,6 +516,15 @@ const BONUS_CONDITIONS = [
     if (ctx.ownHandCount == null || ctx.opponentHandCount == null) return false;
     return ctx.ownHandCount === ctx.opponentHandCount;
   },
+  // customhb Heatran GX Flash Fire: "If your opponent's Active Pokémon has any {R} Energy attached and
+  // damages this Pokémon": the attack that last damaged the holder came from an Active with that Energy.
+  (c, holder, ctx) => {
+    const m = c.match(/your opponent's active pok[eé]mon has any \{([a-z])\} energy attached and damages this pok[eé]mon/);
+    if (!m) return undefined;
+    const hit = holder?.attackDamageTaken;
+    if (!hit || ctx.turnNumber == null || Number(hit.turn) !== Number(ctx.turnNumber) - 1) return false;
+    return (hit.attackerEnergyTypes || []).includes(lower(TYPE_LETTER[m[1]]));
+  },
   // Energy / Tool / full-HP / "if you have X in play" clauses: inPlayConditionMet reads them.
   (c) =>
     /this pok[eé]mon has (?:any|full|\d+ or more)|(?:has|have) any \{[a-z]\} energy|you have [^,]+ in play|has (?:a )?[a-z0-9 .'’-]+ attached/.test(
