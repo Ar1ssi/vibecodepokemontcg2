@@ -21,7 +21,7 @@ import {
   abilityPreventsAttackEffects, sideContextFor, powersOffActive, abilityWeaknessOverride,
   abilityIgnoresDefenderEffects, abilityExtraTypes, isAbilitySuppressed,
   abilityIgnoresResistance, abilityIgnoresWeakness, abilityIgnoresDefenderAbilities, abilityIgnoresAttackerBoosts, abilityFlipPreventsAttackDamage,
-  abilityEnergyAttackerShield, healBlockedByAbility,
+  abilityEnergyAttackerShield, healBlockedByAbility, benchShieldTypeLetters, stadiumEffectsPrevented,
 } from '../rules/ability-combat.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import {
@@ -93,7 +93,7 @@ export function damageBenchedPokemon(
 
   // Mountain Ring / Sky Pillar / Neutralization Zone: a Stadium that prevents attack damage to
   // Benched Pokémon; "take N less damage" Stadiums (Full Metal Lab) reduce it. Counters are not damage.
-  const benchStadium = draft.stadium?.card || draft.stadium || null;
+  const benchStadium = stadiumEffectsPrevented(draft, victimPlayerId) ? null : draft.stadium?.card || draft.stadium || null;
   if (benchStadium && !countersPlaced) {
     const benchView = inPlayView(draft, victim) || victim;
     const striker = (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
@@ -111,7 +111,11 @@ export function damageBenchedPokemon(
     const strikerZone = (draft.players[attackerPlayerId]?.zones?.active || []);
     const stadiumCut = ownAttack
       ? 0
-      : stadiumAttackDamageReductionFor(benchStadium, benchView, { attacker: striker, attackerZoneCards: strikerZone });
+      : stadiumAttackDamageReductionFor(benchStadium, benchView, {
+          attacker: striker,
+          attackerZoneCards: strikerZone,
+          defenderZoneCards: draft.players[victimPlayerId]?.zones?.bench || [],
+        });
     if (stadiumCut > 0) {
       dealt = Math.max(0, dealt - stadiumCut);
       if (dealt === 0) {
@@ -203,12 +207,11 @@ export function damageBenchedPokemon(
   const benchProtected = !ownAttack && [victimActive, victimBench].some((zone) => zone.some((root) => {
     if (root.attachedTo) return false;
     const c = topPokemonCard(zone, root);
-    const t = (cardAbilityText(c) || String(c?.ability?.text ?? c?.abilityText ?? c?.text ?? c?.effect ?? ''))
-      .toLowerCase()
-      .replace(/[\u2018\u2019]/g, "'");
-    const m = t.match(/prevent all damage done to your benched ((?:\{[a-z]\}\s*)*)pok[eé]mon/);
-    if (!m) return false;
-    const wanted = [...m[1].matchAll(/\{([a-z])\}/g)].map((x) => TYPE_LETTER[x[1]]).filter(Boolean);
+    const letters = benchShieldTypeLetters(
+      cardAbilityText(c) || String(c?.ability?.text ?? c?.abilityText ?? c?.text ?? c?.effect ?? '')
+    );
+    if (!letters) return false;
+    const wanted = letters.map((letter) => TYPE_LETTER[letter]).filter(Boolean);
     return wanted.length === 0 || wanted.some((ty) => victimTypes.includes(ty));
   }));
   if (benchProtected) {
@@ -662,6 +665,9 @@ export function prizeFlags(draft, attackerPlayerId, defenderPlayerId) {
     defenderPrizesRemaining,
     attackerDeckFormat: draft.players[attackerPlayerId]?.deckFormat,
     defenderDeckFormat: draft.players[defenderPlayerId]?.deckFormat,
+    // Dragonite ex Not For You: a shielded side reads no Stadium in the damage calculation.
+    stadiumAttackerShielded: stadiumEffectsPrevented(draft, attackerPlayerId),
+    stadiumDefenderShielded: stadiumEffectsPrevented(draft, defenderPlayerId),
   };
 }
 

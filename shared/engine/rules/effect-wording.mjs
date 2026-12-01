@@ -35,6 +35,9 @@ const REWRITES = [
   // Dusk Mane Necrozma-GX Meteor Tempest (customhb): "Put 2 Energy attached to this Pokémon into the
   // Lost Zone" is the printed "… in the Lost Zone".
   [/\binto the lost zone\b/gi, 'in the Lost Zone'],
+  // Arceus Power Blast (customhb-1167, from xyp-XY197): "a Special Energy attached to this card" is
+  // the Pokémon the energy is attached to.
+  [/\b(energy(?: cards?)? attached to) this card\b/gi, '$1 this Pokémon'],
   // "Then switch this Pokémon …" → "Then, switch this Pokémon …". Only before "switch": older
   // printings read "Then discard …" without the comma, and their parsers match it that way.
   [/(^|[.)] )then (?=switch )/gi, '$1Then, '],
@@ -149,6 +152,16 @@ const REWRITES = [
     /\b((?:your opponent's active pok[ée]mon|the defending pok[ée]mon|they)) can't (attack|retreat) until the start of your next turn\b/gi,
     "$1 can't $2 during your opponent's next turn",
   ],
+  // Alolan Ninetales-GX Moonblast (customhb): "Your opponent's Active Pokémon does 30 less damage
+  // during their next turn." is the printed "During your opponent's next turn, your opponent's
+  // Active Pokémon's attacks do 30 less damage."
+  [
+    /\b(?:your opponent's active pok[ée]mon|the defending pok[ée]mon) does (\d+) less damage during their next turn\b/gi,
+    "during your opponent's next turn, your opponent's Active Pokémon's attacks do $1 less damage",
+  ],
+  // Tropius Fresh Harvest (customhb): "search the top 5 cards of your deck" is the printed "look at
+  // the top 5 cards of your deck"; no printed card searches a deck's top cards.
+  [/\bsearch the top (\d+) cards of your deck\b/gi, 'look at the top $1 cards of your deck'],
   [/\b(\d+)hp\b/gi, '$1 HP'],
   [/\bpokemon\b/g, 'pokémon'],
   [/\bPokemon\b/g, 'Pokémon'],

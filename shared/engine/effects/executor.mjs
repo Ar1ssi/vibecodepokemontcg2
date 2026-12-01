@@ -20,6 +20,7 @@ import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
 import { addCondition, clearConditions, cureConditions, hasAnyCondition } from '../rules/special-conditions.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { isExCard, isGxCard, isVCard } from '../rules/card-classify.mjs';
 import { cardEffectiveHp, inPlayView } from '../reduce/shared.mjs';
 import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
@@ -1717,7 +1718,9 @@ export function executeSteps(draft, {
         const count = categories.reduce((sum, c) => sum + (c.count || 1), 0);
         // "Pokémon that have “Hisuian” in their names" (Professor Laventon).
         const nameFilter = step.nameFilter ? String(step.nameFilter).toLowerCase() : '';
-        const nameMatches = (c) => !nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter);
+        const destination = isShuffle ? 'deck' : 'hand';
+        const nameMatches = (c) =>
+          canLeaveDiscardTo(c, destination) && (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter));
 
         if (stepSelection) {
           const destZone = isShuffle ? player.zones.deck : player.zones.hand;

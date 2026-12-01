@@ -13,6 +13,7 @@
 import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
 import { getRetreatCostCount, isBasicPokemon, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { parseTrainerEffect } from '../rules/trainer-effects.mjs';
 import { textRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
@@ -31,6 +32,7 @@ import {
   isGxCard,
   isMegaCard,
   isRadiantCard,
+  isRuleBoxPokemon,
   isTeraCard,
   isUltraBeastCard,
 } from '../rules/card-classify.mjs';
@@ -898,6 +900,26 @@ function atkDiscardOppEnergy(ctx) {
   });
 }
 
+// Tapu Bulu GX Guardian of Alola GX: "Discard all Energy from your opponent's Active Pokémon, then
+// for each Energy card discarded, search your deck and attach a {G} Energy to this Pokémon." The
+// search is mandatory and every card is identical in kind, so it takes up to one match per discard.
+function atkDiscardOppEnergyAttachFromDeck(ctx) {
+  const { player, opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const defender = activeOf(opponent);
+  const discarded = defender
+    ? removableEnergy(ctx, opponent, attachedCards(opponent, defender.instanceId).filter(isEnergy))
+    : [];
+  if (discarded.length === 0) return skip(ctx, 'nothing_to_discard');
+  for (const card of discarded) discardCard(ctx.draft, card, ctx.events);
+  const target = attackerRef(ctx)?.card;
+  if (!target) return null;
+  const matches = player.zones.deck.filter((c) => energyMatches(c, step)).slice(0, discarded.length);
+  for (const card of matches) attachTo(player, card, target, ctx.events);
+  shuffleOwnDeck(player, ctx);
+  return null;
+}
+
 // Technical Machine: Fluorite — search the deck for the primary kind; when none is found (or
 // none is taken), the Technical Machine that granted the attack is discarded and the fallback
 // kinds are searched one by one. Stages resume through the memo.
@@ -1467,6 +1489,44 @@ function attachFromZone(ctx) {
   });
 }
 
+// Tropius Fresh Harvest (customhb): "Look at the top N cards of your deck. For each {G} Energy you
+// find, heal 20 damage from your Active Pokémon. Shuffle your deck afterwards."
+function atkLookTopHealPerEnergy(ctx) {
+  const { player, step } = ctx;
+  const looked = player.zones.deck.slice(0, step.look);
+  ctx.events.push({ type: 'cardsLookedAt', playerId: player.playerId, count: looked.length });
+  const found = looked.filter((c) => energyMatches(c, { energyType: step.energyType })).length;
+  shuffleOwnDeck(player, ctx);
+  const active = activeOf(player);
+  if (found === 0 || !active) return null;
+  if (stadiumBlocksHealing(ctx.draft.stadium)) return skip(ctx, 'healing_blocked');
+  healPokemon(ctx, active, found * step.amount);
+  return null;
+}
+
+// Zygarde-GX Cell Connector (customhb): "Attach a {F} Energy card and a Pokémon Tool from your
+// discard pile to this Pokémon." The Energy half is an `atkAttach`; this is the Tool half. A
+// Pokémon holds one Tool, so a host that already has one takes none.
+function atkAttachToolFromDiscard(ctx) {
+  const { player } = ctx;
+  const host = attackerRef(ctx)?.card;
+  if (!host) return skip(ctx, 'no_target');
+  if (attachedCards(player, host.instanceId).some(isToolCard)) return skip(ctx, 'target_has_tool');
+  const tools = (player.zones.discard || []).filter(isToolCard);
+  if (tools.length === 0) return skip(ctx, 'no_tool');
+  const chosen = ctx.selection ? tools.find((c) => c.instanceId === ctx.selection[0]) : tools.length === 1 ? tools[0] : null;
+  if (chosen) {
+    attachTo(player, chosen, host, ctx.events);
+    return null;
+  }
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Choose a Pokémon Tool from your discard pile to attach to this Pokémon`,
+    options: tools,
+    min: 1,
+    max: 1,
+  });
+}
+
 // ── Bench placement / recovery ──────────────────────────────────────────────
 
 // Room on a Bench: benchLimitOfSide when the board is known, else the printed 5.
@@ -1621,10 +1681,12 @@ function atkBenchFromAnyDiscard(ctx) {
 // `what: null` takes any card; `to: 'deckTop'` puts it on top of the deck (Xatu Warp Hole).
 function atkRecover(ctx) {
   const { player, step } = ctx;
-  const candidates = (player.zones.discard || []).filter((c) => !step.what || matchesSearch(c, step.what));
   const toDeckTop = step.to === 'deckTop';
   // Oranguru Resource Management: `to: 'deckBottom'` puts the cards under the deck.
   const toDeck = toDeckTop || step.to === 'deckBottom';
+  const candidates = (player.zones.discard || []).filter(
+    (c) => canLeaveDiscardTo(c, toDeck ? 'deck' : 'hand') && (!step.what || matchesSearch(c, step.what))
+  );
   const recover = (cards) => {
     for (const card of cards) {
       if (!toDeck) {
@@ -1880,6 +1942,14 @@ function atkOppHandToDeck(ctx) {
     min: count,
     max: count,
   });
+}
+
+// Houndstone ex Ghosting: the extra card comes with the draw at the start of this player's next
+// turn (advanceTurn). The count lives on the player because the turn flags are rebuilt then.
+function atkDrawNextTurn(ctx) {
+  const { player, step } = ctx;
+  player.nextTurnDraws = (player.nextTurnDraws || 0) + (step.count || 1);
+  return null;
 }
 
 function atkShuffleHandIntoDeck(ctx) {
@@ -2184,13 +2254,37 @@ function moveToLostZone(ctx, owner, cards) {
   });
 }
 
+// Claude's Dimension Valley (customhb-195): the player may move 1 of their Pokémon and every card
+// attached to it to the Lost Zone, then draws as many cards as went there. A lone Pokémon stays; a
+// vacated Active Spot is filled from the Bench (`promotionPending`, as settleVacatedActive does).
+function atkMoveOwnPokemonToLostZoneDraw(ctx) {
+  const { player } = ctx;
+  const roots = rootsOf(player);
+  if (roots.length < 2) return skip(ctx, 'no_pokemon_to_move');
+  if (!ctx.selection) {
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Choose 1 of your Pokémon to put in the Lost Zone with all cards attached to it`,
+      options: roots,
+      min: 0,
+      max: 1,
+    });
+  }
+  const [chosen] = pickById(roots, ctx.selection);
+  if (!chosen) return skip(ctx, 'declined');
+  const cards = [chosen, ...attachedCards(player, chosen.instanceId)];
+  moveToLostZone(ctx, player, cards);
+  if (!(player.zones.active || []).some((c) => !c.attachedTo)) player.promotionPending = true;
+  drawCards(player, cards.length, ctx.events);
+  return null;
+}
+
 function atkLostZoneDeckTop(ctx) {
   const { step } = ctx;
-  const owner = step.side === 'opponent' ? ctx.opponent : ctx.player;
-  if (!owner) return skip(ctx, 'no_opponent');
-  const cards = owner.zones.deck.slice(0, step.count || 1);
-  if (cards.length === 0) return skip(ctx, 'empty_deck');
-  moveToLostZone(ctx, owner, cards);
+  const owners = (step.side === 'each' ? [ctx.player, ctx.opponent] : [step.side === 'opponent' ? ctx.opponent : ctx.player]).filter(Boolean);
+  if (owners.length === 0) return skip(ctx, 'no_opponent');
+  const moved = owners.filter((owner) => owner.zones.deck.length > 0);
+  if (moved.length === 0) return skip(ctx, 'empty_deck');
+  for (const owner of moved) moveToLostZone(ctx, owner, owner.zones.deck.slice(0, step.count || 1));
   return null;
 }
 
@@ -2686,8 +2780,14 @@ function atkCountersEachFiltered(ctx) {
     }
   }
   if (targets.length === 0) return skip(ctx, 'no_target');
-  for (const { owner, root } of targets) placeCounters(ctx, root, owner.playerId, (step.count || 1) * 10);
-  return null;
+  let placed = false;
+  for (const { owner, root } of targets) {
+    const multiplier = step.perEnergyOnTarget ? attachedCards(owner, root.instanceId).filter(isEnergy).length : 1;
+    if (multiplier === 0) continue;
+    placeCounters(ctx, root, owner.playerId, (step.count || 1) * multiplier * 10);
+    placed = true;
+  }
+  return placed ? null : skip(ctx, 'no_target');
 }
 
 function atkDoubleCountersEach(ctx) {
@@ -2878,6 +2978,7 @@ const RULE_BOX_MATCHES = {
   tera: (card) => isTeraCard(card),
   radiant: (card) => isRadiantCard(card),
   mega: (card) => isMegaCard(card),
+  rulebox: (card) => isRuleBoxPokemon(card),
 };
 
 /** Remaining HP of an in-play Pokémon, counting Tools, Special Energy and Stadium bonuses. */
@@ -2923,12 +3024,13 @@ function knockOutConditionMet(ctx, owner, card, step) {
 }
 
 /** Marks a Knock Out for the reducer's sweep; a self-Knock Out credits the opponent. */
-function markKnockOut(ctx, owner, card) {
+function markKnockOut(ctx, owner, card, prizeDelta = 0) {
   ctx.events.push({
     type: 'knockOutMarked',
     instanceId: card.instanceId,
     victimPlayerId: owner.playerId,
     attackerPlayerId: owner.playerId === ctx.playerId ? ctx.opponent.playerId : ctx.playerId,
+    ...(prizeDelta ? { prizeDelta } : {}),
   });
 }
 
@@ -2996,8 +3098,10 @@ function atkKnockOutChoose(ctx) {
     pool = living.filter((entry) => remaining(entry) === least);
   }
 
+  // Ultra Necrozma GX Light That Burns The Sky: "You take 1 fewer Prize card."
+  const prizeDelta = -(Number(step.prizeReduce) || 0);
   const knockOut = ({ owner, root }) => {
-    markKnockOut(ctx, owner, root);
+    markKnockOut(ctx, owner, root, prizeDelta);
     return null;
   };
   if (ctx.selection) {
@@ -3687,7 +3791,7 @@ function askCounterSource(ctx, roots) {
 // into the hand; "No" is recorded for the damage parser ("If no, this attack does 80 damage").
 function atkPleaRecover(ctx) {
   const { player, opponent, step } = ctx;
-  const discard = player.zones.discard || [];
+  const discard = (player.zones.discard || []).filter((c) => canLeaveDiscardTo(c, 'hand'));
   if (ctx.memo?.cardIds) {
     const yes = ctx.selection?.[0] === ATTACK_YES;
     ctx.draft.attackPleaRefused = !yes;
@@ -3882,6 +3986,19 @@ function atkDrawPerBench(ctx) {
   return null;
 }
 
+// Mega Dragonite ex Dragon Rush: one card per Pokémon of the printed type among your Active and Benched.
+function atkDrawPerInPlay(ctx) {
+  const { player, step } = ctx;
+  const zones = [...(player.zones.active || []), ...(player.zones.bench || [])];
+  const count = zones
+    .filter((card) => !card.attachedTo && isPokemon(card))
+    .map((root) => evolvedView(zones, root))
+    .filter((view) => !step.energyType || energyTypeMatches(view, step.energyType)).length;
+  if (count === 0) return skip(ctx, 'no_matching_pokemon');
+  drawCards(player, count, ctx.events);
+  return null;
+}
+
 // Dragonair Dragon's Wish: any number of Energy from the hand during this player's next turn.
 function atkUnlimitedAttachNextTurn(ctx) {
   const turn = ctx.draft.turn?.number || 1;
@@ -4016,8 +4133,9 @@ function healFilterMatches(owner, root, step) {
   if (step.basicOnly && !isBasicPokemon(top)) return false;
   if (step.pokemonType && !pokemonHasType(top, step.pokemonType)) return false;
   if (step.hasEnergy) {
+    const types = step.energyTypes || [step.energyType];
     const energy = attachedCards(owner, root.instanceId).filter((c) =>
-      energyMatches(c, { energyType: step.energyType })
+      types.some((energyType) => energyMatches(c, { energyType }))
     );
     if (energy.length === 0) return false;
   }
@@ -4933,8 +5051,10 @@ function attachEachBenchTools(ctx, targetIds) {
 
 function atkShuffleFromDiscard(ctx) {
   const { player, step } = ctx;
-  const candidates = (player.zones.discard || []).filter((c) =>
-    step.what === 'energy' ? energyMatches(c, step) : !step.what || matchesSearch(c, step.what)
+  const candidates = (player.zones.discard || []).filter(
+    (c) =>
+      canLeaveDiscardTo(c, 'deck') &&
+      (step.what === 'energy' ? energyMatches(c, step) : !step.what || matchesSearch(c, step.what))
   );
   const toDeck = (cards) => {
     for (const card of cards) moveToZone(player, card, 'deck', 'discard', ctx.events);
@@ -5120,6 +5240,9 @@ function atkJokeNoOp() {
 
 export const ATTACK_STEP_HANDLERS = {
   atkJokeNoOp,
+  atkLookTopHealPerEnergy,
+  atkMoveOwnPokemonToLostZoneDraw,
+  atkAttachToolFromDiscard: optional(atkAttachToolFromDiscard, () => 'Attach a Pokémon Tool from your discard pile to this Pokémon'),
   atkSearchDeckFallback,
   atkSwitchSelf: optional(atkSwitchSelf, () => 'Switch this Pokémon with 1 of your Benched Pokémon'),
   atkGust: optional(atkGust, () => "Switch out your opponent's Active Pokémon"),
@@ -5127,6 +5250,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDiscardSelfEnergy: optional(atkDiscardSelfEnergy, () => 'Discard an Energy from this Pokémon'),
   atkMoveSelfEnergyToHand: optional(atkMoveSelfEnergyToHand, () => 'Return an Energy attached to this Pokémon to your hand'),
   atkDiscardOppEnergy: optional(atkDiscardOppEnergy, oppEnergyOffer),
+  atkDiscardOppEnergyAttachFromDeck,
   atkDiscardBothActiveEnergy: optional(
     atkDiscardBothActiveEnergy,
     () => 'Discard all Energy from both Active Pokémon'
@@ -5201,6 +5325,8 @@ export const ATTACK_STEP_HANDLERS = {
   atkOppHandRandomToDeck,
   atkRevealOppHand,
   atkShuffleHandIntoDeck,
+  atkDrawNextTurn,
+  atkDrawPerInPlay,
   atkDraw,
   atkShuffleOppActiveEnergy,
   atkShuffleSelfEnergy,
@@ -5289,6 +5415,7 @@ export const ATTACK_STEP_HANDLERS = {
 const OPP_ACTIVE_EFFECTS = {
   atkGust: () => true,
   atkDiscardOppEnergy: (step) => step.scope === 'active',
+  atkDiscardOppEnergyAttachFromDeck: () => true,
   atkDiscardOppTools: (step) => step.scope === 'active',
   atkShuffleOppActive: () => true,
   atkLostZoneOppActive: () => true,

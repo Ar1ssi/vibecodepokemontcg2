@@ -65,6 +65,8 @@ const COSTS = [
   // Dialga Chrono Burst (customhb).
   [/^shuffle all energy(?: cards?)? attached to this pokémon into your deck$/, () => ({ kind: 'shuffleEnergy', all: true })],
   [/^show your hand to your opponent$/, () => ({ kind: 'showHand' })],
+  // Mega Excadrill ex Triple Drill (customhb-435, set.json record): "discard the top 3 cards of your deck".
+  [/^discard the top (?:(\d+) cards|card) of your deck$/, (m) => ({ kind: 'mill', count: m[1] ? Number(m[1]) : 1 })],
   [/^put up to (\d+) damage counters on this pokémon$/, (m) => ({ kind: 'selfCounters', upTo: Number(m[1]) })],
 ];
 

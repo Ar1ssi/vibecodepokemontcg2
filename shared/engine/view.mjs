@@ -171,10 +171,11 @@ function ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor) {
       if (typeof costDiscountsFor === 'function') {
         const reads = costDiscountsFor(state, card);
         if (reads.length > 0) {
-          discounts[card.instanceId] = reads.map(({ count, symbol, ignore }) => ({
+          discounts[card.instanceId] = reads.map(({ count, symbol, ignore, attackName }) => ({
             count,
             symbol,
             ...(ignore ? { ignore } : {}),
+            ...(attackName ? { attackName } : {}),
           }));
         }
       }

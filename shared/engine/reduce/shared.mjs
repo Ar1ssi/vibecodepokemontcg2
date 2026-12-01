@@ -7,7 +7,7 @@
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
 import { attachedTrainerMarkers } from '../rules/legacy-attached-trainer.mjs';
-import { isAbilitySuppressed, sideContextFor } from '../rules/ability-combat.mjs';
+import { isAbilitySuppressed, sideContextFor, stadiumFor } from '../rules/ability-combat.mjs';
 import { resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import { pokemonHasType } from '../effects/trainer-steps.mjs';
 import { liveAttackMarkers } from '../rules/attack-markers.mjs';
@@ -59,7 +59,7 @@ export function activeAttackMarkers(draft, playerId, card) {
     // I224: PlusPower / Defender / Magnifier attached to it, read as the same marker kinds.
     ...attachedTrainerMarkers(active, card),
     // Head Ringer / Jamming Net: its Tools tax its own attacks (Jamming Tower switches them off).
-    ...(isStadiumToolNegation(draft.stadium?.card || draft.stadium || null) ? [] : attachedToolMarkers(active, card)),
+    ...(isStadiumToolNegation(stadiumFor(draft, playerId)?.card || stadiumFor(draft, playerId) || null) ? [] : attachedToolMarkers(active, card)),
   ];
 }
 
@@ -137,7 +137,8 @@ function withTypeChange(state, view, card, zone, ownerId) {
     (m) => m.kind === 'typeOverride'
   );
   if (marker?.type) return { ...view, types: [marker.type] };
-  const stadium = state.stadium?.card || state.stadium || null;
+  const shown = stadiumFor(state, ownerId);
+  const stadium = shown?.card || shown || null;
   const toolType = toolTypeOverride({ ...view, instanceId: card.instanceId }, zone, { blockTools: isStadiumToolNegation(stadium), stadium });
   if (toolType) return { ...view, types: [toolType[0].toUpperCase() + toolType.slice(1)] };
   const abilities = Array.isArray(view.abilities) ? view.abilities : [];
@@ -221,7 +222,7 @@ export function cardEffectiveHp(state, card, playerId) {
   const sideCards = [...(zones.active || []), ...(zones.bench || [])];
   // The view, not the root: +HP gates read the Pokémon in play (Growing Grass on an evolved
   // {G} Pokémon whose Basic is another type, audit SE13e).
-  return effectiveHp(baseHp, playerId, view, zoneCards, state.stadium, sideCards);
+  return effectiveHp(baseHp, playerId, view, zoneCards, stadiumFor(state, playerId), sideCards);
 }
 
 export function markerCount(markers, kind, field) {
