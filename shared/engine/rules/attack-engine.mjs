@@ -66,6 +66,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     defenderZoneCards = [],
     defenderInPlayCards = [],
     stadium = null,
+    stadiumAttackerShielded = false,
+    stadiumDefenderShielded = false,
     defenderIsActive = true,
     attackerTrailingPrizes = false,
     defenderTrailingPrizes = false,
@@ -100,6 +102,9 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     abilityPrevention,
     weaknessOverride = null,
   } = options;
+  // Dragonite ex Not For You: the side it shields sees no Stadium (its attacker bonuses, its defender effects).
+  const attackerStadium = stadiumAttackerShielded ? null : stadium;
+  const defenderStadium = stadiumDefenderShielded ? null : stadium;
   const abilityReadsExternal =
     abilityReductionBeforeWR !== undefined ||
     abilityReductionAfterWR !== undefined ||
@@ -138,15 +143,15 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
         attackerTrailingPrizes,
         attackerPrizesRemaining,
         attackerDeckFormat,
-        stadium,
+        stadium: attackerStadium,
       });
 
   // Step 2b: Attacker special-energy damage bonuses / penalties (taxonomy §F,
   // Gap #4c). Applied BEFORE Weakness and Resistance, like tool bonuses.
   const specialEnergyBonus = ignoreAttackerBoosts
     ? 0
-    : getSpecialEnergyAttackBonus(attacker, attackerZoneCards, { defenderIsActive }, stadium);
-  const specialEnergyPenalty = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, {}, stadium);
+    : getSpecialEnergyAttackBonus(attacker, attackerZoneCards, { defenderIsActive }, attackerStadium);
+  const specialEnergyPenalty = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, {}, attackerStadium);
 
   // Step 2c: Trainer turn boosts (Premium Power Pro), also BEFORE Weakness/Resistance.
   const turnBonus = ignoreAttackerBoosts
@@ -158,7 +163,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       });
 
   // Step 2c': continuous Stadium bonus before W/R (Fighting Stadium, Postwick, Practice Studio).
-  const stadiumForBonus = stadium?.card || stadium || null;
+  const stadiumForBonus = attackerStadium?.card || attackerStadium || null;
   const stadiumBonus =
     stadiumForBonus && !ignoreAttackerBoosts
       ? stadiumAttackDamageBonusFor(stadiumForBonus, attacker, defender, {
@@ -190,7 +195,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   // Step 2e: Defender special-energy reduction applied BEFORE W/R (Shield Energy, Holon GL).
   const specialEnergyReductionBeforeWR = ignoreDefenderEffects
     ? 0
-    : getSpecialEnergyDamageReduction(defender, defenderZoneCards, { attacker, afterWR: false }, stadium);
+    : getSpecialEnergyDamageReduction(defender, defenderZoneCards, { attacker, afterWR: false }, defenderStadium);
 
   const damageBeforeWR = Math.max(
     0,
@@ -203,7 +208,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   // Continuous Stadium modifiers to Weakness/Resistance (taxonomy §E): some
   // Stadiums nullify Weakness for a filtered set of Pokémon, force Weakness to
   // ×2, ignore Resistance, or reduce damage to a type after W/R.
-  const stadiumCard = stadium?.card || stadium || null;
+  const stadiumCard = defenderStadium?.card || defenderStadium || null;
   const stadiumWeakness = stadiumCard
     ? stadiumWeaknessOverrides(stadiumCard, { attacker, defender })
     : null;
@@ -223,7 +228,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     !weaknessOverride?.none &&
     !hasMarker(defenderEffects, 'noWeakness') &&
     // Coating Metal / Weakness Guard / Flash / Holon FF Energy (audit SE7).
-    !(!ignoreDefenderEffects && hasSpecialEnergyNoWeakness(defender, defenderZoneCards, stadium));
+    !(!ignoreDefenderEffects && hasSpecialEnergyNoWeakness(defender, defenderZoneCards, defenderStadium));
   // An ability can give a Weakness the card does not print (Klefki Fairy Lock).
   if (attacker?.types?.length && (defender?.weakness || weaknessOverride?.type) && weaknessType && weaknessApplies) {
     // Any of a dual-typed attacker's types triggers Weakness (audit A-5). A
@@ -256,10 +261,10 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     !hasMarker(attackerMarkers, 'ignoreResistance') &&
     !resistanceOverride?.ignore &&
     // Holon FF Energy with a basic {F} Energy beside it (audit SE7).
-    !hasSpecialEnergyIgnoresResistance(attacker, attackerZoneCards, stadium) &&
+    !hasSpecialEnergyIgnoresResistance(attacker, attackerZoneCards, attackerStadium) &&
     attacker?.types?.length &&
     defender?.resistance &&
-    !(stadiumCard && stadiumIgnoresResistance(stadiumCard, attacker))
+    !(attackerStadium && stadiumIgnoresResistance(attackerStadium?.card || attackerStadium, attacker))
   ) {
     // Porygon Conversion 2: a resistanceOverride marker swaps the type and keeps the amount.
     const resistanceType = defenderEffects.findLast((m) => m.kind === 'resistanceOverride')?.type;
@@ -290,14 +295,14 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     : getSpecialEnergyDamageReduction(defender, defenderZoneCards, {
         attacker,
         afterWR: true,
-      }, stadium);
+      }, defenderStadium);
   const incomingBonusAfterWR =
     damageBeforeWR > 0 ? markerSum(defenderEffects, (m) => m.kind === 'incomingBonus' && m.afterWR) : 0;
-  const specialEnergyPenaltyAfterWR = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, { afterWR: true }, stadium);
+  const specialEnergyPenaltyAfterWR = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, { afterWR: true }, attackerStadium);
   // Darkness Energy AQ/EX: "+10 after applying Weakness and Resistance" only when it damages.
   const specialEnergyBonusAfterWR =
     damageAfterWR > 0 && !ignoreAttackerBoosts
-      ? getSpecialEnergyAttackBonus(attacker, attackerZoneCards, { defenderIsActive, afterWR: true }, stadium)
+      ? getSpecialEnergyAttackBonus(attacker, attackerZoneCards, { defenderIsActive, afterWR: true }, attackerStadium)
       : 0;
   // PlusPower (base1-84): "If this Pokémon's attack does damage to the Defending Pokémon (after
   // applying Weakness and Resistance), the attack does 10 more damage to the Defending Pokémon."
@@ -328,7 +333,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       attacker,
       {
         blockTools,
-        stadium,
+        stadium: defenderStadium,
         inPlayCards: defenderInPlayCards,
         flags: defenderFlags,
         abilities: !abilityReadsExternal,
@@ -346,7 +351,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     ? null
     : combinedToolDamagePrevention(defender, defenderZoneCards, attacker, {
         blockTools,
-        stadium,
+        stadium: defenderStadium,
         flags: defenderFlags,
         abilities: !abilityReadsExternal,
       });

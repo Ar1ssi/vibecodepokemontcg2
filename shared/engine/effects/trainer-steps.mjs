@@ -59,6 +59,7 @@ import {
   healBlockedByAbility,
   pokemonBarredFromPlay,
   sideContextFor,
+  stadiumEffectsPrevented,
 } from '../rules/ability-combat.mjs';
 import { TYPE_LETTER, holderSwitchOutLocked } from '../rules/tool-combat.mjs';
 import { attachedTools, isPokemonToolCard, toolCapacity } from '../rules/ability-executors.mjs';
@@ -215,6 +216,7 @@ export function cardEffectShielded(draft, { owner, root, source }) {
   const zone = zoneOfRoot(owner, root);
   if (!zone) return false;
   if (freezeShields(draft, owner, root, source)) return true;
+  if (source === 'Stadium' && stadiumEffectsPrevented(draft, owner.playerId)) return true;
   const other = Object.values(draft?.players || {}).find((p) => p && p.playerId !== owner.playerId);
   const sideCtx = { ...sideContextFor(draft, owner.playerId), opponentPrizesLeft: other?.zones?.prizes?.length };
   return abilityPreventsCardEffects(evolvedView(zone, root), source, sideCtx);

@@ -460,7 +460,13 @@ export function handleKnockout(
   // Poipole Knockout Reviver: "your opponent can't take any Prize cards for it".
   if (activeAttackMarkers(draft, victimPlayerId, victim).some((marker) => marker.kind === 'noPrizesOnKo')) prizeCount = 0;
   // Glimmora Shattering Crystal: the victim's owner flips; heads pays no Prize cards for it.
-  const prizeDenial = prizeCount > 0 ? abilityKoDeniesPrizes(victimView, abilitySideContext(draft, victimPlayerId)) : null;
+  const prizeDenial =
+    prizeCount > 0
+      ? abilityKoDeniesPrizes(victimView, {
+          ...abilitySideContext(draft, victimPlayerId),
+          koByOpponentExAttack: koByOpponentAttack && isExCard(attackerCard),
+        })
+      : null;
   if (prizeDenial) {
     let denied = true;
     if (prizeDenial === 'coin') {

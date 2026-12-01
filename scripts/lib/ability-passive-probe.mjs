@@ -18,6 +18,8 @@ import {
   abilityHandDiscardProtector,
   abilityWeaknessOverride,
   abilityLostZoneKnockouts,
+  abilityBenchShield,
+  stadiumEffectsPrevented,
   abilityHpBonus,
   abilityPrizeModify,
   abilityRetreatCost,
@@ -85,6 +87,7 @@ import {
 import { parseAttackBorrowAbility } from '../../shared/engine/rules/attack-copy.mjs';
 import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/engine/rules/tool-combat.mjs';
 import { evolvedView } from '../../shared/engine/rules/evolved-pokemon.mjs';
+import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
 
 // One of each basic Energy, attached from the hand to the holder (energy-attach triggers).
@@ -297,6 +300,8 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`damageBonusLowHp:${card.name}`, () => abilityDamageBonus({ ...card, damage: Math.max(0, (card.hp || 0) - 10) }, p2Active, ctx));
       // Tyranitar GX Lost Out: the holder's Knock Outs go to the Lost Zone.
       ask(`lostZoneKnockouts:${card.name}`, () => abilityLostZoneKnockouts(card, ctx));
+      // Aggron Iron Armor: "your Benched Pokémon take no damage" (attack-damage.mjs bench shield).
+      ask(`benchShield:${card.name}`, () => abilityBenchShield(card, ctx));
       ask(`damageReduction:${card.name}`, () => abilityDamageReduction(card, p2Active, ctx));
       // Bastiodon Primal Fortress (customcheck-003): "…from your opponent's Pokémon ex" needs an ex attacker.
       const exAttacker = { ...p2Active, name: 'Probe Pokémon ex', subtypes: ['Basic', 'ex'] };
@@ -355,6 +360,11 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       for (const card of played) ask(`playLock:${side}:${card.name}`, () => abilityPlayLocks(card, ctx));
       ask(`evolveLock:${side}`, () => abilityEvolveLock(played[8], ctx));
       ask(`retreatLock:${side}`, () => abilityRetreatLock(roots(ctx.sideActive)[0], at(ctx, roots(ctx.sideActive)[0])));
+      // Mega Gallade ex Duelist: "neither Active Pokémon ex can retreat" needs an ex Active.
+      ask(`retreatLock:ex:${side}`, () => {
+        const exActive = { ...roots(ctx.sideActive)[0], subtypes: ['Basic', 'ex'] };
+        return abilityRetreatLock(exActive, at(ctx, roots(ctx.sideActive)[0]));
+      });
       ask(`attackFlipGate:${side}`, () => abilityAttackFlipGate(roots(ctx.opponentActive)[0], ctx));
       ask(`forcesTails:${side}`, () => abilityForcesOpponentTails(ctx));
       ask(`victoryStar:${side}`, () => abilityVictoryStar(ctx));
@@ -485,6 +495,9 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     const ctx = at(p1, holderCard);
     ask('poisonHeal', () => abilityPoisonHeal(holderCard, ctx));
     ask('koDeniesPrizes', () => abilityKoDeniesPrizes(holderCard, ctx));
+    // Dragonite ex Not For You: the holder's opponent sees no Stadium (stadiumFor in reduce/).
+    ask('stadiumShield', () => stadiumEffectsPrevented({ ...state, stadium: { name: 'Probe Stadium' } }, 'p2'));
+    ask('koDeniesPrizes:exAttacker', () => abilityKoDeniesPrizes(holderCard, { ...ctx, koByOpponentExAttack: true }));
     ask('onDamage', () => parseOnDamageAbilities(holderCard, ctx));
     ask('onDamageStatus', () => parseOnDamageStatus(holderCard, ctx));
     ask('onDamageReturnsAttackerEnergy', () => abilityDamagedReturnsAttackerEnergy(holderCard, ctx));
@@ -569,6 +582,8 @@ export function passiveReads(text, { name = 'Probe Holder', abilityName = 'Probe
   }
   // Attack borrowing is read straight off the text (reduce.mjs attackViewFor).
   if (parseAttackBorrowAbility(text)) reads.push('attackBorrow');
+  // "After you attack, …" runs its steps at the end of the holder's attack (reduce/attack-effect.mjs).
+  if (afterYouAttackStepsOf(text, name).steps.length > 0) reads.push('afterYouAttack');
   return reads.sort();
 }
 

@@ -861,6 +861,15 @@ export function abilityLegacyDamageModifiers(defender, attacker, ctx = {}) {
  * `opponent*`, so the readers scope suppression and locks to the right side.
  */
 export function sideContextFor(state, playerId) {
+  const base = baseSideContext(state, playerId);
+  // Dragonite ex Not For You: the side it shields reads no Stadium.
+  const shown = stadiumFor(state, playerId);
+  return { ...base, toolEffectsBlocked: Boolean(shown) && stadiumBlocksToolEffects(shown), stadium: shown };
+}
+
+// The context without Stadium shielding: stadiumEffectsPrevented reads Ability suppression through
+// it, and shielding is decided from the same holders.
+function baseSideContext(state, playerId) {
   const player = state.players?.[playerId];
   // Players are keyed by id; an unknown caller has no side, so nobody is its opponent either.
   const opponent = player
@@ -1266,12 +1275,13 @@ export function abilityPrizeModify(victim, ctx = {}) {
     const { delta } = parsePrizeModify(holder);
     if (!delta) continue;
 
+    // Mega Gengar ex Shadowy Concealment (customhb-445): "1 of your {D} or {P} Pokémon".
     const typedKo = t.match(
-      /if 1 of your \{([a-z])\} pok[eé]mon is knocked out by damage from an attack from your opponent's pok[eé]mon ex/
+      /if 1 of your \{([a-z])\}(?: or \{([a-z])\})? pok[eé]mon is knocked out by damage from an attack from your opponent's pok[eé]mon ex/
     );
     if (typedKo) {
-      const type = lower(TYPE_LETTER[typedKo[1]]);
-      if (!attackerTypes(victim).includes(type)) continue;
+      const types = [typedKo[1], typedKo[2]].filter(Boolean).map((letter) => lower(TYPE_LETTER[letter]));
+      if (!attackerTypes(victim).some((type) => types.includes(type))) continue;
       if (!ctx.attackerIsEx) continue;
     }
     total += delta;
@@ -1581,6 +1591,26 @@ export function abilityKoConfusesAttacker(card, ctx = {}) {
   );
 }
 
+const BENCH_SHIELD =
+  /prevent all damage done to your benched ((?:\{[a-z]\}\s*)*)pok[eé]mon|your benched ((?:\{[a-z]\}\s*)*)pok[eé]mon (?:take no damage|(?:do not|don't|does not|doesn't) take (?:any )?damage)/;
+
+/**
+ * Bench shield wording → the type letters it names (`[]` = every Benched Pokémon), or null when the
+ * text has none. Aggron Iron Armor (customhb-146): "As long as this Pokémon is in play, your
+ * Benched Pokémon take no damage."; Umbreon Dark Shield: "…done to your Benched {D} Pokémon".
+ */
+export function benchShieldTypeLetters(text) {
+  const m = String(text ?? '').toLowerCase().replace(/[‘’]/g, "'").match(BENCH_SHIELD);
+  return m ? [...(m[1] ?? m[2] ?? '').matchAll(/\{([a-z])\}/g)].map((x) => x[1]) : null;
+}
+
+/** The bench shield a live holder's Ability prints (see `benchShieldTypeLetters`), else null. */
+export function abilityBenchShield(card, ctx = {}) {
+  if (!isPokemon(card)) return null;
+  const letters = benchShieldTypeLetters(cardAbilityText(card));
+  return letters && !isAbilitySuppressed(card, ctx) ? letters : null;
+}
+
 /**
  * Glimmora Shattering Crystal: "When this Pokémon is Knocked Out, flip a coin. If heads, your
  * opponent can't take any Prize cards for it." 'coin' when the victim's owner flips for it,
@@ -1588,11 +1618,20 @@ export function abilityKoConfusesAttacker(card, ctx = {}) {
  */
 export function abilityKoDeniesPrizes(card, ctx = {}) {
   if (!isPokemon(card)) return null;
-  const m = cardAbilityText(card).match(
+  const text = cardAbilityText(card).replace(/[‘’]/g, "'");
+  const m = text.match(
     /when this pok[eé]mon is knocked out, (flip a coin\. if heads, )?your opponent can'?t take any prize cards? for it/
   );
-  if (!m || isAbilitySuppressed(card, ctx)) return null;
-  return m[1] ? 'coin' : 'always';
+  // Shedinja Wonder Guard (customhb-773, set.json record): "If this Pokémon is Knocked Out by damage
+  // from an attack from your opponent's Pokémon ex, your opponent can't take any Prize cards for it."
+  const byEx =
+    !m &&
+    ctx.koByOpponentExAttack === true &&
+    /if this pok[eé]mon is knocked out by damage from an attack from your opponent's pok[eé]mon ex, your opponent can'?t take any prize cards? for it/.test(
+      text
+    );
+  if ((!m && !byEx) || isAbilitySuppressed(card, ctx)) return null;
+  return m?.[1] ? 'coin' : 'always';
 }
 
 /**
@@ -2269,6 +2308,54 @@ export function abilityEvolveLock(card, ctx = {}) {
   return false;
 }
 
+const STADIUM_EFFECT_SHIELD = /prevent all effects of stadium cards done to your opponent(?: and their cards in play)?/;
+
+/**
+ * Dragonite ex Not For You (customhb-500, set.json record): "As long as this Pokémon is in play,
+ * prevent all effects of Stadium cards done to your opponent and their cards in play." True when a
+ * live holder on the other side shields `playerId` (the holder's opponent) from the Stadium in play.
+ */
+export function stadiumEffectsPrevented(state, playerId) {
+  const stadium = state?.stadium?.card || state?.stadium;
+  if (!stadium || !playerId) return false;
+  return Object.entries(state.players || {}).some(([id, player]) => {
+    if (id === playerId) return false;
+    const holderCtx = baseSideContext(state, id);
+    const holders = inPlayViews([...(player?.zones?.active || []), ...(player?.zones?.bench || [])]);
+    return holders.some(
+      (holder) =>
+        STADIUM_EFFECT_SHIELD.test(cardAbilityText(holder).replace(/[‘’]/g, "'")) &&
+        !isAbilitySuppressed(holder, holderCtx) &&
+        !stadiumAbilityBlockedFor(holder, stadium)
+    );
+  });
+}
+
+/** The Stadium as `playerId`'s Pokémon and side see it: none while Not For You shields them. */
+export function stadiumFor(state, playerId) {
+  return state?.stadium && !stadiumEffectsPrevented(state, playerId) ? state.stadium : null;
+}
+
+const ACTIVE_EX_RETREAT_LOCK =/neither active pok[eé]mon ex can(?:'?t|not)? retreat/;
+
+/**
+ * Mega Gallade ex Duelist (customhb-437, set.json record): "Once this Pokémon moves into the Active
+ * Spot, neither Active Pokémon ex can retreat." Either player's Active Pokémon ex is locked while a
+ * live holder of that wording sits in either Active Spot.
+ */
+function activeExRetreatLocked(active, ctx) {
+  const view = inPlayViews(ctx.sideActive).find((v) => sameCard(v, active));
+  if (!isExCard(active) && !isExCard(view)) return false;
+  const holders = [
+    ...inPlayViews(ctx.sideActive).map((holder) => ({ holder, holderCtx: ctx })),
+    ...inPlayViews(ctx.opponentActive).map((holder) => ({ holder, holderCtx: opponentHolderCtx(ctx) })),
+  ];
+  return holders.some(
+    ({ holder, holderCtx }) =>
+      ACTIVE_EX_RETREAT_LOCK.test(cardAbilityText(holder)) && !isAbilitySuppressed(holder, holderCtx)
+  );
+}
+
 /**
  * Retreat lock ("your opponent's Active Pokémon can't retreat", Omastar 151):
  * true when `active` cannot retreat. The Snorlax wording stops working while
@@ -2276,6 +2363,7 @@ export function abilityEvolveLock(card, ctx = {}) {
  */
 export function abilityRetreatLock(active, ctx = {}) {
   if (!active) return false;
+  if (activeExRetreatLocked(active, ctx)) return true;
   for (const holder of dedupe(opponentInPlay(ctx))) {
     const t = cardAbilityText(holder);
     // Magnezone Magnetic Pull: "If your opponents Active Pokémon is a {M} type, it can no longer retreat."

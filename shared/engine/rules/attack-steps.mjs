@@ -1067,6 +1067,8 @@ const TEMPLATES = [
   // Leave play
   [/^shuffle this pokémon and all (?:attached cards|cards attached to it) (?:back )?into your deck$/, () => ({ type: 'atkShuffleSelf' })],
   [/^shuffle your hand into your deck$/, () => ({ type: 'atkShuffleHandIntoDeck' })],
+  // Houndstone ex Ghosting (customhb-771, set.json record): read by reduce/turn.mjs advanceTurn.
+  [/^at the start of your next turn, draw an additional card$/, () => ({ type: 'atkDrawNextTurn', count: 1 })],
   [/^shuffle all energy attached to this pokémon into your deck$/, () => ({ type: 'atkShuffleSelfEnergy' })],
   // Magearna Change Clothes / Genesect ex Drive Change (customhb).
   [
@@ -1215,6 +1217,11 @@ const TEMPLATES = [
   // Plusle Draw for Everybody (sm7-53): "draw a card for each Benched Pokémon (both yours and your
   // opponent's)" — the reminder is stripped before templates read the sentence.
   [/^draw a card for each benched pokémon$/, () => ({ type: 'atkDrawPerBench', sides: 'both' })],
+  // Mega Dragonite ex Dragon Rush (customhb-441, set.json record).
+  [
+    /^draw a card for each (?:\{([a-z])\} )?pokémon you have in play$/,
+    (m) => ({ type: 'atkDrawPerInPlay', ...(m[1] ? { energyType: m[1].toUpperCase() } : {}) }),
+  ],
   // Pinsir Roof Fling (TCGdex sm1-6): "put your opponent's Active Pokémon and all cards attached
   // to it into your opponent's hand".
   [
@@ -1357,9 +1364,17 @@ const TEMPLATES = [
     /^add a card from your opponent's discard pile to their prize cards face down$/,
     () => ({ type: 'atkOppDiscardToPrizes', count: 1 }),
   ],
-  [/^turn all of your prize cards face up$/, () => ({ type: 'atkPrizesFaceUp' })],
+  // Mega Gengar / Shedinja / Metagross GX (customhb set.json records): "Flip all of your Prize cards face up
+  // for the remainder of the game", "Flip 1 of your Prize cards face up for the rest of the game".
+  [
+    /^(?:turn|flip) all of your prize cards face up(?: for the (?:rest|remainder) of the game)?$/,
+    () => ({ type: 'atkPrizesFaceUp' }),
+  ],
   // Homebrew Blacephalon Blazer: the player picks the card; the "remains face up" reminder is rules text.
-  [/^turn 1 of your face-down prize cards face up$/, () => ({ type: 'atkPrizesFaceUp', count: 1 })],
+  [
+    /^(?:turn|flip) 1 of your (?:face-down )?prize cards face up(?: for the (?:rest|remainder) of the game)?$/,
+    () => ({ type: 'atkPrizesFaceUp', count: 1 }),
+  ],
   [/^your opponent's active pokémon is knocked out$/, () => ({ type: 'atkKnockOut', condition: null })],
   // A4 (design 036): the Active is Knocked Out when its printed condition holds
   // (Haxorus Axe Blast, Haxorus Bring Down the Axe, Armaldo Reaping Claw), and the
@@ -1859,6 +1874,11 @@ const BLOCKS = [
   [
     /look at your opponent's hand and put a card you find there in the lost zone\./g,
     () => ({ type: 'atkRevealOppHand', then: { action: 'lostZone', count: 1 } }),
+  ],
+  // Mega Gengar ex Void Gale (customhb-445, set.json record).
+  [
+    /your opponent reveals their hand\. put (?:a|1) (supporter|item|trainer) card from their hand (?:in|into) the lost zone\./g,
+    (m) => ({ type: 'atkRevealOppHand', then: { action: 'lostZone', count: 1, filter: m[1] } }),
   ],
   // Mawile Mining (sm7-91): an Item to the hand; a Pokémon Tool may be attached instead.
   [

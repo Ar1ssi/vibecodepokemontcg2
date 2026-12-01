@@ -71,7 +71,7 @@ import {
   buildAttackSearchChoice, discardScalingGroups, discardGroupToken, discardScalingEnergy,
   revealDeckTopForAttack, millFilterMatches, millDecksForAttack, raiseSpreadAttachChoice,
   attachMilledCards, attachedEnergyCardsFor, optionalCostOffer, returnAttackerToHand,
-  HEAL_STEP_TYPES, planAttackSteps, runAttackSteps,
+  HEAL_STEP_TYPES, planAttackSteps, runAttackSteps, afterYouAttackAbilitySteps,
 } from './attack-steps.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { resolveCheckup, advanceTurn } from './turn.mjs';
@@ -1675,7 +1675,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // discardHandThenDraw step's (Raging Bolt ex Burst Roar); a printed draw sentence is the
       // atkDraw step's, which keeps its coin gate ("If heads, draw a card"); a draw paid for by a
       // discard is atkDiscardSelfEnergyDraw's (Creation).
-      const stepDraws = ['discardHandThenDraw', 'atkDraw', 'atkDiscardSelfEnergyDraw'];
+      const stepDraws = ['discardHandThenDraw', 'atkDraw', 'atkDrawPerBench', 'atkDrawPerInPlay', 'atkDiscardSelfEnergyDraw'];
       const drawN = stepDraws.some((type) => attackSteps.printed.has(type)) ? 0 : drawCount(attack);
       if (drawN > 0) {
         const deck = attackerPlayer?.zones?.deck || [];
@@ -1815,10 +1815,12 @@ export function resolveAttackEffectPhase(draft, ctx) {
         skipSearch: attackSteps.handlesSearch,
         resumeBase,
       };
-      if (attackSteps.after.length > 0) {
+      // Geotech System: "After you attack, …" Abilities run once the attack's own steps are done.
+      const afterSteps = [...attackSteps.after, ...afterYouAttackAbilitySteps(draft, playerId, attacker?.instanceId)];
+      if (afterSteps.length > 0) {
         const done = runAttackSteps(draft, {
           // Snorlax V Swallow heals the damage this attack just did.
-          steps: attackSteps.after.map((step) =>
+          steps: afterSteps.map((step) =>
             step.type === 'atkMirrorHeal' ? { ...step, amount: dmgDealt } : step
           ),
           attackerId: attacker?.instanceId,
