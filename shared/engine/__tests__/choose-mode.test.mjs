@@ -245,6 +245,16 @@ test('Serena mode 2 switches in only a Benched Pokémon V', () => {
   assert.deepEqual(names(env.state.players.p2.zones.active), ['Zacian V']);
 });
 
+// customhb Alcremie V (set.json) evolves from Milcery: the stack's Basic is not a Pokémon V, its top card is.
+test('Serena mode 2 switches in an evolved Pokémon V stored under a non-V Basic', () => {
+  const milcery = pokemon(63, 'Milcery', ['Fairy']);
+  const alcremieV = { ...pokemon(64, 'Alcremie V', ['Fairy']), stage: 'Stage1', evolvesFrom: 'Milcery', attachedTo: 63 };
+  const env = setup(CARDS.serena, { p1Extra: opponentBench(pokemon(62, 'Pikachu'), milcery, alcremieV) });
+  const { res } = play(env, [[2]]);
+  assert.equal(res.pendingChoice, null);
+  assert.ok(names(env.state.players.p2.zones.active).includes('Alcremie V'));
+});
+
 test('Serena with no opponent Benched Pokémon V offers no gust mode: mode 1 runs unprompted', () => {
   const hand = [trainer(20, 'H1'), trainer(21, 'H2')];
   const env = setup(CARDS.serena, { hand, deck: [trainer(1, 'D1')], p1Extra: opponentBench(pokemon(62, 'Pikachu')) });

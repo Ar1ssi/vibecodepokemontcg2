@@ -2145,7 +2145,7 @@ function attachMultipleFromDiscard(ctx) {
 
   const askEnergy = (target) =>
     ctx.ask({
-      prompt: `${sourceName(ctx, 'Trainer')}: Attach up to ${step.count || 2} ${step.energy || 'Basic Energy'} to ${target.name}`,
+      prompt: `${sourceName(ctx, 'Trainer')}: Attach up to ${step.count || 2} ${step.energy || 'Basic Energy'} to ${(topPokemonCard(player, target) || target).name}`,
       options: energies,
       min: 0,
       max: Math.min(step.count || 2, energies.length),
@@ -3994,8 +3994,9 @@ function morePrizesThanOpponent(ctx) {
 
 function opponentHasStage2(ctx) {
   if (!ctx.opponent) return false;
+  // An evolved Stage 2 is stored under its Basic: read the top card.
   return rootsOf(ctx.opponent).some(
-    (root) => normalizeStage(root.stage) === 'Stage 2'
+    (root) => normalizeStage((topPokemonCard(ctx.opponent, root) || root).stage) === 'Stage 2'
   );
 }
 
@@ -4007,7 +4008,7 @@ function switchHasTarget(ctx, step) {
   if (step.type !== 'switchOpponent') return true;
   return benched(ctx.opponent).some(
     (c) =>
-      (step.filter !== 'V' || isVCard(c)) &&
+      (step.filter !== 'V' || isVCard(topPokemonCard(ctx.opponent, c) || c)) &&
       (step.filter !== 'MegaEx' || /^mega .* ex$/i.test(String(topPokemonCard(ctx.opponent, c)?.name || '').trim()))
   );
 }

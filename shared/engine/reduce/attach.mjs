@@ -125,7 +125,8 @@ function applyGnawingCurseCounters(draft, { host, energy, playerId, events }) {
     const ctx = abilitySideContext(draft, ownerId);
     for (const holder of [...(owner.zones?.active || []), ...(owner.zones?.bench || [])]) {
       if (holder.attachedTo) continue;
-      const counters = abilityEnergyAttachCounters(inPlayView(draft, holder), ctx, energy);
+      const holderView = inPlayView(draft, holder);
+      const counters = abilityEnergyAttachCounters(holderView, ctx, energy);
       if (counters <= 0) continue;
       host.damage = (host.damage || 0) + counters * 10;
       events.push({
@@ -133,7 +134,7 @@ function applyGnawingCurseCounters(draft, { host, energy, playerId, events }) {
         instanceId: host.instanceId,
         damage: host.damage,
         dealt: counters * 10,
-        source: holder.name,
+        source: holderView?.name || holder.name,
       });
       // Lethal counters become a Knock Out via the reducer's post-command sweep.
       events.push({
