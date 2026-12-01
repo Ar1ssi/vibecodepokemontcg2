@@ -2325,9 +2325,14 @@ function searchEvolve(ctx) {
   const evolvedOrPlayedThisTurn = (root) =>
     gameTurn != null &&
     ((!step.printedEvolveTiming && root.enteredPlayTurn === gameTurn) || Boolean(player.flags?.evolved?.[root.instanceId]));
+  // Ascension GX names the card it puts onto this Pokémon, so its "evolves from" line is not read.
+  const nameKey = (name) => String(name || '').toLowerCase().replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+  const isNamed = (card) => !step.named || nameKey(card.name) === nameKey(step.named);
+  const rootsFor = (card) =>
+    step.named ? rootsOf(player).filter((root) => root.instanceId === ctx.sourceCard?.instanceId) : evolvesFromTop(player, card);
   const evolveTargets = (card) => {
     if (onFirstTurns && !step.printedEvolveTiming) return [];
-    return evolvesFromTop(player, card).filter(
+    return rootsFor(card).filter(
       (root) =>
         (!step.ontoSource || root.instanceId === ctx.sourceCard?.instanceId) &&
         (!evolvedOrPlayedThisTurn(root) ||
@@ -2387,6 +2392,7 @@ function searchEvolve(ctx) {
   const candidates = deck.filter(
     (c) =>
       isPokemon(c) &&
+      isNamed(c) &&
       evolveTargets(c).length > 0 &&
       !(step.noAbilities && hasAbility(c)) &&
       (!step.what || matchesSearch(c, step.what))
