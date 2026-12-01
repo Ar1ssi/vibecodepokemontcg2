@@ -176,7 +176,28 @@ export function preventionForCard(card, attacker, ctx = {}) {
     if (!isBasicCard(attacker))
       return { preventAll: false, reduce: 0, reduceHp: 0 };
   }
+  // customhb Necrozma GX Light's End: "… by attacks from Colorless Pokémon" stops only that type.
+  const needs = attackerTypeRequirement(t);
+  if (needs.length && !needs.some((need) => attackerTypes(attacker).includes(need))) {
+    return { preventAll: false, reduce: 0, reduceHp: 0 };
+  }
   return base;
+}
+
+const TYPE_WORDS = new Set(Object.values(TYPE_LETTER));
+
+// "by attacks from (your opponent's) {C} / Colorless / Fire or Water Pokémon" → ['colorless'] …
+function attackerTypeRequirement(text) {
+  const typed = /by attacks from (?:your opponent's )?((?:(?:\{[a-z]\}|[a-z]+)(?:,?\s+(?:or|and)\s+|,\s*|\s+))+?)pok[eé]mon/i.exec(
+    String(text || '')
+  );
+  if (!typed) return [];
+  const words = [...typed[1].matchAll(/\{([a-z])\}|([a-z]+)/gi)].map(([, letter, word]) =>
+    letter ? TYPE_LETTER[letter.toLowerCase()] : word.toLowerCase()
+  );
+  const types = words.filter((word) => TYPE_WORDS.has(word));
+  // Every word before "Pokémon" must be a type or a joiner, so "from Basic Pokémon" stays untyped.
+  return types.length && words.every((word) => TYPE_WORDS.has(word) || word === 'or' || word === 'and') ? types : [];
 }
 
 export function reductionForCard(card, defender, attacker, ctx = {}) {

@@ -120,6 +120,9 @@ export function evolvedView(zoneCards, root) {
   for (const field of PRINTED_FIELDS) {
     if (top[field] !== undefined && top[field] !== null) view[field] = top[field];
   }
+  // A loaded Evolution card with no Ability prints none: the Basic's Ability (Necrozma GX Light's
+  // End under Ultra Necrozma GX) does not show through. Unloaded stats (no HP yet) keep the root's.
+  if (top.hp != null && isEmptyField(top.abilities)) view.abilities = [];
   if (normalizeStage(top.stage) === 'BREAK') {
     const base = previousTopPokemonCard(zoneCards, root, top);
     view.attacks = mergeNamedEntries(base?.attacks, top.attacks);
