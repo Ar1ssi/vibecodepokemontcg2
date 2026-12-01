@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveViewerIndex, toViewerCards } from '../discard-pile-source.mjs';
+import { hasDiscardAbility, resolveViewerIndex, toViewerCards } from '../discard-pile-source.mjs';
 
 const viewCards = [
   { instanceId: 11, name: 'Potion', src: '/potion.png', type: 'Trainer' },
@@ -42,4 +42,19 @@ test('without an instanceId the viewer falls back to the index, then to the top 
 test('an empty pile reports nothing to show', () => {
   assert.equal(resolveViewerIndex([], { startIndex: 0 }), -1);
   assert.equal(resolveViewerIndex(undefined, {}), -1);
+});
+
+// Darkrai-GX Restoration (customhb-1046 set.json text): the viewer gives only these the Ability panel.
+test('a Pokémon whose Ability works from the discard pile is recognised; others are not', () => {
+  const restoration =
+    'Once during your turn (before your attack), if this Pokémon is in your discard pile, you may put it onto your Bench. Then, attach a Darkness Energy card from your discard pile to this Pokémon.';
+  assert.equal(hasDiscardAbility({ abilities: [{ name: 'Restoration', text: restoration }] }), true);
+  assert.equal(hasDiscardAbility({ ability: { text: restoration } }), true);
+  // Roto Motor reads the discard pile but is used from play.
+  assert.equal(
+    hasDiscardAbility({ abilities: [{ text: 'If you have 9 or more Pokémon Tool cards in your discard pile, ignore all Energy in the attack cost of each of this Pokémon’s attacks.' }] }),
+    false
+  );
+  assert.equal(hasDiscardAbility({ name: 'Potion', type: 'Trainer' }), false);
+  assert.equal(hasDiscardAbility(null), false);
 });

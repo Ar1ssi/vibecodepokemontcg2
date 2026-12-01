@@ -43,3 +43,18 @@ export function resolveViewerIndex(cards, target = {}) {
   if (!Number.isInteger(startIndex)) return cards.length - 1;
   return Math.max(0, Math.min(startIndex, cards.length - 1));
 }
+
+// Darkrai-GX Restoration (sm3-88), Giratina Distortion Door (sm8-97): an Ability printed to work
+// only "if this Pokémon is in your discard pile".
+const DISCARD_ABILITY = /if this pok[eé]mon is in your discard pile/i;
+
+/**
+ * Whether the card has an Ability its owner activates from the discard pile.
+ *
+ * @param {object|null|undefined} card a view card
+ * @returns {boolean}
+ */
+export function hasDiscardAbility(card) {
+  const abilities = Array.isArray(card?.abilities) ? card.abilities : card?.ability ? [card.ability] : [];
+  return abilities.some((ability) => DISCARD_ABILITY.test(String(ability?.text ?? ability?.effect ?? ability ?? '')));
+}
