@@ -1770,6 +1770,14 @@ function parseTimedTrainerEffect(lower) {
   ) {
     return { steps: [{ type: 'turnKoPrizeBonus' }], recognizable: true };
   }
+  // Team Galactic Grunts (customhb-1169, from dp2-115).
+  if (
+    /^for the rest of this turn, any pokémon that are knocked out are moved to the lost zone along with all cards attached to them\.$/.test(
+      text
+    )
+  ) {
+    return { steps: [{ type: 'turnKoLostZone' }], recognizable: true };
+  }
   return null;
 }
 
@@ -4081,6 +4089,8 @@ function describeStepBody(step) {
       return "During your opponent's next turn, their Poisoned Pokémon can't retreat.";
     case 'turnKoPrizeBonus':
       return "This turn, if your opponent's Active Pokémon is Knocked Out by damage from an attack used by your Tera Pokémon, take 1 more Prize card.";
+    case 'turnKoLostZone':
+      return 'For the rest of this turn, any Pokémon that are Knocked Out are moved to the Lost Zone along with all cards attached to them.';
     case 'turnAttackRider':
       return `This turn, an attack from a Pokémon with ${step.nameTag} in its name that damages the Defending Pokémon leaves it ${step.condition}.`;
     case 'freeEvolve':

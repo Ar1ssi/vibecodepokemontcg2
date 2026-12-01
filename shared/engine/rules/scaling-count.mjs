@@ -45,6 +45,8 @@ export function normalizeUnit(unit, selfName = '') {
     .replace(/[“”]/g, '"')
     // Shieldon Shield Bash: "damage counter on itself" is "on this Pokémon".
     .replace(/\b(on|attached to) itself\b/g, '$1 this pokémon')
+    // Porygon2 Garbage Attack: the Lost Zone of both players, counted once (see lostZoneCount).
+    .replace(/ in the lost zone \(both yours and your opponent's\)/, " in both players' lost zones")
     // Empoleon / Grumpig: "Pokémon in play (both yours and your opponent's), excluding Grumpig".
     .replace(/ \(both yours and your opponent's\)/, '')
     // Jumpluff Lost March: "except {*} (Prism Star) Pokémon" (TCGdex sm12-147: "◇ (Prism Star)")
@@ -113,6 +115,7 @@ function pokemonMatcher(phrase) {
 /** A printed discard-pile card description → predicate over a ctx discard entry, or null. */
 function discardMatcher(phrase) {
   const text = lower(phrase).trim();
+  if (/^cards?$/.test(text)) return () => true;
   const named = /^supporter cards? that has "(.+?)" in its name$/.exec(text);
   if (named) return (c) => c.trainerKind === 'supporter' && lower(c.name).includes(named[1]);
   if (/^supporter cards?$/.test(text)) return (c) => c.trainerKind === 'supporter';
@@ -158,16 +161,17 @@ function discardCount(unit, ctx) {
 }
 
 // Porygon2 Garbage Attack (swsh11-141): "each Pokémon Tool card in the Lost Zone (both yours and
-// your opponent's)" — normalizeUnit drops the parenthesis, so an unowned Lost Zone is both sides'.
+// your opponent's)" — normalizeUnit turns the parenthesis into "both players' lost zones". A bare
+// "the Lost Zone" is the attacker's own (Arceus Purge: "for each card in the Lost Zone").
 // "Your Pokémon in the Lost Zone" (Lost March) stays with inPlayCount's Prism Star reading.
 function lostZoneCount(unit, ctx) {
-  const m = /^(.+?) in (?:the|(your|your opponent's)) lost zone$/.exec(unit);
+  const m = /^(.+?) in (?:(the|your|your opponent's) lost zone|(both players' lost zones))$/.exec(unit);
   if (!m || /^(?:of )?your /.test(m[1])) return null;
   const matches = discardMatcher(m[1]);
   const own = ctx.ownLostZoneCards;
   const opp = ctx.opponentLostZoneCards;
   if (!matches || !Array.isArray(own) || !Array.isArray(opp)) return null;
-  const pile = m[2] === 'your' ? own : m[2] ? opp : [...own, ...opp];
+  const pile = m[3] ? [...own, ...opp] : m[2] === "your opponent's" ? opp : own;
   return { count: pile.filter(matches).length, label: `${m[1]} in the Lost Zone` };
 }
 

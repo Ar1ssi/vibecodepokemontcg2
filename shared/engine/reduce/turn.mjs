@@ -902,6 +902,7 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
   for (const p of Object.values(draft.players || {})) {
     if (p.playerId !== nextPlayerId && p.flags) {
       p.flags.briarActive = false;
+      delete p.flags.koLostZoneTurn;
       delete p.flags.turnDamageBonuses;
       delete p.flags.gxReuseTypes;
       delete p.flags.ignoreDefenderEffectsTurn;
