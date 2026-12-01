@@ -20,7 +20,7 @@ import {
   abilityDamageBonus, abilityDamageReduction, abilityDamagePrevention, abilityLegacyDamageModifiers, isTeamWideDamageShield,
   abilityPreventsAttackEffects, sideContextFor, powersOffActive, abilityWeaknessOverride,
   abilityIgnoresDefenderEffects, abilityExtraTypes, isAbilitySuppressed,
-  abilityIgnoresResistance, abilityIgnoresWeakness, abilityIgnoresDefenderAbilities, abilityIgnoresAttackerBoosts, abilityFlipPreventsAttackDamage,
+  abilityIgnoresResistance, abilityIgnoresWeakness, abilityIgnoresDefenderAbilities, abilityIgnoresAttackerBoosts, abilityFlipPreventsAttackDamage, abilityDisguiseHolds,
   abilityEnergyAttackerShield, healBlockedByAbility, benchShieldTypeLetters, stadiumEffectsPrevented,
 } from '../rules/ability-combat.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
@@ -265,7 +265,7 @@ export function damageBenchedPokemon(
     }
   }
 
-  if (!countersPlaced && infiltratorPreventsDamage(draft, victim, victimPlayerId, activeRng, events)) {
+  if (!countersPlaced && holderShieldPreventsDamage(draft, victim, victimPlayerId, activeRng, events)) {
     events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'infiltrator' });
     return;
   }
@@ -368,12 +368,17 @@ export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, atta
 }
 
 /**
- * Dragapult Infiltrator: damage from an attack to a holder is prevented on heads. Returns true
- * when the flip prevents it. Without an RNG nothing flips, so nothing is prevented.
+ * A holder's own Ability stopping attack damage to it: Mimikyu ex Disguise (the first hit since it
+ * came into play) or Dragapult Infiltrator (heads on the flip). Returns true when the damage is
+ * prevented. Without an RNG nothing flips, so Infiltrator prevents nothing.
  */
-export function infiltratorPreventsDamage(draft, victim, victimPlayerId, activeRng, events) {
-  if (!activeRng) return false;
+export function holderShieldPreventsDamage(draft, victim, victimPlayerId, activeRng, events) {
   const victimView = inPlayView(draft, victim);
+  if (abilityDisguiseHolds(victimView, abilitySideContext(draft, victimPlayerId))) {
+    victim.disguiseUsed = true;
+    return true;
+  }
+  if (!activeRng) return false;
   if (!abilityFlipPreventsAttackDamage(victimView, abilitySideContext(draft, victimPlayerId))) return false;
   const face = flipCoin(activeRng);
   events.push({ type: 'coinFlipped', playerId: victimPlayerId, face, source: 'Infiltrator' });

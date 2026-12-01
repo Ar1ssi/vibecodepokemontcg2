@@ -49,6 +49,8 @@ import {
   abilityIgnoresDefenderAbilities,
   abilityIgnoresAttackerBoosts,
   abilityFlipPreventsAttackDamage,
+  abilityDisguiseHolds,
+  stadiumEffectsNegated,
   abilityKoDiscardsOpponentHand,
   abilityKoConfusesAttacker,
   abilityEnergyAttachCounters,
@@ -66,6 +68,7 @@ import {
   parseCheckupAbilities,
   parseOnOpponentEvolveAbilities,
   parseEndOfTurnAbilities,
+  parseEndOfTurnHealAbilities,
   parseOnDamageAbilities,
   parseOnDamageStatus,
   parseOnEnergyAttachAbilities,
@@ -419,6 +422,7 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`ignoresDefenderAbilities:${card.name}`, () => abilityIgnoresDefenderAbilities(card, ctx));
       ask(`energyAttackerShield:${card.name}`, () => abilityEnergyAttackerShield(card, ['water'], ctx));
       ask(`flipPreventsDamage:${card.name}`, () => abilityFlipPreventsAttackDamage(card, ctx));
+      ask(`disguise:${card.name}`, () => abilityDisguiseHolds(card, ctx));
       // Fezandipiti Adrena-Pheromone: the flip needs a {D} Energy on the holder.
       for (const type of PROBE_ENERGY_TYPES) {
         const attached = createCard({
@@ -476,9 +480,11 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`opp:retreatLock:metal:${card.name}`, () => abilityRetreatLock({ ...card, types: ['Metal'] }, ctx));
     }
     ask('energyMultiplier', () => abilityEnergyMultiplier(p1.sideCards));
+    ask('stadiumNegated', () => stadiumEffectsNegated(state));
     ask('checkup', () => parseCheckupAbilities(inPlayEntries(state), p1));
     ask('onOpponentEvolve', () => parseOnOpponentEvolveAbilities(inPlayEntries(state), p1));
     ask('endOfTurn', () => parseEndOfTurnAbilities(inPlayEntries(state), p1));
+    ask('endOfTurnHeal', () => parseEndOfTurnHealAbilities(inPlayEntries(state), p1));
     ask('onKo', () => parseOnKoAbilities(inPlayEntries(state), p1));
     ask('betweenTurns', () => parseBetweenTurnsAbilities(inPlayEntries(state), p1));
     ask('startOfOpponentTurnDraw', () => parseOpponentTurnStartDraws(inPlayEntries(state), p1));

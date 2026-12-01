@@ -77,7 +77,7 @@ const MECH = [
   // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
   ['search-to-lost-zone', /search your deck for [^.]*put (?:it|them) in the lost zone/, /^own:deck->lostZone$/],
   ['search-to-hand', /(search your deck for|look through your deck)/, /^own:deck->hand$/],
-  ['draw', /draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
+  ['draw', /(?<!can't )draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
   ['draw-opp', /your opponent draws/, /^opp:deck->hand$/],
   [
     'discard-opp-hand',
@@ -155,7 +155,7 @@ const MECH = [
   // Locks leave no zone change: the snapshot's per-card locks/markers and per-player play locks
   // (oracle-harness.mjs) are their only evidence. Budew Itchy Pollen's Item lock parsed to
   // nothing and still read `ok` because its 10 damage counted as the effect.
-  ['lock-opp-play', /(your opponent|they) can't play any/, /^opp:play-lock$/],
+  ['lock-opp-play', /(your opponent|they) can't (play|draw) any/, /^opp:play-lock$/],
   [
     'lock-opp-pokemon',
     /(defending pokémon|your opponent's active pokémon) can't (attack|retreat|use)/,

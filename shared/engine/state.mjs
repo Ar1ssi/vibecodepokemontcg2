@@ -81,7 +81,11 @@ export function clearDetachedCardMarkers(state) {
       for (const card of zone) {
         if (card && !(inPlay && card.attachedTo != null)) clear(card);
         // Alolan Graveler Rolling Tackle counts uses while the Pokémon stays in play.
-        if (card && !inPlay) delete card.attackUses;
+        if (card && !inPlay) {
+          delete card.attackUses;
+          delete card.disguiseUsed;
+          delete card.stadiumNegated;
+        }
       }
     }
   }

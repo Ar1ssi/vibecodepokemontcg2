@@ -13,7 +13,7 @@ import {
 } from './state.mjs';
 import { validateCommandShape } from './commands.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
-import { abilityForcesOpponentTails } from './rules/ability-combat.mjs';
+import { abilityForcesOpponentTails, syncStadiumNegation } from './rules/ability-combat.mjs';
 import { settleFossilCards } from './rules/fossil.mjs';
 import { settleRevealedHandCards } from './rules/revealed-hand.mjs';
 import { settleOpeningDraw } from './rules/opening-draw.mjs';
@@ -503,6 +503,7 @@ export function applyCommand(state, command, rng = null) {
   stampHealedPokemon(state, draft);
   clearFaceDownOffBoard(draft);
   clearDetachedCardMarkers(draft);
+  syncStadiumNegation(draft);
   returnOffBoardCardsToOwners(draft);
   settleFossilCards(draft);
   settleOpeningDraw(draft, { events });

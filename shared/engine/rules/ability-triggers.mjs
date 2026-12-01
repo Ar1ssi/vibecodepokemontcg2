@@ -433,6 +433,31 @@ export function parseEndOfTurnAbilities(entries = [], ctx = {}) {
   return out;
 }
 
+// customhb Jirachi Wishing Star: "As long as this Pokémon is in play, heal 20 damage from your
+// Active Pokémon at the end of your turn."
+const END_OF_TURN_ACTIVE_HEAL =
+  /(?:^|[.,] )(?:as long as this pok[eé]mon is (?:in play|in the active spot|your active pok[eé]mon), )?heal (\d+) damage from your active pok[eé]mon at the end of your turn/;
+
+/**
+ * Passive end-of-turn heals: `{ holder, playerId, amount, source }` per holder whose Ability
+ * reads as above, gated like `parseEndOfTurnAbilities`. Resolves as the turn ends, before
+ * Pokémon Checkup.
+ */
+export function parseEndOfTurnHealAbilities(entries = [], ctx = {}) {
+  const out = [];
+  for (const entry of entries) {
+    const { card, playerId } = entry;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const text = selfNamedText(printed);
+    const m = text.match(END_OF_TURN_ACTIVE_HEAL);
+    if (!m) continue;
+    if (HOLDER_ACTIVE_CLAUSE.test(text) && !holderIsActive(card, ctx)) continue;
+    out.push({ holder: card, playerId, amount: Number(m[1]) || 0, source: printed.name });
+  }
+  return out;
+}
+
 /**
  * "In between turns" ability effects (I163): the pre-Checkup wording family.
  * Returns typed descriptors the Checkup hook runs:

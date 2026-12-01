@@ -3,6 +3,8 @@
 // non-empty form wins and an array is joined with spaces.
 
 export function cardPrintedText(card) {
+  // Altaria GX Cloud Nine: the Stadium in play has no effects (ability-combat.mjs syncStadiumNegation).
+  if (card?.stadiumNegated) return '';
   for (const value of [card?.text, card?.effect, card?.cardText]) {
     const text = Array.isArray(value) ? value.join(' ') : value;
     if (typeof text === 'string' && text.trim()) return text;

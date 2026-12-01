@@ -712,7 +712,7 @@ const TEMPLATES = [
     (m) => ({ type: 'atkDiscardOppEnergy', scope: 'any', ...discardCount(m[1]), ...(m[2] ? { special: true } : {}) }),
   ],
   [
-    /^discard (all|an?|up to \d+) pokémon tools?(?: cards?)? (?:from|attached to) your opponent's (active )?pokémon$/,
+    /^discard (all|an?|up to \d+) pokémon tools?(?: cards?)? (?:from|attached to) (?:1 of )?your opponent's (active )?pokémon$/,
     (m) => ({ type: 'atkDiscardOppTools', scope: m[2] ? 'active' : 'any', ...discardCount(m[1]) }),
   ],
   [
@@ -1191,6 +1191,11 @@ const TEMPLATES = [
     /^knock out each of your opponent's pokémon that has (\d+) hp or less remaining$/,
     (m) => ({ type: 'atkKnockOutAll', maxRemainingHp: Number(m[1]) }),
   ],
+  // customhb Gardevoir GX Twilight-GX: "have 30 or less HP" reads as remaining HP, like Soul Destroyer.
+  [
+    /^if any of your opponent's pokémon have (\d+) or less hp(?: remaining)?, they are knocked out$/,
+    (m) => ({ type: 'atkKnockOutAll', maxRemainingHp: Number(m[1]) }),
+  ],
   [
     /^put damage counters on (1 of your opponent's pokémon|your opponent's active pokémon) until its remaining hp is (\d+)$/,
     (m) => ({ type: 'atkHpCap', target: m[1].startsWith('1 of') ? 'opponentAny' : 'opponentActive', hp: Number(m[2]) }),
@@ -1354,6 +1359,12 @@ const TEMPLATES = [
   [
     /^during your opponent's next turn, (?:they|your opponent) can't (?:play|attach) any (?:(.+?) )?(?:cards? )?from their hand(?: to any of their pokémon)?( to evolve their pokémon)?$/,
     (m) => playLockStep(m[1], m[2]),
+  ],
+  // customhb Hisuian Goodra V Goo Trap: a 'draw' play lock (effects/attack-steps.mjs atkOppPlayLock;
+  // rules/draw-lock.mjs is what every draw site consults).
+  [
+    /^(?:your opponent can't draw any cards during their next turn|during your opponent's next turn, (?:they|your opponent) can't draw any cards)$/,
+    () => ({ type: 'atkOppPlayLock', kinds: ['draw'] }),
   ],
   // customhb Ninetales Outfoxed (swsh8-31): "they can't play any Supporter cards" without the hand.
   [
@@ -2222,7 +2233,7 @@ const BLOCKS = [
 
 // Read after BLOCKS, which take their coin gate from the sentence start (see gatedBlock).
 const SEARCH_ATTACH_BLOCK = [
-  /(?:(if heads|for each heads), )?(you may )?search your deck for [^.]*? and attach (?:it|them) to [^.]*\.(?: then,? shuffle your deck\.)?/g,
+  /(?:(if heads|for each heads|for each energy card in it), )?(you may )?search your deck for [^.]*? and attach (?:it|them) to [^.]*\.(?: then,? shuffle your deck\.)?/g,
   (m) => searchAttachStep(m[0], m[1], Boolean(m[2])),
 ];
 
@@ -2294,7 +2305,7 @@ const MULTI_TYPE_SEARCH = new RegExp(String.raw`^(search your deck for )(${SEARC
 const singleAttach = (kind, tail) => (/^an? /.test(kind) ? tail.replace(/ attach them /, ' attach it ') : tail);
 
 function searchAttachStep(clause, gate, optional) {
-  const multi = MULTI_TYPE_SEARCH.exec(clause.replace(/^(?:if heads|for each heads), /, '').replace(/^you may /, '').replace(/\.(?: then,? shuffle your deck\.)?$/, ''));
+  const multi = MULTI_TYPE_SEARCH.exec(clause.replace(/^(?:if heads|for each heads|for each energy card in it), /, '').replace(/^you may /, '').replace(/\.(?: then,? shuffle your deck\.)?$/, ''));
   if (multi) {
     const [, lead, first, second, tail] = multi;
     const steps = [`${lead}${first}${singleAttach(first, tail)}.`, `${lead}${second}${singleAttach(second, tail)}.`].map((part) =>
@@ -2302,7 +2313,7 @@ function searchAttachStep(clause, gate, optional) {
     );
     return steps.every(Boolean) ? steps : null;
   }
-  const body = clause.replace(/^(?:if heads|for each heads), /, '').replace(/^you may /, '');
+  const body = clause.replace(/^(?:if heads|for each heads|for each energy card in it), /, '').replace(/^you may /, '');
   const parsed = parseAbility(body);
   const steps = Array.isArray(parsed) ? parsed : parsed?.steps || [];
   const search = steps.find((s) => s.type === 'searchAbility' && s.destination === 'attach');
@@ -2322,6 +2333,8 @@ function searchAttachStep(clause, gate, optional) {
     ...(optional ? { upTo: true } : {}),
     ...(gate === 'if heads' ? { gate: 'heads' } : {}),
     ...(gate === 'for each heads' ? { perHeads: true } : {}),
+    // customhb Mischievous Hands: one search per Energy card in the revealed opponent's hand.
+    ...(gate === 'for each energy card in it' ? { countFromOppHandEnergy: true, upTo: true } : {}),
   };
 }
 
