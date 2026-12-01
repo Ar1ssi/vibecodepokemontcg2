@@ -29,6 +29,9 @@ const REWRITES = [
   // "Switch out your opponent's Active Pokémon with 1 of their Benched Pokémon" is the gust
   // "Switch your opponent's Active Pokémon with 1 of their Benched Pokémon".
   [/\bswitch out (your opponent's active pok[ée]mon with)\b/gi, 'switch $1'],
+  // customhb Monferno Vine Swing: "switch this Pokémon with your Benched Pokémon" is the printed
+  // "switch this Pokémon with 1 of your Benched Pokémon" (one Benched Pokémon is chosen).
+  [/\b(switch this pok[ée]mon with) your benched pok[ée]mon\b/gi, '$1 1 of your Benched Pokémon'],
   // Dusk Mane Necrozma-GX Meteor Tempest (customhb): "Put 2 Energy attached to this Pokémon into the
   // Lost Zone" is the printed "… in the Lost Zone".
   [/\binto the lost zone\b/gi, 'in the Lost Zone'],

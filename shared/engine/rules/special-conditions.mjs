@@ -93,6 +93,7 @@ export function removeCondition(card, condition, { force = false } = {}) {
   if (isMarker(condition)) {
     delete card[MARKER_KEYS[condition]];
     if (condition === 'Poisoned') delete card.poisonCounters;
+    if (condition === 'Burned') delete card.burnCounters;
     return true;
   }
   if (!ROTATION_CONDITIONS.includes(condition)) return false;
@@ -112,12 +113,25 @@ export function poisonCheckupDamage(card) {
   return (card?.poisonCounters > 1 ? card.poisonCounters : 1) * 10;
 }
 
+/** customhb Centiskorch V Skorchin Time: the Burn deals `counters` damage counters each Checkup instead of 2. */
+export function setBurnCounters(card, counters) {
+  if (!card || !hasCondition(card, 'Burned') || !(counters > 2)) return false;
+  card.burnCounters = counters;
+  return true;
+}
+
+/** Damage the card's Burn deals at Pokémon Checkup. */
+export function burnCheckupDamage(card) {
+  return (card?.burnCounters > 2 ? card.burnCounters : 2) * 10;
+}
+
 /** Removes every condition and marker (Bench, Knockout, evolution, full cure). */
 export function clearConditions(card) {
   if (!card) return;
   card.specialCondition = null;
   for (const key of Object.values(MARKER_KEYS)) delete card[key];
   delete card.poisonCounters;
+  delete card.burnCounters;
 }
 
 /**
@@ -137,4 +151,5 @@ export function copyConditions(from, to) {
   clearConditions(to);
   for (const condition of listConditions(from)) addCondition(to, condition);
   setPoisonCounters(to, from.poisonCounters);
+  setBurnCounters(to, from.burnCounters);
 }

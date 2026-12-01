@@ -425,6 +425,15 @@ const CLAUSES = [
       return names ? { desc: { kind: 'inPlayHasName', names }, printedNegated: true } : null;
     },
   ],
+  // customhb Ninetales 27 Tails: "you have 3 Ninetales in play" counts the Pokémon by name.
+  // The attacker's own printed name reads as "this pokémon" once normalizeAttackText ran.
+  [
+    /^you have (\d+) ([^,]+?) in play$/,
+    (m) => ({
+      desc: { kind: 'inPlayNameCount', n: Number(m[1]), ...(m[2] === 'this pokémon' ? { self: true } : { name: m[2] }) },
+      printedNegated: false,
+    }),
+  ],
   [
     /^you have (.+?) in play$/,
     (m) => {
@@ -1005,7 +1014,8 @@ const DOES_NOTHING = /^(?:if )?(.+?),?\s*this attack does nothing\.?$/;
 // polarity is already the state the attack proceeds in, so `negated` keeps it as parsed.
 // Only clauses the CLAUSES table knows produce a gate (Beedrill Destiny Stinger's damage
 // counters today); the other 28 use-only-if wordings stay ungated until added there.
-const USE_ONLY_IF = /^you can use this attack only if (.+)$/;
+// customhb Ninetales 27 Tails prints "You may only use this attack if …".
+const USE_ONLY_IF = /^you (?:can use this attack only if|may only use this attack if) (.+)$/;
 // "Discard a Stadium in play. If you can't, this attack does nothing." — the printed cost the
 // attack's condition names. Read as one gate: the attack proceeds only with a Stadium to discard.
 const DISCARD_STADIUM_GATE = /discard a stadium in play\. if you can't, this attack does nothing/;
@@ -1203,6 +1213,10 @@ const CHECKS = {
         (!cond.type || list(list(ctx.benchTypes)[i]).some((t) => sameType(t, cond.type)))
     ),
   benchHasName: (cond, ctx) => list(cond.names).every((name) => list(ctx.benchNames).some((actual) => nameMatches(actual, name))),
+  inPlayNameCount: (cond, ctx) => {
+    const wanted = cond.self ? ctx.attackerName : cond.name;
+    return list(ctx.ownInPlayNames).filter((actual) => nameMatches(actual, wanted)).length >= num(cond.n);
+  },
   inPlayHasName: (cond, ctx) => list(cond.names).every((name) => list(ctx.ownInPlayNames).some((actual) => nameMatches(actual, name))),
   opponentPrizes: (cond, ctx) => compare(num(ctx.opponentPrizes), cond.op, cond.n),
   opponentPrizesTaken: (cond, ctx) =>

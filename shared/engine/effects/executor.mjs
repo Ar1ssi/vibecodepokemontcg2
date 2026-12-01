@@ -1173,7 +1173,11 @@ export function executeSteps(draft, {
         const typedInPlay = step.perOwnType
           ? sideCards.filter((c) => !c.attachedTo && isPokemon(c) && pokemonHasType(topPokemonCard(sideCards, c) || c, step.perOwnType)).length
           : 1;
-        const count = (step.count || 1) * typedInPlay;
+        // Psychic's Third Eye: the Lost Zone's growth since this player's turn began.
+        const lostZoned = step.perLostZonedThisTurn
+          ? Math.max(0, (player.zones.lostZone || []).length - (player.flags?.lostZoneAtTurnStart ?? 0))
+          : 1;
+        const count = (step.count || 1) * typedInPlay * lostZoned;
         // "Each player draws N cards" (Togetic Shared Peace): the user first, then the opponent.
         for (const drawer of step.eachPlayer ? [player, opponent] : [player]) {
           if (!drawer) continue;

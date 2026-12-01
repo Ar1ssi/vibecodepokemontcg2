@@ -719,6 +719,12 @@ const TEMPLATES = [
     /^(?:discard a random card from your opponent's hand|choose 1 card from your opponent's hand without looking and discard it)$/,
     () => ({ type: 'atkDiscardOppHand', random: true, count: 1 }),
   ],
+  // customhb Krookodile ex Chomper (me04-055): "… If you do, put 3 damage counters on this
+  // Pokémon." Abilities only: an attack's own self-counters belong to the damage parser.
+  [
+    /^put (\d+) damage counters? on this pokémon$/,
+    (m, rest, context) => (context?.forAbility ? { type: 'selfDamageAbility', count: Number(m[1]) } : null),
+  ],
   // Alakazam Card Trick: the opponent discards one card for each {P} Energy on this Pokémon.
   [
     /^for each \{([a-z])\} energy attached to this pokémon, discard (an?|\d+) cards? from your opponent's hand$/,
@@ -815,6 +821,12 @@ const TEMPLATES = [
   [
     /^for each (plasma) energy attached to this pokémon, discard the top card of your opponent's deck$/,
     (m) => ({ type: 'atkMill', side: 'opponent', perAttachedEnergy: m[1] }),
+  ],
+  // customhb Centiskorch Flamethrower (swsh1-39): "For each {R} Energy attached to this Pokémon,
+  // discard the top card of your opponent's deck."
+  [
+    /^for each (?:\{([a-z])\} )?energy(?: cards?)? attached to this pokémon, discard the top card of your opponent's deck$/,
+    (m) => ({ type: 'atkMill', side: 'opponent', perAttachedEnergyOf: { ...(m[1] ? { energyType: m[1].toUpperCase() } : {}) } }),
   ],
 
   // Attach from the discard pile / hand
@@ -990,6 +1002,12 @@ const TEMPLATES = [
     /^choose (a|1) pokémon from your hand and put it in the lost zone$/,
     () => ({ type: 'atkLostZoneFromHand', count: 1, what: 'pokemon' }),
   ],
+  // customhb Whimsicott Silly Bargain (sm2-91): "put a Pokémon or Supporter from your hand in the
+  // Lost Zone" — either kind pays the cost.
+  [
+    /^put an? (pokémon|supporter|item|stadium|trainer|pokémon tool) or (pokémon|supporter|item|stadium|trainer|pokémon tool)(?: cards?)? from your hand in the lost zone$/,
+    (m) => ({ type: 'atkLostZoneFromHand', count: 1, what: `${m[1]} or ${m[2]}` }),
+  ],
   [
     /^(?:put a random card from your opponent's hand in the lost zone|choose 1 card from your opponent's hand without looking and put it in the lost zone)$/,
     () => ({ type: 'atkLostZoneOppHandRandom', count: 1 }),
@@ -1104,6 +1122,8 @@ const TEMPLATES = [
   [/^have your opponent reveal a trainer card in their hand$/, () => ({ type: 'atkOppRevealsKind', kind: 'Trainer' })],
   // Jellicent Deep Sea Draw (customhb): after "Draw a card. If you do, …".
   [/^put a card from your hand on the bottom of your deck$/, () => ({ type: 'atkHandToDeckBottom', count: 1 })],
+  // customhb Braixen Magic Trick (me04-012): the shuffled card is the hand cost "If you do" reads.
+  [/^shuffle (an?|\d+) cards? from your hand into your deck$/, (m) => ({ type: 'atkHandToDeck', count: countOf(m[1]) })],
   [
     /^each player shuffles (a|an|\d+) cards? from their hand into their deck$/,
     (m) => ({ type: 'atkEachShuffleHandCards', count: countOf(m[1]) }),
@@ -1334,6 +1354,11 @@ const TEMPLATES = [
   [
     /^during your opponent's next turn, (?:they|your opponent) can't (?:play|attach) any (?:(.+?) )?(?:cards? )?from their hand(?: to any of their pokémon)?( to evolve their pokémon)?$/,
     (m) => playLockStep(m[1], m[2]),
+  ],
+  // customhb Ninetales Outfoxed (swsh8-31): "they can't play any Supporter cards" without the hand.
+  [
+    /^during your opponent's next turn, (?:they|your opponent) can't play any (.+?) cards?$/,
+    (m) => playLockStep(m[1]),
   ],
   // Dialga-GX Roar of Time (customhb): "During your opponent's next turn, they can't evolve any Pokémon."
   [
@@ -2038,6 +2063,11 @@ const BLOCKS = [
     /if there are any \{([a-z])\} energy cards in your discard pile, flip a coin\. if heads, attach 1 of them to this pokémon\./g,
     (m) => ({ type: 'atkAttach', source: 'discard', count: 1, energyType: m[1].toUpperCase(), target: 'self', gate: 'heads' }),
   ],
+  // customhb Garbodor Garbage Collection (sm2-51): the Energy comes from the opponent's discard pile.
+  [
+    /look at your opponent's discard pile\. you may attach an energy card from there to 1 of your pokémon\./g,
+    () => ({ type: 'atkAttach', source: 'oppDiscard', count: 1, upTo: true, target: 'any', lookAtOppDiscard: true }),
+  ],
   // Kakuna Dangerous Evolution, Glaceon V Frozen Awakening (evs-040), Magikarp Waterfall Evolution (cin-17): evolves the attacker from the deck.
   [
     /search your deck for (?:an evolution|a) card that evolves from this pokémon and put it onto this pokémon(?: to evolve it)?\. (?:then, )?shuffle your deck(?: afterward)?\./g,
@@ -2402,7 +2432,7 @@ const ATTACH_CHAIN = /^if (?:you do(?: so)?|you attached energy (?:to this poké
 // "If you do" and the older "If you do so" (Regigigas ex Destruction) both read the step before them.
 const IF_YOU_DO = /^if you do(?: so)?, /;
 const ENERGY_DISCARD_SENTENCE = /^discard (?:an?|\d+) (?:basic )?(?:\{[a-z]\} )?energy(?: cards?)? (?:attached to|from) this pokémon\.?$/;
-const HAND_COST_TYPES = new Set(['atkDiscardOwnHand', 'atkDiscardHandEnergy', 'atkLostZoneFromHand']);
+const HAND_COST_TYPES = new Set(['atkDiscardOwnHand', 'atkDiscardHandEnergy', 'atkLostZoneFromHand', 'atkHandToDeck']);
 
 function isAttachStep(step) {
   return step?.type === 'atkAttach' || (step?.type === 'searchAbility' && step.destination === 'attach');
@@ -2451,7 +2481,8 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
   // normalizer drops; the lowercase printing keeps an explicit marker for attacker filters.
   let normalized = normalizeAttackText(String(text || '').replace(/Pokémon-ex\b/g, 'Pokémon-ex-era'), selfName)
     // Keeps the Weakness order of timed damage changes as a token each sentence lifts off.
-    .replace(/\s*\((before|after) applying weakness and resistance\.?\)/g, ' <wr:$1>')
+    // customhb Yveltal Coccoon / Arcanine Growl print "(before applying Weakness or Resistance.)".
+    .replace(/\s*\((before|after) applying weakness (?:and|or) resistance\.?\)/g, ' <wr:$1>')
     // Devoluter's "(excluding Pokémon LV.X)" limits the target, so it survives the strip below.
     .replace(/evolved pokémon \(excluding pokémon lv\.x\)/g, 'evolved pokémon but not pokémon lv.x')
     // Lt. Surge's Raticate Focus Energy: the "(base damage and damage to itself)" note widens the
@@ -2492,7 +2523,7 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
   // draws instead — design 048 review).
   const handScaled =
     /(?:if you do|if you discarded [^,]* in this way), this attack does/.test(normalized) ||
-    /this attack does \d+ damage for each card you discarded in this way/.test(normalized) ||
+    /this attack does \d+ (?:more )?damage for each card you discarded in this way/.test(normalized) ||
     /for each card you discarded in this way, this attack does/.test(normalized);
   // A gated self discard runs as a step unless the damage counts it (Raikou Lightning
   // Sphere) or the printed cost can cancel the attack (Charizard Blast Burn): neither is
@@ -2536,7 +2567,10 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     const chained = ATTACH_CHAIN.exec(body);
     const previous = result.after[result.after.length - 1];
     // "Discard a card from your hand. If you do, draw 3 cards." runs only when the hand paid.
-    const handChain = Boolean(chained) && IF_YOU_DO.test(body) && HAND_COST_TYPES.has(previous?.type);
+    const handChain =
+      Boolean(chained) && IF_YOU_DO.test(body) && (HAND_COST_TYPES.has(previous?.type) || previous?.type === 'atkDiscardOppHand');
+    // Chomper: the opponent's hand card discarded by the ability is the cost the next step reads.
+    if (handChain && previous?.type === 'atkDiscardOppHand') previous.paysCost = true;
     // "You may <step>. If you do, <step>." (Palkia Pearl Blast): the optional step becomes the
     // cost the executor checks; a declined or skipped cost ends the effect.
     const optionalChain =

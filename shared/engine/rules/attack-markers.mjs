@@ -370,7 +370,8 @@ const MARKER_BODIES = [
     (m) => ({ ...incomingPrevent(m[1]), scope: 'side' }),
   ],
   [
-    /^(?:your opponent's active pokémon's attacks do|attacks used by your opponent's active pokémon do) (\d+) less damage$/,
+    // customhb Arcanine Growl: "their Active Pokémon's attacks do 30 less damage".
+    /^(?:(?:your opponent's|their) active pokémon's attacks do|attacks used by your opponent's active pokémon do) (\d+) less damage$/,
     'opponentActive',
     null,
     (m, { wrOrder }) => outgoingReduce(m[1], wrOrder),

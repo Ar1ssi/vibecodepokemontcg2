@@ -1543,6 +1543,13 @@ export function parseTrainerEffect(text = '') {
   // Rotom Dex—Poké Finder Mode (sm3-122): nothing is taken; the cards go back or are shuffled in.
   const lookBack = lower.match(/^look at the top (\d+) cards of your deck and put them back in any order or shuffle them into your deck\.?$/);
   if (lookBack) return { steps: [{ type: 'rearrangeTop', count: Number(lookBack[1]), orShuffle: true }], recognizable: true };
+  // customhb Psychic's Third Eye (set.json record customhb-1168, from cardback): "Draw a card for
+  // each card you put in the Lost Zone." — the cards this player put in the Lost Zone this turn.
+  const perLostZone = lower.match(/^draw (\d+|an?) cards? for each card you put in the lost zone(?: this turn)?\.?$/);
+  if (perLostZone) {
+    const count = /^\d+$/.test(perLostZone[1]) ? Number(perLostZone[1]) : 1;
+    return { steps: [{ type: 'draw', count, perLostZonedThisTurn: true }], recognizable: true };
+  }
   const fossilSearch = parseNamedFossilSearch(lower);
   if (fossilSearch) return { steps: [fossilSearch], recognizable: true };
   const playCondition = parsePlayCondition(lower);
@@ -3864,7 +3871,11 @@ export function describeStep(step) {
 function describeStepBody(step) {
   switch (step.type) {
     case 'optionalDiscardCost': return `You may discard ${step.count} other cards from your hand (optional cost).`;
-    case 'draw': return `Draw ${step.count} card${step.count > 1 ? 's' : ''}.`;
+    case 'draw':
+      if (step.perLostZonedThisTurn) {
+        return `Draw ${step.count} card${step.count > 1 ? 's' : ''} for each card you put in the Lost Zone this turn.`;
+      }
+      return `Draw ${step.count} card${step.count > 1 ? 's' : ''}.`;
     case 'drawUntil': {
       const describe = (target) => {
         if (target && typeof target === 'object') {

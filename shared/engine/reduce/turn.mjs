@@ -42,7 +42,7 @@ import {
   stadiumEffectsPrevented, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import {
-  removeCondition, hasCondition, hasAnyCondition, addCondition, listConditions, poisonCheckupDamage,
+  removeCondition, hasCondition, hasAnyCondition, addCondition, listConditions, poisonCheckupDamage, burnCheckupDamage,
 } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, cardEffectiveHp, setGameEnded, isGameConcluded, abilitySideContext, inPlayView,
@@ -732,7 +732,7 @@ export function resolveCheckup(
       }
     }
     if (hasCondition(active, 'Burned')) {
-      checkupDamage('Burned', 20);
+      checkupDamage('Burned', burnCheckupDamage(active));
       // Wela Volcano Park: the Burned flip happens but can't remove the condition.
       const burnedMods = stadiumCheckupCoinModifiers(checkupStadium, { condition: 'Burned' });
       if (flip('Burned') === 'heads' && !burnedMods?.burnedPersists) cleared('Burned');
@@ -902,6 +902,7 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
     briarActive: false,
     koedLastOppTurn,
     koedLastOppTurnVictims,
+    lostZoneAtTurnStart: (draft.players[nextPlayerId].zones?.lostZone || []).length,
     ...(prizesOwed ? { prizesOwed } : {}),
     ...(legacyPrizeReductionUsed ? { legacyPrizeReductionUsed } : {}),
   };
