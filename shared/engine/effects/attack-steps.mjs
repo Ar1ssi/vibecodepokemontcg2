@@ -1301,25 +1301,39 @@ function atkMillAttachIfEnergy(ctx) {
 
 // Guzzlord-GX Eat Sloppily / Torkoal Flaming Honk: discard the top N cards, then attach the
 // Energy cards (of the printed type) among them to this Pokémon, or to your Pokémon one by one.
+// Customhb Gengar VMAX G-Max Swallow Up (`step.from: 'opponent'`): look at the top N of the
+// opponent's deck instead; the Energy among them is attached to your Pokémon, the rest stay on
+// top. An attached card keeps its owner, so it goes to their discard pile when it leaves play.
 function atkMillAttachMatching(ctx) {
-  const { player, step } = ctx;
+  const { player, opponent, step } = ctx;
+  const fromOpponent = step.from === 'opponent';
+  const holder = fromOpponent ? opponent : player;
   let pending = ctx.memo?.pending;
   if (!pending) {
-    const deck = player.zones.deck || [];
+    if (!holder) return skip(ctx, 'no_opponent');
+    const deck = holder.zones.deck || [];
     if (deck.length === 0) return skip(ctx, 'empty_deck');
-    const milled = deck.splice(0, Math.min(step.count || 1, deck.length));
-    discardCards(player, milled, ctx.events);
-    pending = milled
+    const taken = deck.slice(0, Math.min(step.count || 1, deck.length));
+    if (fromOpponent) ctx.events.push({ type: 'cardsLookedAt', playerId: ctx.playerId, count: taken.length });
+    else {
+      deck.splice(0, taken.length);
+      discardCards(player, taken, ctx.events);
+    }
+    pending = taken
       .filter((c) => isEnergy(c) && (!step.energyType || energyMatches(c, { energyType: step.energyType })))
       .map((c) => c.instanceId);
   }
-  const inDiscard = (id) => (player.zones.discard || []).find((c) => c.instanceId === id);
+  const heldAt = (id) => (holder.zones[fromOpponent ? 'deck' : 'discard'] || []).find((c) => c.instanceId === id);
+  const attachPending = (card, root) => {
+    if (fromOpponent) removeFromZones(holder, card);
+    attachTo(player, card, root, ctx.events);
+  };
   if (step.target === 'self') {
     const ref = attackerRef(ctx);
     if (!ref) return skip(ctx, 'attacker_left_play');
     for (const id of pending) {
-      const card = inDiscard(id);
-      if (card) attachTo(player, card, ref.card, ctx.events);
+      const card = heldAt(id);
+      if (card) attachPending(card, ref.card);
     }
     return null;
   }
@@ -1327,15 +1341,15 @@ function atkMillAttachMatching(ctx) {
   let [current, ...rest] = pending;
   if (ctx.memo?.pending && ctx.selection) {
     const target = targets.find((c) => c.instanceId === ctx.selection[0]);
-    const card = inDiscard(current);
-    if (target && card) attachTo(player, card, target, ctx.events);
+    const card = heldAt(current);
+    if (target && card) attachPending(card, target);
     [current, ...rest] = rest;
   }
   for (; current != null; [current, ...rest] = rest) {
-    const card = inDiscard(current);
+    const card = heldAt(current);
     if (!card || targets.length === 0) continue;
     if (targets.length === 1) {
-      attachTo(player, card, targets[0], ctx.events);
+      attachPending(card, targets[0]);
       continue;
     }
     return ctx.ask({
