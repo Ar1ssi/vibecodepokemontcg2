@@ -5,6 +5,7 @@
  */
 
 import { discardCurrentStadium } from '../effects/trainer.mjs';
+import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
 import { flipCoin } from '../rng.mjs';
@@ -1677,7 +1678,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // discard is atkDiscardSelfEnergyDraw's (Creation).
       const stepDraws = ['discardHandThenDraw', 'atkDraw', 'atkDiscardSelfEnergyDraw'];
       const drawN = stepDraws.some((type) => attackSteps.printed.has(type)) ? 0 : drawCount(attack);
-      if (drawN > 0) {
+      if (drawN > 0 && !isDrawLocked(attackerPlayer)) {
         const deck = attackerPlayer?.zones?.deck || [];
         const hand = attackerPlayer?.zones?.hand || [];
         const actual = Math.min(drawN, deck.length);

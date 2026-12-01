@@ -141,7 +141,7 @@ const MECH = [
   // Locks leave no zone change: the snapshot's per-card locks/markers and per-player play locks
   // (oracle-harness.mjs) are their only evidence. Budew Itchy Pollen's Item lock parsed to
   // nothing and still read `ok` because its 10 damage counted as the effect.
-  ['lock-opp-play', /(your opponent|they) can't play any/, /^opp:play-lock$/],
+  ['lock-opp-play', /(your opponent|they) can't (play|draw) any/, /^opp:play-lock$/],
   [
     'lock-opp-pokemon',
     /(defending pokémon|your opponent's active pokémon) can't (attack|retreat|use)/,

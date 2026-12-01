@@ -54,6 +54,7 @@ import {
   stepExtraEnergySatisfied,
 } from './attack-steps.mjs';
 import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
+import { isDrawLocked } from '../rules/draw-lock.mjs';
 
 export { createPendingChoice };
 export const MAX_EFFECT_STEPS = 200;
@@ -786,7 +787,13 @@ export function executeSteps(draft, {
         const dest = String(step.destination || 'hand').toLowerCase();
         // "If you go second and it's your first turn, search for N … instead of 1" (Jasmine).
         const goingSecondCount = step.countIf?.goingSecondFirstTurn;
-        const maxCount = goingSecondCount && draft.turn?.number === 2 ? goingSecondCount : step.count || 1;
+        const maxCount = step.countFromOppHandEnergy
+          ? (opponent?.zones?.hand || []).filter(isEnergy).length
+          : goingSecondCount && draft.turn?.number === 2 ? goingSecondCount : step.count || 1;
+        if (step.countFromOppHandEnergy && maxCount === 0) {
+          events.push({ type: 'effectStepSkipped', reason: 'no_energy_in_opponent_hand' });
+          break;
+        }
         const nameFilter = step.nameFilter
           ? String(step.nameFilter).toLowerCase()
           : null;
@@ -1151,6 +1158,7 @@ export function executeSteps(draft, {
       case 'draw':
       case 'drawAbility': {
         if (step.until) {
+          if (isDrawLocked(player)) break;
           const target = step.count || 5;
           const hand = player.zones.hand || [];
           const deck = player.zones.deck || [];
@@ -1175,7 +1183,7 @@ export function executeSteps(draft, {
         const count = (step.count || 1) * typedInPlay;
         // "Each player draws N cards" (Togetic Shared Peace): the user first, then the opponent.
         for (const drawer of step.eachPlayer ? [player, opponent] : [player]) {
-          if (!drawer) continue;
+          if (!drawer || isDrawLocked(drawer)) continue;
           const deck = drawer.zones.deck || [];
           const hand = drawer.zones.hand || [];
           const actualCount = Math.min(count, deck.length);
@@ -1192,6 +1200,7 @@ export function executeSteps(draft, {
       }
 
       case 'drawUntil': {
+        if (isDrawLocked(player)) break;
         // Design 035 slice 8: `target` may be a descriptor ({kind:'fixed'|
         // 'opponentHand'|'opponentHandPlus'}), a numeric back-compat read, or
         // overridden by `targetType` (Mystery Garden) / the bonus clause.
@@ -1275,7 +1284,7 @@ export function executeSteps(draft, {
           cards: discarded.map((c) => ({ instanceId: c.instanceId, name: c.name })),
         });
         const count = step.count || 1;
-        const actual = Math.min(count, deck.length);
+        const actual = isDrawLocked(player) ? 0 : Math.min(count, deck.length);
         const drawn = step.fromBottom ? deck.splice(deck.length - actual, actual) : deck.splice(0, actual);
         hand.push(...drawn);
         events.push({
@@ -1296,7 +1305,7 @@ export function executeSteps(draft, {
         const bonusApplies =
           step.bonusCount && step.bonusWhen === 'prizesRemaining==6' && (player.zones.prizes || []).length === 6;
         const count = bonusApplies ? step.bonusCount : step.count || 1;
-        const actual = Math.min(count, deck.length);
+        const actual = isDrawLocked(player) ? 0 : Math.min(count, deck.length);
         const drawn = deck.splice(0, actual);
         hand.push(...drawn);
         events.push({
@@ -1321,7 +1330,7 @@ export function executeSteps(draft, {
             (p.zones.deck || []).push(...returned);
             if (activeRng) shuffleInPlace(activeRng, p.zones.deck);
             events.push({ type: 'cardsShuffledIntoDeck', count: returned.length, playerId: p.playerId, from: 'hand' });
-            const drawn = p.zones.deck.splice(0, Math.min(step.drawCount, p.zones.deck.length));
+            const drawn = isDrawLocked(p) ? [] : p.zones.deck.splice(0, Math.min(step.drawCount, p.zones.deck.length));
             hand.push(...drawn);
             events.push({
               type: 'cardsDrawn',
@@ -1382,7 +1391,7 @@ export function executeSteps(draft, {
               }
               const prizeCount = (p.zones.prizes || []).length;
               const deck = p.zones.deck || [];
-              const drawCount = Math.min(prizeCount, deck.length);
+              const drawCount = isDrawLocked(p) ? 0 : Math.min(prizeCount, deck.length);
               if (drawCount > 0) {
                 const drawn = deck.splice(0, drawCount);
                 (p.zones.hand || []).push(...drawn);
@@ -1984,7 +1993,7 @@ export function executeSteps(draft, {
         if (heads > 0) {
           const deck = player.zones.deck || [];
           const hand = player.zones.hand || [];
-          const actual = Math.min(heads * perHeads, deck.length);
+          const actual = isDrawLocked(player) ? 0 : Math.min(heads * perHeads, deck.length);
           const drawn = deck.splice(0, actual);
           hand.push(...drawn);
           events.push({
@@ -2107,6 +2116,7 @@ export function executeSteps(draft, {
           events.push({ type: 'effectStepSkipped', reason: 'deck_empty' });
           break;
         }
+        if (isDrawLocked(player)) break;
         const [drawn] = deck.splice(0, 1);
         hand.push(drawn);
         events.push({

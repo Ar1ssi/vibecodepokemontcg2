@@ -7,6 +7,7 @@
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { flipCoin } from '../rng.mjs';
+import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { stadiumOnBenchTriggers } from '../rules/stadium-triggers.mjs';
 import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
 import { discardCurrentStadium } from '../effects/trainer.mjs';
@@ -197,6 +198,7 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
 }
 
 export function drawCommand({ payload, draft, playerId, events }) {
+  if (draft.rulesEnabled && isDrawLocked(draft.players[playerId])) return;
   const count = payload?.count ?? 1;
   const deck = draft.players[playerId].zones.deck;
   const hand = draft.players[playerId].zones.hand;

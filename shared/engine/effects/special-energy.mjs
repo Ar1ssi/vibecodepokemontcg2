@@ -25,6 +25,7 @@ import {
 import { clearConditions, cureConditions, hasCondition, removeCondition } from '../rules/special-conditions.mjs';
 import { evolvedView, topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { isEnergy } from '../cards.mjs';
 import { discardCardToPlayerZone, findCard, moveStackBetweenZones } from '../state.mjs';
 import { shuffleInPlace } from '../rng.mjs';
@@ -40,7 +41,7 @@ function zoneOf(draft, playerId, zoneId) {
 
 function drawCards(draft, playerId, count, events) {
   const n = Math.max(0, count | 0);
-  if (n <= 0) return 0;
+  if (n <= 0 || isDrawLocked(draft.players?.[playerId])) return 0;
   const deck = zoneOf(draft, playerId, 'deck');
   const hand = draft.players[playerId].zones.hand;
   const drawn = deck.splice(0, Math.min(n, deck.length));

@@ -21,10 +21,11 @@ import {
 import { stadiumCheckupCoinModifiers } from '../rules/stadium-triggers.mjs';
 import {
   inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets,
-  parseEndOfTurnAbilities, parseSleepRecoveryLocks, sleepRecoveryBlocked,
+  parseEndOfTurnAbilities, parseEndOfTurnHealAbilities, parseSleepRecoveryLocks, sleepRecoveryBlocked,
   parseOpponentTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
 } from '../rules/ability-triggers.mjs';
 import { flipCoin } from '../rng.mjs';
+import { isDrawLocked, expirePlayLocks } from '../rules/draw-lock.mjs';
 import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attack-markers.mjs';
 import { isEvolutionCard } from '../rules/tool-combat.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
@@ -299,6 +300,27 @@ function applyEndOfTurnToolHeals(draft, { endingPlayerId, events }) {
       damage: active.damage,
       healed: before - active.damage,
       source: tool.name,
+    });
+  }
+}
+
+// Jirachi Wishing Star (custom set): "As long as this Pokémon is in play, heal 20 damage from your
+// Active Pokémon at the end of your turn." Resolves as the turn ends, before Pokémon Checkup.
+function applyEndOfTurnAbilityHeals(draft, { endingPlayerId, ctx, events }) {
+  if (!endingPlayerId) return;
+  const entries = inPlayEntries(draft).filter((entry) => entry.playerId === endingPlayerId);
+  for (const heal of parseEndOfTurnHealAbilities(entries, ctx)) {
+    const active = draft.players?.[endingPlayerId]?.zones?.active?.find((c) => !c.attachedTo);
+    if (!active || !(active.damage > 0) || !(heal.amount > 0)) continue;
+    if (stadiumBlocksHealing(draft.stadium?.card || draft.stadium || null) || healBlockedByAbility(draft, active)) continue;
+    const before = active.damage;
+    active.damage = Math.max(0, before - heal.amount);
+    events.push({
+      type: 'damageUpdated',
+      instanceId: active.instanceId,
+      damage: active.damage,
+      healed: before - active.damage,
+      source: heal.source,
     });
   }
 }
@@ -655,6 +677,7 @@ export function resolveCheckup(
   applyAbilitySleepLocks(draft, { events });
   applyStadiumStatusImmunity(draft, { events });
   const triggerCtx = abilitySideContext(draft, endingPlayerId);
+  applyEndOfTurnAbilityHeals(draft, { endingPlayerId, ctx: triggerCtx, events });
   // "Between turns" abilities (I163): the pre-Checkup wording family.
   const betweenEffects = parseBetweenTurnsAbilities(inPlayEntries(draft), triggerCtx);
   const checkupEffects = parseCheckupAbilities(inPlayEntries(draft), triggerCtx);
@@ -879,6 +902,7 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
   draft.turn.player = nextPlayerId;
   draft.turn.number = (draft.turn.number || 1) + 1;
   draft.turn.phase = 'main';
+  expirePlayLocks(draft, draft.turn.number);
 
   if (!draft.players[nextPlayerId].flags) {
     draft.players[nextPlayerId].flags = {};
@@ -932,6 +956,11 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
 
   const deck = draft.players[nextPlayerId].zones.deck;
   const hand = draft.players[nextPlayerId].zones.hand;
+  // Goo Trap: a locked player takes no turn-start draw (and cannot deck out by not drawing).
+  if (isDrawLocked(draft.players[nextPlayerId])) {
+    applyOpponentTurnStartDraws(draft, { nextPlayerId, events });
+    return;
+  }
   if (deck.length === 0) {
     const oppId = Object.keys(draft.players).find((id) => id !== nextPlayerId);
     setGameEnded(draft, { winner: oppId, reason: 'deck-out', events });

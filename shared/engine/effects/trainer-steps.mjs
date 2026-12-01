@@ -8,6 +8,7 @@
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { shuffleInPlace } from '../rng.mjs';
+import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { isAttachedAsTool, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
@@ -346,6 +347,7 @@ export function attachTo(player, card, root, events) {
 }
 
 export function drawCards(player, count, events) {
+  if (isDrawLocked(player)) return;
   const deck = player.zones.deck || [];
   const drawn = deck.splice(0, Math.max(0, Math.min(count, deck.length)));
   player.zones.hand.push(...drawn);
@@ -5708,6 +5710,7 @@ function discardAllTrainerInPlay(ctx) {
 // Professor Cozmo's Discovery: draw N cards from the bottom of the deck.
 function drawBottom(ctx) {
   const { player, step } = ctx;
+  if (isDrawLocked(player)) return skip(ctx, 'draw_locked');
   const deck = player.zones.deck || [];
   const count = Math.min(step.count || 1, deck.length);
   if (count === 0) return skip(ctx, 'empty_deck');

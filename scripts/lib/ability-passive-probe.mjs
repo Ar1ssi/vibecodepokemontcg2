@@ -63,6 +63,7 @@ import {
   parseCheckupAbilities,
   parseOnOpponentEvolveAbilities,
   parseEndOfTurnAbilities,
+  parseEndOfTurnHealAbilities,
   parseOnDamageAbilities,
   parseOnDamageStatus,
   parseOnEnergyAttachAbilities,
@@ -465,6 +466,7 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('checkup', () => parseCheckupAbilities(inPlayEntries(state), p1));
     ask('onOpponentEvolve', () => parseOnOpponentEvolveAbilities(inPlayEntries(state), p1));
     ask('endOfTurn', () => parseEndOfTurnAbilities(inPlayEntries(state), p1));
+    ask('endOfTurnHeal', () => parseEndOfTurnHealAbilities(inPlayEntries(state), p1));
     ask('onKo', () => parseOnKoAbilities(inPlayEntries(state), p1));
     ask('betweenTurns', () => parseBetweenTurnsAbilities(inPlayEntries(state), p1));
     ask('startOfOpponentTurnDraw', () => parseOpponentTurnStartDraws(inPlayEntries(state), p1));
