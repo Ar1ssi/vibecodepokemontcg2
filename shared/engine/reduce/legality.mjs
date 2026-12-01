@@ -96,6 +96,19 @@ function playLockReason(player, kinds, turnNumber) {
     : "Your opponent's attack stops you playing that card during this turn.";
 }
 
+const ATTACHES_ENERGY_TEXT = /\battach(?:es)?\b[^.]*\benergy\b/i;
+
+/**
+ * Eternatus World Ender: "they can't attach any Energy … by using Abilities or Trainer cards". An
+ * `energyAttachEffect` play lock refuses a Trainer or Ability whose printed text attaches Energy.
+ */
+function energyAttachEffectLockReason(player, turnNumber, effectText) {
+  if (!ATTACHES_ENERGY_TEXT.test(String(effectText || ''))) return null;
+  return playLockReason(player, ['energyAttachEffect'], turnNumber)
+    ? "Your opponent's attack stops you attaching Energy with that card during this turn."
+    : null;
+}
+
 /** Chimecho Bell of Silence: a Pokémon card that prints an Ability is also 'pokemonWithAbility'. */
 function abilityPokemonKind(card) {
   if (!card || !isPokemon(card)) return [];
@@ -1605,6 +1618,12 @@ export function validateLegality(state, command) {
         ];
         const attackPlayLock = playLockReason(player, trainerKinds, state.turn?.number || 1);
         if (attackPlayLock) return { allowed: false, reason: attackPlayLock };
+        const attachEffectLock = energyAttachEffectLockReason(
+          player,
+          state.turn?.number || 1,
+          cardRef.card.text || cardRef.card.effect || cardRef.card.cardText
+        );
+        if (attachEffectLock) return { allowed: false, reason: attachEffectLock };
         // Ability play locks (Gothitelle/Trevenant Items, Copperajah Stadiums,
         // Genesect ACE SPEC, Team Rocket's Arbok Pokémon): the opponent's
         // in-play Abilities, or an "each player" lock, forbid the play.
@@ -1668,6 +1687,19 @@ export function validateLegality(state, command) {
         }
         const attackLock = attackAbilityLockReason(state, cardRef, player, payload?.abilityIndex ?? 0);
         if (attackLock) return { allowed: false, reason: attackLock };
+        const abilityView = inPlayView(state, cardRef.card);
+        const abilityList = Array.isArray(abilityView?.abilities)
+          ? abilityView.abilities
+          : abilityView?.ability
+            ? [abilityView.ability]
+            : [];
+        const usedAbility = abilityList[payload?.abilityIndex ?? 0];
+        const attachEffectLock = energyAttachEffectLockReason(
+          player,
+          state.turn?.number || 1,
+          usedAbility?.effect || usedAbility?.text
+        );
+        if (attachEffectLock) return { allowed: false, reason: attachEffectLock };
       }
       return { allowed: true };
     }
