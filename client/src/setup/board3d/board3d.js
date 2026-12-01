@@ -2,10 +2,17 @@
 // Loaded by front-end.js through import(), so the page still boots when this board cannot start;
 // three.js and the scene modules load from here.
 import { cameraFromCssTilt, cameraTcgLive } from './board-camera.mjs';
-import { boardWidthFrac, flatLayout, halfFromViewport } from './board-layout.mjs';
+import { boardWidthFrac, flatLayout, halfFromViewport, withBenchCapacity } from './board-layout.mjs';
 import { CARD_ZONES } from './board-model.mjs';
 import { createPerfHud, perfHudWanted } from './perf-hud.js';
 import { environmentKeyFor, environmentOverride } from './stadium-environment-layout.mjs';
+import { withBenchOverlays } from '../sizing/mat-spec.mjs';
+
+/** Each side's Bench limit from a server view (`benchLimit`, view.mjs), or null when not sent. */
+const benchCapacitiesOf = (view) => ({
+  self: Number.isFinite(view?.you?.benchLimit) ? view.you.benchLimit : null,
+  opp: Number.isFinite(view?.them?.benchLimit) ? view.them.benchLimit : null,
+});
 
 const ACTIVE_CLASS = 'board3d-active';
 // Past the scene's longest tween (board-scene.js CARD_POSE_MS 180, card-mesh.js FLIP_MS 300).
@@ -311,6 +318,9 @@ async function startBoard3d({
         }
       : null;
 
+  // The table's mat, with the 4×2 Bench overlay on a side that may bench more than five.
+  const applyMat = () => session?.scene.setMat(withBenchOverlays(session.mat, benchCaps));
+
   const readMat = async () => {
     try {
       return (await deps.matSpec()) ?? null;
@@ -328,6 +338,7 @@ async function startBoard3d({
     }
   };
   let appliedPreset = 'tilt12';
+  let benchCaps = { self: null, opp: null };
 
   const relayout = () => {
     if (!session) return;
@@ -335,7 +346,12 @@ async function startBoard3d({
     if (!(viewport.w > 0 && viewport.h > 0)) return;
     const half = halfFromViewport(viewport, boardWidthFrac(doc.body?.classList));
     const spec = session.mat;
-    const layout = flatLayout(spec?.profile, half, { viewport, matScale: spec?.scale ?? 1 });
+    // Eternal Zone / Sky Field: a side that may bench more than five gets the 4×2 Bench grid.
+    benchCaps = benchCapacitiesOf(modules.getLastAppliedView?.());
+    const layout = withBenchCapacity(
+      flatLayout(spec?.profile, half, { viewport, matScale: spec?.scale ?? 1 }),
+      benchCaps
+    );
     appliedPreset = currentPreset();
     const cameraParams = { viewportW: viewport.w, viewportH: viewport.h, nearHalf: half };
     session.gl?.syncPixelRatio?.();
@@ -368,7 +384,7 @@ async function startBoard3d({
         return;
       }
       if (current.model) session.scene.applyModel(current.model);
-      session.scene.setMat(session.mat);
+      applyMat();
       relayout();
     });
   };
@@ -448,7 +464,7 @@ async function startBoard3d({
 
   session.mat = await readMat();
   if (!session) return { active: false, reason: 'context-lost-twice' };
-  session.scene.setMat(session.mat);
+  applyMat();
 
   host.hidden = false;
   doc.body?.classList.add(ACTIVE_CLASS);
@@ -473,7 +489,7 @@ async function startBoard3d({
     const spec = await readMat();
     if (!session) return;
     session.mat = spec;
-    session.scene.setMat(spec);
+    applyMat();
     relayout();
   };
   doc.addEventListener('mat-layout-applied', onMatApplied);
@@ -504,6 +520,12 @@ async function startBoard3d({
         console.warn(`board3d: view skipped (${reason})`);
       },
     });
+    // A Bench limit that changed (Eternal Zone on or off) re-lays the Bench before the cards move.
+    const caps = benchCapacitiesOf(view);
+    if (caps.self !== benchCaps.self || caps.opp !== benchCaps.opp) {
+      relayout();
+      applyMat();
+    }
     session.scene.applyModel(current.model);
     // The first view this board shows snaps to its Stadium (a join or reconnect mid-game).
     syncStadiumEnvironment(session.scene, { animate: environmentShown });

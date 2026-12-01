@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { matSpecFor } from '../mat-spec.mjs';
+import { matSpecFor, withBenchOverlays } from '../mat-spec.mjs';
+import { readFileSync } from 'node:fs';
+import { bench8Svg } from '../../../../../scripts/generate-bench8-overlay.mjs';
 import { getMatById } from '../../deck-builder/core/mats.mjs';
 
 const OVERLAY = '/src/assets/playmats/playmat_zones_overlay.svg';
@@ -43,5 +45,32 @@ describe('matSpecFor', () => {
     assert.equal(spec.farSrc, null);
     assert.equal(spec.imageAspect, 1.9);
     assert.equal(spec.profile.matMode, 'two-player');
+  });
+});
+
+// Eternal Zone / Sky Field: a side that may bench more than five shows the 4×2 Bench overlay.
+describe('withBenchOverlays', () => {
+  const noMats = matSpecFor({ self: null, opp: null });
+  it('swaps the zones overlay of each half whose side may bench more than five', () => {
+    const both = withBenchOverlays(noMats, { self: 8, opp: 8 });
+    assert.match(both.overlaySrc, /playmat_zones_overlay_bench8\.svg$/);
+    assert.match(both.farOverlaySrc, /playmat_zones_overlay_bench8\.svg$/);
+    const near = withBenchOverlays(noMats, { self: 8, opp: 5 });
+    assert.match(near.overlaySrc, /bench8/);
+    assert.equal(near.farOverlaySrc, noMats.farOverlaySrc);
+  });
+  it('leaves five-slot sides, missing capacities and printed art alone', () => {
+    assert.equal(withBenchOverlays(noMats, { self: 5, opp: null }), noMats);
+    assert.equal(withBenchOverlays(noMats), noMats);
+    assert.equal(withBenchOverlays(null, { self: 8 }), null);
+    const art = { ...noMats, overlaySrc: null, farOverlaySrc: null };
+    assert.equal(withBenchOverlays(art, { self: 8, opp: 8 }), art);
+  });
+  it('the committed 4×2 overlay is what the generator writes', () => {
+    const root = new URL('../../../../../', import.meta.url);
+    const source = readFileSync(new URL('client/src/assets/playmats/playmat_zones_overlay.svg', root), 'utf8');
+    const committed = readFileSync(new URL('client/src/assets/playmats/playmat_zones_overlay_bench8.svg', root), 'utf8');
+    assert.equal(committed, bench8Svg(source));
+    assert.equal((committed.match(/id="bench-slot-/g) || []).length, 8);
   });
 });

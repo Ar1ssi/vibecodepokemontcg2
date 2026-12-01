@@ -323,6 +323,90 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
   };
 }
 
+/** Bench columns and rows once a side may bench more than five (Eternal Zone, Sky Field…). */
+export const BENCH_GRID_COLUMNS = 4;
+export const BENCH_GRID_ROWS = 2;
+/** Row gap, and the clearance kept from the zone the grid grows toward, as shares of the Bench's height. */
+const BENCH_GRID_ROW_GAP = 0.06;
+const BENCH_GRID_CLEARANCE = 0.04;
+/** The zones a growing Bench must stay clear of. */
+const BENCH_GRID_OBSTACLES = ['active', 'board', 'deck', 'discard', 'lostZone'];
+
+const unionOf = (rects) => {
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+};
+
+/**
+ * The 4×2 Bench grid of one side (design: Eternal Zone Bench). The five-slot Bench area grows toward
+ * the Active Spot into the free space there, stopping short of the nearest zone in its columns
+ * (the Active Spot, the Trainer board) and at most doubling, so two rows of cards stay legible.
+ * Pure: the zones are flat rects `{ x, y, w, h }` in any one frame (flatLayout px, or the zones
+ * overlay svg's units — scripts/gen-bench8-overlay.mjs draws the mat from this same function).
+ *
+ * @param {{ bench: object[], active: object, [zone: string]: object }} zones one side's zones;
+ *   `bench` is its five slots, `prizes` may be an array (it is ignored: it never sits over a Bench)
+ * @returns {{ area: object, slots: object[], card: { w: number, h: number }, gap: number, nearFirst: boolean }}
+ *   `slots` in fill order, the row nearer the Active Spot first; `card` the card box in a slot
+ */
+export function benchGridGeometry(zones) {
+  const bench = unionOf(zones.bench);
+  const colGap = zones.bench.length > 1 ? Math.max(0, zones.bench[1].x - (zones.bench[0].x + zones.bench[0].w)) : 0;
+  const activeMid = zones.active.y + zones.active.h / 2;
+  const nearFirst = activeMid < bench.y + bench.h / 2;
+  const overlapsColumns = (r) => r && r.x < bench.x + bench.w && r.x + r.w > bench.x;
+  const clearance = bench.h * BENCH_GRID_CLEARANCE;
+  let grow = bench.h;
+  for (const id of BENCH_GRID_OBSTACLES) {
+    const r = zones[id];
+    if (!overlapsColumns(r)) continue;
+    const room = nearFirst ? bench.y - (r.y + r.h) : r.y - (bench.y + bench.h);
+    if (room >= 0) grow = Math.min(grow, Math.max(0, room - clearance));
+  }
+  const area = nearFirst
+    ? { x: bench.x, y: bench.y - grow, w: bench.w, h: bench.h + grow }
+    : { x: bench.x, y: bench.y, w: bench.w, h: bench.h + grow };
+  const rowGap = bench.h * BENCH_GRID_ROW_GAP;
+  const cellW = (area.w - (BENCH_GRID_COLUMNS - 1) * colGap) / BENCH_GRID_COLUMNS;
+  const cellH = (area.h - (BENCH_GRID_ROWS - 1) * rowGap) / BENCH_GRID_ROWS;
+  const slots = [];
+  for (let row = 0; row < BENCH_GRID_ROWS; row += 1) {
+    const r = nearFirst ? row : BENCH_GRID_ROWS - 1 - row;
+    for (let col = 0; col < BENCH_GRID_COLUMNS; col += 1) {
+      slots.push({ x: area.x + col * (cellW + colGap), y: area.y + r * (cellH + rowGap), w: cellW, h: cellH });
+    }
+  }
+  const cardH = Math.min(cellH, cellW / PLAY_CARD_ASPECT);
+  return { area, slots, card: { w: cardH * PLAY_CARD_ASPECT, h: cardH }, gap: colGap, nearFirst };
+}
+
+/**
+ * `layout` with the Bench of each side whose `capacities[side]` is above five laid out as the 4×2
+ * grid of benchGridGeometry, that side's Bench cards scaled to a grid slot. Empty slots are Bench
+ * plane, so a card dropped on one goes onto the Bench (drop-router.mjs). Sides at five or fewer,
+ * or with no capacity, are untouched.
+ *
+ * @param {object} layout a flatLayout result
+ * @param {{ self?: number|null, opp?: number|null }} [capacities] Benched Pokémon each side may have
+ * @returns {object} the same layout, or a copy with the grid
+ */
+export function withBenchCapacity(layout, capacities = {}) {
+  if (!layout) return layout;
+  let out = layout;
+  for (const side of ['self', 'opp']) {
+    const capacity = Number(capacities[side]);
+    const seat = layout[side];
+    if (!(capacity > BENCH_COLUMNS) || !seat?.bench?.length) continue;
+    const grid = benchGridGeometry(seat);
+    out = {
+      ...out,
+      [side]: { ...seat, bench: grid.slots, benchPitch: grid.slots[1].x - grid.slots[0].x, cardBox: { ...seat.cardBox, bench: grid.card } },
+    };
+  }
+  return out;
+}
+
 /**
  * Bench slot `index` for `side`. Slots past the fifth (legacy decks) continue
  * the row at the same pitch (design 074 edge case 6).

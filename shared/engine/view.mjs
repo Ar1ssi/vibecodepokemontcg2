@@ -199,8 +199,11 @@ function ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor) {
  *   module does not import the reducer (design 049 O2).
  * @returns {object} Redacted view
  */
-export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } = {}) {
+export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, benchLimitFor } = {}) {
   if (!state) return null;
+  // How many Pokémon each player may bench (Eternal Zone, Sky Field…): the board lays the Bench out
+  // for it (board3d bench grid). Injected like the readers above; absent, the view omits it.
+  const benchLimitOf = (id) => (typeof benchLimitFor === 'function' ? { benchLimit: benchLimitFor(state, id) } : {});
 
   const playerIds = Object.keys(state.players || {});
   const isSpectator = !playerId || !state.players?.[playerId];
@@ -238,6 +241,7 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } =
         username: player.username,
         deckFormat: player.deckFormat,
         flags: playerFlags(player),
+        ...benchLimitOf(id),
         zones: redactSpectatorZones(player),
       };
     }
@@ -262,6 +266,7 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } =
       username: owner.username,
       deckFormat: owner.deckFormat,
       flags: playerFlags(owner),
+      ...benchLimitOf(playerId),
       zones: redactOwnerZones(owner),
       ...ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor),
     },
@@ -271,6 +276,7 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } =
           username: opponent.username,
           deckFormat: opponent.deckFormat,
           flags: playerFlags(opponent),
+          ...benchLimitOf(opponent.playerId),
           zones: redactOpponentZones(opponent, { setupHidden: openingSetupHidden(state) }),
         }
       : null,
@@ -327,10 +333,10 @@ export function deckPeekFor(state, playerId, request = {}) {
  * @param {{ attackExtrasFor?: (state: object, card: object) => object[] }} [options]
  * @returns {object|null} the solo view, or null when `state` is missing or `nearId` is not seated
  */
-export function viewForSolo(state, nearId, { attackExtrasFor, costDiscountsFor } = {}) {
+export function viewForSolo(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor } = {}) {
   if (!state || !nearId || !state.players?.[nearId]) return null;
 
-  const view = viewFor(state, nearId, { attackExtrasFor, costDiscountsFor });
+  const view = viewFor(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor });
   const farId = Object.keys(state.players).find((id) => id !== nearId) || null;
   const far = farId ? state.players[farId] : null;
 
