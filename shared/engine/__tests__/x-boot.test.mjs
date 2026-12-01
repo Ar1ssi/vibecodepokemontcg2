@@ -95,3 +95,33 @@ test('two of the same type is not "1 of each": only one of them is taken', () =>
   assert.equal(attached.length, 1);
   assert.equal(done.state.players.p1.zones.deck.length, 4);
 });
+
+// Energy cards as a loaded deck carries them (public:1 game log, 2026-12-01): no `types`, the
+// type only in the name. X-Boot offered nothing and just shuffled.
+function untypedDeckBoard() {
+  const state = board();
+  state.players.p1.zones.deck = state.players.p1.zones.deck.map(({ types, ...card }) => ({
+    ...card,
+    supertype: '',
+    subtypes: [],
+    type: 'Energy',
+  }));
+  return state;
+}
+
+test('untyped deck Energy: the {P} and {M} Energy are offered, and 1 of each attaches', () => {
+  const res = use(untypedDeckBoard());
+  assert.equal(res.error, null);
+  assert.deepEqual(ids(res.pendingChoice.options), [81, 82, 83, 84]);
+  const done = pick(pick(pick(res, [81, 83]), [72]), [70]);
+  assert.equal(done.error, null);
+  assert.equal(attachedTo(done.state, 81), 72);
+  assert.equal(attachedTo(done.state, 83), 70);
+});
+
+test('untyped deck Energy: two of the same type still keeps only one', () => {
+  const asked = pick(use(untypedDeckBoard()), [81, 82]);
+  const done = asked.pendingChoice ? pick(asked, [72]) : asked;
+  assert.equal(done.error, null);
+  assert.equal([81, 82].filter((id) => attachedTo(done.state, id) != null).length, 1);
+});
