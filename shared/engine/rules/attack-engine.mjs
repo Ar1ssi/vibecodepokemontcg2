@@ -85,6 +85,12 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     ignoreWeakness = false,
     ignoreResistance = false,
     ignoreDefenderEffects = false,
+    // Necrozma-GX Photon Geyser: "This attack ignores all Abilities in play": no Ability adds to,
+    // cuts, shields against or re-types the Weakness of this attack.
+    ignoreAbilities = false,
+    // Tyranitar-GX Beatdown GX: "bypasses all forms of immunity and damage reduction" reaches the
+    // Stadium too, which ignoreDefenderEffects leaves in force.
+    ignoreStadiumProtection = false,
     // Quagsire Unaware: the defender ignores every effect that increases the attacker's damage
     // (Tools, Abilities, Special Energy, Trainer boosts, next-turn bonuses).
     ignoreAttackerBoosts = false,
@@ -96,19 +102,25 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     // callers. Passing the reduction/prevention options means the caller has
     // already read abilities, so the internal ability reads are skipped to
     // avoid double-counting; Tools and Special Energy still apply.
-    abilityBonusBeforeWR = 0,
-    abilityReductionBeforeWR,
-    abilityReductionAfterWR,
-    abilityPrevention,
-    weaknessOverride = null,
+    abilityBonusBeforeWR: readBonusBeforeWR = 0,
+    abilityReductionBeforeWR: readReductionBeforeWR,
+    abilityReductionAfterWR: readReductionAfterWR,
+    abilityPrevention: readPrevention,
+    weaknessOverride: readWeaknessOverride = null,
   } = options;
   // Dragonite ex Not For You: the side it shields sees no Stadium (its attacker bonuses, its defender effects).
   const attackerStadium = stadiumAttackerShielded ? null : stadium;
   const defenderStadium = stadiumDefenderShielded ? null : stadium;
   const abilityReadsExternal =
-    abilityReductionBeforeWR !== undefined ||
-    abilityReductionAfterWR !== undefined ||
-    abilityPrevention !== undefined;
+    readReductionBeforeWR !== undefined ||
+    readReductionAfterWR !== undefined ||
+    readPrevention !== undefined ||
+    ignoreAbilities;
+  const abilityBonusBeforeWR = ignoreAbilities ? 0 : readBonusBeforeWR;
+  const abilityReductionBeforeWR = ignoreAbilities ? 0 : readReductionBeforeWR;
+  const abilityReductionAfterWR = ignoreAbilities ? 0 : readReductionAfterWR;
+  const abilityPrevention = ignoreAbilities ? undefined : readPrevention;
+  const weaknessOverride = ignoreAbilities ? null : readWeaknessOverride;
   const defenderEffects = ignoreDefenderEffects ? [] : defenderMarkers;
   const markerSum = (markers, pick) =>
     markers.reduce((sum, marker) => sum + (pick(marker) ? marker.amount || 0 : 0), 0);
@@ -272,7 +284,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       ? attacker.types.some((t) => String(t).toLowerCase() === resistanceType)
       : attacker.types.includes(defender.resistance.type);
     if (resisted) {
-      resistance = Math.abs(defender.resistance.value || 0);
+      // Necrozma-GX Prism Armor: "+10 Resistance" adds to the printed Resistance.
+      resistance = Math.abs(defender.resistance.value || 0) + (weaknessOverride?.resistanceBonus || 0);
     }
   }
   if (resistanceOverride?.reduce) {
@@ -280,7 +293,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   }
 
   // "Reduced by N" (Drake's Stadium) and "take N less damage" (Full Metal Lab) are separate wordings.
-  const stadiumReduction = stadiumCard
+  const stadiumReduction = stadiumCard && !ignoreStadiumProtection
     ? getStadiumTypeDamageReduction(stadiumCard, defender, { defenderIsActive }) +
       stadiumAttackDamageReductionFor(stadiumCard, defender, { attacker, attackerZoneCards, defenderZoneCards })
     : 0;
@@ -364,6 +377,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   let finalDamage = damageAfterReduction;
   const stadiumPrevents =
     !!stadiumCard &&
+    !ignoreStadiumProtection &&
     stadiumPreventsAttackDamage(stadiumCard, {
       defender,
       attacker,

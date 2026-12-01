@@ -61,6 +61,10 @@ function stadiumServerConditionMet(condition, player, opponent = null, draft = n
   return true;
 }
 
+function inPlayRootCount(player) {
+  return [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => !c.attachedTo).length;
+}
+
 // ── Sky Field (customhb-485): move 1 Energy card from 1 of your {C} Pokémon to another ──
 
 const TYPED_MOVE_EFFECT = 'typedEnergyMove';
@@ -324,8 +328,16 @@ export function executeStadium(draft, {
     };
   }
 
+  // Claude's Dimension Valley: a lone Pokémon in play cannot be moved, so the activation is not spent.
+  if (opt?.kind === 'lost-zone-move-draw' && inPlayRootCount(player) < 2) {
+    draft.pendingChoice = null;
+    return { pendingChoice: null, completed: true, turnEnds: false };
+  }
+
   if (opt) {
-    if (opt.kind === 'search-bench') {
+    if (opt.kind === 'lost-zone-move-draw') {
+      steps.push({ type: 'atkMoveOwnPokemonToLostZoneDraw' });
+    } else if (opt.kind === 'search-bench') {
       steps.push({
         type: 'searchDeck',
         what: opt.searchWhat || 'Basic Pokémon',

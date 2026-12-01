@@ -11,7 +11,7 @@
  */
 
 import { topPokemonCard } from './evolved-pokemon.mjs';
-import { isExCard, isGxCard, isTagTeamCard, isVCard, isVmaxCard } from './card-classify.mjs';
+import { isExCard, isGxCard, isRuleBoxPokemon, isTagTeamCard, isVCard, isVmaxCard } from './card-classify.mjs';
 import { attackerTypes, cardHasAbility, isEvolutionCard, TYPE_LETTER } from './tool-combat.mjs';
 
 /**
@@ -126,6 +126,7 @@ const FILTER_KINDS = {
   // "Pokémon-ex" of the EX era (Deoxys ex): normalized text cannot tell it from "Pokémon-EX".
   exEra: (card) => / ex$/.test(String(card?.name || '')),
   tagTeam: (card) => isTagTeamCard(card),
+  ruleBox: (card) => isRuleBoxPokemon(card),
   ability: (card) => cardHasAbility(card),
 };
 
@@ -157,6 +158,8 @@ const FILTER_PHRASES = [
   [/^pokémon-gx and pokémon-ex$/, () => ({ any: ['gx', 'EX'] })],
   [/^pokémon-ex$/, () => ({ any: ['EX'] })],
   [/^pokémon-ex-era$/, () => ({ any: ['exEra'] })],
+  // Zygarde-GX Verdict-GX (customhb): "attacks from Rule Box Pokémon".
+  [/^(?:rule box pokémon|pokémon with a rule box)$/, () => ({ any: ['ruleBox'] })],
   [/^tag team pokémon$/, () => ({ any: ['tagTeam'] })],
   [/^evolution pokémon$/, () => ({ any: ['evolution'] })],
   [/^stage 1 or stage 2 pokémon$/, () => ({ any: ['stage1', 'stage2'] })],
@@ -202,12 +205,18 @@ export function parseDamageImmunity(text) {
   const clauses = [
     ...lower.matchAll(/damage (?:isn't|is not) affected by ([^.]*)/g),
     ...lower.matchAll(/don't apply ([^.]*)/g),
+    // Dawn Wings / Dusk Mane Necrozma-GX (customhb): "This attack ignores all Abilities in play and Resistance."
+    ...lower.matchAll(/this attack ignores ([^.]*)/g),
   ].map((m) => m[1]);
-  if (clauses.length === 0) return null;
+  // Tyranitar-GX Beatdown GX (customhb): every protection of the Defending Pokémon is skipped.
+  const bypassAll = /this attack bypasses all forms of immunity and damage reduction/.test(lower);
+  if (clauses.length === 0 && !bypassAll) return null;
   const immunity = {
     ignoreWeakness: clauses.some((c) => /\bweakness\b/.test(c)),
-    ignoreResistance: clauses.some((c) => /\bresistance\b/.test(c)),
-    ignoreDefenderEffects: clauses.some((c) => /\beffects on\b/.test(c)),
+    ignoreResistance: bypassAll || clauses.some((c) => /\bresistance\b/.test(c)),
+    ignoreDefenderEffects: bypassAll || clauses.some((c) => /\beffects on\b/.test(c)),
+    ...(bypassAll ? { ignoreStadiumProtection: true } : {}),
+    ...(clauses.some((c) => /\babilities\b/.test(c)) ? { ignoreAbilities: true } : {}),
   };
   return Object.values(immunity).some(Boolean) ? immunity : null;
 }

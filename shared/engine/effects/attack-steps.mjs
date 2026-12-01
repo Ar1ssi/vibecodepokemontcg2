@@ -1465,6 +1465,44 @@ function attachFromZone(ctx) {
   });
 }
 
+// Tropius Fresh Harvest (customhb): "Look at the top N cards of your deck. For each {G} Energy you
+// find, heal 20 damage from your Active Pokémon. Shuffle your deck afterwards."
+function atkLookTopHealPerEnergy(ctx) {
+  const { player, step } = ctx;
+  const looked = player.zones.deck.slice(0, step.look);
+  ctx.events.push({ type: 'cardsLookedAt', playerId: player.playerId, count: looked.length });
+  const found = looked.filter((c) => energyMatches(c, { energyType: step.energyType })).length;
+  shuffleOwnDeck(player, ctx);
+  const active = activeOf(player);
+  if (found === 0 || !active) return null;
+  if (stadiumBlocksHealing(ctx.draft.stadium)) return skip(ctx, 'healing_blocked');
+  healPokemon(ctx, active, found * step.amount);
+  return null;
+}
+
+// Zygarde-GX Cell Connector (customhb): "Attach a {F} Energy card and a Pokémon Tool from your
+// discard pile to this Pokémon." The Energy half is an `atkAttach`; this is the Tool half. A
+// Pokémon holds one Tool, so a host that already has one takes none.
+function atkAttachToolFromDiscard(ctx) {
+  const { player } = ctx;
+  const host = attackerRef(ctx)?.card;
+  if (!host) return skip(ctx, 'no_target');
+  if (attachedCards(player, host.instanceId).some(isToolCard)) return skip(ctx, 'target_has_tool');
+  const tools = (player.zones.discard || []).filter(isToolCard);
+  if (tools.length === 0) return skip(ctx, 'no_tool');
+  const chosen = ctx.selection ? tools.find((c) => c.instanceId === ctx.selection[0]) : tools.length === 1 ? tools[0] : null;
+  if (chosen) {
+    attachTo(player, chosen, host, ctx.events);
+    return null;
+  }
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Choose a Pokémon Tool from your discard pile to attach to this Pokémon`,
+    options: tools,
+    min: 1,
+    max: 1,
+  });
+}
+
 // ── Bench placement / recovery ──────────────────────────────────────────────
 
 // Room on a Bench: benchLimitOfSide when the board is known, else the printed 5.
@@ -2169,13 +2207,37 @@ function moveToLostZone(ctx, owner, cards) {
   });
 }
 
+// Claude's Dimension Valley (customhb-195): the player may move 1 of their Pokémon and every card
+// attached to it to the Lost Zone, then draws as many cards as went there. A lone Pokémon stays; a
+// vacated Active Spot is filled from the Bench (`promotionPending`, as settleVacatedActive does).
+function atkMoveOwnPokemonToLostZoneDraw(ctx) {
+  const { player } = ctx;
+  const roots = rootsOf(player);
+  if (roots.length < 2) return skip(ctx, 'no_pokemon_to_move');
+  if (!ctx.selection) {
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Choose 1 of your Pokémon to put in the Lost Zone with all cards attached to it`,
+      options: roots,
+      min: 0,
+      max: 1,
+    });
+  }
+  const [chosen] = pickById(roots, ctx.selection);
+  if (!chosen) return skip(ctx, 'declined');
+  const cards = [chosen, ...attachedCards(player, chosen.instanceId)];
+  moveToLostZone(ctx, player, cards);
+  if (!(player.zones.active || []).some((c) => !c.attachedTo)) player.promotionPending = true;
+  drawCards(player, cards.length, ctx.events);
+  return null;
+}
+
 function atkLostZoneDeckTop(ctx) {
   const { step } = ctx;
-  const owner = step.side === 'opponent' ? ctx.opponent : ctx.player;
-  if (!owner) return skip(ctx, 'no_opponent');
-  const cards = owner.zones.deck.slice(0, step.count || 1);
-  if (cards.length === 0) return skip(ctx, 'empty_deck');
-  moveToLostZone(ctx, owner, cards);
+  const owners = (step.side === 'each' ? [ctx.player, ctx.opponent] : [step.side === 'opponent' ? ctx.opponent : ctx.player]).filter(Boolean);
+  if (owners.length === 0) return skip(ctx, 'no_opponent');
+  const moved = owners.filter((owner) => owner.zones.deck.length > 0);
+  if (moved.length === 0) return skip(ctx, 'empty_deck');
+  for (const owner of moved) moveToLostZone(ctx, owner, owner.zones.deck.slice(0, step.count || 1));
   return null;
 }
 
@@ -5122,6 +5184,9 @@ function atkJokeNoOp() {
 
 export const ATTACK_STEP_HANDLERS = {
   atkJokeNoOp,
+  atkLookTopHealPerEnergy,
+  atkMoveOwnPokemonToLostZoneDraw,
+  atkAttachToolFromDiscard: optional(atkAttachToolFromDiscard, () => 'Attach a Pokémon Tool from your discard pile to this Pokémon'),
   atkSearchDeckFallback,
   atkSwitchSelf: optional(atkSwitchSelf, () => 'Switch this Pokémon with 1 of your Benched Pokémon'),
   atkGust: optional(atkGust, () => "Switch out your opponent's Active Pokémon"),

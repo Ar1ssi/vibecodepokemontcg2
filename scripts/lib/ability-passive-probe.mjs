@@ -18,6 +18,7 @@ import {
   abilityHandDiscardProtector,
   abilityWeaknessOverride,
   abilityLostZoneKnockouts,
+  abilityTrainersToLostZone,
   abilityBenchShield,
   stadiumEffectsPrevented,
   abilityHpBonus,
@@ -301,6 +302,8 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`damageBonusLowHp:${card.name}`, () => abilityDamageBonus({ ...card, damage: Math.max(0, (card.hp || 0) - 10) }, p2Active, ctx));
       // Tyranitar GX Lost Out: the holder's Knock Outs go to the Lost Zone.
       ask(`lostZoneKnockouts:${card.name}`, () => abilityLostZoneKnockouts(card, ctx));
+      // Tyranitar GX Lost Out (customhb): played Trainers go to the Lost Zone.
+      ask(`trainersToLostZone:${card.name}`, () => abilityTrainersToLostZone(card, ctx));
       // Aggron Iron Armor: "your Benched Pokémon take no damage" (attack-damage.mjs bench shield).
       ask(`benchShield:${card.name}`, () => abilityBenchShield(card, ctx));
       ask(`damageReduction:${card.name}`, () => abilityDamageReduction(card, p2Active, ctx));

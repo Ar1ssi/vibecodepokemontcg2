@@ -149,6 +149,16 @@ const REWRITES = [
     /\b((?:your opponent's active pok[ée]mon|the defending pok[ée]mon|they)) can't (attack|retreat) until the start of your next turn\b/gi,
     "$1 can't $2 during your opponent's next turn",
   ],
+  // Alolan Ninetales-GX Moonblast (customhb): "Your opponent's Active Pokémon does 30 less damage
+  // during their next turn." is the printed "During your opponent's next turn, your opponent's
+  // Active Pokémon's attacks do 30 less damage."
+  [
+    /\b(?:your opponent's active pok[ée]mon|the defending pok[ée]mon) does (\d+) less damage during their next turn\b/gi,
+    "during your opponent's next turn, your opponent's Active Pokémon's attacks do $1 less damage",
+  ],
+  // Tropius Fresh Harvest (customhb): "search the top 5 cards of your deck" is the printed "look at
+  // the top 5 cards of your deck"; no printed card searches a deck's top cards.
+  [/\bsearch the top (\d+) cards of your deck\b/gi, 'look at the top $1 cards of your deck'],
   [/\b(\d+)hp\b/gi, '$1 HP'],
   [/\bpokemon\b/g, 'pokémon'],
   [/\bPokemon\b/g, 'Pokémon'],
