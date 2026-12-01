@@ -612,6 +612,7 @@ function abilityCostIgnores(state, playerId, active) {
     isActive: holderRef?.zoneId !== 'bench',
     opponentHandCount: (opponent?.zones?.hand || []).length,
     ownLostZoneCount: (player?.zones?.lostZone || []).length,
+    ownDiscard: player?.zones?.discard || [],
   });
 }
 
