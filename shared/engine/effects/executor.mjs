@@ -30,7 +30,7 @@ import {
   healLocked, addAttackMarker, markerFromTurn, markerUntilTurn,
 } from '../rules/attack-markers.mjs';
 import { healBlockedByAbility, benchLimitOfSide, sideContextFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
-import { classifyEnergyEffect, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
+import { classifyEnergyEffect, energyMatchesSearchWhat, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import {
   isSingleStrikeCard,
   isEvolutionCard,
@@ -215,11 +215,11 @@ function pickAlternativeBranch(deck, selection, alternatives) {
 }
 
 // X-Boot "a Basic {P} Energy card, a Basic {M} Energy card, or 1 of each": the listed type a
-// Basic Energy card counts as, or null.
+// Basic Energy card counts as, or null. A deck-loaded Energy card often has no `types`, only
+// its name ("Basic Metal Energy"), so the type is matched the way deck searches match it.
 function oneEachTypeOf(card, types) {
   if (!matchesSearch(card, 'Basic Energy')) return null;
-  const own = (card?.types || []).map((t) => String(t).toLowerCase());
-  return types.find((type) => own.includes(type.toLowerCase())) ?? null;
+  return types.find((type) => energyMatchesSearchWhat(card, `Basic ${type} Energy`)) ?? null;
 }
 
 // Keeps the first pick of each listed type.
