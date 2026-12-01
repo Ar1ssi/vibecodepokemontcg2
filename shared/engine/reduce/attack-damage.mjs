@@ -111,7 +111,11 @@ export function damageBenchedPokemon(
     const strikerZone = (draft.players[attackerPlayerId]?.zones?.active || []);
     const stadiumCut = ownAttack
       ? 0
-      : stadiumAttackDamageReductionFor(benchStadium, benchView, { attacker: striker, attackerZoneCards: strikerZone });
+      : stadiumAttackDamageReductionFor(benchStadium, benchView, {
+          attacker: striker,
+          attackerZoneCards: strikerZone,
+          defenderZoneCards: draft.players[victimPlayerId]?.zones?.bench || [],
+        });
     if (stadiumCut > 0) {
       dealt = Math.max(0, dealt - stadiumCut);
       if (dealt === 0) {

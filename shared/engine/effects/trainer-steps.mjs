@@ -11,6 +11,7 @@ import { shuffleInPlace } from '../rng.mjs';
 import { formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { isAttachedAsTool, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { isGxCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } from '../rules/card-classify.mjs';
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { becomeFossilPokemon } from '../rules/fossil.mjs';
@@ -2616,7 +2617,9 @@ function shuffleDiscardIntoDeck(ctx) {
   let moved = 0;
   for (const side of sides) {
     const discard = side.zones.discard || [];
-    const cards = ctx.step.what === 'Pokémon' ? discard.filter(isPokemon) : [...discard];
+    const cards = (ctx.step.what === 'Pokémon' ? discard.filter(isPokemon) : [...discard]).filter((c) =>
+      canLeaveDiscardTo(c, 'deck')
+    );
     if (cards.length === 0) continue;
     for (const card of cards) {
       removeFromZones(side, card);
@@ -4837,7 +4840,10 @@ export const FROM_DISCARD_OPTION = -202;
 // The deck mode is always legal (a search may fail to find); the discard mode needs a match.
 function searchOrRecover(ctx) {
   const { player, step } = ctx;
-  const matching = (zone) => (player.zones[zone] || []).filter((c) => matchesSearch(c, step.what));
+  const matching = (zone) =>
+    (player.zones[zone] || []).filter(
+      (c) => matchesSearch(c, step.what) && (zone !== 'discard' || canLeaveDiscardTo(c, 'hand'))
+    );
   const toHand = (card, from) => {
     removeFromZones(player, card);
     player.zones.hand.push(card);
@@ -4911,7 +4917,7 @@ function eachPlayerRecoverPokemon(ctx) {
   }
   for (; turn < order.length; turn++) {
     const owner = order[turn];
-    const candidates = (owner.zones.discard || []).filter(isPokemon);
+    const candidates = (owner.zones.discard || []).filter((c) => isPokemon(c) && canLeaveDiscardTo(c, 'hand'));
     if (candidates.length === 0) continue;
     return ctx.ask({
       player: owner.playerId,
