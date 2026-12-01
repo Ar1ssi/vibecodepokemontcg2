@@ -8,6 +8,8 @@ import {
   flatLayout,
   halfFromViewport,
   slotIndexAt,
+  withBenchCapacity,
+  benchGridGeometry,
 } from '../board-layout.mjs';
 
 const close = (actual, expected, message, tolerance = 0.5) =>
@@ -157,4 +159,64 @@ test('stadium vh resolve against an explicit viewport', () => {
   // 43.28vh of 1200 = 519.36, minus the 86.4 hand strip; height 13.44vh = 161.28.
   close(layout.stadium.y, 432.96, 'stadium y');
   close(layout.stadium.h, 161.28, 'stadium h');
+});
+
+// Eternal Zone / Sky Field: more than five Benched Pokémon lay out as 2 rows of 4 in the same area.
+test('withBenchCapacity (sim, no free room): a side above five gets a 4x2 grid inside its Bench area', () => {
+  const base = flatLayout(getMatLayout('sim'), HALF);
+  const grid = withBenchCapacity(base, { self: 8, opp: 5 });
+  assert.equal(grid.opp, base.opp, 'a five-slot side is untouched');
+  assert.equal(grid.self.bench.length, 8);
+  const area = (rects) => ({
+    x0: Math.min(...rects.map((r) => r.x)),
+    x1: Math.max(...rects.map((r) => r.x + r.w)),
+    y0: Math.min(...rects.map((r) => r.y)),
+    y1: Math.max(...rects.map((r) => r.y + r.h)),
+  });
+  const before = area(base.self.bench);
+  const after = area(grid.self.bench);
+  for (const key of ['x0', 'x1', 'y0', 'y1']) assert.ok(Math.abs(before[key] - after[key]) < 1e-6, key);
+  // Two rows of four, the row nearer the Active Spot first.
+  const rows = [...new Set(grid.self.bench.map((r) => r.y))];
+  assert.equal(rows.length, 2);
+  const activeCentre = base.self.active.y + base.self.active.h / 2;
+  const [first, second] = [grid.self.bench[0].y, grid.self.bench[4].y];
+  assert.ok(Math.abs(first - activeCentre) < Math.abs(second - activeCentre), 'first row is nearer the Active');
+  // Cards shrink to a cell; slot 9+ still continues the last row.
+  assert.ok(grid.self.cardBox.bench.h <= grid.self.bench[0].h + 1e-6);
+  assert.ok(grid.self.cardBox.bench.w <= grid.self.bench[0].w + 1e-6);
+  assert.ok(grid.self.cardBox.bench.h < base.self.cardBox.bench.h);
+  assert.equal(grid.self.cardBox.active, base.self.cardBox.active);
+});
+
+test('withBenchCapacity: no capacities, or five, leaves the layout as it is', () => {
+  const base = flatLayout(getMatLayout('sim'), HALF);
+  assert.equal(withBenchCapacity(base), base);
+  assert.equal(withBenchCapacity(base, { self: 5, opp: null }), base);
+  assert.equal(withBenchCapacity(null), null);
+});
+
+// The no-mat board (edge-to-edge): free room toward the Active Spot, up to the Trainer board.
+test('benchGridGeometry grows the Bench toward the Active Spot, short of the zones in its columns', () => {
+  const base = flatLayout(getMatLayout('edge-to-edge'), HALF);
+  const seat = base.self;
+  const grid = benchGridGeometry(seat);
+  const bench = {
+    y0: Math.min(...seat.bench.map((r) => r.y)),
+    y1: Math.max(...seat.bench.map((r) => r.y + r.h)),
+  };
+  const nearActive = grid.nearFirst ? grid.area.y : grid.area.y + grid.area.h;
+  assert.ok(grid.area.h > bench.y1 - bench.y0, 'the grid grew');
+  assert.ok(grid.area.h <= 2 * (bench.y1 - bench.y0) + 1e-6, 'at most doubled');
+  for (const id of ['active', 'board']) {
+    const r = seat[id];
+    const overlaps = r.x < grid.area.x + grid.area.w && r.x + r.w > grid.area.x;
+    if (!overlaps) continue;
+    const clear = grid.nearFirst ? nearActive >= r.y + r.h : nearActive <= r.y;
+    assert.ok(clear, `${id} stays clear of the grid`);
+  }
+  // Bigger cards than splitting the five-slot area in two.
+  assert.ok(grid.card.h > ((bench.y1 - bench.y0) / 2) * 1.2);
+  const flipped = withBenchCapacity(base, { self: 8, opp: 8 });
+  assert.equal(flipped.opp.bench.length, 8);
 });
