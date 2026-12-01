@@ -542,6 +542,20 @@ function withIfYouDoHalves(lower, parsed) {
     for (const step of steps) step.cost = true;
   };
 
+  // Chandelure Haunting Trade (customhb-1170, from swsh11-026): this Pokémon and everything attached
+  // goes to the Lost Zone as the cost, then one Energy of the opponent's follows it. The keyword
+  // branches read "attached to 1 of your opponent's Pokémon" as moving Energy between your own.
+  if (
+    new RegExp(
+      `you may move ${SELF} and all attached cards (?:in|into) the lost zone\\. if you do, move an energy attached to (?:1|one) of your opponent's pok[eé]mon (?:in|into) the lost zone`
+    ).test(lower)
+  ) {
+    return [
+      { type: 'selfLeavesAbility', to: 'lostZone', withAttached: true, cost: true, guidance: 'Put this Pokémon and all attached cards in the Lost Zone (cost).' },
+      { type: 'sendEnergyToLostZone', energy: 'Energy', guidance: "Put an Energy attached to 1 of your opponent's Pokémon in the Lost Zone." },
+    ];
+  }
+
   // Misty's Psyduck Flustered Leap: bottom card of the deck, then this Pokémon onto the deck.
   if (new RegExp(`discard the bottom card of your deck\\. if you do, discard all cards from ${SELF} and put ${SELF} on top of your deck`).test(lower)) {
     return [{ type: 'selfLeavesAbility', to: 'deckTop', payDeckBottom: true, guidance: 'Once during your turn: discard the bottom card of your deck, then put this Pokémon on top of your deck.' }];

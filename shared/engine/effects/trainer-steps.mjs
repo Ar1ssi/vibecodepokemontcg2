@@ -4095,7 +4095,8 @@ function promoteAfterActiveLeaves(ctx, fallbackName = 'Ability') {
  * D4). `to`: 'knockOut' (Cofagrigus Six Feet Under, Milotic Energy Grace, Electrode-GX Extra
  * Energy Bomb — the reducer's KO flow gives Prizes), 'discard' (Unown Farewell Letter),
  * 'lostZone' (Banette Puppet Offering, Tapu Koko Prism Star), 'deckTop' (Misty's Psyduck
- * Flustered Leap). The Pokémon cards of the stack move; other attached cards are discarded.
+ * Flustered Leap). The Pokémon cards of the stack move; other attached cards are discarded
+ * unless `withAttached` (Chandelure Haunting Trade) sends them to the Lost Zone too.
  * `payDeckBottom`: first discard the bottom card of the deck, an unpayable cost when empty.
  */
 function selfLeavesAbility(ctx) {
@@ -4126,7 +4127,9 @@ function selfLeavesAbility(ctx) {
   for (const card of [root, ...attachedCards(player, root.instanceId)]) {
     removeFromZones(player, card);
     resetLeftPlay(card);
-    if (!isPokemon(card) || step.to === 'discard') discardCardToPlayerZone(player, card);
+    // `withAttached` (Chandelure Haunting Trade): the attached cards follow the Pokémon to the Lost Zone.
+    const keepsWithPokemon = isPokemon(card) || (step.withAttached && step.to === 'lostZone');
+    if (!keepsWithPokemon || step.to === 'discard') discardCardToPlayerZone(player, card);
     else if (step.to === 'lostZone') pushToLostZone(player, card);
     else player.zones.deck.unshift(card);
   }
@@ -6469,6 +6472,17 @@ function turnKoPrizeBonus(ctx) {
   return null;
 }
 
+// Team Galactic Grunts: "For the rest of this turn, any Pokémon that are Knocked Out are moved to the
+// Lost Zone along with all cards attached to them." reduce/knockout.mjs reads the flag on either
+// player (it covers both sides' Pokémon); reduce/turn.mjs clears it when the turn passes.
+function turnKoLostZone(ctx) {
+  const { player } = ctx;
+  if (!player.flags) player.flags = {};
+  player.flags.koLostZoneTurn = true;
+  ctx.events.push({ type: 'koLostZoneSet', playerId: player.playerId });
+  return null;
+}
+
 // Koga gym2-19: the reducer applies the condition after this turn's attack damages the Defending
 // Pokémon (flags are cleared when the turn passes).
 function turnAttackRider(ctx) {
@@ -6735,6 +6749,7 @@ export const EXTRA_STEP_HANDLERS = {
   shieldOwnPokemon,
   poisonedCannotRetreat,
   turnKoPrizeBonus,
+  turnKoLostZone,
   turnAttackRider,
   freeEvolve,
   energyAttachPlan,

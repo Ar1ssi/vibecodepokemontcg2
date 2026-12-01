@@ -47,7 +47,18 @@ import { executeTrainer } from '../effects/trainer.mjs';
 const draftRngs = new WeakMap();
 export const bindDraftRng = (draft, rng) => draftRngs.set(draft, rng);
 
-const TOOL_KO_TARGET_KINDS = { holder: 'holder', bench: 'bench', hand: 'hand' };
+/**
+ * A Knock Out whose whole stack goes to the Lost Zone: the attack's own rider (Tyranitar GX Lost
+ * Out) or Team Galactic Grunts' turn flag, which names every Pokémon on either side.
+ */
+function isLostZoneKnockout(draft, victimPlayerId) {
+  return (
+    draft.__attackLostZoneKnockouts === victimPlayerId ||
+    Object.values(draft.players || {}).some((p) => p.flags?.koLostZoneTurn)
+  );
+}
+
+const TOOL_KO_TARGET_KINDS ={ holder: 'holder', bench: 'bench', hand: 'hand' };
 
 /**
  * A victim-side Tool Energy move with a real choice (Exp. Share, Wishful Baton): which Energy
@@ -59,7 +70,7 @@ function queueToolKoEnergyChoice(draft, { spec, eff, victim, victimPlayerId, poo
   const targetKind = TOOL_KO_TARGET_KINDS[spec.to];
   if (spec.from !== 'victim' || !targetKind || count === 0) return false;
   // A Lost Zone Knock Out never puts the Energy in the discard pile to move it from.
-  if (draft.__attackLostZoneKnockouts === victimPlayerId) return false;
+  if (isLostZoneKnockout(draft, victimPlayerId)) return false;
   if (targetKind === 'holder' && (!eff.holder || eff.holder.instanceId === victim.instanceId)) return false;
   const energyChoice = pool.length > count && new Set(pool.map((c) => c.name)).size > 1;
   const player = draft.players[victimPlayerId];
@@ -498,7 +509,7 @@ export function handleKnockout(
     isStadiumLostCity(draft.stadium?.card || draft.stadium) || opponentActiveLostZonesKnockouts(draft, victimPlayerId);
   const lostCityCard = (c) =>
     c.instanceId === victim.instanceId || (isPokemon(c) && !isAttachedAsEnergy(c) && !isAttachedAsTool(c));
-  const attackLostZone = draft.__attackLostZoneKnockouts === victimPlayerId;
+  const attackLostZone = isLostZoneKnockout(draft, victimPlayerId);
 
   // Ability energy-move-on-KO: record the victim's Energy an Ability may move
   // before the stack below is discarded (target chosen/executed at the tail).

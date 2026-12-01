@@ -24,7 +24,7 @@ const STEP_UPGRADES = {
   discardCost: new Set(['optionalDiscardCost']),
   // I224: WotC attach-Trainers (PlusPower, Defender, …) were passive-only before they attached.
   // Acerola's Mischief, Roxie's Performance and Briar were passive-only before their windows ran.
-  passive: new Set(['attachLegacyTrainer', 'shieldOwnPokemon', 'poisonedCannotRetreat', 'turnKoPrizeBonus']),
+  passive: new Set(['attachLegacyTrainer', 'shieldOwnPokemon', 'poisonedCannotRetreat', 'turnKoPrizeBonus', 'turnKoLostZone']),
 };
 
 const PICK_STEPS = new Set(['searchDeck', 'recursion', 'shuffleFromDiscard']);

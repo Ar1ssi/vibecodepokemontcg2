@@ -952,6 +952,11 @@ const TEMPLATES = [
       ...energyFilter(m[2], s),
     }),
   ],
+  // Arceus Power Blast (customhb-1167): "Put a Special Energy attached to this card into the Lost Zone."
+  [
+    /^put (an?|\d+) special energy(?: cards?)? attached to this pokémon in the lost zone$/,
+    (m) => ({ type: 'atkLostZoneEnergy', from: 'self', count: countOf(m[1]), special: true }),
+  ],
   [
     /^(?:put all energy(?: cards)? attached to this pokémon in the lost zone|remove all energy cards attached to this pokémon and put them in the lost zone)$/,
     () => ({ type: 'atkLostZoneEnergy', from: 'self', all: true }),
