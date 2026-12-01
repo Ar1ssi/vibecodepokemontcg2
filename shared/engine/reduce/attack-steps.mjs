@@ -17,8 +17,11 @@ import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock } from '../rules/attack-effects.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
-import { benchLimitFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
-import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng } from './shared.mjs';
+import { benchLimitFor, pokemonBarredFromPlay, isAbilitySuppressed } from '../rules/ability-combat.mjs';
+import { cardAbilityText } from '../rules/ability-executors.mjs';
+import { resolveAbilitySteps } from '../effects/ability.mjs';
+import { isExecutableStepType } from '../effects/executor.mjs';
+import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng, abilitySideContext, rootsIn } from './shared.mjs';
 import { attackViewFor } from './attack.mjs';
 import { resolveDamageCounterKnockouts } from './knockout.mjs';
 import { applyAttackTargets } from './attack-damage.mjs';
@@ -485,15 +488,28 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       const tools = attachedToolCards(draft, playerId, attacker);
       if (tools.length === 0) return null;
       return {
-        prompt: `${attack.name}: choose a Pokémon Tool to discard from this Pokémon for ${bonus} more damage (pick none to decline).`,
+        prompt: clause.mandatory
+          ? `${attack.name}: choose a Pokémon Tool to discard from this Pokémon.`
+          : `${attack.name}: choose a Pokémon Tool to discard from this Pokémon for ${bonus} more damage (pick none to decline).`,
         options: tools.map((c) => ({ instanceId: c.instanceId, name: c.name, type: 'card' })),
-        min: 0,
+        min: clause.mandatory ? 1 : 0,
         max: 1,
         allowedIds: tools.map((c) => c.instanceId),
       };
     }
     case 'shuffleEnergy':
       return energy.length > 0 ? yesNo('shuffle all Energy attached to this Pokémon into your deck') : null;
+    case 'discardOppSpecialEnergy': {
+      const specials = opponentActiveSpecialEnergy(draft, playerId);
+      if (specials.length === 0) return null;
+      return {
+        prompt: `${attack.name}: choose a Special Energy to discard from your opponent's Active Pokémon.`,
+        options: energyCardOptions(specials),
+        min: 1,
+        max: 1,
+        allowedIds: specials.map((c) => c.instanceId),
+      };
+    }
     case 'discardOwnTools': {
       const tools = ownToolCards(draft, playerId);
       if (tools.length === 0) return null;
@@ -529,6 +545,10 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
     }
     case 'showHand':
       return yesNo('show your hand to your opponent');
+    case 'mill':
+      return (draft.players[playerId]?.zones?.deck || []).length > 0
+        ? yesNo(`discard the top ${cost.count === 1 ? 'card' : `${cost.count} cards`} of your deck`)
+        : null;
     case 'drawback':
       return yesNo(`do ${bonus} more damage (${cost.text.replace(/\.$/, '')})`);
     case 'selfCounters':
@@ -576,6 +596,15 @@ function costEnergyCards(draft, { playerId, attacker, cost }) {
   );
   if (types.length === 0) return cards;
   return cards.filter((c) => types.some((type) => matchesSearch(c, `${type} Energy`)));
+}
+
+/** Special Energy attached to the opponent's Active Pokémon (Super Chomp's cost). */
+function opponentActiveSpecialEnergy(draft, playerId) {
+  const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+  const active = draft.players[oppId]?.zones?.active || [];
+  const root = active.find((c) => !c.attachedTo);
+  if (!root) return [];
+  return active.filter((c) => c.attachedTo === root.instanceId && isEnergy(c) && !isBasicEnergy(c));
 }
 
 /** Every Pokémon Tool attached to the player's Pokémon (Pumpkin Bomb). */
@@ -678,7 +707,29 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       const ids = picked.slice(0, 1);
       if (ids.length === 0) return declined;
       const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-tool-discard', events });
+      if (n > 0 && cost.then) {
+        const steps = parseAttackSteps(cost.then).after;
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        if (steps.length > 0) runAttackSteps(draft, { steps, attackerId: attacker?.instanceId, playerId, oppId, activeRng, events });
+      }
       return { paid: n > 0, count: n };
+    }
+    case 'discardOppSpecialEnergy': {
+      const chosen = opponentActiveSpecialEnergy(draft, playerId).find((c) => c.instanceId === picked[0]);
+      if (!chosen) return declined;
+      const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+      runAttackSteps(draft, {
+        steps: [{ type: 'atkDiscardOppEnergy', scope: 'active', count: 1, special: true }],
+        selection: [chosen.instanceId],
+        attackerId: attacker?.instanceId,
+        playerId,
+        oppId,
+        activeRng,
+        events,
+      });
+      // A replaced discard (the Energy stays attached) or an effect-shielded one pays nothing.
+      const paid = findCard(draft, chosen.instanceId)?.card?.attachedTo == null;
+      return { paid, count: paid ? 1 : 0 };
     }
     case 'discardBench': {
       const player = draft.players[playerId];
@@ -730,6 +781,20 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       if (!yes || !draft.stadium) return declined;
       discardCurrentStadium(draft, events, playerId);
       return { paid: true, count: 1 };
+    case 'mill': {
+      if (!yes) return declined;
+      const player = draft.players[playerId];
+      const cards = (player?.zones?.deck || []).splice(0, cost.count);
+      if (cards.length === 0) return declined;
+      for (const card of cards) discardCardToPlayerZone(player, card);
+      events.push({
+        type: 'cardsDiscarded',
+        playerId,
+        reason: 'attack-mill',
+        cards: cards.map((c) => ({ instanceId: c.instanceId, name: c.name })),
+      });
+      return { paid: true, count: cards.length };
+    }
     case 'showHand': {
       if (!yes) return declined;
       const hand = draft.players[playerId]?.zones?.hand || [];
@@ -897,6 +962,44 @@ export function planAttackSteps(attack, attacker, { coin, headsCount, flips = []
     // the steps own even when the coin dropped it.
     printed: new Set([...parsed.before, ...parsed.after].map((step) => step.type)),
   };
+}
+
+const AFTER_YOU_ATTACK = /^after (you attack|this pokémon attacks), (.+)$/;
+
+/**
+ * The executable steps of an "After you attack, …" / "After this Pokémon attacks, …" Ability text,
+ * as `{ steps, ownOnly }` (`ownOnly`: only when the holder is the attacker); no steps for any other wording.
+ */
+export function afterYouAttackStepsOf(text, selfName = '') {
+  const m = AFTER_YOU_ATTACK.exec(String(text || '').toLowerCase().replace(/[‘’]/g, "'").trim());
+  if (!m) return { steps: [], ownOnly: false };
+  const clause = m[2];
+  const steps = [
+    ...resolveAbilitySteps(clause, { selfName }).steps.filter((step) => isExecutableStepType(step.type)),
+    ...parseAttackSteps(clause, { selfName }).after,
+  ];
+  return { steps, ownOnly: m[1] === 'this pokémon attacks' };
+}
+
+/**
+ * Metagross GX Geotech System (customhb-763, set.json record): "After you attack, search your deck
+ * for a card and put it into your hand." Greninja ex Grapple (customhb-498): "After this Pokémon
+ * attacks, your opponent's Active Pokémon can't retreat." Each live holder on the attacker's side
+ * (for Grapple, the attacker itself) contributes the steps of the clause after the comma, run once
+ * the attack's own steps are done.
+ */
+export function afterYouAttackAbilitySteps(draft, playerId, attackerId = null) {
+  const player = draft.players?.[playerId];
+  if (!player || isGameConcluded(draft)) return [];
+  const ctx = abilitySideContext(draft, playerId);
+  const steps = [];
+  for (const root of rootsIn([...(player.zones.active || []), ...(player.zones.bench || [])])) {
+    const view = inPlayView(draft, root) || root;
+    const { steps: holderSteps, ownOnly } = afterYouAttackStepsOf(cardAbilityText(view), view.name);
+    if (holderSteps.length === 0 || (ownOnly && root.instanceId !== attackerId) || isAbilitySuppressed(view, ctx)) continue;
+    steps.push(...holderSteps.map((step) => ({ ...step, attackName: view.name })));
+  }
+  return steps;
 }
 
 /**

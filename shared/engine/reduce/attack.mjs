@@ -16,7 +16,7 @@ import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { parseGrantedAttacks, toolGrantsAttackTo } from '../rules/tool-attacks.mjs';
 import { attachedTools, isTeraCard } from '../rules/tool-combat.mjs';
 import {
-  isAbilitySuppressed, abilityAttackFlipGate, abilityVictoryStar,
+  isAbilitySuppressed, abilityAttackFlipGate, abilityVictoryStar, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import { replaceSelfName, symbolizeTypeWords } from '../rules/attack-text.mjs';
@@ -552,7 +552,7 @@ function grantedAttacksFor(state, card) {
     }
   }
 
-  if (!isStadiumToolNegation(state.stadium?.card || state.stadium)) {
+  if (!isStadiumToolNegation(stadiumFor(state, ref.playerId)?.card || stadiumFor(state, ref.playerId))) {
     for (const tool of attachedTools(card, zone)) {
       const grant = parseAttackGrant(cardText(tool));
       if (grant?.recipients === 'host') out.push(...priorAttacks(tool.name));
@@ -1091,7 +1091,7 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
 
   // Memory Berry (Aquapolis 128, Crystal Guardians 80): "discard this card at the end of any
   // turn the Pokémon attacks" — the end-of-turn Tool sweep discards it (design 049).
-  if (attacker && !isStadiumToolNegation(draft.stadium?.card || draft.stadium)) {
+  if (attacker && !isStadiumToolNegation(stadiumFor(draft, playerId)?.card || stadiumFor(draft, playerId))) {
     for (const tool of attachedTools(attacker, attackerZone)) {
       if (parseAttackGrant(cardText(tool))?.discardAfterAttack) tool.discardAtEndOfTurn = true;
     }

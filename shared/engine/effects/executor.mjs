@@ -20,6 +20,7 @@ import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
 import { addCondition, clearConditions, cureConditions, hasAnyCondition } from '../rules/special-conditions.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { isExCard, isGxCard, isVCard } from '../rules/card-classify.mjs';
 import { cardEffectiveHp, inPlayView } from '../reduce/shared.mjs';
 import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
@@ -1180,7 +1181,11 @@ export function executeSteps(draft, {
         const typedInPlay = step.perOwnType
           ? sideCards.filter((c) => !c.attachedTo && isPokemon(c) && pokemonHasType(topPokemonCard(sideCards, c) || c, step.perOwnType)).length
           : 1;
-        const count = (step.count || 1) * typedInPlay;
+        // Psychic's Third Eye: the Lost Zone's growth since this player's turn began.
+        const lostZoned = step.perLostZonedThisTurn
+          ? Math.max(0, (player.zones.lostZone || []).length - (player.flags?.lostZoneAtTurnStart ?? 0))
+          : 1;
+        const count = (step.count || 1) * typedInPlay * lostZoned;
         // "Each player draws N cards" (Togetic Shared Peace): the user first, then the opponent.
         for (const drawer of step.eachPlayer ? [player, opponent] : [player]) {
           if (!drawer || isDrawLocked(drawer)) continue;
@@ -1722,7 +1727,9 @@ export function executeSteps(draft, {
         const count = categories.reduce((sum, c) => sum + (c.count || 1), 0);
         // "Pokémon that have “Hisuian” in their names" (Professor Laventon).
         const nameFilter = step.nameFilter ? String(step.nameFilter).toLowerCase() : '';
-        const nameMatches = (c) => !nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter);
+        const destination = isShuffle ? 'deck' : 'hand';
+        const nameMatches = (c) =>
+          canLeaveDiscardTo(c, destination) && (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter));
 
         if (stepSelection) {
           const destZone = isShuffle ? player.zones.deck : player.zones.hand;

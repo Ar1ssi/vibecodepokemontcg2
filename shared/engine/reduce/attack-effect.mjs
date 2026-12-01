@@ -50,9 +50,9 @@ import { hasSpecialEnergyEffectShield, isSpecialEnergyCard } from '../rules/spec
 import { resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import { runSpecialEnergyTriggers, resolveAttackEnergyDiscard } from '../effects/special-energy.mjs';
 import { stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
-import { addCondition, hasCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
+import { addCondition, hasCondition, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock, parseAttackEnergyDiscard } from '../rules/attack-effects.mjs';
-import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupCounters } from '../rules/attack-status.mjs';
+import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupCounters, burnCheckupCounters } from '../rules/attack-status.mjs';
 import {
   benchTargets, discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp,
   conditionsUpdatedEvent, isGameConcluded, abilitySideContext, shuffleDeckWithRng, rootsIn,
@@ -72,7 +72,7 @@ import {
   buildAttackSearchChoice, discardScalingGroups, discardGroupToken, discardScalingEnergy,
   revealDeckTopForAttack, millFilterMatches, millDecksForAttack, raiseSpreadAttachChoice,
   attachMilledCards, attachedEnergyCardsFor, optionalCostOffer, returnAttackerToHand,
-  HEAL_STEP_TYPES, planAttackSteps, runAttackSteps,
+  HEAL_STEP_TYPES, planAttackSteps, runAttackSteps, afterYouAttackAbilitySteps,
 } from './attack-steps.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { resolveCheckup, advanceTurn } from './turn.mjs';
@@ -990,7 +990,14 @@ export function resolveAttackEffectPhase(draft, ctx) {
         if (dmgDealt > 0) {
           // "If this Pokémon was damaged by an attack during your opponent's last turn, this
           // attack does that much more damage" (Conkeldurr V / Mega Heracross ex Counter).
-          defender.attackDamageTaken = { turn: Number(draft.turn?.number) || 1, amount: dmgDealt };
+          // Heatran GX Flash Fire reads the Energy types the attacker had when it hit.
+          defender.attackDamageTaken = {
+            turn: Number(draft.turn?.number) || 1,
+            amount: dmgDealt,
+            attackerEnergyTypes: attackerZoneCards
+              .filter((c) => c.attachedTo === attacker.instanceId && isEnergy(c))
+              .map((c) => resolveAttachedEnergyType(c).toLowerCase()),
+          };
           // Special-energy reactions to being damaged (Spiky/Horror/Dangerous
           // Energy, Lucky Energy). Resolved before the KO sweep so an energy on
           // a Pokémon that is Knocked Out still fires ("even if Knocked Out").
@@ -1407,6 +1414,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
             if (markersBlockCondition(defMarkers, cond)) continue;
             addCondition(defRef.card, cond);
             if (cond === 'Poisoned') setPoisonCounters(defRef.card, poisonCheckupCounters(attack.text));
+            if (cond === 'Burned') setBurnCounters(defRef.card, burnCheckupCounters(attack.text));
             events.push(conditionsUpdatedEvent(defRef.card, cond));
           }
         }
@@ -1676,7 +1684,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // discardHandThenDraw step's (Raging Bolt ex Burst Roar); a printed draw sentence is the
       // atkDraw step's, which keeps its coin gate ("If heads, draw a card"); a draw paid for by a
       // discard is atkDiscardSelfEnergyDraw's (Creation).
-      const stepDraws = ['discardHandThenDraw', 'atkDraw', 'atkDiscardSelfEnergyDraw'];
+      const stepDraws = ['discardHandThenDraw', 'atkDraw', 'atkDrawPerBench', 'atkDrawPerInPlay', 'atkDiscardSelfEnergyDraw'];
       const drawN = stepDraws.some((type) => attackSteps.printed.has(type)) ? 0 : drawCount(attack);
       if (drawN > 0 && !isDrawLocked(attackerPlayer)) {
         const deck = attackerPlayer?.zones?.deck || [];
@@ -1816,10 +1824,12 @@ export function resolveAttackEffectPhase(draft, ctx) {
         skipSearch: attackSteps.handlesSearch,
         resumeBase,
       };
-      if (attackSteps.after.length > 0) {
+      // Geotech System: "After you attack, …" Abilities run once the attack's own steps are done.
+      const afterSteps = [...attackSteps.after, ...afterYouAttackAbilitySteps(draft, playerId, attacker?.instanceId)];
+      if (afterSteps.length > 0) {
         const done = runAttackSteps(draft, {
           // Snorlax V Swallow heals the damage this attack just did.
-          steps: attackSteps.after.map((step) =>
+          steps: afterSteps.map((step) =>
             step.type === 'atkMirrorHeal' ? { ...step, amount: dmgDealt } : step
           ),
           attackerId: attacker?.instanceId,

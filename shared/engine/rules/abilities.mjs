@@ -542,6 +542,20 @@ function withIfYouDoHalves(lower, parsed) {
     for (const step of steps) step.cost = true;
   };
 
+  // Chandelure Haunting Trade (customhb-1170, from swsh11-026): this Pokémon and everything attached
+  // goes to the Lost Zone as the cost, then one Energy of the opponent's follows it. The keyword
+  // branches read "attached to 1 of your opponent's Pokémon" as moving Energy between your own.
+  if (
+    new RegExp(
+      `you may move ${SELF} and all attached cards (?:in|into) the lost zone\\. if you do, move an energy attached to (?:1|one) of your opponent's pok[eé]mon (?:in|into) the lost zone`
+    ).test(lower)
+  ) {
+    return [
+      { type: 'selfLeavesAbility', to: 'lostZone', withAttached: true, cost: true, guidance: 'Put this Pokémon and all attached cards in the Lost Zone (cost).' },
+      { type: 'sendEnergyToLostZone', energy: 'Energy', guidance: "Put an Energy attached to 1 of your opponent's Pokémon in the Lost Zone." },
+    ];
+  }
+
   // Misty's Psyduck Flustered Leap: bottom card of the deck, then this Pokémon onto the deck.
   if (new RegExp(`discard the bottom card of your deck\\. if you do, discard all cards from ${SELF} and put ${SELF} on top of your deck`).test(lower)) {
     return [{ type: 'selfLeavesAbility', to: 'deckTop', payDeckBottom: true, guidance: 'Once during your turn: discard the bottom card of your deck, then put this Pokémon on top of your deck.' }];
@@ -1615,7 +1629,7 @@ export function parseAbility(text = '') {
   }
 
   // Bench protection (Aurora Veil: Benched Pokémon take no damage from attacks).
-  if (/benched pok[eé]mon (?:do not|don't|does not|doesn't) take damage/.test(lower)) {
+  if (/benched pok[eé]mon (?:take no damage|(?:do not|don't|does not|doesn't) take damage)/.test(lower)) {
     steps.push({
       type: 'damagePreventAbility',
       bench: true,
@@ -2459,7 +2473,8 @@ export function parseAbility(text = '') {
 
   // "Attach … to 1 of your Pokémon. Put 1 damage counter on that Pokémon." (Blastoise ex Energy
   // Rain, I164): the counters land on the attach target, and only when an attach happened.
-  const attachCounters = !attachBonus && lower.match(/\battach[^.]*\.\s*(?:put|place) (\d+) damage counters? on that pok/);
+  // customhb Armarouge Fire Off prints "If you do, put 2 damage counters on that Pokémon."
+  const attachCounters = !attachBonus && lower.match(/\battach[^.]*\.\s*(?:if you do, )?(?:put|place) (\d+) damage counters? on that pok/);
   const handAttach = steps.find((step) => step.type === 'attachAbility' && step.fromHand);
   if (attachCounters && handAttach) {
     handAttach.damage = Number(attachCounters[1]);

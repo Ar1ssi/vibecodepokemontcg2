@@ -12,7 +12,7 @@ import { combinedToolRetreatCost, toolRetreatEnergyToHand } from '../rules/tool-
 import { teamNoRetreatCostForActive } from '../rules/ability-executors.mjs';
 import { stadiumRetreatCoin } from '../rules/stadium-triggers.mjs';
 import { applyStadiumSwitchTriggers } from '../effects/stadium-trigger-apply.mjs';
-import { abilityNoRetreatCost, abilityRetreatCost, opponentRetreatConditions } from '../rules/ability-combat.mjs';
+import { abilityNoRetreatCost, abilityRetreatCost, opponentRetreatConditions, stadiumFor } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import { clearMovementMarkers } from '../rules/attack-markers.mjs';
 import {
@@ -37,7 +37,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
   // Latios GX Jetstream GX: "For the rest of this game, your Pokémon have no Retreat Cost."
   if (player?.restOfGame?.some((e) => e.kind === 'noRetreatCost')) return 0;
   const activeZone = player?.zones?.[zoneId] || [];
-  const stadium = state.stadium;
+  const stadium = stadiumFor(state, playerId);
   const baseRetreat = getRetreatCostCount(inPlayView(state, card));
 
   // Team-wide "no Retreat Cost" ability on a Benched Pokémon (e.g. Latias ex
@@ -186,7 +186,8 @@ export function applyRetreatSwap(
   const active = player?.zones?.active?.find((c) => !c.attachedTo);
   if (!player || !active) return;
   const costN = computeEffectiveRetreatCost(draft, active, playerId);
-  const stadiumCard = draft.stadium?.card || draft.stadium || null;
+  const shownStadium = stadiumFor(draft, playerId);
+  const stadiumCard = shownStadium?.card || shownStadium || null;
   const toHand = toolRetreatEnergyToHand(active, player.zones.active, {
     blockTools: isStadiumToolNegation(stadiumCard),
     stadium: stadiumCard,

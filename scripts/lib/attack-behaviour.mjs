@@ -112,6 +112,13 @@ const MECH = [
     /\bmove (an|a|\d+|all|up to \d+) [^.]*energy[^.]*(from|to)/,
     /attached-move|own:(bench|active)->attached|own:attached->attached/,
   ],
+  // customhb Krookodile Super Chomp: "discard 1 of those Special Energy from it" is the opponent's
+  // Active Pokémon's Energy, not this Pokémon's.
+  [
+    'discard-opp-energy',
+    /^if your opponent's active pokémon has [^,]*energy[^,]*attached, discard [^.]* from it\.?$/,
+    /^opp:attached->(discard|gone|lostZone)$/,
+  ],
   [
     'discard-self-energy',
     /discard (an|a|\d+|all|up to \d+|all basic|as many|any (?:number|amount) of)[^.]*energy[^.]*(from|attached to) (this pokémon|it\b)/,
@@ -137,7 +144,14 @@ const MECH = [
   // Guzzlord-GX Eat Sloppily: the milled Energy is attached, so it never rests in the discard pile.
   ['mill-self', /discard the top (\d+ cards?|card) of your deck/, /^own:deck->discard$/, MILL_ATTACHES],
   ['mill-opp', /discard the top (\d+ cards?|card) of your opponent's deck/, /^opp:deck->discard$/],
+  // Dusk Mane / Dawn Wings Necrozma-GX (customhb): both decks, so the opponent's must move too.
+  ['mill-both', /discard the top \d+ cards? of both yours and your opponent's deck/, /^opp:deck->discard$/],
+  ['lost-zone-both', /put the top \d+ cards? of both yours and your opponent's deck (in|into) the lost zone/, /^opp:deck->lostZone$/],
   ['lost-zone', /(put|send)[^.]*(in|into) the lost zone/, /->lostZone$/],
+  // Alolan Ninetales-GX Moonblast (customhb): the marker lands on the Defending Pokémon.
+  ['outgoing-reduce', /(your opponent's active pokémon|the defending pokémon)(?:'s attacks)? (?:does|do) \d+ less damage/, /^opp:lock$/],
+  // Dialga-GX Roar of Time (customhb): a play lock on the opponent's evolutions.
+  ['lock-opp-evolve', /(they|your opponent) can't evolve/, /^opp:play-lock$/],
   // Locks leave no zone change: the snapshot's per-card locks/markers and per-player play locks
   // (oracle-harness.mjs) are their only evidence. Budew Itchy Pollen's Item lock parsed to
   // nothing and still read `ok` because its 10 damage counted as the effect.
@@ -200,6 +214,11 @@ const MEANINGFUL = new Set([
 const SEARCH_TO_DECK_TOP =
   /search your deck for [^.]*\.\s+shuffle your deck,? (?:then|and) put (?:that card|those cards|it|them) on top of (?:it|your deck)/;
 
+const EXTRA_ENERGY_TYPES = {
+  g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic', f: 'Fighting',
+  d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon', c: 'Colorless',
+};
+
 const DRAW_UNTIL = /draw cards until you have (\d+) cards in your hand/i;
 const STADIUM_IN_PLAY = /\bstadium(?: card)? in play\b/i;
 
@@ -234,6 +253,50 @@ export function attackBoardFor(text) {
         mon('Probe Discard GX 2', { subtypes: ['Basic', 'GX'] })
       )
     );
+  }
+  // "If this Pokémon has at least 1 extra {D} Energy attached" (customhb Greninja V Poison Tipped
+  // Shurikens): the cost pool pays the attack exactly, so the condition needs spare Energy.
+  const extra = /at least (\d+) extra (?:\{([a-z])\} )?energy attached/i.exec(t);
+  if (extra) {
+    steps.push((state) => {
+      const zone = state.players.p1.zones.active;
+      const attacker = zone.find((c) => !c.attachedTo);
+      const type = EXTRA_ENERGY_TYPES[(extra[2] || 'c').toLowerCase()] || 'Colorless';
+      for (let i = 0; i < Number(extra[1]); i++) {
+        zone.push(
+          createCard({
+            instanceId: 99100 + i,
+            name: `Basic ${type} Energy`,
+            supertype: 'Energy',
+            subtypes: ['Basic'],
+            energyType: type,
+            type: 'Energy',
+            attachedTo: attacker.instanceId,
+            ownerId: 'p1',
+          })
+        );
+      }
+    });
+  }
+  // "If your opponent's Active Pokémon has any Special Energy attached" (customhb Krookodile Super
+  // Chomp): the stock board has Basic Energy only.
+  if (/your opponent's active pok[ée]mon has any special energy/i.test(t)) {
+    steps.push((state) => {
+      const zone = state.players.p2.zones.active;
+      const defender = zone.find((c) => !c.attachedTo);
+      zone.push(
+        createCard({
+          instanceId: 99110,
+          name: 'Probe Special Energy',
+          supertype: 'Energy',
+          subtypes: ['Special'],
+          energyType: 'Colorless',
+          type: 'Energy',
+          attachedTo: defender.instanceId,
+          ownerId: 'p2',
+        })
+      );
+    });
   }
   // "50 damage for each Prize card your opponent has taken" (Pheromosa GX Beauty GX) deals 0 until
   // some Prize cards are gone.

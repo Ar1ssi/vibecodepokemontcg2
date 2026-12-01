@@ -390,6 +390,7 @@ export function buildServerAttackContext(
     benchStages: ownBench.map(({ view }) => normalizeStage(view?.stage)),
     benchTypes: ownBench.map(({ card, view }) => [...(view?.types || card?.types || [])]),
     ownInPlayNames: ownInPlay.map(({ card, view }) => view?.name || card?.name || ''),
+    attackerName: attackerCard.name || '',
     ownDiscardEnergy: zoneOf(own, 'discard')
       .filter(isEnergy)
       .map((card) => ({
@@ -431,6 +432,9 @@ export function buildServerAttackContext(
       attacker && lastTurnAttackOf(own, turnNumber)?.attackerInstanceId === attacker.instanceId
         ? lastTurnAttackOf(own, turnNumber).attack?.name || ''
         : '',
+    // Banette ex Poltergeist: the opponent's flags are rebuilt when their turn starts, so during
+    // this turn they still hold what they played in their last one.
+    opponentTrainersPlayedLastTurn: opponent?.flags?.trainersPlayedCount || 0,
     supporterPlayedThisTurn: Boolean(own?.flags?.supporterPlayed),
     supporterNamesThisTurn: own?.flags?.supporterNamesThisTurn || (own?.flags?.lastSupporterName ? [own.flags.lastSupporterName] : []),
     koLastOpponentTurnVictims: own?.flags?.koedLastOppTurnVictims || [],

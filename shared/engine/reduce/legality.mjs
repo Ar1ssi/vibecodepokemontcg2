@@ -24,7 +24,7 @@ import {
   abilitySupporterLimit, abilitySetupActive, abilityPlayLocks, abilityEvolvePermission,
   abilityEvolveLock, abilityEvolutionCardLock, abilityRetreatLock, abilitySummonRestricted,
   abilityFirstTurnAttack, extraAttackAvailable, abilityAttackHandMinimum, abilityAttackLockReason, benchLimitOfSide, abilityOpponentAttackCostIncrease,
-  sideContextFor, abilityRetreatsPerTurn, abilityPutIntoPlayTypeLock,
+  sideContextFor, abilityRetreatsPerTurn, abilityPutIntoPlayTypeLock, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { handEnergyForDiscard, handCardsForLostZone } from '../effects/attack-steps.mjs';
 import { legacyAttachTargets } from '../effects/trainer-steps.mjs';
@@ -94,6 +94,19 @@ function playLockReason(player, kinds, turnNumber) {
   return blocking.source
     ? `${blocking.source} stops you playing that card during this turn.`
     : "Your opponent's attack stops you playing that card during this turn.";
+}
+
+const ATTACHES_ENERGY_TEXT = /\battach(?:es)?\b[^.]*\benergy\b/i;
+
+/**
+ * Eternatus World Ender: "they can't attach any Energy … by using Abilities or Trainer cards". An
+ * `energyAttachEffect` play lock refuses a Trainer or Ability whose printed text attaches Energy.
+ */
+function energyAttachEffectLockReason(player, turnNumber, effectText) {
+  if (!ATTACHES_ENERGY_TEXT.test(String(effectText || ''))) return null;
+  return playLockReason(player, ['energyAttachEffect'], turnNumber)
+    ? "Your opponent's attack stops you attaching Energy with that card during this turn."
+    : null;
 }
 
 /** Chimecho Bell of Silence: a Pokémon card that prints an Ability is also 'pokemonWithAbility'. */
@@ -561,6 +574,28 @@ export function passiveCostDiscountReads(state, playerId, active) {
   return reads.filter((read) => read?.count > 0);
 }
 
+const FREE_BY_RETREAT_COST =
+  /^if your opponent's active pok[eé]mon has less retreat cost than this pok[eé]mon, this attack has no cost.?$/i;
+
+/**
+ * Metagross V Bullet Punch (customhb-151, set.json record): "If your opponent's Active Pokémon has
+ * less Retreat Cost than this Pokémon, this attack has no cost." One `{ ignore: 'all', attackName }`
+ * read per such attack whose condition holds, priced like the Ability reads (costDiscountsFor).
+ */
+function attackTextFreeReads(state, playerId, active) {
+  const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
+  const defender = state.players?.[opponentId]?.zones?.active?.find((c) => !c.attachedTo);
+  const reads = [];
+  for (const attack of inPlayView(state, active)?.attacks || []) {
+    const text = String(attack?.text || '').replace(/[‘’]/g, "'").trim();
+    if (!FREE_BY_RETREAT_COST.test(text) || !defender) continue;
+    const mine = computeEffectiveRetreatCost(state, active, playerId);
+    const theirs = computeEffectiveRetreatCost(state, defender, opponentId);
+    if (theirs < mine) reads.push({ count: 0, symbol: null, ignore: 'all', attackName: attack.name });
+  }
+  return reads;
+}
+
 /**
  * `{ ignoreAll, ignoreColorless }` the Pokémon's abilities grant for its attack costs
  * (Cramorant Lost Provisions, Nidoking, …), read with the board facts their conditions need.
@@ -592,6 +627,7 @@ export function costDiscountsFor(state, card) {
   const ignores = abilityCostIgnores(state, ref.playerId, card);
   if (ignores.ignoreAll) reads.push({ count: 0, symbol: null, ignore: 'all' });
   else if (ignores.ignoreColorless) reads.push({ count: 0, symbol: null, ignore: 'colorless' });
+  if (ref.zoneId === 'active') reads.push(...attackTextFreeReads(state, ref.playerId, card));
   return reads;
 }
 
@@ -615,10 +651,11 @@ export function attackCostPayable(state, playerId, active, attack) {
   const attached = activeZoneCards.filter(
     (c) => c.attachedTo === active.instanceId && isEnergy(c)
   );
-  const stadiumCard = state.stadium?.card || state.stadium || null;
+  const shownStadium = stadiumFor(state, playerId);
+  const stadiumCard = shownStadium?.card || shownStadium || null;
   const stadiumUser =
-    state.stadium?.user ??
-    state.stadium?.playedBy ??
+    shownStadium?.user ??
+    shownStadium?.playedBy ??
     stadiumCard?.ownerId ??
     null;
   const energyContext = {
@@ -652,7 +689,7 @@ export function attackCostPayable(state, playerId, active, attack) {
     effectiveCost = applyCostDiscount(effectiveCost, discounts.filter(Boolean));
   }
   const abilityCost = abilityCostIgnores(state, playerId, active);
-  if (abilityCost.ignoreAll) {
+  if (abilityCost.ignoreAll || attackTextFreeReads(state, playerId, active).some((read) => read.attackName === attack?.name)) {
     effectiveCost = [];
   } else if (abilityCost.ignoreColorless) {
     effectiveCost = effectiveCost.filter((symbol) => symbol !== 'Colorless');
@@ -1112,7 +1149,7 @@ export function validateLegality(state, command) {
         const topTarget = topPokemonCard(targetZoneCards, targetRef.card);
         // Forest of Vitality and other evolution-speed Stadiums lift both the
         // just-played and the once-per-turn gates (Basic → Stage 1 → Stage 2).
-        const stadiumRelaxes = stadiumAllowsSameTurnEvolution(state.stadium, {
+        const stadiumRelaxes = stadiumAllowsSameTurnEvolution(stadiumFor(state, playerId), {
           playerId,
           pokemon: topTarget,
           evolution: cardRef.card,
@@ -1249,7 +1286,7 @@ export function validateLegality(state, command) {
       const activeEffectiveHp = cardEffectiveHp(state, active, playerId);
       const attackLockReason =
         activeEffectiveHp > 0
-          ? stadiumAttackLockReason(state.stadium?.card || state.stadium, {
+          ? stadiumAttackLockReason(stadiumFor(state, playerId)?.card || stadiumFor(state, playerId), {
               hp: activeEffectiveHp,
               damage: active.damage || 0,
             })
@@ -1426,7 +1463,7 @@ export function validateLegality(state, command) {
           reason: "The Defending Pokémon can't retreat.",
         };
       }
-      if (isStadiumRetreatPrevention(state.stadium?.card || state.stadium)) {
+      if (isStadiumRetreatPrevention(stadiumFor(state, playerId)?.card || stadiumFor(state, playerId))) {
         const stadiumUser = state.stadium?.user ?? state.stadium?.playedBy;
         if (playerId !== stadiumUser) {
           return { allowed: false, reason: 'Stadium prevents retreating.' };
@@ -1605,6 +1642,12 @@ export function validateLegality(state, command) {
         ];
         const attackPlayLock = playLockReason(player, trainerKinds, state.turn?.number || 1);
         if (attackPlayLock) return { allowed: false, reason: attackPlayLock };
+        const attachEffectLock = energyAttachEffectLockReason(
+          player,
+          state.turn?.number || 1,
+          cardRef.card.text || cardRef.card.effect || cardRef.card.cardText
+        );
+        if (attachEffectLock) return { allowed: false, reason: attachEffectLock };
         // Ability play locks (Gothitelle/Trevenant Items, Copperajah Stadiums,
         // Genesect ACE SPEC, Team Rocket's Arbok Pokémon): the opponent's
         // in-play Abilities, or an "each player" lock, forbid the play.
@@ -1668,6 +1711,19 @@ export function validateLegality(state, command) {
         }
         const attackLock = attackAbilityLockReason(state, cardRef, player, payload?.abilityIndex ?? 0);
         if (attackLock) return { allowed: false, reason: attackLock };
+        const abilityView = inPlayView(state, cardRef.card);
+        const abilityList = Array.isArray(abilityView?.abilities)
+          ? abilityView.abilities
+          : abilityView?.ability
+            ? [abilityView.ability]
+            : [];
+        const usedAbility = abilityList[payload?.abilityIndex ?? 0];
+        const attachEffectLock = energyAttachEffectLockReason(
+          player,
+          state.turn?.number || 1,
+          usedAbility?.effect || usedAbility?.text
+        );
+        if (attachEffectLock) return { allowed: false, reason: attachEffectLock };
       }
       return { allowed: true };
     }

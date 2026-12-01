@@ -65,6 +65,8 @@ const COSTS = [
   // Dialga Chrono Burst (customhb).
   [/^shuffle all energy(?: cards?)? attached to this pokémon into your deck$/, () => ({ kind: 'shuffleEnergy', all: true })],
   [/^show your hand to your opponent$/, () => ({ kind: 'showHand' })],
+  // Mega Excadrill ex Triple Drill (customhb-435, set.json record): "discard the top 3 cards of your deck".
+  [/^discard the top (?:(\d+) cards|card) of your deck$/, (m) => ({ kind: 'mill', count: m[1] ? Number(m[1]) : 1 })],
   [/^put up to (\d+) damage counters on this pokémon$/, (m) => ({ kind: 'selfCounters', upTo: Number(m[1]) })],
 ];
 
@@ -124,6 +126,20 @@ const DISCARD_OWN_TOOLS = /^(?:before doing damage, )?you may discard any number
 // does 60 damage for each card you revealed in this way."
 const REVEAL_NAMED = /^reveal any number of (.+?) cards in your hand\.$/;
 const PER_CARD = /^this attack does (\d+) (more )?damage for each card you (discarded|revealed) in this way\.$/;
+
+// customhb Infernape Fling (sv06-033): "Discard a Pokémon Tool from this Pokémon. If you do, this
+// attack does 50 more damage and discard the top card of your opponent's deck." The Tool discard
+// is the cost; the mill rides on it (`cost.then`, run by payOptionalCost).
+const MANDATORY_TOOL = /^discard an? pokémon tool(?: card)? (?:attached to|from) this pokémon\.$/;
+const TOOL_THEN =
+  /^if you do, this attack does (\d+) more damage and (discard the top (?:\d+ cards?|card) of your opponent's deck)\.$/;
+
+// customhb Krookodile Super Chomp (me02-066): "If your opponent's Active Pokémon has any Special
+// Energy attached, discard 1 of those Special Energy from it. If you do, this attack does 50 more
+// damage." The chosen Special Energy is the cost; with none attached the bonus is not owed.
+const OPP_SPECIAL_COST =
+  /^if your opponent's active pokémon has any special energy(?: cards?)? attached(?: to it)?, discard (?:an?|1) of those special energy(?: cards?)? from it\.$/;
+const PLAIN_IF_YOU_DO_BONUS = /^if you do, this attack does (\d+) more damage\.$/;
 
 const stripPeriod = (sentence) => sentence.replace(/\.$/, '');
 
@@ -195,6 +211,28 @@ export function optionalCostBonusClause(attackText, selfName = '') {
         perEach: true,
         mandatory: true,
         consumed: [stripPeriod(sentences[i])],
+      };
+    }
+    const toolThen = MANDATORY_TOOL.test(sentences[i]) && TOOL_THEN.exec(sentences[i + 1]);
+    if (toolThen) {
+      return {
+        cost: { kind: 'discardTool', then: toolThen[2] },
+        bonus: Number(toolThen[1]),
+        extraCondition: null,
+        perEach: false,
+        mandatory: true,
+        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
+      };
+    }
+    const oppSpecial = OPP_SPECIAL_COST.test(sentences[i]) && PLAIN_IF_YOU_DO_BONUS.exec(sentences[i + 1]);
+    if (oppSpecial) {
+      return {
+        cost: { kind: 'discardOppSpecialEnergy' },
+        bonus: Number(oppSpecial[1]),
+        extraCondition: null,
+        perEach: false,
+        mandatory: true,
+        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
       };
     }
     const mandatory = MANDATORY.exec(sentences[i]);
