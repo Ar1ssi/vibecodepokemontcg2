@@ -989,7 +989,14 @@ export function resolveAttackEffectPhase(draft, ctx) {
         if (dmgDealt > 0) {
           // "If this Pokémon was damaged by an attack during your opponent's last turn, this
           // attack does that much more damage" (Conkeldurr V / Mega Heracross ex Counter).
-          defender.attackDamageTaken = { turn: Number(draft.turn?.number) || 1, amount: dmgDealt };
+          // Heatran GX Flash Fire reads the Energy types the attacker had when it hit.
+          defender.attackDamageTaken = {
+            turn: Number(draft.turn?.number) || 1,
+            amount: dmgDealt,
+            attackerEnergyTypes: attackerZoneCards
+              .filter((c) => c.attachedTo === attacker.instanceId && isEnergy(c))
+              .map((c) => resolveAttachedEnergyType(c).toLowerCase()),
+          };
           // Special-energy reactions to being damaged (Spiky/Horror/Dangerous
           // Energy, Lucky Energy). Resolved before the KO sweep so an energy on
           // a Pokémon that is Knocked Out still fires ("even if Knocked Out").

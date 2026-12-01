@@ -72,6 +72,7 @@ import {
   parseSleepRecoveryLocks,
   sleepRecoveryBlocked,
   parseOpponentTurnStartDraws,
+  parseSupporterPlayDraws,
   parseAttackedLastTurnBurns,
   parseOpponentSwitchDamage,
 } from '../../shared/engine/rules/ability-triggers.mjs';
@@ -468,6 +469,7 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('onKo', () => parseOnKoAbilities(inPlayEntries(state), p1));
     ask('betweenTurns', () => parseBetweenTurnsAbilities(inPlayEntries(state), p1));
     ask('startOfOpponentTurnDraw', () => parseOpponentTurnStartDraws(inPlayEntries(state), p1));
+    ask('onSupporterPlay', () => parseSupporterPlayDraws(inPlayEntries(state), p1, 'p1'));
     // The opponent's Active was switched in: the holders on the other side read it.
     ask('opponentSwitched', () => parseOpponentSwitchDamage(inPlayEntries(state), p1, 'p2'));
     // Damaged by an attack on the opponent's last turn (attackDamageTaken on the holder root).

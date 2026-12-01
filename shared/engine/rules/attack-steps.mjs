@@ -187,7 +187,7 @@ const TEMPLATES = [
     () => ({ type: 'atkGust', chooser: 'self' }),
   ],
   [
-    /^(?:switch out your opponent's active pokémon to the bench|have your opponent switch (?:their|your opponent's) active pokémon with 1 of their benched pokémon|your opponent switches (?:their|your opponent's) active pokémon with 1 of their benched pokémon(?:, if any)?)$/,
+    /^(?:switch out your opponent's active pokémon(?: to the bench)?|have your opponent switch (?:their|your opponent's) active pokémon with 1 of their benched pokémon|your opponent switches (?:their|your opponent's) active pokémon with 1 of their benched pokémon(?:, if any)?)$/,
     () => ({ type: 'atkGust', chooser: 'opponent' }),
   ],
   // Older wordings ("1 of the Defending Pokémon" is the Active Pokémon): Kabutops Luring Antenna,
@@ -693,6 +693,11 @@ const TEMPLATES = [
       ...(m[2] ? { special: true } : {}),
     }),
   ],
+  // customhb Tapu Bulu GX Guardian of Alola GX: the attach count is the Energy discarded; the damage is flat.
+  [
+    /^discard all energy(?: cards)? from your opponent's active pokémon, then for each energy card discarded, search your deck and attach an? (?:\{([a-z])\} )?energy(?: card)? to this pokémon$/,
+    (m) => ({ type: 'atkDiscardOppEnergyAttachFromDeck', ...(m[1] ? { energyType: m[1].toUpperCase() } : {}) }),
+  ],
   // Smoochum Psykiss
   [
     /^choose a special energy card attached to 1 of your opponent's pokémon and have your opponent shuffle that card into their deck$/,
@@ -1121,6 +1126,18 @@ const TEMPLATES = [
     /^for each card in your opponent's hand, put (\d+|a|an) damage counters? on their active pokémon$/,
     (m) => ({ type: 'atkCountersEach', count: countOf(m[1]), scope: 'active', perOpponentHand: true }),
   ],
+  // customhb Alolan Ninetales GX Ice Path GX: each Pokémon takes the counters once per Energy card on it.
+  [
+    /^put (\d+|a|an) damage counters? on each of your opponent's pokémon for each energy(?: card)? attached to that pokémon$/,
+    (m) => ({
+      type: 'atkCountersEachFiltered',
+      count: countOf(m[1]),
+      side: 'opponent',
+      scope: 'all',
+      filter: {},
+      perEnergyOnTarget: true,
+    }),
+  ],
   [
     /^put (\d+|a|an) damage counters? (?:on )?each (of your opponent's |)(benched )?(pokémon|defending pokémon)(.*)$/,
     countersEachFiltered,
@@ -1254,7 +1271,7 @@ const TEMPLATES = [
 
   // Volcarona-GX Backfire (design 048): attached Energy back to the attacker's hand.
   [
-    new RegExp(String.raw`^put (\d+|a|an) ${ENERGY_TYPE}energy(?: cards?)? attached to this pokémon into your hand$`),
+    new RegExp(String.raw`^put (\d+|a|an) ${ENERGY_TYPE}energy(?: cards?)? attached to this pokémon (?:back )?into your hand$`),
     (m, s) => ({ type: 'atkMoveSelfEnergyToHand', count: countOf(m[1]), ...energyFilter(m[2], s) }),
   ],
   // Kyogre-EX Giant Whirlpool / Deoxys Energy Loop / Starmie Energy Loop: "Return 2 {W} Energy
@@ -1424,6 +1441,18 @@ const TEMPLATES = [
       ...(m[4] ? { basicOnly: true } : {}),
       ...(m[5] ? { pokemonType: m[5] } : {}),
       ...(m[7] ? { hasEnergy: true, ...(m[6] ? { energyType: m[6].toUpperCase() } : {}) } : {}),
+    }),
+  ],
+  // customhb Primarina GX Aqua Blessing / Ho-Oh GX Warmth: "… each of your Pokémon with a {R} Energy
+  // attached" and "… with {W} or {Y} Energy attached" (any one of the listed types qualifies).
+  [
+    new RegExp(String.raw`^${HEAL} from (?:each|all) of your pokémon with (?:an? )?((?:\{[a-z]\})(?: or \{[a-z]\})*) energy(?: cards?)? attached(?: to (?:it|them))?$`),
+    (m) => ({
+      type: 'atkHealEach',
+      ...healAmount(m[1], m[2]),
+      scope: 'all',
+      hasEnergy: true,
+      energyTypes: [...m[3].matchAll(/\{([a-z])\}/g)].map(([, letter]) => letter.toUpperCase()),
     }),
   ],
   [
@@ -2166,7 +2195,7 @@ function searchEnergyParams(body) {
 // (Joltik, Jolting Charge) is one search per Energy type; the single-type reader sees only the first.
 // Two kinds in one search: "up to 2 {G} Energy cards and up to 2 {L} Energy cards" (Joltik), or
 // one card each, "a Basic Energy card and a Pokémon Tool card," (Tyranitar Tyrant's Roar, customhb).
-const SEARCH_KIND = String.raw`(?:up to \d+|an?) [^.,]*?(?:energy(?: cards?)?|pokémon tool(?: cards?)?)`;
+const SEARCH_KIND = String.raw`(?:up to \d+|\d+|an?) [^.,]*?(?:energy(?: cards?)?|pokémon tool(?: cards?)?)`;
 const MULTI_TYPE_SEARCH = new RegExp(String.raw`^(search your deck for )(${SEARCH_KIND}),? and (${SEARCH_KIND}),?( and attach (?:it|them) to [^.]*)$`);
 // One card of a split two-kind search is attached as "it".
 const singleAttach = (kind, tail) => (/^an? /.test(kind) ? tail.replace(/ attach them /, ' attach it ') : tail);

@@ -15,6 +15,8 @@ import { executeTrainer } from '../effects/trainer.mjs';
 import { executeSteps } from '../effects/executor.mjs';
 import { executeStadium } from '../effects/stadium.mjs';
 import { trainerEndsTurn } from '../rules/trainer-effects.mjs';
+import { isSupporterTrainer } from '../rules/trainer-play-conditions.mjs';
+import { inPlayEntries, parseSupporterPlayDraws } from '../rules/ability-triggers.mjs';
 import { setGameEnded, isGameConcluded, abilitySideContext } from './shared.mjs';
 import { endTurnFromEffect } from './turn.mjs';
 
@@ -135,6 +137,29 @@ export function promoteTrainerPlay(state, command) {
   };
 }
 
+/**
+ * Scizor GX Flight: each live holder on the playing side draws when a Supporter is played. A
+ * draw from an empty deck is skipped; the Supporter must have reached the board (`trainerPlayed`).
+ */
+function applySupporterPlayDraws(draft, { card, playerId, events }) {
+  if (isGameConcluded(draft) || !isSupporterTrainer(card)) return;
+  if (!events.some((e) => e.type === 'trainerPlayed' && e.instanceId === card.instanceId)) return;
+  const draws = parseSupporterPlayDraws(inPlayEntries(draft), abilitySideContext(draft, playerId), playerId);
+  const { deck, hand } = draft.players[playerId].zones;
+  for (const { count, source } of draws) {
+    const drawn = deck.splice(0, count);
+    if (drawn.length === 0) continue;
+    hand.push(...drawn);
+    events.push({
+      type: 'cardsDrawn',
+      playerId,
+      count: drawn.length,
+      cards: drawn.map((c) => ({ instanceId: c.instanceId })),
+      source,
+    });
+  }
+}
+
 export function playTrainerCommand({ draft, payload, playerId, activeRng, events }) {
   const cardRef = findCard(draft, payload.instanceId);
   if (cardRef) {
@@ -146,6 +171,7 @@ export function playTrainerCommand({ draft, payload, playerId, activeRng, events
       events,
       targetInstanceId: payload.targetInstanceId,
     });
+    applySupporterPlayDraws(draft, { card: cardRef.card, playerId, events });
     settleTrainerPrizeWin(draft, { playerId, events });
     endTurnAfterTrainer(draft, { card: cardRef.card, playerId, activeRng, events });
   }
