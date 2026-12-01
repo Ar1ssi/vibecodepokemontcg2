@@ -2213,8 +2213,13 @@ function parseTrainerStepsInner(lower) {
     const anyNumberKind = lower.includes('discard any number of them')
       ? null
       : knownKindWhat(lower.match(/reveal any number of (.+?) cards? you find there/)?.[1]);
+    // Bill's Analysis (customhb-1111): "reveal up to 2 Trainer cards you find there" — that kind
+    // only, and as many as printed.
+    const upToMatch = anyNumberKind || lower.includes('onto your bench') ? null : lower.match(/reveal up to (\d+) (.+?) cards? you find there/);
+    const upToKind = upToMatch && knownKindWhat(upToMatch[2]);
     let pick = 'any';
     if (anyNumberKind) pick = anyNumberKind;
+    else if (upToKind) pick = upToKind;
     else if (lower.includes('discard any number of them')) pick = 'discard';
     // Energy Loto (Guardians Rising): "You may reveal an Energy card you find there".
     else if (/reveal an energy card you find there/.test(lower)) pick = 'Energy';
@@ -2245,6 +2250,7 @@ function parseTrainerStepsInner(lower) {
       ...(takeN ? { takeUpTo: Number(takeN[2]) } : {}),
       ...(takeN && !takeN[1] ? { takeExact: true } : {}),
       ...(anyNumberKind ? { takeUpTo: m ? Number(m[1]) : 7 } : {}),
+      ...(upToKind ? { takeUpTo: Number(upToMatch[1]) } : {}),
       ...(restTo ? { restTo } : {}),
       ...(declineDiscardDraw ? { restTo: 'discard', drawIfNoneTaken: 1 } : {}),
     });
