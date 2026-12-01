@@ -19,6 +19,7 @@ import { textRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
   addCondition,
   clearConditions,
+  clearConditionsOnEvolve,
   cureConditions,
   hasAnyCondition,
   hasCondition,
@@ -3916,7 +3917,7 @@ function evolveFromHand(ctx, card, root) {
     card.enteredPlayTurn = turnNumber;
     root.lastEvolvedTurn = turnNumber;
   }
-  clearConditions(root);
+  clearConditionsOnEvolve(root);
   player.flags = player.flags || {};
   player.flags.evolved = { ...(player.flags.evolved || {}), [root.instanceId]: true };
   ctx.events.push({ type: 'pokemonEvolved', playerId: player.playerId, instanceId: card.instanceId, targetInstanceId: root.instanceId });

@@ -82,6 +82,15 @@ export function hasStatusLock(card) {
 }
 
 /**
+ * Evolving cures Special Conditions, except under a `statusLock` (customhb Darkrai GX Dead End GX:
+ * "can't … recover from Special Conditions"), which follows the Pokémon through the evolution.
+ */
+export function clearConditionsOnEvolve(card) {
+  if (hasStatusLock(card)) return;
+  clearConditions(card);
+}
+
+/**
  * Removes one condition, leaving every other condition in place. A `statusLock` Pokémon recovers
  * from nothing (Checkup flips, Trainers, Abilities, attacks) unless `force` — the sweeps for
  * immunity and the manual board edit, which are not recoveries.

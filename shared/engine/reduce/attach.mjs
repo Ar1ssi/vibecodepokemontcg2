@@ -31,7 +31,7 @@ import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import { shuffleInPlace } from '../rng.mjs';
-import { addCondition, removeCondition, clearConditions, listConditions } from '../rules/special-conditions.mjs';
+import { addCondition, removeCondition, clearConditions, clearConditionsOnEvolve, listConditions } from '../rules/special-conditions.mjs';
 import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext, conditionsUpdatedEvent, rootsIn } from './shared.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { resolveCheckup, advanceTurn } from './turn.mjs';
@@ -308,7 +308,7 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
     const turn = draft.turn?.number;
     picked.enteredPlayTurn = turn;
     host.lastEvolvedTurn = turn;
-    if (!isStadiumStatusPersistsOnEvolve(draft.stadium?.card || draft.stadium)) clearConditions(host);
+    if (!isStadiumStatusPersistsOnEvolve(draft.stadium?.card || draft.stadium)) clearConditionsOnEvolve(host);
     player.flags = { ...(player.flags || {}), evolved: { ...(player.flags?.evolved || {}), [host.instanceId]: true } };
     events.push({ type: 'pokemonEvolved', playerId: token.initiatorPlayerId, instanceId: picked.instanceId, targetInstanceId: host.instanceId });
   }
@@ -530,7 +530,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
           draft.stadium?.card || draft.stadium
         )
       ) {
-        clearConditions(hostRef.card);
+        clearConditionsOnEvolve(hostRef.card);
       }
       events.push({
         type: 'pokemonEvolved',

@@ -21,6 +21,7 @@ import { normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs'
 import {
   addCondition,
   clearConditions,
+  clearConditionsOnEvolve,
   cureConditions,
   copyConditions,
   hasAnyCondition,
@@ -246,7 +247,12 @@ export function effectShieldBlocks(ctx, side, root) {
  * not card effects here, so they never reach this check.
  */
 export function switchOutBlocked(ctx, side, root) {
-  if (!side || !root || !cardEffectSource(ctx.effectType, ctx.sourceCard)) return false;
+  if (!side || !root) return false;
+  // customhb Darkrai GX Dead End GX: "can't be moved from the Active Spot" (attack-markers.mjs).
+  if ((side.zones?.active || []).includes(root) && (root.attackMarkers || []).some((m) => m.kind === 'cantSwitchOut')) {
+    return true;
+  }
+  if (!cardEffectSource(ctx.effectType, ctx.sourceCard)) return false;
   return holderSwitchOutLocked(root, side.zones?.active, { stadium: ctx.draft?.stadium });
 }
 
@@ -1113,7 +1119,7 @@ function evolveInPlay(ctx, evolution, base) {
     evolution.enteredPlayTurn = turnNumber;
     base.lastEvolvedTurn = turnNumber;
   }
-  clearConditions(base);
+  clearConditionsOnEvolve(base);
   if (!player.flags) player.flags = {};
   if (!player.flags.evolved) player.flags.evolved = {};
   player.flags.evolved[base.instanceId] = true;

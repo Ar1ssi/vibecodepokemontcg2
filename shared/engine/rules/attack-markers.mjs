@@ -713,16 +713,22 @@ export const MARKER_TEMPLATES = [
     }),
   ],
   // Darkrai GX Dead End GX (customhb-1046): "… can't retreat or recover from Special Conditions."
-  // The statusLock marker is read by special-conditions.mjs (every cure and Checkup recovery); like
-  // the retreat lock it ends when the Pokémon leaves the Active Spot or evolves.
+  // (set.json) / "… can't be moved from the Active Spot or recover from Special Conditions." (the
+  // printing the game sends). The statusLock marker is read by special-conditions.mjs (every cure
+  // and Checkup recovery); "moved" also stops switch effects (cantSwitchOut, trainer-steps
+  // switchOutBlocked). A presence marker: the locks follow the Pokémon through an evolution (the
+  // card's owner rules evolving does not cure it) and end when it leaves the Active Spot.
   [
-    /^your opponent's active pokémon can't (retreat or )?recover from special conditions$/,
+    /^your opponent's active pokémon can't (retreat or |be moved from the active spot or )?recover from special conditions$/,
     (m) => ({
       type: 'atkAddMarker',
       target: 'opponentActive',
       window: 'whileActive',
+      presence: true,
       marker: { kind: 'statusLock' },
-      ...(m[1] ? { alsoMarkers: [{ kind: 'cantRetreat' }] } : {}),
+      ...(m[1]
+        ? { alsoMarkers: [{ kind: 'cantRetreat' }, ...(/moved/.test(m[1]) ? [{ kind: 'cantSwitchOut' }] : [])] }
+        : {}),
     }),
   ],
 ];
