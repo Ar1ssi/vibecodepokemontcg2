@@ -156,6 +156,31 @@ function holderZone(card, ctx = {}) {
 }
 
 /** Energy cards attached to `pokemon` in a zone list (instanceId or image link). */
+// Zygarde Aura Break (customhb): "{Y} Energy attached to your Pokémon also count as {D} Energy, and
+// {D} Energy attached to your Pokémon also count as {Y} Energy." (energy-effects.mjs alsoCountsAs
+// pays costs with it; these readers count typed Energy with it.)
+const ALSO_COUNTS_AS =
+  /\{([a-z])\} energy attached to your pok[eé]mon also counts? as \{([a-z])\} energy(?:, and \{([a-z])\} energy attached to your pok[eé]mon also counts? as \{([a-z])\} energy)?/;
+
+/** `[from, to]` lower-case type pairs the live Aura Break holders on the side in `ctx` add. */
+function energyAlsoCountsOnSide(ctx = {}) {
+  const pairs = [];
+  for (const holder of dedupe(sideInPlay(ctx))) {
+    const m = ALSO_COUNTS_AS.exec(cardAbilityText(holder));
+    if (!m || isAbilitySuppressed(holder, ctx)) continue;
+    pairs.push([lower(TYPE_LETTER[m[1]]), lower(TYPE_LETTER[m[2]])]);
+    if (m[3]) pairs.push([lower(TYPE_LETTER[m[3]]), lower(TYPE_LETTER[m[4]])]);
+  }
+  return pairs;
+}
+
+/** Whether attached Energy `energy` counts as `want` (a lower-case type), Aura Break's pairs included. */
+function energyCountsAs(energy, want, pairs = []) {
+  const own = [energy?.energyType, ...(Array.isArray(energy?.types) ? energy.types : []), energy?.name].map(lower).join(' ');
+  if (own.includes(want)) return true;
+  return pairs.some(([from, to]) => to === want && own.includes(from));
+}
+
 function attachedEnergy(pokemon, cards = []) {
   if (!pokemon) return [];
   return (cards || []).filter((c) => {
@@ -1375,9 +1400,8 @@ export function abilityRetreatCost(target, ctx = {}) {
     );
     if (perTyped) {
       const want = lower(TYPE_LETTER[perTyped[3]]);
-      const typed = attachedEnergy(target, ctx.sideCards || []).filter((e) =>
-        [e.energyType, ...(Array.isArray(e.types) ? e.types : []), e.name].map(lower).join(' ').includes(want)
-      ).length;
+      const pairs = energyAlsoCountsOnSide(ctx);
+      const typed = attachedEnergy(target, ctx.sideCards || []).filter((e) => energyCountsAs(e, want, pairs)).length;
       delta -= (amount(perTyped[1], perTyped[2]) || 1) * typed;
       continue;
     }
@@ -2945,9 +2969,8 @@ export function abilityTeamStatusImmunity(pokemon, ctx = {}) {
     );
     if (!m || isAbilitySuppressed(holder, ctx)) continue;
     const want = lower(TYPE_LETTER[m[1]]);
-    const has = attachedEnergy(pokemon, ctx.sideCards || []).some((e) =>
-      [e.energyType, ...(Array.isArray(e.types) ? e.types : []), e.name].map(lower).join(' ').includes(want)
-    );
+    const pairs = energyAlsoCountsOnSide(ctx);
+    const has = attachedEnergy(pokemon, ctx.sideCards || []).some((e) => energyCountsAs(e, want, pairs));
     if (has) return true;
   }
   return false;
