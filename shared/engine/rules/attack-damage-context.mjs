@@ -390,6 +390,7 @@ export function buildServerAttackContext(
     benchStages: ownBench.map(({ view }) => normalizeStage(view?.stage)),
     benchTypes: ownBench.map(({ card, view }) => [...(view?.types || card?.types || [])]),
     ownInPlayNames: ownInPlay.map(({ card, view }) => view?.name || card?.name || ''),
+    attackerName: attackerCard.name || '',
     ownDiscardEnergy: zoneOf(own, 'discard')
       .filter(isEnergy)
       .map((card) => ({

@@ -49,9 +49,9 @@ import { hasSpecialEnergyEffectShield, isSpecialEnergyCard } from '../rules/spec
 import { resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import { runSpecialEnergyTriggers, resolveAttackEnergyDiscard } from '../effects/special-energy.mjs';
 import { stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
-import { addCondition, hasCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
+import { addCondition, hasCondition, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock, parseAttackEnergyDiscard } from '../rules/attack-effects.mjs';
-import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupCounters } from '../rules/attack-status.mjs';
+import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupCounters, burnCheckupCounters } from '../rules/attack-status.mjs';
 import {
   benchTargets, discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp,
   conditionsUpdatedEvent, isGameConcluded, abilitySideContext, shuffleDeckWithRng, rootsIn,
@@ -1406,6 +1406,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
             if (markersBlockCondition(defMarkers, cond)) continue;
             addCondition(defRef.card, cond);
             if (cond === 'Poisoned') setPoisonCounters(defRef.card, poisonCheckupCounters(attack.text));
+            if (cond === 'Burned') setBurnCounters(defRef.card, burnCheckupCounters(attack.text));
             events.push(conditionsUpdatedEvent(defRef.card, cond));
           }
         }

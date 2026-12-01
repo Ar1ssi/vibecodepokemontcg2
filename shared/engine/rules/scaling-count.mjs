@@ -132,6 +132,8 @@ function discardMatcher(phrase) {
     return (c) => c.category === 'pokemon' && list(c.pokemonTypes).some((t) => sameType(t, LETTER_TYPES[typedMon[1]]));
   }
   if (/^pokémon$/.test(text)) return (c) => c.category === 'pokemon';
+  // customhb Absol ex Absolute Disaster: "for each card in your opponent's discard pile".
+  if (/^cards?$/.test(text)) return () => true;
   const card = /^(.+?) cards?$/.exec(text);
   const names = namesOf(card ? card[1] : text);
   return names ? (c) => names.some((n) => nameIs(c.name, n)) : null;
@@ -405,7 +407,7 @@ function paidCount(unit, ctx) {
   if (/^(?:\{[a-z]\} )?energy(?: cards?)? attached in this way$/.test(unit) && typeof ctx.attachedForDamage === 'number') {
     return { count: ctx.attachedForDamage, label: 'Energy attached in this way' };
   }
-  if (/^cards? you discarded$/.test(unit) && typeof ctx.handDiscarded === 'number') {
+  if (/^cards? you discarded(?: in this way)?$/.test(unit) && typeof ctx.handDiscarded === 'number') {
     return { count: ctx.handDiscarded, label: 'cards you discarded' };
   }
   return null;
@@ -449,8 +451,14 @@ export function countUnit(unit, ctx = {}) {
   );
 }
 
-/** "You can't add (do) more than 60 damage in this way." → 60, else null. */
+/**
+ * "You can't add (do) more than 60 damage in this way." → 60, else null. customhb Absol ex Absolute
+ * Disaster words the whole-damage cap "This attack's damage can't be higher than 150."
+ */
 export function scalingCap(text) {
-  const m = /you can't (?:add|do) more than (\d+) damage in this way/.exec(lower(text));
+  const t = lower(text).replace(/[’‘]/g, "'");
+  const m =
+    /you can't (?:add|do) more than (\d+) damage in this way/.exec(t) ??
+    /this attack's damage can't be higher than (\d+)/.exec(t);
   return m ? Number(m[1]) : null;
 }

@@ -485,15 +485,28 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       const tools = attachedToolCards(draft, playerId, attacker);
       if (tools.length === 0) return null;
       return {
-        prompt: `${attack.name}: choose a Pokémon Tool to discard from this Pokémon for ${bonus} more damage (pick none to decline).`,
+        prompt: clause.mandatory
+          ? `${attack.name}: choose a Pokémon Tool to discard from this Pokémon.`
+          : `${attack.name}: choose a Pokémon Tool to discard from this Pokémon for ${bonus} more damage (pick none to decline).`,
         options: tools.map((c) => ({ instanceId: c.instanceId, name: c.name, type: 'card' })),
-        min: 0,
+        min: clause.mandatory ? 1 : 0,
         max: 1,
         allowedIds: tools.map((c) => c.instanceId),
       };
     }
     case 'shuffleEnergy':
       return energy.length > 0 ? yesNo('shuffle all Energy attached to this Pokémon into your deck') : null;
+    case 'discardOppSpecialEnergy': {
+      const specials = opponentActiveSpecialEnergy(draft, playerId);
+      if (specials.length === 0) return null;
+      return {
+        prompt: `${attack.name}: choose a Special Energy to discard from your opponent's Active Pokémon.`,
+        options: energyCardOptions(specials),
+        min: 1,
+        max: 1,
+        allowedIds: specials.map((c) => c.instanceId),
+      };
+    }
     case 'discardOwnTools': {
       const tools = ownToolCards(draft, playerId);
       if (tools.length === 0) return null;
@@ -576,6 +589,15 @@ function costEnergyCards(draft, { playerId, attacker, cost }) {
   );
   if (types.length === 0) return cards;
   return cards.filter((c) => types.some((type) => matchesSearch(c, `${type} Energy`)));
+}
+
+/** Special Energy attached to the opponent's Active Pokémon (Super Chomp's cost). */
+function opponentActiveSpecialEnergy(draft, playerId) {
+  const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+  const active = draft.players[oppId]?.zones?.active || [];
+  const root = active.find((c) => !c.attachedTo);
+  if (!root) return [];
+  return active.filter((c) => c.attachedTo === root.instanceId && isEnergy(c) && !isBasicEnergy(c));
 }
 
 /** Every Pokémon Tool attached to the player's Pokémon (Pumpkin Bomb). */
@@ -678,7 +700,29 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       const ids = picked.slice(0, 1);
       if (ids.length === 0) return declined;
       const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-tool-discard', events });
+      if (n > 0 && cost.then) {
+        const steps = parseAttackSteps(cost.then).after;
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        if (steps.length > 0) runAttackSteps(draft, { steps, attackerId: attacker?.instanceId, playerId, oppId, activeRng, events });
+      }
       return { paid: n > 0, count: n };
+    }
+    case 'discardOppSpecialEnergy': {
+      const chosen = opponentActiveSpecialEnergy(draft, playerId).find((c) => c.instanceId === picked[0]);
+      if (!chosen) return declined;
+      const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+      runAttackSteps(draft, {
+        steps: [{ type: 'atkDiscardOppEnergy', scope: 'active', count: 1, special: true }],
+        selection: [chosen.instanceId],
+        attackerId: attacker?.instanceId,
+        playerId,
+        oppId,
+        activeRng,
+        events,
+      });
+      // A replaced discard (the Energy stays attached) or an effect-shielded one pays nothing.
+      const paid = findCard(draft, chosen.instanceId)?.card?.attachedTo == null;
+      return { paid, count: paid ? 1 : 0 };
     }
     case 'discardBench': {
       const player = draft.players[playerId];

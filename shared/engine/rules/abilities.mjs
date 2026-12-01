@@ -2459,7 +2459,8 @@ export function parseAbility(text = '') {
 
   // "Attach … to 1 of your Pokémon. Put 1 damage counter on that Pokémon." (Blastoise ex Energy
   // Rain, I164): the counters land on the attach target, and only when an attach happened.
-  const attachCounters = !attachBonus && lower.match(/\battach[^.]*\.\s*(?:put|place) (\d+) damage counters? on that pok/);
+  // customhb Armarouge Fire Off prints "If you do, put 2 damage counters on that Pokémon."
+  const attachCounters = !attachBonus && lower.match(/\battach[^.]*\.\s*(?:if you do, )?(?:put|place) (\d+) damage counters? on that pok/);
   const handAttach = steps.find((step) => step.type === 'attachAbility' && step.fromHand);
   if (attachCounters && handAttach) {
     handAttach.damage = Number(attachCounters[1]);

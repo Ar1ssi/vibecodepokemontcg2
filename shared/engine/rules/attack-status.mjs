@@ -284,3 +284,15 @@ export function poisonCheckupCounters(text) {
   );
   return m ? Number(m[1]) : null;
 }
+
+/**
+ * customhb Centiskorch V Skorchin Time: "Your opponent's Active Pokémon is now Burned. During
+ * Pokémon Checkup, put 4 damage counters on that Pokémon." — the Burn it just applied deals that
+ * many counters each Checkup instead of 2. Poison's "instead of 1" wording is poisonCheckupCounters'.
+ */
+export function burnCheckupCounters(text) {
+  const m = /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon(?: instead of 2)?(?!\s+instead of 1)/i.exec(
+    String(text || '')
+  );
+  return m ? Number(m[1]) : null;
+}
