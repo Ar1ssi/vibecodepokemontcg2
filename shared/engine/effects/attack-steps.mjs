@@ -1882,6 +1882,14 @@ function atkOppHandToDeck(ctx) {
   });
 }
 
+// Houndstone ex Ghosting: the extra card comes with the draw at the start of this player's next
+// turn (advanceTurn). The count lives on the player because the turn flags are rebuilt then.
+function atkDrawNextTurn(ctx) {
+  const { player, step } = ctx;
+  player.nextTurnDraws = (player.nextTurnDraws || 0) + (step.count || 1);
+  return null;
+}
+
 function atkShuffleHandIntoDeck(ctx) {
   const { player } = ctx;
   const hand = player.zones.hand.splice(0);
@@ -3860,6 +3868,19 @@ function atkDrawPerBench(ctx) {
   return null;
 }
 
+// Mega Dragonite ex Dragon Rush: one card per Pokémon of the printed type among your Active and Benched.
+function atkDrawPerInPlay(ctx) {
+  const { player, step } = ctx;
+  const zones = [...(player.zones.active || []), ...(player.zones.bench || [])];
+  const count = zones
+    .filter((card) => !card.attachedTo && isPokemon(card))
+    .map((root) => evolvedView(zones, root))
+    .filter((view) => !step.energyType || energyTypeMatches(view, step.energyType)).length;
+  if (count === 0) return skip(ctx, 'no_matching_pokemon');
+  drawCards(player, count, ctx.events);
+  return null;
+}
+
 // Dragonair Dragon's Wish: any number of Energy from the hand during this player's next turn.
 function atkUnlimitedAttachNextTurn(ctx) {
   const turn = ctx.draft.turn?.number || 1;
@@ -5183,6 +5204,8 @@ export const ATTACK_STEP_HANDLERS = {
   atkOppHandRandomToDeck,
   atkRevealOppHand,
   atkShuffleHandIntoDeck,
+  atkDrawNextTurn,
+  atkDrawPerInPlay,
   atkDraw,
   atkShuffleOppActiveEnergy,
   atkShuffleSelfEnergy,

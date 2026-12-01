@@ -377,6 +377,10 @@ function replacedBase(text, conditionHolds) {
 // Parse the attack text into an effective base damage number + breakdown.
 // See the module header for the shape contract and ctx options.
 const NEW_ACTIVE_DAMAGE = /this attack does (\d+) damage to the new (?:active|defending) pokémon/;
+// Mewtwo ex Photon Bullets (customhb-713, set.json record): the Active takes the first amount with no
+// Bench to snipe, else the second (the Benched share is attackTargetClause's).
+const ACTIVE_OR_SNIPE =
+  /if your opponent has no benched pokémon, this attack does (\d+) damage to your opponent's active pokémon\. otherwise, this attack does (\d+) damage to your opponent's active pokémon and \d+ damage to \d+ of your opponent's benched pokémon/;
 
 export function parseAttackDamage(
   attack,
@@ -435,6 +439,16 @@ export function parseAttackDamage(
   // Malamar Drag Off (customhb set.json) prints no number: "This attack does 30 damage to the new
   // Active Pokémon" is the attack's damage, dealt after the switch.
   let total = base || Number(NEW_ACTIVE_DAMAGE.exec(text)?.[1] ?? 0);
+  const activeOrSnipe = ACTIVE_OR_SNIPE.exec(text);
+  if (activeOrSnipe) {
+    if (typeof opponentBenchCount === 'number') {
+      total = Number(activeOrSnipe[opponentBenchCount === 0 ? 1 : 2]);
+      components.push('conditional');
+      notes.push(`${total} to the Active Pokémon (${opponentBenchCount === 0 ? 'no' : 'a'} Bench to snipe)`);
+    } else {
+      notes.push('Active damage — resolve whether your opponent has Benched Pokémon');
+    }
+  }
 
   // Raticate Super Fang / Scizor False Swipe ("?" damage): "Does damage … equal to half the
   // Defending Pokémon's remaining HP (rounded up / down to the nearest 10)." Weakness and
@@ -1729,7 +1743,8 @@ function benchSpreadClauses(attackText) {
   const re = /(\d+)\s*damage\s+to\s+(?:each|every|all)\b([^.;()]*?)benched pok[ée]mon(\s*\(both yours and your opponent's\))?/gi;
   for (const m of text.matchAll(re)) {
     const owner = m[2].toLowerCase();
-    const both = Boolean(m[3]);
+    // Aggron V Earthquake (customhb-147, set.json record): "each of your and your opponent's Benched Pokémon".
+    const both = Boolean(m[3]) || /\byour and your opponent's\b/.test(owner);
     const own = both || (/\byour\b/.test(owner) && !owner.includes("opponent's"));
     clauses.push({ amount: Math.max(0, parseInt(m[1], 10)), own, opponent: both || !own });
   }
@@ -1778,7 +1793,7 @@ export function eachPokemonDamage(attackText) {
     };
     return { amount: Number(amount), activeOnly: false, filter, bothSides: true };
   }
-  const m = /(?:^|\.\s+)(?:if (heads|tails), )?(for each energy (?:card )?you discard(?:ed)?(?: in this way)?, )?(?:this attack )?does (\d+) damage to each (of your opponent's pokémon|defending pokémon|pokémon)([^.(]*)(\(both yours and your opponent's\))?/.exec(
+  const m = /(?:^|\.\s+)(?:if (heads|tails), )?(for each energy (?:card )?you discard(?:ed)?(?: in this way)?, )?(?:this attack )?(?:also )?does (\d+) damage to each (of your opponent's pokémon|defending pokémon|pokémon)([^.(]*)(\(both yours and your opponent's\))?/.exec(
     text
   );
   if (!m) return null;
@@ -1966,7 +1981,7 @@ export function attackTargetClause(attackText) {
   }
   // Excadrill ex Piercing Drill: "… to 1 of your opponent's Benched Pokémon that has any damage
   // counters on it" — only a damaged Pokémon may be chosen.
-  const m = /does (\d+) damage to (\d+) of your opponent's (benched )?pok[ée]mon( that has any damage counters on it)?/i.exec(
+  const m = /(?:does|and) (\d+) damage to (\d+) of your opponent's (benched )?pok[ée]mon( that has any damage counters on it)?/i.exec(
     t
   );
   if (!m) return null;

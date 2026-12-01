@@ -108,11 +108,13 @@ export function listAttacks(card, opts = {}) {
       ? passiveDiscounts
       : [{ count: passiveCostDiscount(card), symbol: null }];
   }
-  const passiveDiscount = passiveReads.reduce((sum, read) => sum + (read?.count || 0), 0);
   const stadiumDiscount = rulesEnabled ? stadiumCostModifier : 0;
-  const discounts = [...passiveReads, { count: stadiumDiscount, symbol: stadiumCostSymbol }];
 
   return attacks.map((atk, i) => {
+    // A read tagged with an attack name (Metagross V Bullet Punch's free cost) prices only that attack.
+    const reads = passiveReads.filter((read) => !read?.attackName || read.attackName === atk.name);
+    const passiveDiscount = reads.reduce((sum, read) => sum + (read?.count || 0), 0);
+    const discounts = [...reads, { count: stadiumDiscount, symbol: stadiumCostSymbol }];
     const rawCost = atk.cost || [];
     let effectiveCost =
       passiveDiscount + stadiumDiscount > 0 && rawCost.length > 0
@@ -120,8 +122,8 @@ export function listAttacks(card, opts = {}) {
         : rawCost;
     // An ability that ignores Energy in the attack cost (Cramorant Lost Provisions): the server
     // applies it after the discounts, and so does the panel.
-    if (passiveReads.some((read) => read?.ignore === 'all')) effectiveCost = [];
-    else if (passiveReads.some((read) => read?.ignore === 'colorless')) {
+    if (reads.some((read) => read?.ignore === 'all')) effectiveCost = [];
+    else if (reads.some((read) => read?.ignore === 'colorless')) {
       effectiveCost = effectiveCost.filter((symbol) => symbol !== 'Colorless');
     }
 

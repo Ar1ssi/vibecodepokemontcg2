@@ -39,6 +39,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import {
   healBlockedByAbility, abilitySleepLock, abilityTeamStatusImmunity, isAbilitySuppressed, sideContextFor, abilityPoisonHeal,
+  stadiumEffectsPrevented, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import {
   removeCondition, hasCondition, hasAnyCondition, addCondition, listConditions, poisonCheckupDamage,
@@ -105,6 +106,7 @@ export function applyStadiumStatusImmunity(draft, { events }) {
   const stadium = draft.stadium?.card || draft.stadium;
   if (!stadium || typeof stadium !== 'object') return;
   for (const playerId of Object.keys(draft.players || {})) {
+    if (stadiumEffectsPrevented(draft, playerId)) continue;
     const zones = draft.players[playerId]?.zones || {};
     for (const zoneId of ['active', 'bench']) {
       const zone = zones[zoneId] || [];
@@ -286,7 +288,8 @@ function applyEndOfTurnToolHeals(draft, { endingPlayerId, events }) {
   const zone = player?.zones?.active || [];
   const active = zone.find((c) => !c.attachedTo);
   if (!active || !(active.damage > 0)) return;
-  const stadium = draft.stadium?.card || draft.stadium || null;
+  const shown = stadiumFor(draft, endingPlayerId);
+  const stadium = shown?.card || shown || null;
   if (stadiumBlocksToolEffects(stadium) || stadiumBlocksHealing(stadium) || healBlockedByAbility(draft, active)) return;
   for (const tool of zone.filter((c) => c.attachedTo === active.instanceId)) {
     const amount = toolEndOfTurnActiveHeal(tool);
@@ -428,8 +431,9 @@ export function discardBenchedAttachedTrainers(draft, { events }) {
 
 /** Bravery Charm: "If this card is attached to an Evolution Pokémon, discard this card." Read after every command. */
 export function discardEvolutionHeldTools(draft, { events }) {
-  if (stadiumBlocksToolEffects(draft.stadium?.card || draft.stadium)) return;
   for (const player of Object.values(draft.players || {})) {
+    const shown = stadiumFor(draft, player.playerId);
+    if (stadiumBlocksToolEffects(shown?.card || shown)) continue;
     for (const zoneId of ['active', 'bench']) {
       const zone = player.zones?.[zoneId] || [];
       for (const root of zone.filter((c) => !c.attachedTo)) {
@@ -452,8 +456,9 @@ export function discardEvolutionHeldTools(draft, { events }) {
  */
 function applyToolCheckupEffects(draft, { events, affected }) {
   const heals = [];
-  if (stadiumBlocksToolEffects(draft.stadium?.card || draft.stadium)) return heals;
   for (const [playerId, player] of Object.entries(draft.players || {})) {
+    const shown = stadiumFor(draft, playerId);
+    if (stadiumBlocksToolEffects(shown?.card || shown)) continue;
     const sideCards = [...(player.zones?.active || []), ...(player.zones?.bench || [])];
     for (const root of sideCards) {
       if (root.attachedTo) continue;
@@ -704,7 +709,8 @@ export function resolveCheckup(
       });
     };
 
-    const checkupStadium = draft.stadium?.card || draft.stadium;
+    const checkupShown = stadiumFor(draft, pid);
+    const checkupStadium = checkupShown?.card || checkupShown;
     if (hasCondition(active, 'Poisoned')) {
       const poisonHeal = abilityPoisonHeal(inPlayView(draft, active), sideContextFor(draft, pid));
       if (!poisonHeal) {
@@ -946,8 +952,30 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
       cards: [{ instanceId: card.instanceId }],
     });
   }
+  applyNextTurnDraws(draft, { nextPlayerId, events });
   applyOpponentTurnStartDraws(draft, { nextPlayerId, events });
   applyEnergyDiscardedDraws(draft, { nextPlayerId, events });
+}
+
+/**
+ * Houndstone ex Ghosting: "At the start of your next turn, draw an additional card." The count the
+ * attack left on the player is drawn right after the turn's own draw, then spent.
+ */
+function applyNextTurnDraws(draft, { nextPlayerId, events }) {
+  const player = draft.players[nextPlayerId];
+  const owed = player?.nextTurnDraws || 0;
+  if (owed === 0) return;
+  delete player.nextTurnDraws;
+  if (isGameConcluded(draft)) return;
+  const drawn = player.zones.deck.splice(0, owed);
+  if (drawn.length === 0) return;
+  player.zones.hand.push(...drawn);
+  events.push({
+    type: 'cardsDrawn',
+    playerId: nextPlayerId,
+    count: drawn.length,
+    cards: drawn.map((card) => ({ instanceId: card.instanceId })),
+  });
 }
 
 const DRAGONS_AMBITION = /if this pok[eé]mon discarded energy last turn, draw a card/;

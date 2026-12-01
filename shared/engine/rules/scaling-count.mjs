@@ -237,6 +237,15 @@ function attachedCount(unit, ctx) {
     const types = new Set(cards.filter((c) => c.energy && c.basicEnergy).map((c) => lower(c.energyType)));
     return { count: types.size, label: 'types of basic Energy attached' };
   }
+  // Haxorus Tri Charge (customhb-044): "40 times the number of unique Energy cards attached" —
+  // copies of one card (Basic {F} twice) count once; a special Energy counts apart from its basic.
+  if ((m = /^unique (?:\{([a-z])\} )?energy cards? attached to this pokémon$/.exec(unit))) {
+    const type = LETTER_TYPES[m[1]];
+    const names = cards
+      .filter((c) => c.energy && (!type || sameType(c.energyType, type)))
+      .map((c) => lower(c.name).replace(/^basic /, '').trim());
+    return { count: new Set(names).size, label: 'unique Energy cards attached' };
+  }
   if (/^technical machine cards? attached to this pokémon$/.test(unit)) {
     return { count: cards.filter((c) => /technical machine/i.test(c.name)).length, label: 'Technical Machines attached' };
   }
@@ -432,6 +441,14 @@ function handCount(unit, ctx) {
   return null;
 }
 
+// Banette ex Poltergeist (customhb-177, set.json record): "for each Trainer card your opponent played
+// during their last turn" — the opponent's flags keep that turn's count until their next turn starts.
+function lastTurnPlaysCount(unit, ctx) {
+  if (!/^trainer cards? your opponent played during their last turn$/.test(unit)) return null;
+  if (typeof ctx.opponentTrainersPlayedLastTurn !== 'number') return null;
+  return { count: ctx.opponentTrainersPlayedLastTurn, label: 'Trainer cards the opponent played last turn' };
+}
+
 /**
  * @param {string} unit Unit phrase, normalized by `normalizeUnit`
  * @param {object} ctx Server-built attack ctx
@@ -449,6 +466,7 @@ export function countUnit(unit, ctx = {}) {
     energyAcrossCount(text, ctx) ??
     counterCount(text, ctx) ??
     usesCount(text, ctx) ??
+    lastTurnPlaysCount(text, ctx) ??
     inPlayCount(text, ctx)
   );
 }

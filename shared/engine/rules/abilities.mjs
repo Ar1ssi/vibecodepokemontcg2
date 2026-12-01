@@ -1629,7 +1629,7 @@ export function parseAbility(text = '') {
   }
 
   // Bench protection (Aurora Veil: Benched Pokémon take no damage from attacks).
-  if (/benched pok[eé]mon (?:do not|don't|does not|doesn't) take damage/.test(lower)) {
+  if (/benched pok[eé]mon (?:take no damage|(?:do not|don't|does not|doesn't) take damage)/.test(lower)) {
     steps.push({
       type: 'damagePreventAbility',
       bench: true,
