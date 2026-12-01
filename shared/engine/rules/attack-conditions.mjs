@@ -230,6 +230,11 @@ const CLAUSES = [
     /^you have more cards in your hand than your opponent$/,
     () => ({ desc: { kind: 'handCountVsOpponent', op: 'gt' }, printedNegated: false }),
   ],
+  // customhb Kommo-o GX Punch Up: the opponent's hand is the larger one.
+  [
+    /^your opponent has more cards in (?:their|his or her) hand than you(?: do)?$/,
+    () => ({ desc: { kind: 'handCountVsOpponent', op: 'lt' }, printedNegated: false }),
+  ],
   [
     /^you don't have exactly (\d+) cards? in your hand$/,
     (m) => ({ desc: { kind: 'handCount', op: 'eq', n: Number(m[1]) }, printedNegated: true }),

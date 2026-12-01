@@ -62,7 +62,7 @@ import {
   endTurnAfterFailedAttack, spendGxAttack, spendVstarAttack, withSelfNamedAttack, ninjaTrickSwitch,
 } from './attack.mjs';
 import {
-  damageBenchedPokemon, abilityEffectShield, resolveAttackTargetClause, attackTargetOptions, infiltratorPreventsDamage,
+  damageBenchedPokemon, abilityEffectShield, resolveAttackTargetClause, attackTargetOptions, holderShieldPreventsDamage,
   energyAttackerShieldPrevents,
   computedCounterTarget, distributedPrompt, targetPlayerOf, legacyModifiedDamage, prizeFlags,
   trainerIgnoresDefenderEffects, attackAbilityReads, applyRetaliation, applyAttackTargets,
@@ -792,7 +792,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
         dmgDealt = dmgResult.total;
         weaknessApplied = dmgResult.multiplier > 1 || dmgResult.flat > 0;
         // Dragapult Infiltrator: heads on the flip prevents this attack's damage to the holder.
-        if (dmgDealt > 0 && !abilityReads.ignoresDefenderAbilities && infiltratorPreventsDamage(draft, defender, defenderPlayerId, activeRng, events)) {
+        if (dmgDealt > 0 && !abilityReads.ignoresDefenderAbilities && holderShieldPreventsDamage(draft, defender, defenderPlayerId, activeRng, events)) {
           dmgDealt = 0;
           dmgResult.prevented = true;
         }

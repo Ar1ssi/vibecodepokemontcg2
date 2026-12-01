@@ -77,7 +77,7 @@ const MECH = [
   // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
   ['search-to-lost-zone', /search your deck for [^.]*put (?:it|them) in the lost zone/, /^own:deck->lostZone$/],
   ['search-to-hand', /(search your deck for|look through your deck)/, /^own:deck->hand$/],
-  ['draw', /draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
+  ['draw', /(?<!can't )draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
   ['draw-opp', /your opponent draws/, /^opp:deck->hand$/],
   [
     'discard-opp-hand',

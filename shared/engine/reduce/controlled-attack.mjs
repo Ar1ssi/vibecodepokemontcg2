@@ -21,7 +21,7 @@ import {
   applyFlatDamageToTarget,
   damageBenchedPokemon,
   energyAttackerShieldPrevents,
-  infiltratorPreventsDamage,
+  holderShieldPreventsDamage,
   prizeFlags,
   trainerIgnoresDefenderEffects,
 } from './attack-damage.mjs';
@@ -119,7 +119,7 @@ export function applyControlledAttack(draft, { userId, ownerId, targetId, attack
   let dealt = result.total;
   if (dealt > 0 && !abilityReads.ignoresDefenderAbilities) {
     if (
-      infiltratorPreventsDamage(draft, target, ownerId, activeRng, events) ||
+      holderShieldPreventsDamage(draft, target, ownerId, activeRng, events) ||
       energyAttackerShieldPrevents(draft, target, ownerId, user, ownerId, events)
     ) {
       dealt = 0;

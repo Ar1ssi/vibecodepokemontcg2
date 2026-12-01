@@ -1021,12 +1021,29 @@ function abilityTextsOf(card) {
   return texts.length > 0 ? texts : [cardAbilityText(card)];
 }
 
+// customhb Kommo-o GX Bulletproof: "This Pokémon can't be affected by your opponent's Trainer cards
+// or Abilities." Stadium cards belong to neither player, so they are not read as "your opponent's".
+const AFFECTED_BY_SHIELD =
+  /^(?:(as long as this pok[eé]mon [^,]+|if [^,]+), )?this pok[eé]mon can't be affected by your opponent's (trainer cards or abilities|abilities or trainer cards|trainer cards|abilities)\.?$/;
+
+const AFFECTED_BY_SOURCES = {
+  'trainer cards or abilities': ['Item', 'Supporter', 'Ability'],
+  'abilities or trainer cards': ['Item', 'Supporter', 'Ability'],
+  'trainer cards': ['Item', 'Supporter'],
+  abilities: ['Ability'],
+};
+
 function cardEffectShields(holder) {
   const shields = [];
   for (const text of abilityTextsOf(holder)) {
     for (const sentence of text.replace(/[’‘]/g, "'").split(/(?<=\.)\s+/)) {
       const m = sentence.trim().match(CARD_EFFECT_SHIELD);
-      if (m) shields.push({ condition: m[1], sources: SHIELD_SOURCES[(m[2] || m[3]).replace('pokemon', 'pokémon')] || [], target: m[4] });
+      if (m) {
+        shields.push({ condition: m[1], sources: SHIELD_SOURCES[(m[2] || m[3]).replace('pokemon', 'pokémon')] || [], target: m[4] });
+        continue;
+      }
+      const affected = sentence.trim().match(AFFECTED_BY_SHIELD);
+      if (affected) shields.push({ condition: affected[1], sources: AFFECTED_BY_SOURCES[affected[2]], target: 'this pokémon' });
     }
   }
   return shields;
@@ -1547,6 +1564,50 @@ export function abilityFlipPreventsAttackDamage(card, ctx = {}) {
     /if any damage is done to this pok[eé]mon by attacks, flip a coin\. if heads, prevent that damage/.test(text) ||
     (gated && TYPE_LETTER[gated[1]] && hasEnergyOfType(card, ctx.sideCards || [], TYPE_LETTER[gated[1]]));
   return Boolean(flips) && !isAbilitySuppressed(card, ctx);
+}
+
+// customhb Mimikyu ex Disguise: "When this Pokémon is damaged by an attack after coming into play,
+// prevent that damage." Read as the first attack damage since it came into play: the reduce hook
+// (attack-damage.mjs holderShieldPreventsDamage) marks `disguiseUsed`, which leaving play clears.
+const DISGUISE_SHIELD = /when this pok[eé]mon is damaged by an attack after coming into play, prevent that damage/;
+
+/** Does an unspent Disguise on `card` (an in-play view) prevent the next attack damage to it? */
+export function abilityDisguiseHolds(card, ctx = {}) {
+  if (!isPokemon(card) || card.disguiseUsed) return false;
+  return DISGUISE_SHIELD.test(selfNamedText(card)) && !isAbilitySuppressed(card, ctx);
+}
+
+// customhb Altaria GX Cloud Nine: "As long as this Pokémon is in the Active Spot, prevent all effects
+// of Stadium cards."
+const STADIUM_NEGATION =
+  /^(?:as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon), )?prevent all effects of stadium cards\.?$/;
+
+/** Does an Active Pokémon of either side hold a live Cloud Nine, switching every Stadium off? */
+export function stadiumEffectsNegated(state) {
+  for (const [playerId, player] of Object.entries(state?.players || {})) {
+    const zone = player?.zones?.active || [];
+    const ctx = sideContextFor(state, playerId);
+    for (const root of zone) {
+      if (root.attachedTo != null) continue;
+      const view = evolvedView(zone, root);
+      const printed = selfNamedText(view).replace(/[’‘]/g, "'");
+      const negates = printed.split(/(?<=\.)\s+/).some((sentence) => STADIUM_NEGATION.test(sentence.trim()));
+      if (negates && !isAbilitySuppressed(view, { ...ctx, stadium: null })) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Marks the Stadium in play `stadiumNegated` while Cloud Nine holds, which blanks its printed text
+ * for every reader (trainer-card-text.mjs cardPrintedText). reduce.mjs runs it after each command;
+ * a Stadium that leaves play loses the mark (state.mjs clearDetachedCardMarkers).
+ */
+export function syncStadiumNegation(state) {
+  const card = state?.stadium?.card || state?.stadium;
+  if (!card || typeof card !== 'object') return;
+  if (stadiumEffectsNegated(state)) card.stadiumNegated = true;
+  else delete card.stadiumNegated;
 }
 
 // Fezandipiti Adrena-Pheromone: the same flip, gated on a {X} Energy attached to the holder.
