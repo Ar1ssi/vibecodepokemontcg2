@@ -176,7 +176,12 @@ function applyPlan(draft, plan, ctx, selection = null) {
             : null
           : host;
       if (!target) break;
-      if (plan.against === 'pokemonEx' && !/\bex\b/i.test(String(target.name || ''))) break;
+      // An evolved Pokémon ex is stored under its Basic: read the top card's name.
+      if (plan.against === 'pokemonEx') {
+        const ref = findCard(draft, target.instanceId);
+        const top = ref ? topPokemonCard(ref.player?.zones?.[ref.zoneId] || [], target) || target : target;
+        if (!/\bex\b/i.test(String(top.name || ''))) break;
+      }
       target.damage = (target.damage || 0) + plan.count * 10;
       events.push({ type: 'damageUpdated', instanceId: target.instanceId, damage: target.damage });
       // Lethal damage must become a knockout (prizes and all). handleKnockout

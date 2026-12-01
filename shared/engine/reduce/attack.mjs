@@ -1031,7 +1031,7 @@ export function resumeCopiedAttack(draft, { token, selection, activeRng, events 
   const ownAttack = attackerView?.attacks?.[token.attackIndex ?? 0] || { name: 'Attack', damage: 0 };
   const picked = (token.candidates || [])[Number((selection || [])[0]) - 1];
   const copied = picked
-    ? copiedAttackFor(picked.attack, { sourceName: picked.sourceName, copierName: attacker.name })
+    ? copiedAttackFor(picked.attack, { sourceName: picked.sourceName, copierName: attackerView?.name || attacker.name })
     : null;
   // The flag travels with the attack object through every later resume token.
   const copiedAttack = copied && token.waiveUseGate ? { ...copied, waivesUseGate: true } : copied;

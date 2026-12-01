@@ -116,6 +116,9 @@ function attackingView(ctx, root) {
 }
 
 /** The attacking Pokémon while it is still in play, with its owner and zone. */
+/** The name a prompt shows for an in-play Pokémon: its top card's, not the Basic it is stored under. */
+const shownName = (owner, root) => (topPokemonCard(owner, root) || root)?.name || 'that Pokémon';
+
 function attackerRef(ctx) {
   const id = ctx.sourceCard?.instanceId;
   if (id == null) return null;
@@ -376,7 +379,7 @@ function atkSwitchSelf(ctx) {
     return null;
   }
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose a Benched Pokémon to switch with ${ref.card.name}`,
+    prompt: `${attackName(ctx)}: Choose a Benched Pokémon to switch with ${shownName(player, ref.card)}`,
     options: bench,
     min: 1,
     max: 1,
@@ -877,7 +880,7 @@ function atkDiscardOppEnergy(ctx) {
       const energies = attachedCards(opponent, current).filter(matches);
       if (energies.length > 1) {
         return ctx.ask({
-          prompt: `${attackName(ctx)}: Choose an Energy to discard from ${findCard(ctx.draft, current)?.card?.name || 'that Pokémon'}`,
+          prompt: `${attackName(ctx)}: Choose an Energy to discard from ${shownName(opponent, findCard(ctx.draft, current)?.card)}`,
           options: energies,
           min: 1,
           max: 1,
@@ -1036,7 +1039,7 @@ function discardCountFromBothActives(ctx, matches) {
       continue;
     }
     return ctx.ask({
-      prompt: `${attackName(ctx)}: Choose ${step.count} Energy to discard from ${sides[index].root.name || 'that Pokémon'}`,
+      prompt: `${attackName(ctx)}: Choose ${step.count} Energy to discard from ${shownName(sides[index].owner, sides[index].root)}`,
       options: energies,
       min: step.count,
       max: step.count,
@@ -2680,7 +2683,7 @@ function atkSnipeMoveEnergy(ctx) {
   const survives = !maxHp(ctx, opponent, target) || remainingHp(ctx, opponent, target) > step.amount;
   if (energy.length === 0 || hosts.length === 0 || !survives) return queueDamage(target.instanceId);
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose an Energy to move from ${target.name}`,
+    prompt: `${attackName(ctx)}: Choose an Energy to move from ${shownName(opponent, target)}`,
     options: energy,
     min: 1,
     max: 1,
@@ -2988,7 +2991,8 @@ function maxHp(ctx, owner, root) {
   if (!base) return 0;
   const ref = findCard(ctx.draft, root.instanceId);
   const zoneCards = ref?.player?.zones?.[ref.zoneId] || [];
-  return effectiveHp(base, owner.playerId, root, zoneCards, ctx.draft.stadium);
+  // The Stadium and Ability HP bonuses read the Pokémon in play (Darkest Day: Pokémon VMAX).
+  return effectiveHp(base, owner.playerId, evolvedView(zoneCards, root), zoneCards, ctx.draft.stadium);
 }
 
 function remainingHp(ctx, owner, root) {
@@ -4340,7 +4344,7 @@ function atkDiscardSelfTool(ctx) {
   if (tools.length === 0) return skip(ctx, 'no_matching_tool');
   if (step.optional && !ctx.selection) {
     return ctx.ask({
-      prompt: `${attackName(ctx)}: Discard ${tools.map((c) => c.name).join(', ')} from ${ref.card.name}?`,
+      prompt: `${attackName(ctx)}: Discard ${tools.map((c) => c.name).join(', ')} from ${shownName(ref.player, ref.card)}?`,
       options: yesNoOptions(),
       min: 1,
       max: 1,
@@ -4397,7 +4401,7 @@ function atkLockAttack(ctx) {
   if (attacks.length === 0) return skip(ctx, 'no_attacks');
   if (attacks.length === 1) return lock(attacks[0]);
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose 1 of ${defender.name}'s attacks`,
+    prompt: `${attackName(ctx)}: Choose 1 of ${shownName(opponent, defender)}'s attacks`,
     options: attacks.map((a, i) => ({ instanceId: i + 1, name: a.name, type: 'option' })),
     min: 1,
     max: 1,

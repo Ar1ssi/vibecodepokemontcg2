@@ -549,8 +549,9 @@ function parseEffects(lower) {
       against: /opponent's pokémon-ex/.test(lower) ? 'pokemonEx' : undefined,
     });
   } else if (/whenever the \{([a-z])\} pokémon this card is attached to is your active pokémon and is damaged by an attack from your opponent's pokémon-ex/.test(lower)
-    && /put (\d+) damage counters? on the attacking pokémon-ex/.test(lower)) {
-    const m = lower.match(/put (\d+) damage counters? on the attacking pokémon-ex/);
+    // Ancient Origins Dangerous Energy prints "… on the attacking Pokémon." (no "-EX").
+    && /put (\d+) damage counters? on the attacking pokémon(?:-ex)?\b/.test(lower)) {
+    const m = lower.match(/put (\d+) damage counters? on the attacking pokémon(?:-ex)?\b/);
     const host = lower.match(/whenever the \{([a-z])\} pokémon/);
     push({ type: 'onDamagedDamageCounters', count: Number(m[1]), activeOnly: true, hostType: SYMBOL_TYPES[host[1]], against: 'pokemonEx' });
   }

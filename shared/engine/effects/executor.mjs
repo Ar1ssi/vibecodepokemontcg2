@@ -1607,7 +1607,7 @@ export function executeSteps(draft, {
           (c) =>
             !c.attachedTo &&
             (step.filter !== 'Basic' || !opponentBenchIsEvolved(opponent, c)) &&
-            (step.filter !== 'V' || isVCard(c)) &&
+            (step.filter !== 'V' || isVCard(inPlayTop(opponent, c))) &&
             (step.filter !== 'MegaEx' || isMegaExName(inPlayTop(opponent, c))) &&
             !shieldedTarget(opponent, c)
         );
@@ -2549,7 +2549,7 @@ export function executeSteps(draft, {
               }
               if (new Set(energies.map((c) => c.name)).size > 1) {
                 return ask(
-                  `${sourceCard?.name || 'Attach'}: Choose a Basic Energy to attach to ${target.name}`,
+                  `${sourceCard?.name || 'Attach'}: Choose a Basic Energy to attach to ${inPlayTop(player, target).name}`,
                   energies,
                   { phase: 'energy', queue }
                 );
