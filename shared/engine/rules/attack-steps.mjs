@@ -2084,6 +2084,15 @@ const BLOCKS = [
     /search your deck for (?:an evolution|a) card that evolves from this pokémon and put it onto this pokémon(?: to evolve it)?\. (?:then, )?shuffle your deck(?: afterward)?\./g,
     () => ({ type: 'searchEvolve', ontoSource: true }),
   ],
+  // customhb Necrozma GX Ascension GX: the named card evolves this Pokémon whatever its "evolves
+  // from" line says, then the Energy search attaches to the evolved Pokémon.
+  [
+    /search your deck for an? ([^.]+?) and (\d+|an?) energy cards?\. put the [^.]+? onto this pokémon to evolve it, and attach the energy cards? to this pokémon\./g,
+    (m) => [
+      { type: 'searchEvolve', ontoSource: true, named: m[1] },
+      searchAttachStep(`search your deck for ${m[2]} energy cards and attach them to this pokémon.`, null, false),
+    ],
+  ],
   // Technical Machine TS-1 Evoluter (Legends Awakened 136): evolves any of your Pokémon.
   [
     /search your deck for a card that evolves from 1 of your pokémon and put it onto that pokémon\. shuffle your deck afterward\./g,
