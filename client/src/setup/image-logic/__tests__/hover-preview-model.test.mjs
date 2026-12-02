@@ -225,14 +225,14 @@ describe('069 hover placement', () => {
     assert.equal(gutterBox({ boardRect: null, probeRects: [], viewport: VIEWPORT_1080 }).width, 0);
   });
 
-  it('row 9: 201 px band, 672 px free right of the art at 1920×1080 → 480×671 hugging the art', () => {
+  it('row 9: 201 px band, 672 px free right of the art at 1920×1080 → 656×916 hugging the art', () => {
     const placement = previewPlacement({
       gutter: { left: 0, top: 0, width: 201, height: 1080, artRight: 1248 },
       boardRect: BOARD_1080,
       sourceRect: { left: 600, top: 700, width: 100, height: 140 },
       viewport: VIEWPORT_1080,
     });
-    assert.deepEqual(placement, { left: 1260, top: 205, width: 480, height: 671, mode: 'band-right' });
+    assert.deepEqual(placement, { left: 1252, top: 82, width: 656, height: 916, mode: 'band-right' });
   });
 
   it('row 9: with no room right of the art the left band holds a card against the art edge', () => {
@@ -242,17 +242,17 @@ describe('069 hover placement', () => {
       sourceRect: null,
       viewport: VIEWPORT_1080,
     });
-    assert.deepEqual(placement, { left: 12, top: 416, width: 177, height: 247, mode: 'band' });
+    assert.deepEqual(placement, { left: 12, top: 411, width: 185, height: 258, mode: 'band' });
   });
 
-  it('row 10: sidebox hidden (436 px band each side) → 412×576 in the left band', () => {
+  it('row 10: sidebox hidden (436 px band each side) → 420×587 in the left band', () => {
     const placement = previewPlacement({
       gutter: { left: 0, top: 0, width: 436, height: 1080, artRight: 1484 },
       boardRect: { left: 0, top: 0, width: 1920, height: 1080 },
       sourceRect: null,
       viewport: VIEWPORT_1080,
     });
-    assert.deepEqual(placement, { left: 12, top: 252, width: 412, height: 576, mode: 'band' });
+    assert.deepEqual(placement, { left: 12, top: 247, width: 420, height: 587, mode: 'band' });
   });
 
   it('row 11: no band (two-player / sim) → 160 wide at the board edge', () => {
@@ -273,7 +273,7 @@ describe('069 hover placement', () => {
 
   it('a band one pixel too narrow falls back to edge mode', () => {
     const placement = previewPlacement({
-      gutter: { left: 0, top: 0, width: 160 + 24 - 1, height: 1080 },
+      gutter: { left: 0, top: 0, width: 160 + 16 - 1, height: 1080 },
       boardRect: BOARD_1080,
       sourceRect: null,
       viewport: VIEWPORT_1080,
@@ -299,7 +299,7 @@ describe('069 hover placement', () => {
       sourceRect: { left: 40, top: 450, width: 100, height: 140 },
       viewport: VIEWPORT_1080,
     });
-    assert.deepEqual(placement, { left: 1496, top: 252, width: 412, height: 576, mode: 'band-right' });
+    assert.deepEqual(placement, { left: 1488, top: 247, width: 420, height: 587, mode: 'band-right' });
   });
 
   it('row 12: a card in the right-hand space sends the preview left, even though that side is smaller', () => {
@@ -312,7 +312,7 @@ describe('069 hover placement', () => {
     assert.equal(placement.mode, 'band');
   });
 
-  it('row 13: a 600 px tall viewport caps the height at 90%', () => {
+  it('row 13: a 600 px tall viewport caps the height at 96%', () => {
     const placement = previewPlacement({
       gutter: { left: 0, top: 0, width: 436, height: 600, artRight: 1484 },
       boardRect: { left: 0, top: 0, width: 1450, height: 600 },
@@ -320,10 +320,10 @@ describe('069 hover placement', () => {
       viewport: { width: 1920, height: 600 },
     });
     assert.deepEqual(placement, {
-      left: Math.round(436 - 12 - 540 / CARD_ASPECT),
-      top: 30,
-      width: Math.round(540 / CARD_ASPECT),
-      height: 540,
+      left: Math.round(436 - 4 - 576 / CARD_ASPECT),
+      top: 12,
+      width: Math.round(576 / CARD_ASPECT),
+      height: 576,
       mode: 'band',
     });
   });

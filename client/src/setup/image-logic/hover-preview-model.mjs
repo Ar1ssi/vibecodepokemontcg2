@@ -11,8 +11,9 @@ export const HOVER_FADE_IN_MS = 120;
 export const HOVER_FADE_OUT_MS = 80;
 export const HOVER_EDGE_GAP = 12;
 export const HOVER_MIN_WIDTH = 160;
-export const HOVER_MAX_WIDTH = 480;
-export const HOVER_MAX_HEIGHT_FRAC = 0.9;
+export const HOVER_ART_GAP = 4;
+export const HOVER_MAX_WIDTH = 720;
+export const HOVER_MAX_HEIGHT_FRAC = 0.96;
 export const CARD_ASPECT = 1.397;
 
 /**
@@ -132,10 +133,10 @@ const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, 
 
 // A card hugging the art edge inside `room` px of free space, or null when it would be under the minimum.
 const sideBox = ({ room, artEdge, side, viewport }) => {
-  const usable = room - 2 * HOVER_EDGE_GAP;
+  const usable = room - HOVER_ART_GAP - HOVER_EDGE_GAP;
   if (usable < HOVER_MIN_WIDTH) return null;
   const { width, height } = fitCard(Math.min(usable, HOVER_MAX_WIDTH), viewport);
-  const left = side === 'left' ? artEdge - HOVER_EDGE_GAP - width : artEdge + HOVER_EDGE_GAP;
+  const left = side === 'left' ? artEdge - HOVER_ART_GAP - width : artEdge + HOVER_ART_GAP;
   return { left, top: (viewport.height - height) / 2, width, height };
 };
 
