@@ -28,6 +28,7 @@ import {
   stadiumBlocksHealing, stadiumPreventsAttackDamage, stadiumAttackDamageReductionFor,
 } from '../rules/stadium-effects.mjs';
 import { isEnergy } from '../cards.mjs';
+import { hasCondition } from '../rules/special-conditions.mjs';
 import { flipCoin } from '../rng.mjs';
 import { parseOnDamageAbilities } from '../rules/ability-triggers.mjs';
 import {
@@ -682,6 +683,67 @@ export function trainerIgnoresDefenderEffects(draft, playerId, attacker) {
   const flag = draft.players?.[playerId]?.flags?.ignoreDefenderEffectsTurn;
   if (!flag) return false;
   return !flag.ultraBeast || isUltraBeastCard(attacker);
+}
+
+/**
+ * An attack's damage to the Defending Pokémon after Weakness, Resistance and every modifier
+ * computeAttackDamage applies, with the Ability, Trainer, prize and marker reads the attack
+ * reducer feeds it. Pure: the attack phase and the view's damage preview both call it, so the
+ * preview cannot drift from the hit.
+ *
+ * @param {object} draft GameState
+ * @param {object} args
+ * @param {string} args.playerId the attacking player
+ * @param {string} args.defenderPlayerId
+ * @param {object} args.attacker the attacking root card
+ * @param {object} args.defender the defending root card
+ * @param {object} args.attack the attack, its `damage` already scaled by parseAttackDamage
+ */
+export function defendingPokemonDamage(draft, { playerId, defenderPlayerId, attacker, defender, attack }) {
+  const defenderView = inPlayView(draft, defender);
+  const attackerView = inPlayView(draft, attacker);
+  const attackerZoneCards = draft.players[playerId]?.zones?.active || [];
+  const defenderZoneCards = draft.players[defenderPlayerId]?.zones?.active || [];
+  const defenderInPlayCards = [
+    ...(draft.players[defenderPlayerId]?.zones?.active || []),
+    ...(draft.players[defenderPlayerId]?.zones?.bench || []),
+  ];
+  const immunity = parseDamageImmunity(attack?.text) || {};
+  const abilityReads = attackAbilityReads(draft, {
+    attacker: attackerView,
+    defender: defenderView,
+    playerId,
+    defenderPlayerId,
+  });
+  const result = computeAttackDamage(abilityReads.attacker, defenderView, attack, {
+    attackerZoneCards,
+    defenderZoneCards,
+    defenderInPlayCards,
+    stadium: draft.stadium,
+    defenderIsActive: true,
+    ...prizeFlags(draft, playerId, defenderPlayerId),
+    defenderPoisoned: hasCondition(defender, 'Poisoned'),
+    baseDamage: parseInt(attack?.damage, 10) || 0,
+    turnDamageBonuses: draft.players[playerId]?.flags?.turnDamageBonuses || [],
+    ...immunity,
+    ignoreDefenderEffects:
+      immunity.ignoreDefenderEffects ||
+      abilityReads.ignoreDefenderEffects ||
+      trainerIgnoresDefenderEffects(draft, playerId, abilityReads.attacker),
+    // The attack's own "isn't affected by Resistance" (Mist Slash) must survive the Ability read.
+    ignoreResistance: Boolean(immunity.ignoreResistance) || abilityReads.ignoreResistance,
+    ignoreAttackerBoosts: abilityReads.ignoresAttackerBoosts,
+    // Gyarados Dragon DNA: a borrowed Basic attack does 30 more to the Defending Pokémon
+    // (design 049). computeAttackDamage drops every bonus when the attack does no damage.
+    abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR + (Number(attack?.bonusBeforeWR) || 0),
+    abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
+    abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+    abilityPrevention: abilityReads.abilityPrevention,
+    weaknessOverride: abilityReads.weaknessOverride,
+    defenderMarkers: activeAttackMarkers(draft, defenderPlayerId, defender),
+    attackerMarkers: activeAttackMarkers(draft, playerId, attacker),
+  });
+  return { result, abilityReads, attackerView, defenderView, attackerZoneCards, defenderZoneCards, defenderInPlayCards };
 }
 
 // A chosen-target clause's damage to the opponent's Active after Weakness,

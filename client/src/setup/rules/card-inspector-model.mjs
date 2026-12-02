@@ -505,15 +505,26 @@ export function buildInspectorModel(card, ctx = {}) {
       defender || {},
       damageCtx
     );
-    const resolved =
+    // The server's own read (action-verdicts.mjs attackDamagePreview) wins: it has the Abilities,
+    // prize counts and turn bonuses the public board lacks. The client parse is the fallback for a
+    // view that sent none.
+    const serverDamage = server?.damage ?? null;
+    const clientResolved =
       parsed?.resolved && isFiniteNumber(parsed.total) ? parsed.total : null;
+    const resolved = serverDamage
+      ? serverDamage.resolved && isFiniteNumber(serverDamage.base) ? serverDamage.base : null
+      : clientResolved;
     const damageLabel = resolved != null ? resolved : (base ?? printed);
     // TCG Live's damage tab (design 074): the outcome against the opponent's Active once the attack's
     // own maths has resolved, else the printed label (the game's "not finished" path).
     const breakdown =
-      resolved != null && typeof ctx.damagePreview === 'function'
-        ? ctx.damagePreview(raw, resolved)
-        : null;
+      resolved == null
+        ? null
+        : serverDamage
+          ? isFiniteNumber(serverDamage.total) ? serverDamage : null
+          : typeof ctx.damagePreview === 'function'
+            ? ctx.damagePreview(raw, resolved)
+            : null;
     const readout = damageReadout(
       raw?.damage ?? '',
       breakdown ? damageOutcome(breakdown, { unmodifiedBase: resolved }) : null

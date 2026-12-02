@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I304). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I305). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,7 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I304 2026-12-02 P2 [engine] 12 engine tests fail on main 9b7c6fe5: customhb-giratina-shadow-force (6), customhb-abilities4 (2), attack-markers, attack-scaling-units (Counter record), customhb-trainers-tools, excadrill-piercing-drill — `node --test <file>` reproduces
 - I303 2026-12-02 P3 [rules] Not For You (Dragonite ex customhb-500) shields damage, HP, retreat, attack cost/lock, Checkup, Tool-negation and step effects via stadiumFor/stadiumEffectsPrevented, but not Special-Energy blanking, Stadium attack grants, bench-limit Stadiums, attach/evolve/play triggers, once-per-turn Stadium actions (reduce/attach.mjs, effects/special-energy.mjs)
 - I302 2026-11-29 P3 [rules] Bench-limit residues after benchLimitFor: Parallel City is ignored (no facing choice; needs a design); Eternal Zone's non-{D} lock covers hand plays, evolves, deck/discard searches, Call Energy, not Fossils/prize-to-Bench/opponent-hand placements
 - I301 2026-11-27 P3 [logging] `pnpm test` fails on Windows: disk-sink.test.mjs:17 `resolveLogDir` expects '/abs', path.resolve gives 'C:\abs' (POSIX-only assertion; CI on Linux passes). Fix: expect path.resolve('/abs').

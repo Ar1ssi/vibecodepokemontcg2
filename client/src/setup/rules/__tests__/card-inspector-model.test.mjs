@@ -703,6 +703,29 @@ test('model: server attack verdicts decide payability, by attack index', () => {
   assert.equal(m.attacks[1].usable, false);
 });
 
+test("model: the damage tab reads the server's damage, not the client's board read", () => {
+  // Arcanine ex with 2 counters: the client parse reads 50 and a plain Bright Flame 250. The server
+  // adds a Benched Ability's +20 and the Defending Pokémon's Weakness, which the client cannot see.
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    damageCtx: { attackerDamage: 20 },
+    damagePreview: () => ({ total: 999, multiplier: 1, flat: 0, resistance: 0 }),
+    serverVerdicts: {
+      retreat: { allowed: true, cost: 3 },
+      attacks: [
+        { allowed: true, energy: true, damage: { resolved: true, base: 70, total: 140, multiplier: 2, flat: 0, resistance: 0, prevented: false } },
+        { allowed: true, energy: true, damage: { resolved: false, base: 250 } },
+      ],
+    },
+  });
+  assert.equal(m.attacks[0].damageLabel, 70);
+  assert.equal(m.attacks[0].readout.text, '140');
+  assert.equal(m.attacks[0].readout.tone, 'weakness');
+  // Unresolved on the server (a coin, a choice): the printed label, untinted.
+  assert.equal(m.attacks[1].readout.text, '250');
+  assert.equal(m.attacks[1].readout.tone, 'plain');
+});
+
 test('model: server verdicts are ignored off the Active Spot', () => {
   const m = buildInspectorModel(ARCANINE, {
     energyTypes: THREE_FIRE,

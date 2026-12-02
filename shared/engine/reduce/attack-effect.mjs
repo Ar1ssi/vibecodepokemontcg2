@@ -9,7 +9,6 @@ import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
 import { flipCoin } from '../rng.mjs';
-import { computeAttackDamage } from '../rules/attack-engine.mjs';
 import {
   drawCount, parseAttackDamage, allBenchDamage, eachPokemonDamage, ownBenchDamage,
   computedCounterClause, targetClauseGate, parseAttackSearchClause, parsePrizeOnKo,
@@ -50,7 +49,7 @@ import { hasSpecialEnergyEffectShield, isSpecialEnergyCard } from '../rules/spec
 import { resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import { runSpecialEnergyTriggers, resolveAttackEnergyDiscard } from '../effects/special-energy.mjs';
 import { stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
-import { addCondition, hasCondition, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
+import { addCondition, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock, parseAttackEnergyDiscard } from '../rules/attack-effects.mjs';
 import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupCounters, burnCheckupCounters } from '../rules/attack-status.mjs';
 import {
@@ -64,8 +63,8 @@ import {
 import {
   damageBenchedPokemon, abilityEffectShield, resolveAttackTargetClause, attackTargetOptions, holderShieldPreventsDamage,
   energyAttackerShieldPrevents,
-  computedCounterTarget, distributedPrompt, targetPlayerOf, legacyModifiedDamage, prizeFlags,
-  trainerIgnoresDefenderEffects, attackAbilityReads, applyRetaliation, applyAttackTargets,
+  computedCounterTarget, distributedPrompt, targetPlayerOf, legacyModifiedDamage,
+  applyRetaliation, applyAttackTargets, defendingPokemonDamage,
   chosenTargetPerUnitCount,
 } from './attack-damage.mjs';
 import {
@@ -737,58 +736,15 @@ export function resolveAttackEffectPhase(draft, ctx) {
       let weaknessApplied = false;
       let stadiumSelfDamage = 0;
       if (attacker && defender) {
-        const defenderView = inPlayView(draft, defender);
-        const attackerView = inPlayView(draft, attacker);
-        const attackerZoneCards = draft.players[playerId]?.zones?.active || [];
-        const defenderZoneCards =
-          draft.players[defenderPlayerId]?.zones?.active || [];
-        const defenderInPlayCards = [
-          ...(draft.players[defenderPlayerId]?.zones?.active || []),
-          ...(draft.players[defenderPlayerId]?.zones?.bench || []),
-        ];
-        const defenderPoisoned = hasCondition(defender, 'Poisoned');
-
-        const immunity = parseDamageImmunity(effectiveAttack?.text) || {};
-        const abilityReads = attackAbilityReads(draft, {
-          attacker: attackerView,
-          defender: defenderView,
-          playerId,
-          defenderPlayerId,
-        });
-        const dmgResult = computeAttackDamage(
-          abilityReads.attacker,
+        const {
+          result: dmgResult,
+          abilityReads,
+          attackerView,
           defenderView,
-          effectiveAttack,
-          {
-            attackerZoneCards,
-            defenderZoneCards,
-            defenderInPlayCards,
-            stadium: draft.stadium,
-            defenderIsActive: true,
-            ...prizeFlags(draft, playerId, defenderPlayerId),
-            defenderPoisoned,
-            baseDamage: parseInt(effectiveAttack?.damage, 10) || 0,
-            turnDamageBonuses: draft.players[playerId]?.flags?.turnDamageBonuses || [],
-            ...immunity,
-            ignoreDefenderEffects:
-              immunity.ignoreDefenderEffects ||
-              abilityReads.ignoreDefenderEffects ||
-              trainerIgnoresDefenderEffects(draft, playerId, abilityReads.attacker),
-            // The attack's own "isn't affected by Resistance" (Mist Slash) must survive the Ability read.
-            ignoreResistance: Boolean(immunity.ignoreResistance) || abilityReads.ignoreResistance,
-            ignoreAttackerBoosts: abilityReads.ignoresAttackerBoosts,
-            // Gyarados Dragon DNA: a borrowed Basic attack does 30 more to the Defending Pokémon
-            // (design 049). computeAttackDamage drops every bonus when the attack does no damage.
-            abilityBonusBeforeWR:
-              abilityReads.abilityBonusBeforeWR + (Number(effectiveAttack?.bonusBeforeWR) || 0),
-            abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
-            abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
-            abilityPrevention: abilityReads.abilityPrevention,
-            weaknessOverride: abilityReads.weaknessOverride,
-            defenderMarkers: activeAttackMarkers(draft, defenderPlayerId, defender),
-            attackerMarkers: activeAttackMarkers(draft, playerId, attacker),
-          }
-        );
+          attackerZoneCards,
+          defenderZoneCards,
+          defenderInPlayCards,
+        } = defendingPokemonDamage(draft, { playerId, defenderPlayerId, attacker, defender, attack: effectiveAttack });
         dmgDealt = dmgResult.total;
         weaknessApplied = dmgResult.multiplier > 1 || dmgResult.flat > 0;
         // Dragapult Infiltrator: heads on the flip prevents this attack's damage to the holder.

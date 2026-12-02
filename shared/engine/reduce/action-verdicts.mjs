@@ -6,6 +6,7 @@ import { validateLegality } from './legality.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
 import { attackExtrasFor } from './attack.mjs';
 import { inPlayView } from './shared.mjs';
+import { attackDamagePreview } from './attack-damage-preview.mjs';
 
 const NOT_ENOUGH_ENERGY = 'Not enough energy attached.';
 
@@ -18,9 +19,10 @@ const verdictOf = (state, playerId, type, payload) => {
  * @param {object} state GameState
  * @param {string} playerId the player the verdicts are for
  * @returns {{ activeId: number, retreat: { allowed: boolean, reason?: string, cost: number },
- *   attacks: Array<{ allowed: boolean, reason?: string, energy: boolean }> } | null}
+ *   attacks: Array<{ allowed: boolean, reason?: string, energy: boolean, damage?: object }> } | null}
  *   `attacks` in the server's attackIndex order (printed, then extras); `energy` is false only when
- *   the attached Energy cannot pay. null with rules off or no Active Pokémon.
+ *   the attached Energy cannot pay; `damage` is attackDamagePreview's read against the opponent's
+ *   Active. null with rules off or no Active Pokémon.
  */
 export function actionVerdictsFor(state, playerId) {
   if (!state?.rulesEnabled) return null;
@@ -30,7 +32,8 @@ export function actionVerdictsFor(state, playerId) {
   const count = printed + attackExtrasFor(state, active).length;
   const attacks = Array.from({ length: count }, (_, attackIndex) => {
     const verdict = verdictOf(state, playerId, 'attack', { attackIndex });
-    return { ...verdict, energy: verdict.reason !== NOT_ENOUGH_ENERGY };
+    const damage = attackDamagePreview(state, playerId, attackIndex);
+    return { ...verdict, energy: verdict.reason !== NOT_ENOUGH_ENERGY, ...(damage ? { damage } : {}) };
   });
   return {
     activeId: active.instanceId,
