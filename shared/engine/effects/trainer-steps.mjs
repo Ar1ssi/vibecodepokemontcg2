@@ -3586,54 +3586,59 @@ function takeStadiumFromPlay(ctx) {
 }
 
 // Lost Vacuum — a Tool attached to any Pokémon, or the Stadium in play, goes to the Lost Zone.
+// Faba — a Tool/Special Energy on an OPPONENT's Pokémon, or any Stadium.
+// The player picks the Pokémon (or the Stadium) on the mat, then, when that Pokémon carries more
+// than one such card, which card: an attached Energy is a small token, too fiddly to click.
 function toolOrStadiumToLostZone(ctx) {
-  // Lost Vacuum: a Tool on any Pokémon, or any Stadium in play.
-  // Faba: a Tool/Special Energy on an OPPONENT's Pokémon, or any Stadium.
   const sides = ctx.step.side === 'opponent' ? [ctx.opponent] : [ctx.player, ctx.opponent];
-  const tools = allAttachedMatching(
-    ctx,
-    sides,
-    (c) => isToolCard(c) || (ctx.step.includeSpecialEnergy && isSpecialEnergyCard(c))
-  );
+  const withEnergy = Boolean(ctx.step.includeSpecialEnergy);
+  const tools = allAttachedMatching(ctx, sides, (c) => isToolCard(c) || (withEnergy && isSpecialEnergyCard(c)));
   const stadium = ctx.draft.stadium;
-  const options = [...tools];
-  if (stadium) options.push(stadium);
+  const hosts = [];
+  for (const tool of tools) {
+    const host = findCard(ctx.draft, tool.attachedTo)?.card;
+    if (host && !hosts.includes(host)) hosts.push(host);
+  }
+  const what = withEnergy ? 'Pokémon Tool or Special Energy card' : 'Pokémon Tool';
+
+  const sendToLostZone = (tool) => {
+    const owner = findCard(ctx.draft, tool.instanceId)?.player || ctx.player;
+    removeFromZones(owner, tool);
+    tool.attachedTo = null;
+    pushToLostZone(owner, tool);
+    ctx.events.push({ type: 'cardMoved', instanceId: tool.instanceId, from: 'inPlay', to: 'lostZone', playerId: owner.playerId });
+    return null;
+  };
 
   if (ctx.selection) {
     const id = ctx.selection[0];
     if (stadium && stadium.instanceId === id) {
       const owner = takeStadiumFromPlay(ctx);
       pushToLostZone(owner, stadium);
-      ctx.events.push({
-        type: 'cardMoved',
-        instanceId: id,
-        from: 'stadium',
-        to: 'lostZone',
-        playerId: owner.playerId,
-      });
+      ctx.events.push({ type: 'cardMoved', instanceId: id, from: 'stadium', to: 'lostZone', playerId: owner.playerId });
       return null;
     }
     const tool = tools.find((c) => c.instanceId === id);
-    if (!tool) return skip(ctx, 'target_not_found');
-    const owner = findCard(ctx.draft, id)?.player || ctx.player;
-    removeFromZones(owner, tool);
-    tool.attachedTo = null;
-    pushToLostZone(owner, tool);
-    ctx.events.push({
-      type: 'cardMoved',
-      instanceId: id,
-      from: 'inPlay',
-      to: 'lostZone',
-      playerId: owner.playerId,
+    if (tool) return sendToLostZone(tool);
+    const host = hosts.find((c) => c.instanceId === id);
+    if (!host) return skip(ctx, 'target_not_found');
+    const onHost = tools.filter((c) => c.attachedTo === host.instanceId);
+    if (onHost.length === 1) return sendToLostZone(onHost[0]);
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose the ${what} on ${host.name} to put in the Lost Zone`,
+      options: onHost,
+      min: 1,
+      max: 1,
+      memo: { phase: 'card' },
     });
-    return null;
   }
-  if (options.length === 0) return skip(ctx, 'nothing_to_move');
+  if (hosts.length === 0 && !stadium) return skip(ctx, 'nothing_to_move');
   return ctx.ask({
-    prompt: `${sourceName(ctx, 'Trainer')}: Choose a Pokémon Tool or Stadium in play to put in the Lost Zone`,
-    options,
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose a Pokémon with a ${what}${stadium ? ', or the Stadium,' : ''} to put it in the Lost Zone`,
+    options: stadium ? [...hosts, stadium] : hosts,
     min: 1,
     max: 1,
+    memo: { phase: 'host' },
   });
 }
 

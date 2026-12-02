@@ -1,7 +1,7 @@
 /**
  * @file Maps a server PendingChoice whose options are all in-play Pokémon, all face-down Prize
- * cards, the hand cards of a Prize swap (Peonia), or the Tools and Stadium of a Lost Vacuum pick,
- * onto the mat picker (the legacy click-the-card UI, D19).
+ * cards, the hand cards of a Prize swap (Peonia), or the Pokémon and Stadium of a Lost Vacuum /
+ * Faba pick, onto the mat picker (the legacy click-the-card UI, D19).
  *
  * Pure and DOM-free so it runs under `node --test`; the browser adapter
  * (`mat-picker-adapter.js`) only forwards the result to `openMatPick`. The
@@ -37,19 +37,16 @@ function isPrizeSwapChoice(choice) {
   return token?.steps?.[token.stepIndex]?.type === 'prizeToHand';
 }
 
-// Lost Vacuum / Faba: the options are Tools attached to Pokémon and the Stadium in play, which
-// the player clicks where they sit on the mat.
+// Lost Vacuum / Faba: the options are the Pokémon carrying a Tool (or Special Energy) and the
+// Stadium in play, clicked where they sit on the mat. Its follow-up pick among the cards on one
+// Pokémon offers attached cards, which keep the card carousel.
 function isToolOrStadiumChoice(choice) {
   const token = choice?.resumeToken;
   return token?.steps?.[token.stepIndex]?.type === 'toolOrStadiumToLostZone';
 }
 
-// An attached card in a play zone (a Tool) or the Stadium. Attached cards share a play-container
-// with their host, so these are hit on the card itself, never on the container (`exact`).
-function isAttachedToolOrStadium(record) {
-  if (!record?.element) return false;
-  if (record.zone === 'stadium') return true;
-  return PLAY_ZONES.includes(record.zone) && record.card?.attachedTo != null;
+function isStadiumRecord(record) {
+  return Boolean(record?.element) && record.zone === 'stadium';
 }
 
 // A hand card on the mat. Only the Prize swap's hand pick is made there: every other hand pick
@@ -73,7 +70,8 @@ export function buildMatPickerRequest(choice, registry) {
   // single thing to click.
   const pickingPrizes = options.every((opt, i) => isBlindPrize(records[i], opt));
   const pickingSwapHand = !pickingPrizes && isPrizeSwapChoice(choice) && records.every(isHandCard);
-  const pickingToolOrStadium = isToolOrStadiumChoice(choice) && records.every(isAttachedToolOrStadium);
+  const pickingToolOrStadium =
+    isToolOrStadiumChoice(choice) && records.every((r) => isInPlayPokemon(r) || isStadiumRecord(r));
   if (!pickingPrizes && !pickingSwapHand && !pickingToolOrStadium && !records.every(isInPlayPokemon)) {
     return null;
   }
@@ -93,15 +91,16 @@ export function buildMatPickerRequest(choice, registry) {
         : pickingSwapHand
           ? 'Choose a card from your hand'
           : pickingToolOrStadium
-            ? 'Choose a Pokémon Tool or Stadium'
+            ? 'Choose a Pokémon or the Stadium'
             : 'Choose a Pokémon'),
     candidates: records.map((record, i) => ({
       instanceId: record.instanceId ?? options[i].instanceId,
       name: record.card?.name || options[i].name || '',
       image: record.element,
       wrapper: record.holoCard?.wrapper,
+      // The Stadium sits in its own slot, hit on the card alone.
+      ...(isStadiumRecord(record) ? { exact: true } : {}),
       // Copies of one printing stack in the hand on a shared click target (planMatToggle).
-      ...(pickingToolOrStadium ? { exact: true } : {}),
       ...(pickingSwapHand ? { stackKey: `${record.card?.name || options[i].name || ''}|${getPrintingKey(record.card)}` } : {}),
     })),
     // A required pick (min ≥ 1) cannot be declined; only an optional choice gets

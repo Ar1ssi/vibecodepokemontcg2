@@ -1053,8 +1053,10 @@ test('toolOrStadiumToLostZone: Lost Vacuum sends a Tool or the Stadium to the Lo
   assert.equal(res.error, null);
   assert.equal(res.pendingChoice.min, 1);
   const afterCost = resolve(game, res, [hand[0].instanceId]);
-  assert.ok(afterCost.pendingChoice, 'the Tool/Stadium choice follows the cost');
-  const done = resolve(game, afterCost, [toolCard.instanceId]);
+  assert.ok(afterCost.pendingChoice, 'the Pokémon/Stadium choice follows the cost');
+  // The Pokémon carrying the Tool is picked; its only Tool goes without a second pick.
+  assert.deepEqual(afterCost.pendingChoice.options.map((o) => o.instanceId), [active.instanceId]);
+  const done = resolve(game, afterCost, [active.instanceId]);
   assert.equal(done.error, null);
   assert.ok(zone(done, 'p1', 'lostZone').some((c) => c.instanceId === toolCard.instanceId));
   assert.ok(!zone(done, 'p1', 'active').some((c) => c.instanceId === toolCard.instanceId));

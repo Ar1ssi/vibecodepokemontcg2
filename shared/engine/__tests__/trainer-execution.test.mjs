@@ -842,22 +842,48 @@ test('Faba: a Tool/Special Energy goes to the Lost Zone, not the discard pile', 
   );
   assert.equal(res1.error, null);
   assert.ok(res1.pendingChoice, 'Faba asks what to send');
-  assert.deepEqual(
-    res1.pendingChoice.options.map((o) => o.instanceId).sort(),
-    [60, 61]
+  // The opponent's Pokémon is picked on the mat (its Energy is a small token), then the card on it.
+  assert.deepEqual(res1.pendingChoice.options.map((o) => o.instanceId), [defender.instanceId]);
+  const pick = (res, selection) =>
+    applyCommand(
+      res.state,
+      { type: 'resolveChoice', payload: { choiceId: res.pendingChoice.choiceId, selection }, playerId: 'p1' },
+      rng
+    );
+  const res2 = pick(res1, [defender.instanceId]);
+  assert.equal(res2.error, null);
+  assert.deepEqual(res2.pendingChoice.options.map((o) => o.instanceId).sort(), [60, 61]);
+  const res3 = pick(res2, [61]);
+  assert.equal(res3.error, null);
+  assert.ok(res3.state.players.p2.zones.lostZone.some((c) => c.instanceId === 61));
+  assert.ok(!res3.state.players.p2.zones.discard.some((c) => c.instanceId === 61));
+  assert.ok(res3.state.players.p2.zones.active.some((c) => c.instanceId === 60), 'the Tool stays');
+});
+
+test('Faba: a Pokémon with one Special Energy sends it without a second pick', () => {
+  const { state, rng } = setupGame();
+  const defender = state.players.p2.zones.active[0];
+  state.players.p2.zones.active.push(
+    createCard({ instanceId: 63, name: 'Double Turbo Energy', supertype: 'Energy', subtypes: ['Special'], attachedTo: defender.instanceId })
   );
+  state.players.p1.zones.hand.push(
+    createCard({
+      instanceId: 64,
+      name: 'Faba',
+      supertype: 'Trainer',
+      trainerType: 'Supporter',
+      text: "Choose a Pokémon Tool or Special Energy card attached to 1 of your opponent's Pokémon, or any Stadium card in play, and put it in the Lost Zone.",
+    })
+  );
+  const res1 = applyCommand(state, { type: 'playTrainer', payload: { instanceId: 64 }, playerId: 'p1' }, rng);
   const res2 = applyCommand(
     res1.state,
-    {
-      type: 'resolveChoice',
-      payload: { choiceId: res1.pendingChoice.choiceId, selection: [61] },
-      playerId: 'p1',
-    },
+    { type: 'resolveChoice', payload: { choiceId: res1.pendingChoice.choiceId, selection: [defender.instanceId] }, playerId: 'p1' },
     rng
   );
   assert.equal(res2.error, null);
-  assert.ok(res2.state.players.p2.zones.lostZone.some((c) => c.instanceId === 61));
-  assert.ok(!res2.state.players.p2.zones.discard.some((c) => c.instanceId === 61));
+  assert.equal(res2.pendingChoice, null);
+  assert.ok(res2.state.players.p2.zones.lostZone.some((c) => c.instanceId === 63));
 });
 
 test('Peeking Red Card: whole hand shuffled then draw that many', () => {
