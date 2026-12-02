@@ -35,6 +35,13 @@ const REWRITES = [
   // Dusk Mane Necrozma-GX Meteor Tempest (customhb): "Put 2 Energy attached to this Pokémon into the
   // Lost Zone" is the printed "… in the Lost Zone".
   [/\binto the lost zone\b/gi, 'in the Lost Zone'],
+  // Mega Zeraora ex Plasma Fists (customhb): "their Active Pokémon is {L} type. This effect is removed
+  // if they move that Pokémon out of the Active Spot." is the "treated as a {L} type" marker; moving
+  // the Pokémon out of the Active Spot already clears an attack's marker (clearMovementMarkers).
+  [
+    /\b((?:their|your opponent's) active pok[ée]mon is) (\{[a-z]\} type)\.(?: this effect is removed if they move that pok[ée]mon out of the active spot\.)?/gi,
+    '$1 treated as a $2.',
+  ],
   // Arceus Power Blast (customhb-1167, from xyp-XY197): "a Special Energy attached to this card" is
   // the Pokémon the energy is attached to.
   [/\b(energy(?: cards?)? attached to) this card\b/gi, '$1 this Pokémon'],

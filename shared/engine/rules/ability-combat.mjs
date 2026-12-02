@@ -800,18 +800,31 @@ export function abilityHandDiscardProtector(defender, ctx = {}) {
 const ENERGY_ATTACKER_SHIELD =
   /^if this pok[eé]mon is attacked by a pok[eé]mon that has \{([a-z])\} energy attached, prevent all damage done to this pok[eé]mon by that attack and heal (\d+) damage from this pok[eé]mon\.?$/;
 
+// Mega Zeraora ex Volt Absorb (customhb): the holder heals instead of taking the damage of an
+// attack by a Pokémon of the printed type, on the Bench too.
+const TYPE_ATTACKER_HEAL =
+  /^whenever your opponent attacks, if their active pok[eé]mon is an? \{([a-z])\} (?:type|pok[eé]mon), heal (\d+) damage from this pok[eé]mon instead of taking damage\.?$/;
+
 /**
  * Palossand Water Compaction: an attacker with a `{W}` Energy attached deals this Pokémon no damage
  * and the holder heals. Returns the HP to heal when it applies to `defender` hit by an attacker
  * carrying `attackerEnergyTypes` (lowercase Energy type words), else null. `ctx` is the defender's
- * side context.
+ * side context; `ctx.benched` marks a Benched victim. Volt Absorb reads the attacker's own types
+ * (`attackerTypeWords`) instead of its Energy.
  */
-export function abilityEnergyAttackerShield(defender, attackerEnergyTypes = [], ctx = {}) {
+export function abilityEnergyAttackerShield(defender, attackerEnergyTypes = [], ctx = {}, attackerTypeWords = []) {
   if (!isPokemon(defender)) return null;
-  const m = selfNamedText(defender).match(ENERGY_ATTACKER_SHIELD);
-  if (!m || isAbilitySuppressed(defender, ctx)) return null;
-  const type = lower(TYPE_LETTER[m[1]]);
-  return attackerEnergyTypes.some((t) => lower(t) === type) ? Number(m[2]) : null;
+  const text = selfNamedText(defender);
+  const m = text.match(ENERGY_ATTACKER_SHIELD);
+  if (m) {
+    if (isAbilitySuppressed(defender, ctx) || ctx.benched) return null;
+    const type = lower(TYPE_LETTER[m[1]]);
+    return attackerEnergyTypes.some((t) => lower(t) === type) ? Number(m[2]) : null;
+  }
+  const typed = text.match(TYPE_ATTACKER_HEAL);
+  if (!typed || isAbilitySuppressed(defender, ctx)) return null;
+  const type = lower(TYPE_LETTER[typed[1]]);
+  return attackerTypeWords.some((t) => lower(t) === type) ? Number(typed[2]) : null;
 }
 
 const TEAM_WIDE_DAMAGE_SHIELD =
@@ -2098,6 +2111,10 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     return 'This card is attached to a Pokémon; its Ability is not in play.';
   }
   if (rulesEnabled && used) return 'Ability already used this turn.';
+  // Hydreigon Tri Howl: "You can't use Tri Howl during your next turn." (stamped when it was used).
+  if (rulesEnabled && card.abilityLockedTurn != null && Number(card.abilityLockedTurn) === Number(turnNumber)) {
+    return "You can't use this Ability during your next turn after using it.";
+  }
   if (automaticEvolveSteps(cardAbilityText(card)).length > 0) {
     return 'This Ability happens automatically when you evolve this Pokémon.';
   }

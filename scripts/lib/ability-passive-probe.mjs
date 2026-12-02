@@ -78,6 +78,7 @@ import {
   parseSleepRecoveryLocks,
   sleepRecoveryBlocked,
   parseOpponentTurnStartDraws,
+  parseOwnTurnStartDraws,
   parseSupporterPlayDraws,
   parseAttackedLastTurnBurns,
   parseOpponentSwitchDamage,
@@ -421,6 +422,10 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       const card = viewOf(p1.sideCards, root);
       ask(`ignoresDefenderAbilities:${card.name}`, () => abilityIgnoresDefenderAbilities(card, ctx));
       ask(`energyAttackerShield:${card.name}`, () => abilityEnergyAttackerShield(card, ['water'], ctx));
+      // Mega Zeraora ex Volt Absorb: the same shield keyed on the attacker's own type.
+      ask(`typeAttackerShield:${card.name}`, () =>
+        abilityEnergyAttackerShield(card, [], ctx, PROBE_ENERGY_TYPES.map((t) => t.toLowerCase()))
+      );
       ask(`flipPreventsDamage:${card.name}`, () => abilityFlipPreventsAttackDamage(card, ctx));
       ask(`disguise:${card.name}`, () => abilityDisguiseHolds(card, ctx));
       // Fezandipiti Adrena-Pheromone: the flip needs a {D} Energy on the holder.
@@ -488,6 +493,7 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('onKo', () => parseOnKoAbilities(inPlayEntries(state), p1));
     ask('betweenTurns', () => parseBetweenTurnsAbilities(inPlayEntries(state), p1));
     ask('startOfOpponentTurnDraw', () => parseOpponentTurnStartDraws(inPlayEntries(state), p1));
+    ask('startOfOwnTurnDraw', () => parseOwnTurnStartDraws(inPlayEntries(state), p1, 'p1'));
     ask('onSupporterPlay', () => parseSupporterPlayDraws(inPlayEntries(state), p1, 'p1'));
     // The opponent's Active was switched in: the holders on the other side read it.
     ask('opponentSwitched', () => parseOpponentSwitchDamage(inPlayEntries(state), p1, 'p2'));

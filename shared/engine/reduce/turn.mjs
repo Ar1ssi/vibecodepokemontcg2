@@ -22,7 +22,7 @@ import { stadiumCheckupCoinModifiers } from '../rules/stadium-triggers.mjs';
 import {
   inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets,
   parseEndOfTurnAbilities, parseEndOfTurnHealAbilities, parseSleepRecoveryLocks, sleepRecoveryBlocked,
-  parseOpponentTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
+  parseOpponentTurnStartDraws, parseOwnTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
 } from '../rules/ability-triggers.mjs';
 import { flipCoin } from '../rng.mjs';
 import { isDrawLocked, expirePlayLocks } from '../rules/draw-lock.mjs';
@@ -861,6 +861,21 @@ function returnSetAsideHands(draft, { endingTurn, events }) {
 }
 
 /**
+ * Electivire ex Generator: "draw a second card at the start of your turn." One extra card, right
+ * after the turn's own draw, however many holders are in play; an empty deck draws nothing.
+ */
+function applyOwnTurnStartDraws(draft, { nextPlayerId, events }) {
+  if (isGameConcluded(draft)) return;
+  const entries = inPlayEntries(draft).filter((entry) => entry.playerId === nextPlayerId);
+  if (parseOwnTurnStartDraws(entries, abilitySideContext(draft, nextPlayerId), nextPlayerId).length === 0) return;
+  const deck = draft.players[nextPlayerId].zones.deck;
+  if (deck.length === 0) return;
+  const [card] = deck.splice(0, 1);
+  draft.players[nextPlayerId].zones.hand.push(card);
+  events.push({ type: 'cardsDrawn', playerId: nextPlayerId, count: 1, cards: [{ instanceId: card.instanceId }] });
+}
+
+/**
  * Landorus Abundance: a holder on the side that is not starting its turn may draw at the start of
  * that turn. The engine takes the optional draw whenever the deck has a card (no prompt exists for
  * it), and never draws from an empty deck.
@@ -983,6 +998,7 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
     });
   }
   applyNextTurnDraws(draft, { nextPlayerId, events });
+  applyOwnTurnStartDraws(draft, { nextPlayerId, events });
   applyOpponentTurnStartDraws(draft, { nextPlayerId, events });
   applyEnergyDiscardedDraws(draft, { nextPlayerId, events });
 }

@@ -272,6 +272,15 @@ export function damageBenchedPokemon(
     return;
   }
 
+  // Mega Zeraora ex Volt Absorb: a Benched holder heals instead of taking the attack's damage.
+  if (!ownAttack && !countersPlaced) {
+    const striker = (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
+    if (striker && energyAttackerShieldPrevents(draft, victim, victimPlayerId, striker, attackerPlayerId, events, true)) {
+      events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability' });
+      return;
+    }
+  }
+
   // Read before the damage lands: the holder may be Knocked Out by it.
   const strikesBack =
     !ownAttack && !countersPlaced ? benchedThornsCounters(draft, victimView, victimPlayerId) : 0;
@@ -353,9 +362,9 @@ export function damageBenchedPokemon(
  * Palossand Water Compaction: an attacker carrying the printed Energy deals no damage and the holder
  * heals. Returns true when the attack's damage to `victim` is prevented.
  */
-export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, attacker, attackerPlayerId, events) {
+export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, attacker, attackerPlayerId, events, benched = false) {
   const victimView = inPlayView(draft, victim);
-  const heal = energyAttackerShieldHeal(draft, victim, victimPlayerId, attacker, attackerPlayerId);
+  const heal = energyAttackerShieldHeal(draft, victim, victimPlayerId, attacker, attackerPlayerId, benched);
   if (heal == null) return false;
   const before = victim.damage || 0;
   if (before > 0 && !stadiumBlocksHealing(draft.stadium) && !healBlockedByAbility(draft, victim)) {
@@ -367,12 +376,19 @@ export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, atta
 
 // Palossand Water Compaction's read, without the heal: the amount it heals when the attacker's
 // Energy trips it (it then prevents the damage), else null.
-export function energyAttackerShieldHeal(draft, victim, victimPlayerId, attacker, attackerPlayerId) {
+export function energyAttackerShieldHeal(draft, victim, victimPlayerId, attacker, attackerPlayerId, benched = false) {
   const attackerZones = draft.players[attackerPlayerId]?.zones || {};
   const types = [...(attackerZones.active || []), ...(attackerZones.bench || [])]
     .filter((c) => c.attachedTo === attacker?.instanceId && isEnergy(c))
     .map((c) => String(serverEnergyDescriptor(c).type || ''));
-  return abilityEnergyAttackerShield(inPlayView(draft, victim), types, abilitySideContext(draft, victimPlayerId));
+  // Volt Absorb reads the attacker's types as they stand (Plasma Fists makes the Active a {L} Pokémon).
+  const attackerTypeWords = attacker ? attackerTypes(inPlayView(draft, attacker) || attacker) : [];
+  return abilityEnergyAttackerShield(
+    inPlayView(draft, victim),
+    types,
+    { ...abilitySideContext(draft, victimPlayerId), benched },
+    attackerTypeWords
+  );
 }
 
 /**
