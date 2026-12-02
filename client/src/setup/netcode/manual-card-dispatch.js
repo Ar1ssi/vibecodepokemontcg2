@@ -122,3 +122,24 @@ export function dispatchServerRandomFaceDown(user) {
   }
   return emitAuthoritativeCommand('playRandomCardFaceDown', [{}], { user });
 }
+
+/**
+ * A Fossil's "At any time during your turn, you may discard this card from play": the server
+ * discards it with its attached cards (and asks for a new Active when it was the Active).
+ *
+ * @param {number} instanceId the Fossil in play
+ * @param {string} [user] whose Fossil it is ('self' | 'opp' — the far side only in a solo room)
+ * @returns {boolean} true when sent (or refused with a chat line)
+ */
+export function dispatchDiscardFossil(instanceId, user = 'self') {
+  if (refuseWithoutRoom({ action: 'discardFossil' })) return true;
+  if (!isAuthoritativeDispatchActive() || !Number.isInteger(instanceId)) return false;
+  emitCmd({
+    socket,
+    roomId: systemState.roomId,
+    type: 'discardFossil',
+    payload: { instanceId },
+    seat: soloCommandSeat({ ...systemState, user }),
+  }).then(reportFailure);
+  return true;
+}

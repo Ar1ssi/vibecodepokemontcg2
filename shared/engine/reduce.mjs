@@ -56,7 +56,7 @@ import {
   discardAndDrawCommand, shuffleAndDrawCommand, shuffleBottomAndDrawCommand,
   shufflePrizesToDeckBottomCommand, revealShortcutCommand, hideShortcutCommand, revealCardsCommand,
   hideCardsCommand, discardBoardCommand, handBoardCommand, shuffleBoardCommand,
-  lostZoneBoardCommand,
+  lostZoneBoardCommand, discardFossilCommand,
 } from './reduce/board.mjs';
 import { resolveChoiceCommand } from './reduce/choice.mjs';
 
@@ -392,6 +392,9 @@ export function applyCommand(state, command, rng = null) {
       break;
     case 'stadium-effect':
       stadiumEffectCommand({ draft, playerId, activeRng, events });
+      break;
+    case 'discardFossil':
+      discardFossilCommand({ draft, playerId, payload, events });
       break;
     case 'useVStarGX':
       useVStarGXCommand({ draft, command, playerId, events, payload });

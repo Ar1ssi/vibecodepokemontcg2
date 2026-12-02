@@ -297,6 +297,7 @@ const watchForPickers = () => {
  * @param {() => object} [options.getContext] the inspector context; the in-play Stadium passes its
  *   live rules flags
  * @param {() => void} [options.onUse] caller closes the focus, then runs the Stadium's effect
+ * @param {() => void} [options.onFossilDiscard] caller closes the focus, then discards the Fossil
  */
 export function openCardFocus({
   card,
@@ -308,6 +309,7 @@ export function openCardFocus({
   onOpenStack = null,
   getContext,
   onUse = null,
+  onFossilDiscard = null,
 } = {}) {
   if (focusState) return false;
   const sourceImg = card?.image;
@@ -343,6 +345,7 @@ export function openCardFocus({
       ...(getContext ? { getContext } : {}),
       onRetreat,
       onUse,
+      onFossilDiscard,
     });
 
     state.root = el('div', 'card-focus');

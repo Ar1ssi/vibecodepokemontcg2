@@ -14,6 +14,7 @@ import { getZone } from '../zones/get-zone.js';
 import { fullViewHost } from '../deck-constructor/hydrate-holo.js';
 import { findZoneCardIndex } from './zone-card-lookup.js';
 import { readCardInstanceId } from '../netcode/authoritative-dispatch.js';
+import { dispatchDiscardFossil } from '../netcode/manual-card-dispatch.js';
 import { closeCardPreview, openCardPreview } from './full-view.js';
 import { openDiscardPileViewer } from './discard-pile-viewer.js';
 import { isViewingBoard, viewBoardTapRoute } from './view-board-toggle.mjs';
@@ -274,6 +275,10 @@ const openPokemonFocus = (card, zone, retreatUser = systemState.initiator) => {
           retreat(retreatUser);
         }
       : null,
+    onFossilDiscard: () => {
+      closeCardFocus({ immediate: true });
+      dispatchDiscardFossil(card?.instanceId, retreatUser === 'opp' ? 'opp' : 'self');
+    },
     onOpenStack: () => openStackFor(card, zone, 'self'),
   });
 };

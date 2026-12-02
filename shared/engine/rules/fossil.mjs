@@ -96,6 +96,26 @@ export function revertFossilPokemon(card) {
   return card;
 }
 
+const hasEvolvedFrom = (zoneCards, card) =>
+  zoneCards.some((c) => c !== card && c.attachedTo === card.instanceId && (c.stage || c.evolvesFrom));
+
+/**
+ * Why `card` cannot be discarded by its own "At any time during your turn, you may discard this
+ * card from play" clause, or null. Once something has evolved from it, only the evolution's text
+ * applies, so the clause is gone.
+ *
+ * @param {object[]} zoneCards the zone the card sits in (attached cards included)
+ */
+export function fossilDiscardBlockReason(zoneCards, card) {
+  if (!card?.fossilOrigin || card.attachedTo != null) {
+    return 'Only a Fossil played as a Pokémon can be discarded from play this way.';
+  }
+  if (hasEvolvedFrom(zoneCards || [], card)) {
+    return 'An evolved Fossil can no longer be discarded from play.';
+  }
+  return null;
+}
+
 /**
  * Post-command sweep: a fossil that left play (discarded, Knocked Out, returned to hand or
  * deck) is the Item again, and its own "can't retreat / no Special Conditions" clauses only
@@ -115,9 +135,7 @@ export function settleFossilCards(state) {
         if (card.text && !card.fossilOrigin.text) card.fossilOrigin.text = card.text;
         card.text = null;
         card.effect = null;
-        const evolved = zone.some(
-          (c) => c !== card && c.attachedTo === card.instanceId && (c.stage || c.evolvesFrom)
-        );
+        const evolved = hasEvolvedFrom(zone, card);
         card.fossilCantRetreat = !evolved;
         if (evolved) delete card.fossilNoConditions;
         else if (NO_CONDITIONS.test(cardText(card))) card.fossilNoConditions = true;

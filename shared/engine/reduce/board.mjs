@@ -16,6 +16,8 @@ import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
 import { resolveSpecialEnergyDiscard } from '../effects/special-energy.mjs';
 import { addCondition, removeCondition, clearConditions } from '../rules/special-conditions.mjs';
 import { inPlayView, conditionsUpdatedEvent } from './shared.mjs';
+import { attachedCards, discardCard } from '../effects/trainer-steps.mjs';
+import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
 
 const IN_PLAY_ZONES = ['active', 'bench'];
 
@@ -625,6 +627,27 @@ export function hideCardsCommand({ draft, playerId, payload, events }) {
 }
 
 // --- Board ops (design 002 slice 3.4b). Legacy targets the literal 'board' zone. ---
+/**
+ * A Fossil's own "At any time during your turn, you may discard this card from play": the Fossil
+ * and everything attached to it go to the discard pile. Not a Knock Out, so no Prizes; an emptied
+ * Active Spot is filled from the Bench as after one.
+ */
+export function discardFossilCommand({ draft, playerId, payload, events }) {
+  const ref = findCard(draft, payload.instanceId);
+  if (!ref || ref.playerId !== playerId || !IN_PLAY_ZONES.includes(ref.zoneId)) return;
+  if (fossilDiscardBlockReason(ref.player.zones[ref.zoneId], ref.card)) return;
+  const fossil = ref.card;
+  // Attached cards first: an attached Special Energy reads its host to resolve its discard
+  // (Recycle Energy goes to the hand instead).
+  for (const card of attachedCards(ref.player, fossil.instanceId)) discardCard(draft, card, events);
+  fossil.damage = 0;
+  clearConditions(fossil);
+  clearAttackMarkers(fossil);
+  discardCard(draft, fossil, events);
+  events.push({ type: 'fossilDiscarded', instanceId: fossil.instanceId, name: fossil.name, playerId });
+  if (ref.zoneId === 'active') ref.player.promotionPending = 'discarded';
+}
+
 export function discardBoardCommand({ draft, playerId, events }) {
   const player = draft.players[playerId];
   const moved = player.zones.board.splice(0);

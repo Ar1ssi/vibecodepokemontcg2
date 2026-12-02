@@ -49,6 +49,7 @@ import { liveZoneArray } from '../zones/live-zone-array.js';
 import {
   buildAbilityOption,
   buildAttackOption,
+  buildFossilDiscardOption,
   buildStadiumOption,
   buildWeakResistBar,
 } from './attack-options.mjs';
@@ -137,6 +138,7 @@ const buildFocusChrome = (model) => {
   const frame = el('div', 'ptcg-frame ptcg-frame--focus');
   const stack = el('div', 'ptcg-stack ptcg-stack--focus');
   if (model.ability) stack.appendChild(buildAbilityOption(model.ability, model.type));
+  if (model.fossilDiscard) stack.appendChild(buildFossilDiscardOption(model.fossilDiscard));
   const options = el('div', 'tcgl-opts');
   if (!model.bench) {
     model.attacks.forEach((attack) => options.appendChild(buildAttackOption(attack, model.type)));
@@ -331,6 +333,12 @@ const applyAffordances = (state, model) => {
     );
   });
 
+  const fossilPanel = state.wrap.querySelector('[data-ptcg-fossil-discard]');
+  fossilPanel?.classList.toggle(
+    usableClass(fossilPanel),
+    Boolean(handlers?.onFossilDiscard) && Boolean(model.fossilDiscard?.usable)
+  );
+
   const retreatPanel = state.wrap.querySelector('[data-ptcg-retreat]');
   retreatPanel?.classList.toggle(
     usableClass(retreatPanel),
@@ -344,7 +352,7 @@ const applyAffordances = (state, model) => {
  * that decision is made, so nothing is re-derived here.
  */
 const ACTION_PANEL_SELECTOR =
-  '[data-ptcg-stadium], [data-ptcg-attack], [data-ptcg-ability], [data-ptcg-retreat]';
+  '[data-ptcg-stadium], [data-ptcg-attack], [data-ptcg-ability], [data-ptcg-retreat], [data-ptcg-fossil-discard]';
 
 const wirePanelClicks = (state) => {
   // A press and release that land on different children (cursor drift, hover repaint) make the
@@ -391,6 +399,12 @@ const wirePanelClicks = (state) => {
       state.actions?.onAbility?.();
       return;
     }
+    if (event.target.closest?.('[data-ptcg-fossil-discard]')) {
+      if (!state.model.fossilDiscard?.usable) return;
+      event.stopPropagation();
+      state.actions?.onFossilDiscard?.();
+      return;
+    }
     const retreatPanel = event.target.closest?.('[data-ptcg-retreat]');
     if (retreatPanel) {
       if (!state.model.retreatUsable) return;
@@ -425,6 +439,7 @@ const stampContextFor = (card, zone = 'active') => ({
     attackerDamage: attackerDamageOf(card),
   },
   rulesEnabled: true,
+  yourTurn: rulesState.turnPlayer === 'self',
 });
 
 /**
@@ -453,7 +468,8 @@ export const benchHasUsableAction = (card) => {
     rulesEnabled: Boolean(rulesState.enabled),
     abilityUsed: abilityUsedFor(card, abilityUsed('self', card), rulesState.flags?.self?.abilitiesUsed),
   };
-  return Boolean(buildInspectorModel(card, context).ability?.usable);
+  const model = buildInspectorModel(card, context);
+  return Boolean(model.ability?.usable || model.fossilDiscard?.usable);
 };
 
 /**
@@ -571,6 +587,7 @@ async function resolveLiveContext(card, zone = 'active') {
       energyCount: energyTypes.length,
     },
     rulesEnabled: Boolean(rulesState.enabled),
+    yourTurn: rulesState.turnPlayer === 'self',
   };
 }
 
@@ -633,12 +650,13 @@ export const buildInspectorCard = ({
   onAbility = () => useAbility(card, zone),
   onRetreat = null,
   onUse = null,
+  onFossilDiscard = null,
 }) =>
   decorateInspectorSlide(
     built,
     card,
     getContext,
-    { onAttack, onAbility, onRetreat, onUse }
+    { onAttack, onAbility, onRetreat, onUse, onFossilDiscard }
   );
 
 /**

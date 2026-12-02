@@ -1073,3 +1073,32 @@ test('formatWeakResist: nothing printed means no modifier text', () => {
   assert.equal(formatWeakResist('weakness', { type: 'Water', value: 0 }), '');
   assert.equal(formatWeakResist('weakness', { type: 'Water', value: NaN }), '');
 });
+
+// Antique Plume Fossil (corpus out/pkmn-trainer-cards.json, White Flare 079): "At any time during
+// your turn, you may discard this card from play." The server card carries `fossilOrigin` in play.
+const PLUME_FOSSIL_IN_PLAY = {
+  name: 'Antique Plume Fossil',
+  supertype: 'Pokémon',
+  stage: 'Basic',
+  hp: 60,
+  types: ['Colorless'],
+  attacks: [],
+  retreatCost: [],
+  fossilOrigin: { supertype: 'Trainer', type: 'Item' },
+};
+
+test('fossil: a Fossil of yours in play offers Discard from play, greyed off your turn', () => {
+  const bench = buildInspectorModel(PLUME_FOSSIL_IN_PLAY, { zone: 'bench', yourTurn: true, attackWindow: [] });
+  assert.equal(bench.fossilDiscard?.usable, true);
+  const offTurn = buildInspectorModel(PLUME_FOSSIL_IN_PLAY, { zone: 'active', yourTurn: false, attackWindow: [] });
+  assert.equal(offTurn.fossilDiscard.usable, false);
+  assert.equal(offTurn.fossilDiscard.recede, true);
+});
+
+test('fossil: no Discard row for an opponent’s Fossil, with rules off, or on a non-Fossil', () => {
+  assert.equal(buildInspectorModel(PLUME_FOSSIL_IN_PLAY, { readOnly: true, attackWindow: [] }).fossilDiscard, null);
+  assert.equal(buildInspectorModel(PLUME_FOSSIL_IN_PLAY, { rulesEnabled: false, attackWindow: [] }).fossilDiscard, null);
+  const { fossilOrigin, ...plain } = PLUME_FOSSIL_IN_PLAY;
+  assert.ok(fossilOrigin);
+  assert.equal(buildInspectorModel(plain, { attackWindow: [] }).fossilDiscard, null);
+});

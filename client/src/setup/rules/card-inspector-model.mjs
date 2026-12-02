@@ -613,6 +613,20 @@ export function buildInspectorModel(card, ctx = {}) {
         benchCards: ctx.benchCards ?? [],
       });
 
+  // A Fossil played as a Pokémon: "At any time during your turn, you may discard this card from
+  // play." Only the unevolved Fossil carries `fossilOrigin` (an evolution on it is the card shown).
+  const fossilDiscardable = interactive && Boolean(card?.fossilOrigin) && (zone === 'active' || zone === 'bench');
+  const fossilYourTurn = ctx.yourTurn ?? true;
+  const fossilDiscard = fossilDiscardable
+    ? {
+        name: 'Discard from play',
+        text: 'At any time during your turn, you may discard this card from play.',
+        usable: fossilYourTurn,
+        recede: !fossilYourTurn,
+        reason: fossilYourTurn ? null : "It's not your turn.",
+      }
+    : null;
+
   const abilityCount = ability ? 1 : 0;
   // attackZoneBounds returns null for a card with no attacks (E1/E5), so the band has to
   // be defaulted rather than read off the result.
@@ -647,6 +661,7 @@ export function buildInspectorModel(card, ctx = {}) {
       typeof card?.evolvesFrom === 'string' ? card.evolvesFrom : null,
     stage: card?.stage != null ? String(card.stage) : null,
     ability,
+    fossilDiscard,
     attacks,
     weakness: typeValueOf(card, 'weakness'),
     resistance: typeValueOf(card, 'resistance'),

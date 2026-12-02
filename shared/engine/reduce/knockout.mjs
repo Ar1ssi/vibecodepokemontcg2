@@ -705,6 +705,8 @@ export function settlePromotionChoices(draft, { events }) {
   for (const playerId of Object.keys(draft.players || {})) {
     const player = draft.players[playerId];
     if (!player?.promotionPending) continue;
+    // `'discarded'`: the Active left play without a Knock Out (a Fossil discarded from play).
+    const discarded = player.promotionPending === 'discarded';
 
     const active = (player.zones?.active || []).filter((c) => !c.attachedTo);
     const bench = (player.zones?.bench || []).filter(
@@ -728,8 +730,9 @@ export function settlePromotionChoices(draft, { events }) {
     draft.pendingChoice = createPendingChoice({
       player: playerId,
       source: 'promote',
-      prompt:
-        'Your Active Pokémon was Knocked Out — choose a Benched Pokémon to promote',
+      prompt: discarded
+        ? 'Your Active Pokémon was discarded — choose a Benched Pokémon to promote'
+        : 'Your Active Pokémon was Knocked Out — choose a Benched Pokémon to promote',
       options: bench,
       min: 1,
       max: 1,

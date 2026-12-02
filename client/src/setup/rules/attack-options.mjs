@@ -160,6 +160,27 @@ export function buildAbilityOption(ability, cardType) {
 const STADIUM_TYPE = 'grass';
 
 /**
+ * A Fossil's "you may discard this card from play" clause as a usable row, in the Stadium row's
+ * shape: a "Fossil" label for the tag, the clause as its text. `entry` is the inspector model's
+ * `fossilDiscard`.
+ */
+export function buildFossilDiscardOption(entry) {
+  const look = entry.recede ? 'off' : 'on';
+  const { row, content } = shell(['tcgl-opt--stadium', `tcgl-opt--${look}`, 'tcgl-opt--text'], 'colorless');
+  row.dataset.ptcgFossilDiscard = '1';
+  const bar = el('div', 'tcgl-opt__bar');
+  const info = el('div', 'tcgl-opt__info');
+  info.appendChild(el('span', 'tcgl-opt__name', entry.name));
+  info.appendChild(el('span', 'tcgl-opt__label', 'Fossil'));
+  bar.appendChild(info);
+  bar.appendChild(el('span', 'tcgl-opt__divider'));
+  content.appendChild(bar);
+  content.appendChild(description(entry.text));
+  if (entry.reason) row.title = entry.reason;
+  return row;
+}
+
+/**
  * The in-play Stadium as an AbilityActionOption_L-style row (TCG Live has no Stadium prefab). An
  * activatable effect gets the usable titlebar, or the bare tile once spent or blocked (`recede`); a
  * continuous one the tinted header, as a passive ability does. A "Stadium" label stands in for the

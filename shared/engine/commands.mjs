@@ -450,6 +450,20 @@ export const COMMAND_SCHEMAS = {
     },
   },
 
+  // A Fossil's "At any time during your turn, you may discard this card from play."
+  discardFossil: {
+    type: 'discardFossil',
+    validate(payload) {
+      if (!payload || typeof payload !== 'object') {
+        return { valid: false, reason: 'Payload must be an object' };
+      }
+      if (!Number.isInteger(payload.instanceId)) {
+        return { valid: false, reason: 'instanceId must be an integer' };
+      }
+      return { valid: true };
+    },
+  },
+
   playTrainer: {
     type: 'playTrainer',
     validate(payload) {

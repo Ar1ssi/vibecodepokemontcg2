@@ -5,6 +5,7 @@
  */
 
 import { findCard, attachmentHostId } from '../state.mjs';
+import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
 import { isGxAttack, isVstarPowerAttack } from '../rules/damage-parser.mjs';
@@ -155,6 +156,7 @@ function attackAbilityLockReason(state, cardRef, player, abilityIndex) {
 const OPENING_SETUP_BLOCKED = new Set([
   'attack', 'retreat', 'pass', 'takeTurn', 'moveCard', 'attachCard', 'draw', 'playTrainer', 'useAbility',
   'takePrizes', 'takePrizesByIndex', 'stadium-effect', 'useVStarGX', 'playRandomCardFaceDown',
+  'discardFossil',
 ]);
 
 const startingActivesMissing = (state) =>
@@ -424,6 +426,14 @@ export function validateReferences(state, command) {
         ) {
           return { valid: false, error: 'stale_view' };
         }
+      }
+      return { valid: true };
+    }
+
+    case 'discardFossil': {
+      const cardRef = findCard(state, payload?.instanceId);
+      if (!cardRef || cardRef.playerId !== playerId || !['active', 'bench'].includes(cardRef.zoneId)) {
+        return { valid: false, error: 'stale_view' };
       }
       return { valid: true };
     }
@@ -792,6 +802,7 @@ export function validateLegality(state, command) {
       'takePrizesByIndex',
       'stadium-effect',
       'useVStarGX',
+      'discardFossil',
       // Audit B-2/B-2c: manual counters and conditions are the turn player's tools;
       // off-turn they let the opponent damage, heal or Paralyze at will.
       'addDamageCounter',
@@ -826,6 +837,7 @@ export function validateLegality(state, command) {
         'stadium-effect',
         'useVStarGX',
         'playRandomCardFaceDown',
+        'discardFossil',
       ].includes(type)
     ) {
       return {
@@ -847,6 +859,7 @@ export function validateLegality(state, command) {
       'attachCard',
       'playTrainer',
       'useAbility',
+      'discardFossil',
     ].includes(type)
   ) {
     return { allowed: false, reason: 'tiebreak_pending' };
@@ -1752,6 +1765,12 @@ export function validateLegality(state, command) {
         }
       }
       return { allowed: true };
+    }
+
+    case 'discardFossil': {
+      const cardRef = findCard(state, payload.instanceId);
+      const reason = fossilDiscardBlockReason(cardRef?.player?.zones?.[cardRef?.zoneId], cardRef?.card);
+      return reason ? { allowed: false, reason } : { allowed: true };
     }
 
     case 'useVStarGX': {
