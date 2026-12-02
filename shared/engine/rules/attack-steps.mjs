@@ -807,6 +807,12 @@ const TEMPLATES = [
       count: m[1] ? Number(m[1]) : 1,
     }),
   ],
+  // Tyranitar V Tyrant's Will (customhb-431): "draw the top card of your opponent's deck and put
+  // it into your hand."
+  [
+    /^draw the top card of your opponent's deck and put it into your hand$/,
+    () => ({ type: 'atkTakeOppDeckTop' }),
+  ],
   [
     /^your opponent discards the top (?:(\d+) cards|card) (?:of|from) their deck$/,
     (m) => ({ type: 'atkMill', side: 'opponent', count: m[1] ? Number(m[1]) : 1 }),
@@ -2422,7 +2428,7 @@ const UNLIMITED_ENERGY_STEAL =
   /^you may move (?:an?|1) [^.]*energy[^.]* from your opponent's active pokémon to this pokémon\.?$/;
 
 const HOLDER_POSITION =
-  /^if this pokémon is (in the active spot|your active pokémon|on your bench|in your discard pile|in your hand), (?:you may )?/;
+  /^if this pokémon is (in (?:the|your) active spot|your active pokémon|on your bench|in your discard pile|in your hand), (?:you may )?/;
 
 /**
  * Applies a coin result to gated steps: "If heads/tails" steps are dropped on the other face

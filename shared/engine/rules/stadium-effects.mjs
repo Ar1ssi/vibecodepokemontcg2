@@ -1143,12 +1143,14 @@ export function parseStadiumOncePerTurn(card) {
     };
   }
   // Printings quote the name with straight or curly quotes (Fossil Quarry: “Antique”).
-  const fusion = t.match(/search.*up to (\d+) item cards that have ["“]([^"”]+)["”]/);
+  // The count is "up to N Item cards" or "an Item card" (customhb Fossil Quarry, set.json record
+  // customhb-855: "an Item card that has “Antique” in their name and put it onto their Bench").
+  const fusion = t.match(/search.*for (?:up to (\d+) item cards that have|an item card that has) ["“]([^"”]+)["”]/);
   if (fusion) {
     return {
       ...base,
       kind: 'search-hand',
-      n: parseInt(fusion[1], 10) || 2,
+      n: fusion[1] === undefined ? 1 : parseInt(fusion[1], 10) || 2,
       searchFilter: fusion[2],
       searchWhat: 'item',
       // Fossil Quarry puts the "Antique" Items directly onto the Bench.
