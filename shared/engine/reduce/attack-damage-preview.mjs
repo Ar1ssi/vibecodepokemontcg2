@@ -7,7 +7,9 @@ import { parseAttackDamage } from '../rules/damage-parser.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { turnDamageBonusAfterWR } from '../rules/turn-damage-bonus.mjs';
 import { attackViewFor, withSelfNamedAttack } from './attack.mjs';
-import { defendingPokemonDamage } from './attack-damage.mjs';
+import {
+  attackEnergyUnits, defendingPokemonDamage, energyAttackerShieldHeal, holderShieldRead,
+} from './attack-damage.mjs';
 import { inPlayView, rootsIn } from './shared.mjs';
 
 // The attack phase counts this use before it reads "for each time this Pokémon used …" (Rolling
@@ -24,8 +26,9 @@ const withThisUse = (attacker, attackName) => ({
  * @returns {null | { resolved: boolean, base: number, total?: number, multiplier?: number,
  *   flat?: number, resistance?: number, prevented?: boolean }}
  *   `base` is the attack's own damage after its text (before Weakness and Resistance). `resolved`
- *   false: it hangs on a coin, a choice or a cost paid during the attack, so the tab keeps the
- *   printed label. The W/R fields are absent when the opponent has no Active Pokémon.
+ *   false: it hangs on a coin (the attack's, or the Defending Pokémon's Infiltrator), a choice or a
+ *   cost paid during the attack, so the tab keeps the printed label. Not read: Vermilion City Gym's
+ *   coin and the choices made as the damage lands (Charity, Psychic Protector). The W/R fields are absent when the opponent has no Active Pokémon.
  */
 export function attackDamagePreview(state, playerId, attackIndex) {
   const attacker = rootsIn(state.players?.[playerId]?.zones?.active)[0];
@@ -64,8 +67,21 @@ export function attackDamagePreview(state, playerId, attackIndex) {
     attacker,
     defender,
     attack: effectiveAttack,
+    // The attack phase stamps this before the hit (Night Spin's "N or fewer Energy" filter reads it).
+    attackEnergyCount: attackEnergyUnits(state, attacker),
   });
   let total = result.total;
+  let prevented = Boolean(result.prevented);
+  // The holder's own Ability blocks, in the attack phase's order: Disguise / Infiltrator, then
+  // Water Compaction. Infiltrator flips, so the hit is not known.
+  if (total > 0 && !abilityReads.ignoresDefenderAbilities) {
+    const shield = holderShieldRead(state, defender, defenderPlayerId);
+    if (shield === 'coin') return { resolved: false, base };
+    if (shield === 'prevented' || energyAttackerShieldHeal(state, defender, defenderPlayerId, attacker, playerId) != null) {
+      total = 0;
+      prevented = true;
+    }
+  }
   // Misty: +N after Weakness and Resistance to an attack that does damage (attack-effect.mjs).
   const afterWr = turnDamageBonusAfterWR(state.players[playerId]?.flags?.turnDamageBonuses, hitterView);
   if (afterWr > 0 && total > 0 && !abilityReads.ignoresAttackerBoosts) total += afterWr;
@@ -76,6 +92,6 @@ export function attackDamagePreview(state, playerId, attackIndex) {
     multiplier: result.multiplier,
     flat: result.flat,
     resistance: result.resistance,
-    prevented: Boolean(result.prevented),
+    prevented,
   };
 }

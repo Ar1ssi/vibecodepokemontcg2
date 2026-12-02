@@ -23,7 +23,6 @@ import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { evaluateToolKoPrevention, attachedToolOnDamageEffects } from '../rules/tool-combat.mjs';
 import { stadiumAttackCoinModifier } from '../rules/stadium-triggers.mjs';
 import { turnDamageBonusAfterWR } from '../rules/turn-damage-bonus.mjs';
-import { getEnergyValue } from '../rules/retreat.mjs';
 import {
   abilityHandDiscardProtector,
   extraAttackAvailable,
@@ -64,7 +63,7 @@ import {
   damageBenchedPokemon, abilityEffectShield, resolveAttackTargetClause, attackTargetOptions, holderShieldPreventsDamage,
   energyAttackerShieldPrevents,
   computedCounterTarget, distributedPrompt, targetPlayerOf, legacyModifiedDamage,
-  applyRetaliation, applyAttackTargets, defendingPokemonDamage,
+  applyRetaliation, applyAttackTargets, defendingPokemonDamage, attackEnergyUnits,
   chosenTargetPerUnitCount,
 } from './attack-damage.mjs';
 import {
@@ -171,12 +170,8 @@ function stampOpponentRetreatCosts(draft, oppId) {
 }
 
 function stampAttackEnergyCount(draft, attacker, attackerView) {
-  const ref = attacker ? findCard(draft, attacker.instanceId) : null;
-  if (!ref) return;
-  const zone = ref.player.zones[ref.zoneId] || [];
-  const count = zone
-    .filter((c) => c.attachedTo === attacker.instanceId && isEnergy(c))
-    .reduce((sum, c) => sum + getEnergyValue(c), 0);
+  const count = attackEnergyUnits(draft, attacker);
+  if (count == null) return;
   attacker.attackEnergyCount = count;
   if (attackerView && attackerView !== attacker) attackerView.attackEnergyCount = count;
 }

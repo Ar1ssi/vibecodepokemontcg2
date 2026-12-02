@@ -28,6 +28,7 @@ import {
   stadiumBlocksHealing, stadiumPreventsAttackDamage, stadiumAttackDamageReductionFor,
 } from '../rules/stadium-effects.mjs';
 import { isEnergy } from '../cards.mjs';
+import { getEnergyValue } from '../rules/retreat.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
 import { flipCoin } from '../rng.mjs';
 import { parseOnDamageAbilities } from '../rules/ability-triggers.mjs';
@@ -354,11 +355,7 @@ export function damageBenchedPokemon(
  */
 export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, attacker, attackerPlayerId, events) {
   const victimView = inPlayView(draft, victim);
-  const attackerZones = draft.players[attackerPlayerId]?.zones || {};
-  const types = [...(attackerZones.active || []), ...(attackerZones.bench || [])]
-    .filter((c) => c.attachedTo === attacker?.instanceId && isEnergy(c))
-    .map((c) => String(serverEnergyDescriptor(c).type || ''));
-  const heal = abilityEnergyAttackerShield(victimView, types, abilitySideContext(draft, victimPlayerId));
+  const heal = energyAttackerShieldHeal(draft, victim, victimPlayerId, attacker, attackerPlayerId);
   if (heal == null) return false;
   const before = victim.damage || 0;
   if (before > 0 && !stadiumBlocksHealing(draft.stadium) && !healBlockedByAbility(draft, victim)) {
@@ -366,6 +363,37 @@ export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, atta
     events.push({ type: 'damageUpdated', instanceId: victim.instanceId, damage: victim.damage, healed: before - victim.damage, source: victimView.name });
   }
   return true;
+}
+
+// Palossand Water Compaction's read, without the heal: the amount it heals when the attacker's
+// Energy trips it (it then prevents the damage), else null.
+export function energyAttackerShieldHeal(draft, victim, victimPlayerId, attacker, attackerPlayerId) {
+  const attackerZones = draft.players[attackerPlayerId]?.zones || {};
+  const types = [...(attackerZones.active || []), ...(attackerZones.bench || [])]
+    .filter((c) => c.attachedTo === attacker?.instanceId && isEnergy(c))
+    .map((c) => String(serverEnergyDescriptor(c).type || ''));
+  return abilityEnergyAttackerShield(inPlayView(draft, victim), types, abilitySideContext(draft, victimPlayerId));
+}
+
+/**
+ * The holder-Ability prevention holderShieldPreventsDamage would apply, read without flipping or
+ * marking anything: 'prevented' (Disguise holds), 'coin' (Infiltrator flips) or null.
+ */
+export function holderShieldRead(draft, victim, victimPlayerId) {
+  const victimView = inPlayView(draft, victim);
+  const side = abilitySideContext(draft, victimPlayerId);
+  if (abilityDisguiseHolds(victimView, side)) return 'prevented';
+  return abilityFlipPreventsAttackDamage(victimView, side) ? 'coin' : null;
+}
+
+// The Energy units attached to `attacker` (a Double Colorless counts 2): the count the attack phase
+// stamps as `attackEnergyCount` for the "attacker with N or fewer Energy" filters.
+export function attackEnergyUnits(draft, attacker) {
+  const ref = attacker ? findCard(draft, attacker.instanceId) : null;
+  if (!ref) return null;
+  return (ref.player.zones[ref.zoneId] || [])
+    .filter((c) => c.attachedTo === attacker.instanceId && isEnergy(c))
+    .reduce((sum, c) => sum + getEnergyValue(c), 0);
 }
 
 /**
@@ -698,10 +726,13 @@ export function trainerIgnoresDefenderEffects(draft, playerId, attacker) {
  * @param {object} args.attacker the attacking root card
  * @param {object} args.defender the defending root card
  * @param {object} args.attack the attack, its `damage` already scaled by parseAttackDamage
+ * @param {number} [args.attackEnergyCount] overrides the attacker's stamped Energy-unit count
  */
-export function defendingPokemonDamage(draft, { playerId, defenderPlayerId, attacker, defender, attack }) {
+export function defendingPokemonDamage(draft, { playerId, defenderPlayerId, attacker, defender, attack, attackEnergyCount }) {
   const defenderView = inPlayView(draft, defender);
-  const attackerView = inPlayView(draft, attacker);
+  // The preview passes the count the attack phase would stamp, on a copy, so the state stays as is.
+  const attackerView =
+    attackEnergyCount == null ? inPlayView(draft, attacker) : { ...inPlayView(draft, attacker), attackEnergyCount };
   const attackerZoneCards = draft.players[playerId]?.zones?.active || [];
   const defenderZoneCards = draft.players[defenderPlayerId]?.zones?.active || [];
   const defenderInPlayCards = [

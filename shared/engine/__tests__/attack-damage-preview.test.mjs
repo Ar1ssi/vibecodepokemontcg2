@@ -1,6 +1,8 @@
 // The view's attack damage preview (reduce/attack-damage-preview.mjs) reads what the attack phase
 // reads, so the damage tab shows the number the hit then deals. Ability text: Serperior ex Regal Cheer
-// (out/pkmn-pokemon-cards.json, Black Bolt 003); Kingambit Supreme Overlord (Ascended Heroes 148).
+// (out/pkmn-pokemon-cards.json, Black Bolt 003); Kingambit Supreme Overlord (Ascended Heroes 148);
+// Dragapult Infiltrator (Shining Fates SV062). Palossand Water Compaction: the customhb text
+// customhb-abilities3.test.mjs runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState, createPlayerZones } from '../state.mjs';
@@ -15,11 +17,21 @@ const REGAL_CHEER =
 const SUPREME_OVERLORD =
   "Attacks used by this Pokémon do 30 more damage to your opponent's Active Pokémon for each Prize card your opponent has taken (before applying Weakness and Resistance).";
 
+const INFILTRATOR = 'If any damage is done to this Pokémon by attacks, flip a coin. If heads, prevent that damage.';
+const COMPACTION =
+  'If this Pokémon is attacked by a Pokémon that has {W} Energy attached, prevent all damage done to this Pokémon by that attack and heal 20 damage from this Pokémon.';
+
 let nextId = 1;
 const mon = (name, extra = {}) =>
   createCard({
     instanceId: nextId++, name, type: 'Pokémon', supertype: '', stage: 'Basic', hp: 300, types: ['Colorless'],
     attacks: [{ name: 'Hit', cost: [], damage: '60', text: '' }], ...extra,
+  });
+
+const energy = (type, host) =>
+  createCard({
+    instanceId: nextId++, name: `Basic ${type} Energy`, supertype: 'Energy', subtypes: ['Basic'], energyType: type,
+    attachedTo: host.instanceId,
   });
 
 function game({ p1 = [], p2 = [], p1Bench = [], p2Prizes = 6 } = {}) {
@@ -89,9 +101,44 @@ test('action verdicts carry the preview per attack; no Defending Pokémon leaves
   assert.deepEqual(actionVerdictsFor(state, 'p1').attacks[0].damage, { resolved: true, base: 60 });
 });
 
-test('the preview writes nothing to the state', () => {
-  const state = game({ p1: [mon('Attacker')], p2: [mon('Defender')] });
+test('the preview writes nothing to the state, Abilities, markers and Energy in play', () => {
+  const attacker = mon('Attacker');
+  const kingambit = mon('Kingambit', { abilities: [{ type: 'Ability', name: 'Supreme Overlord', text: SUPREME_OVERLORD }] });
+  const serperior = mon('Serperior ex', { abilities: [{ type: 'Ability', name: 'Regal Cheer', text: REGAL_CHEER }] });
+  const defender = mon('Defender', { attackMarkers: [{ kind: 'incomingReduce', amount: 20, fromTurn: 4, untilTurn: 6 }] });
+  const state = game({ p1: [attacker, energy('Fire', attacker)], p2: [defender], p1Bench: [kingambit, serperior], p2Prizes: 3 });
   const before = JSON.stringify(state);
   attackDamagePreview(state, 'p1', 0);
+  actionVerdictsFor(state, 'p1');
   assert.equal(JSON.stringify(state), before);
+});
+
+test("an 'N or fewer Energy' prevention reads the attacker's Energy, as the hit does", () => {
+  // Night Spin's marker: prevent damage from attacks by a Pokémon with 2 or less Energy attached.
+  const marker = { kind: 'incomingPrevent', filter: { maxEnergy: 2 }, fromTurn: 4, untilTurn: 6 };
+  const bare = game({ p1: [mon('Attacker')], p2: [mon('Defender', { attackMarkers: [marker] })] });
+  assert.equal(attackDamagePreview(bare, 'p1', 0).total, 0);
+  assert.equal(dealt(bare), 0);
+
+  const charged = mon('Attacker');
+  const loaded = game({
+    p1: [charged, energy('Fire', charged), energy('Fire', charged), energy('Fire', charged)],
+    p2: [mon('Defender', { attackMarkers: [marker] })],
+  });
+  assert.equal(attackDamagePreview(loaded, 'p1', 0).total, 60);
+  assert.equal(dealt(loaded), 60);
+});
+
+test("Water Compaction's prevention shows as 0; Infiltrator's coin leaves the tab unresolved", () => {
+  const attacker = mon('Attacker');
+  const palossand = mon('Palossand', { abilities: [{ type: 'Ability', name: 'Water Compaction', text: COMPACTION }] });
+  const wet = game({ p1: [attacker, energy('Water', attacker)], p2: [palossand] });
+  const preview = attackDamagePreview(wet, 'p1', 0);
+  assert.equal(preview.total, 0);
+  assert.equal(preview.prevented, true);
+  assert.equal(dealt(wet), 0);
+
+  const dragapult = mon('Dragapult', { abilities: [{ type: 'Ability', name: 'Infiltrator', text: INFILTRATOR }] });
+  const flip = game({ p1: [mon('Attacker')], p2: [dragapult] });
+  assert.deepEqual(attackDamagePreview(flip, 'p1', 0), { resolved: false, base: 60 });
 });
