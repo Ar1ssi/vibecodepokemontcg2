@@ -1258,3 +1258,37 @@ test('a Fossil Item dropped on the Bench is played as a Basic Pokémon; other Tr
   const refused = applyCommand(state, { type: 'moveCard', playerId: 'p1', payload: { instanceId: 42, from: 'hand', to: 'bench' } }, rng);
   assert.ok(refused.error, 'a non-Fossil Trainer is still refused on the Bench');
 });
+
+// customhb-1168 (set.json record, from cardback): "Draw a card for each card you put in the Lost Zone."
+const THIRD_EYE_TEXT = 'Draw a card for each card you put in the Lost Zone.';
+
+test("Psychic's Third Eye: draws one card per card in the player's whole Lost Zone", () => {
+  const { state, rng } = setupGame();
+  state.players.p1.flags.lostZoneAtTurnStart = 7; // the old this-turn-only count would draw 0 here
+  for (let i = 0; i < 7; i++) state.players.p1.zones.lostZone.push(createCard({ instanceId: 200 + i, name: 'Lost A', type: 'Trainer' }));
+  for (let i = 0; i < 10; i++) state.players.p1.zones.deck.push(createCard({ instanceId: 300 + i, name: 'Deck Card', type: 'Trainer' }));
+  state.players.p1.zones.hand.push(createCard({
+    instanceId: 80, name: "Psychic's Third Eye", supertype: 'Trainer', trainerType: 'Supporter', text: THIRD_EYE_TEXT,
+  }));
+
+  const res = applyCommand(state, { type: 'playTrainer', payload: { instanceId: 80 }, playerId: 'p1' }, rng);
+
+  assert.equal(res.error, null);
+  assert.equal(res.state.players.p1.zones.hand.length, 7, 'drew 7: the Lost Zone size, none put there this turn');
+  assert.equal(res.state.players.p1.zones.deck.length, 3);
+  assert.equal(res.state.players.p2.zones.hand.length, 0, "opponent's Lost Zone and hand are untouched");
+});
+
+test("Psychic's Third Eye: an empty Lost Zone draws nothing", () => {
+  const { state, rng } = setupGame();
+  state.players.p1.zones.deck.push(createCard({ instanceId: 300, name: 'Deck Card', type: 'Trainer' }));
+  state.players.p1.zones.hand.push(createCard({
+    instanceId: 80, name: "Psychic's Third Eye", supertype: 'Trainer', trainerType: 'Supporter', text: THIRD_EYE_TEXT,
+  }));
+
+  const res = applyCommand(state, { type: 'playTrainer', payload: { instanceId: 80 }, playerId: 'p1' }, rng);
+
+  assert.equal(res.error, null);
+  assert.equal(res.state.players.p1.zones.hand.length, 0);
+  assert.equal(res.state.players.p1.zones.deck.length, 1);
+});

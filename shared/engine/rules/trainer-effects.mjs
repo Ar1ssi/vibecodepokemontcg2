@@ -1567,11 +1567,11 @@ export function parseTrainerEffect(text = '') {
   const lookBack = lower.match(/^look at the top (\d+) cards of your deck and put them back in any order or shuffle them into your deck\.?$/);
   if (lookBack) return { steps: [{ type: 'rearrangeTop', count: Number(lookBack[1]), orShuffle: true }], recognizable: true };
   // customhb Psychic's Third Eye (set.json record customhb-1168, from cardback): "Draw a card for
-  // each card you put in the Lost Zone." — the cards this player put in the Lost Zone this turn.
-  const perLostZone = lower.match(/^draw (\d+|an?) cards? for each card you put in the lost zone(?: this turn)?\.?$/);
+  // each card you put in the Lost Zone." — every card in this player's Lost Zone (the user's ruling).
+  const perLostZone = lower.match(/^draw (\d+|an?) cards? for each card you put in the lost zone\.?$/);
   if (perLostZone) {
     const count = /^\d+$/.test(perLostZone[1]) ? Number(perLostZone[1]) : 1;
-    return { steps: [{ type: 'draw', count, perLostZonedThisTurn: true }], recognizable: true };
+    return { steps: [{ type: 'draw', count, perLostZone: true }], recognizable: true };
   }
   const fossilSearch = parseNamedFossilSearch(lower);
   if (fossilSearch) return { steps: [fossilSearch], recognizable: true };
@@ -3901,8 +3901,8 @@ function describeStepBody(step) {
   switch (step.type) {
     case 'optionalDiscardCost': return `You may discard ${step.count} other cards from your hand (optional cost).`;
     case 'draw':
-      if (step.perLostZonedThisTurn) {
-        return `Draw ${step.count} card${step.count > 1 ? 's' : ''} for each card you put in the Lost Zone this turn.`;
+      if (step.perLostZone) {
+        return `Draw ${step.count} card${step.count > 1 ? 's' : ''} for each card in your Lost Zone.`;
       }
       return `Draw ${step.count} card${step.count > 1 ? 's' : ''}.`;
     case 'drawUntil': {

@@ -941,7 +941,6 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
     briarActive: false,
     koedLastOppTurn,
     koedLastOppTurnVictims,
-    lostZoneAtTurnStart: (draft.players[nextPlayerId].zones?.lostZone || []).length,
     ...(prizesOwed ? { prizesOwed } : {}),
     ...(legacyPrizeReductionUsed ? { legacyPrizeReductionUsed } : {}),
   };
