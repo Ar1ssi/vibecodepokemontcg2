@@ -4696,6 +4696,8 @@ body.side-menu-collapsed .opp {
     #turnOrderCoinFlipOverlay .coin-stage-ring,
     #turnOrderCoinFlipOverlay .coin-stage-impact { position: absolute; left: 50%; top: 50%; width: 100%; opacity: 0; transform: translate(-50%, -50%); pointer-events: none; }
     #turnOrderCoinFlipOverlay .coin-stage-impact { width: 80%; }
+    /* The shadow sprite is a white mask. */
+    #turnOrderCoinFlipOverlay .coin-stage-shadow { filter: brightness(0); }
     .turn-order-coin-flip-label {
       color: #f2f4ff;
       font-size: 1.9vh;
