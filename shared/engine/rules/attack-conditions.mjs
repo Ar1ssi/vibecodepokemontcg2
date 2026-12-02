@@ -965,6 +965,12 @@ const CLAUSES = [
     () => ({ desc: { kind: 'defenderRemainingHpVsAttacker', op: 'lt' }, printedNegated: false }),
   ],
 
+  // Luxray ex Me First (customhb): "has a higher Retreat Cost than this Pokémon" (printed cost).
+  [
+    /^(?:your opponent's active pokémon|the defending pokémon) has a (higher|lower) retreat cost than this pokémon$/,
+    (m) => ({ desc: { kind: 'defenderRetreatVsAttacker', op: m[1] === 'higher' ? 'gt' : 'lt' }, printedNegated: false }),
+  ],
+
   // ── Special Energy on the defender ─────────────────────────────────────────
   [
     /^(?:your opponent's active pokémon|the defending pokémon) has any special energy(?: cards?)? attached(?: to it)?$/,
@@ -1241,6 +1247,7 @@ const CHECKS = {
   defenderMaxHp: (cond, ctx) => compare(num(ctx.defenderMaxHp), cond.op, cond.n),
   defenderRemainingHpVsAttacker: (cond, ctx) =>
     compare(num(ctx.defenderRemainingHp), cond.op, num(ctx.attackerRemainingHp)),
+  defenderRetreatVsAttacker: (cond, ctx) => compare(num(ctx.retreatCostColorless), cond.op, num(ctx.attackerRetreatCost)),
   defenderHasSpecialEnergy: (cond, ctx) => num(ctx.defenderSpecialEnergyCount) > 0,
   defenderAnyStatus: (cond, ctx) => list(ctx.defenderConditions).length > 0,
   attackerAnyStatus: (cond, ctx) => list(ctx.attackerConditions).length > 0,
@@ -1347,6 +1354,7 @@ const DEFENDER_KINDS = new Set([
   'defenderRuleBox',
   'defenderMaxHp',
   'defenderRemainingHpVsAttacker',
+  'defenderRetreatVsAttacker',
   'defenderHasSpecialEnergy',
   'defenderAnyStatus',
   'defenderKindOrName',

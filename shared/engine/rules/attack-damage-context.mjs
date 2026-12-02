@@ -402,6 +402,7 @@ export function buildServerAttackContext(
       attacker != null && Number(attacker.movedToActiveTurn) === turnNumber,
     attackerEvolvedThisTurn: Boolean(attacker && own?.flags?.evolved?.[attacker.instanceId]),
     attackerRemainingHp: Math.max(0, (Number(attackerCard.hp) || 0) - (attacker?.damage || 0)),
+    attackerRetreatCost: getRetreatCostCount(attackerCard),
     selfDamageDoubled: selfDamageDoubled(own, attacker, attack, turnNumber),
     coin,
     // Conditional-bonus reads (attack-conditions.mjs): what happened this turn and what the

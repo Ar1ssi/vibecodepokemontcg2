@@ -70,11 +70,24 @@ const textOf = cardAbilityText;
 const ABILITY_NAME_LIMIT =
   /you can't use more than 1 (?:ability that has ["\u201c]([^"\u201c\u201d]+)["\u201d] in its name|([^.]+?) ability) (?:each|during your) turn/;
 
+// Homebrew Hydreigon Tri Howl: "You can't use more than one Tri Howl per turn." names the Ability.
+const ABILITY_NAME_PER_TURN = /you can't use more than (?:1|one) ([^.]+?) per turn/;
+
 /** The flag key every copy of a name-limited Ability shares (`text` is the Ability's own text), or null. */
 export function abilityNameLimitKey(text) {
-  const match = ABILITY_NAME_LIMIT.exec(lower(text));
-  const name = (match?.[1] ?? match?.[2])?.trim();
+  const lowered = lower(text);
+  const match = ABILITY_NAME_LIMIT.exec(lowered);
+  const name = (match?.[1] ?? match?.[2] ?? ABILITY_NAME_PER_TURN.exec(lowered)?.[1])?.trim();
   return name ? `abilityName:${name}` : null;
+}
+
+// Homebrew Hydreigon Tri Howl: "You can't use Tri Howl during your next turn." — the Ability
+// skips the holder's following turn. `abilityLockedTurn` on the card carries the turn number.
+const NEXT_TURN_SELF_LOCK = /you can(?:'t|not) use [^.]+? during your next turn/;
+
+/** True when using this Ability text locks that Ability out for its player's next turn. */
+export function abilityLocksNextTurn(text) {
+  return NEXT_TURN_SELF_LOCK.test(lower(text));
 }
 
 /** `abilityNameLimitKey` for one of a card's Abilities, read the way executeAbility reads its text. */

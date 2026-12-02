@@ -1003,7 +1003,13 @@ function parseSearchDeckKind(lower) {
     );
     if (genericEnergy) {
       const gSym = genericEnergy[2];
+      // Lusamine (customhb): "attach them to your Ultra Beast Pokémon in any way you like" picks a
+      // Pokémon per Energy, from the named group only.
+      const attachClause =
+        destination === 'attach' ? lower.match(/attach (?:them|it) to (your [^,.]*?pok[ée]mon)( in any way you like)?(?=[,.]|$)/) : null;
       return {
+        ...(attachClause?.[1] && attachClause[1] !== 'your pokémon' ? { attachTarget: attachClause[1] } : {}),
+        ...(attachClause?.[2] ? { attachEach: true } : {}),
         // "a {L} Energy card" is any Energy card of that type; only a printed "Basic" narrows it.
         what: gSym
           ? `${/\bbasic\b/.test(lower) ? 'Basic ' : ''}${gSym.toUpperCase()} Energy`
@@ -1531,8 +1537,25 @@ function returnPokemonLimits(lower) {
   return limits;
 }
 
+// Chairman Rose (customhb-1174, set.json record from cardback): an Energy hand-discard cost, a named
+// Stadium searched into play, then a named Pokémon searched onto the Bench with one shuffle at the end.
+const STADIUM_THEN_BENCH_SEARCH_RE =
+  /^you can use this card only if you discard (\d+) energy cards? from your hand\.\s*search your deck for an? stadium(?: card)? named "([^"]+)" and put it into play\.\s*search your deck for an? ([^.]+?) and put it onto your bench\.\s*then, shuffle your deck\.?$/;
+
+function parseStadiumThenBenchSearch(lower) {
+  const m = lower.match(STADIUM_THEN_BENCH_SEARCH_RE);
+  if (!m) return null;
+  return [
+    { type: 'discardCost', count: Number(m[1]), energyOnly: true },
+    { type: 'searchStadiumIntoPlay', nameFilter: titleCaseKind(m[2].trim()) },
+    { type: 'searchDeck', what: 'Pokémon', count: 1, destination: 'bench', nameFilter: titleCaseKind(m[3].trim()) },
+  ];
+}
+
 export function parseTrainerEffect(text = '') {
   const lower = rewriteLegacyTrainerWording(normalizeText(text));
+  const stadiumThenBench = parseStadiumThenBenchSearch(lower);
+  if (stadiumThenBench) return { steps: stadiumThenBench, recognizable: true };
   // Fossil Items: the "play as a Basic Pokémon" clause is the whole effect; legacy wordings
   // ("Play Skull Fossil as if it were a Colorless Basic Pokémon … Poké-BODY") would otherwise
   // fall into the passive or search branches.

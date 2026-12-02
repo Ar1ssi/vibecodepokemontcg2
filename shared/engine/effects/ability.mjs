@@ -5,7 +5,7 @@
 
 import { findCard } from '../state.mjs';
 import { parseAbility, rewriteLegacyPowerWording, automaticEvolveSteps } from '../rules/abilities.mjs';
-import { abilityNameLimitKeyFor, cardAbilityText } from '../rules/ability-executors.mjs';
+import { abilityLocksNextTurn, abilityNameLimitKeyFor, cardAbilityText } from '../rules/ability-executors.mjs';
 import { planAbilitySteps } from '../rules/ability-step-plan.mjs';
 import { parseAbilityEffectSteps, resolveCoinGates } from '../rules/attack-steps.mjs';
 import { executeSteps, isExecutableStepType } from './executor.mjs';
@@ -99,6 +99,8 @@ export function executeAbility(draft, {
     // including when this one left play (Dudunsparce).
     const limitKey = abilityNameLimitKeyFor(card, abilityIndex);
     if (limitKey) player.flags.abilitiesUsed[limitKey] = true;
+    // Turn numbers count both players' turns, so this player's next turn is two on.
+    if (abilityLocksNextTurn(text)) card.abilityLockedTurn = (draft.turn?.number || 0) + 2;
   };
 
   const ability = card.abilities?.[abilityIndex];

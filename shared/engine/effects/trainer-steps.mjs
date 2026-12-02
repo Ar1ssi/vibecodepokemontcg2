@@ -436,6 +436,7 @@ export function rootMatchesTarget(player, root, target = '') {
   if (/\bbasic (?:\{[a-z]\} )?pok[eé]mon\b/.test(t) && stageOf(top) !== 'Basic') return false;
   if (t.includes('evolved') && top === root) return false;
   if (t.includes('mega evolution') && !/^mega .* ex$/i.test(top.name || '')) return false;
+  if (/\bultra beast\b/.test(t) && !isUltraBeastCard(top)) return false;
   if (/\bancient pok[eé]mon\b/.test(t) && !isAncientCard(top)) return false;
   if (/\bfuture pok[eé]mon\b/.test(t) && !isFutureCard(top)) return false;
   // "1 of your Pokémon V" (Melony) / "Pokémon VMAX" (Rose): isVCard covers V, VMAX, VSTAR, V-UNION.
@@ -4400,7 +4401,7 @@ function energySwapAbility(ctx) {
   });
 }
 
-function putStadiumIntoPlay(ctx, card) {
+function putStadiumIntoPlay(ctx, card, from = 'discard') {
   const { draft, player } = ctx;
   removeFromZones(player, card);
   card.attachedTo = null;
@@ -4412,9 +4413,40 @@ function putStadiumIntoPlay(ctx, card) {
   ctx.events.push({
     type: 'cardMoved',
     instanceId: card.instanceId,
-    from: 'discard',
+    from,
     to: 'stadium',
     playerId: player.playerId,
+  });
+}
+
+// Chairman Rose (customhb): "Search your deck for a Stadium card named "Darkest Day" and put it into
+// play." The Stadium in play goes to its owner's discard pile; a Stadium of the same name already in
+// play stays (a Stadium can't replace its namesake). The deck is shuffled, found or not.
+function searchStadiumIntoPlay(ctx) {
+  const { draft, player, step } = ctx;
+  const wanted = String(step.nameFilter || '').toLowerCase();
+  const inPlayName = String(draft.stadium?.name || '').toLowerCase();
+  const options = player.zones.deck.filter(
+    (c) => matchesSearch(c, 'Stadium') && String(c.name || '').toLowerCase() === wanted && inPlayName !== wanted
+  );
+  if (ctx.selection) {
+    const card = pickById(options, ctx.selection)[0];
+    if (card) {
+      if (draft.stadium) discardCurrentStadium(draft, ctx.events, ctx.playerId);
+      putStadiumIntoPlay(ctx, card, 'deck');
+    }
+    shuffleDeck(player, ctx);
+    return null;
+  }
+  if (options.length === 0) {
+    shuffleDeck(player, ctx);
+    return null;
+  }
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Trainer')}: Search your deck for a Stadium card named ${step.nameFilter} to put into play`,
+    options,
+    min: 0,
+    max: 1,
   });
 }
 
@@ -6637,6 +6669,7 @@ export const EXTRA_STEP_HANDLERS = {
   searchDeckSequence,
   evolveStage2,
   searchStage2Evolve,
+  searchStadiumIntoPlay,
   moveEnergy,
   moveEnergyToActive,
   devolve,

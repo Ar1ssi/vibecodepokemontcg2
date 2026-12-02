@@ -714,6 +714,25 @@ export function parseOpponentTurnStartDraws(entries = [], ctx = {}) {
   return out;
 }
 
+// customhb Electivire ex Generator: "As long as this Pokémon is in play, draw a second card at the
+// start of your turn." One extra card per live holder on the side whose turn is starting.
+const OWN_TURN_START_DRAW =
+  /as long as this pok[eé]mon is in play, draw an? (?:second|additional|extra) card at the start of your turn/;
+
+/** `{ holder, playerId, source }` per live holder of `playerId` that draws a second card as their turn starts. */
+export function parseOwnTurnStartDraws(entries = [], ctx = {}, playerId) {
+  const out = [];
+  for (const entry of entries) {
+    if (entry.playerId !== playerId) continue;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const text = cardAbilityText(printed).replace(/’/g, "'");
+    if (!text || !OWN_TURN_START_DRAW.test(text)) continue;
+    out.push({ holder: entry.card, playerId: entry.playerId, source: printed.name });
+  }
+  return out;
+}
+
 // customhb Scizor GX Flight: "As long as this Pokémon is in play, every time you play a Supporter
 // card, draw a card." Read when `playerId` plays a Supporter: one draw per live holder on that side.
 const SUPPORTER_PLAY_DRAW =
