@@ -5611,6 +5611,62 @@ function discardRandomOpponentHandIfSupporter(ctx) {
   return null;
 }
 
+// Drone Rotom (customhb): the opponent reveals one random hand card for each Pokémon in play
+// (both sides) whose name has the word; a hand smaller than the count reveals all of it.
+function revealOpponentRandomPerNamed(ctx) {
+  const { opponent, player, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  if (playerShieldBlocks(ctx, opponent)) return skip(ctx, 'effect_shield');
+  const count = [player, opponent]
+    .flatMap((side) => rootsOf(side).map((root) => topNameIncludes(side, root, step.nameContains)))
+    .filter(Boolean).length;
+  if (count === 0) return skip(ctx, 'no_named_pokemon_in_play');
+  const pool = [...(opponent.zones.hand || [])];
+  if (pool.length === 0) return skip(ctx, 'empty_hand');
+  const picked = [];
+  while (picked.length < count && pool.length > 0) {
+    const at = Math.floor((ctx.activeRng ? ctx.activeRng.next() : 0) * pool.length);
+    picked.push(...pool.splice(at, 1));
+  }
+  ctx.events.push({
+    type: 'cardsRevealed',
+    playerId: opponent.playerId,
+    revealedTo: ctx.playerId,
+    cards: namedCards(picked),
+  });
+  return null;
+}
+
+// Silver Mirror (customhb): the two Active Pokémon swap Pokémon Tools. When only one of them
+// holds a Tool, that Tool changes sides (the empty side is switched into holding it).
+function swapActiveTools(ctx) {
+  const { player, opponent } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  if (playerShieldBlocks(ctx, opponent)) return skip(ctx, 'effect_shield');
+  const mine = activeOf(player);
+  const theirs = activeOf(opponent);
+  if (!mine || !theirs) return skip(ctx, 'no_active_pokemon');
+  if (effectShieldBlocks(ctx, opponent, theirs)) return skip(ctx, 'effect_shield');
+  const myTool = attachedCards(player, mine.instanceId).find(isToolCard);
+  const theirTool = attachedCards(opponent, theirs.instanceId).find(isToolCard);
+  if (!myTool && !theirTool) return skip(ctx, 'no_tools_on_actives');
+  const give = (fromSide, tool, toSide, toRoot) => {
+    if (!tool) return;
+    removeFromZones(fromSide, tool);
+    tool.attachedTo = toRoot.instanceId;
+    toSide.zones[zoneIdOf(toSide, toRoot)].push(tool);
+    ctx.events.push({
+      type: 'cardAttached',
+      instanceId: tool.instanceId,
+      targetInstanceId: toRoot.instanceId,
+      playerId: toSide.playerId,
+    });
+  };
+  give(player, myTool, opponent, theirs);
+  give(opponent, theirTool, player, mine);
+  return null;
+}
+
 // Ultra Forest Kartenvoy: for the rest of the turn the player's Ultra Beast
 // attacks ignore effects on the opponent's Active Pokémon.
 function ignoreDefenderEffectsTurn(ctx) {
@@ -6789,6 +6845,8 @@ export const EXTRA_STEP_HANDLERS = {
   millPerHeads,
   toolsToHand,
   discardRandomOpponentHandIfSupporter,
+  revealOpponentRandomPerNamed,
+  swapActiveTools,
   shuffleDiscardThenMill,
   eachPlayerShuffleHandDraw,
   discardAllEnergyFromActive,
