@@ -3778,6 +3778,15 @@ function parseTrainerStepsInner(lower) {
     return { steps, recognizable: true };
   }
 
+  // Mars' Bargain (customhb-1176, from cardback): hand cards to the Lost Zone, the opponent's top cards follow.
+  const bargain = lower.match(
+    /^put up to (\d+) cards? from your hand (?:in|into) the lost zone\. for each card you put (?:in|into) the lost zone in this way, put the top card of your opponent's deck (?:in|into) the lost zone\.?$/
+  );
+  if (bargain) {
+    steps.push({ type: 'lostZoneHandPerOpponentTop', count: Number(bargain[1]) });
+    return { steps, recognizable: true };
+  }
+
   // Lost Remover — an opponent's Special Energy to the Lost Zone
   if (/put 1 special energy card attached to 1 of your opponent's pokémon in the lost zone/.test(lower)) {
     steps.push({ type: 'sendEnergyToLostZone', energy: 'Special Energy' });
@@ -4197,6 +4206,8 @@ function describeStepBody(step) {
       return "Reveal a random card from your opponent's hand; discard it if it is a Supporter.";
     case 'lostZoneCost':
       return `Put ${step.count} card${step.count > 1 ? 's' : ''} from your hand in the Lost Zone.`;
+    case 'lostZoneHandPerOpponentTop':
+      return `Put up to ${step.count} cards from your hand in the Lost Zone. For each card, put the top card of your opponent's deck in the Lost Zone.`;
     case 'toolOrStadiumToLostZone':
       return step.side === 'opponent'
         ? `Choose a Pokémon Tool${
