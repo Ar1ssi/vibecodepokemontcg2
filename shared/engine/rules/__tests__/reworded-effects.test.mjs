@@ -180,3 +180,15 @@ test('a dual-type Pokémon is found by either printed type', () => {
   assert.equal(pokemonMatchesEnergyType(dual, 'Water'), true);
   assert.equal(pokemonMatchesEnergyType(dual, 'Grass'), false);
 });
+
+// customhb Garchomp Excavation (customhb-484, user's log record): search then attach to the Active.
+test('Ability "search your deck for an {F} Energy card and attach it to your Active Pokémon" attaches, not to hand', async () => {
+  const { parseAbility } = await import('../abilities.mjs');
+  const steps = parseAbility(
+    'Once during your turn, you may search your deck for an {F} Energy card and attach it to your Active Pokémon. Then, shuffle your deck.'
+  );
+  const search = steps.find((s) => s.type === 'searchAbility');
+  assert.equal(search.destination, 'attach');
+  assert.equal(search.attachTarget, 'your active pokémon');
+  assert.equal(steps.some((s) => s.type === 'attachAbility'), false, 'no second attach-from-hand step');
+});
