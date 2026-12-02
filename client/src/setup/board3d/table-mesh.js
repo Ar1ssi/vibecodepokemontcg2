@@ -579,5 +579,26 @@ export function createTable({ scene, textures, three, renderer = null, RoomEnvir
     }
   };
 
-  return { group, light, setLayout, setMat, setCutout, setSun, onChange, dispose };
+  /** Table-frame rects (x0, y0, x1, y1) of each shown half's mat art. Empty with no art on the cloth. */
+  const artRects = () => {
+    const out = [];
+    for (const key of HALVES) {
+      const { art, group: halfGroup } = halves[key];
+      if (!art.visible || !halfGroup.parent?.visible) continue;
+      art.updateMatrix();
+      halfGroup.updateMatrix();
+      const points = [
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+      ].map(([x, y]) => new three.Vector3(x, y, 0).applyMatrix4(art.matrix).applyMatrix4(halfGroup.matrix));
+      const xs = points.map((point) => point.x);
+      const ys = points.map((point) => point.y);
+      out.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+    }
+    return out;
+  };
+
+  return { group, light, setLayout, setMat, setCutout, setSun, onChange, artRects, dispose };
 }

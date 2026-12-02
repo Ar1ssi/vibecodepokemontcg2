@@ -7,7 +7,12 @@ import { GUTTER_PROBE_CLASS, HOVER_HOST_ID, createHoverPreview } from '../hover-
 
 // The main page and one playmat iframe are separate documents, as in the browser. Timers and the
 // clock are hand-cranked on the main window, which owns the model.
-const setup = ({ isEnabled = () => true, isModalOpen = () => false, cardBackSrc = () => undefined } = {}) => {
+const setup = ({
+  isEnabled = () => true,
+  isModalOpen = () => false,
+  cardBackSrc = () => undefined,
+  artRects,
+} = {}) => {
   const main = new JSDOM('<body><div id="battleMat"></div><div id="stadium"></div></body>', {
     pretendToBeVisual: true,
   });
@@ -39,7 +44,7 @@ const setup = ({ isEnabled = () => true, isModalOpen = () => false, cardBackSrc 
   };
   rect(main.window.document.getElementById('battleMat'), { left: 0, top: 0, width: 1450, height: 1080 });
 
-  const preview = createHoverPreview({ doc: win.document, isEnabled, isModalOpen, cardBackSrc });
+  const preview = createHoverPreview({ doc: win.document, isEnabled, isModalOpen, cardBackSrc, artRects });
   preview.install(win.document, { within: '#stadium' });
   preview.install(frame.window.document);
   const probe = frame.window.document.querySelector(`.${GUTTER_PROBE_CLASS}`);
@@ -120,6 +125,22 @@ describe('069 hover preview DOM — dwell and placement', () => {
       expected.left + expected.width <= 201 || expected.left >= 1248,
       'the preview stays off the mat art',
     );
+  });
+
+  it('3D board: with no iframe probe, the scene\'s art rects place the preview 4 px off the art', () => {
+    const art = [
+      { left: 285, top: 540, width: 879, height: 416 },
+      { left: 313, top: 174, width: 823, height: 366 },
+    ];
+    const { main, frame, advance, rect, probe } = setup({ artRects: () => art });
+    rect(probe, { left: 0, top: 0, width: 0, height: 0 });
+    const doc = frame.window.document;
+    pointer(addCard(doc, doc.getElementById('bench'), card('Pikachu')), 'pointerover');
+    advance(HOVER_DWELL_MS);
+    const host = hostOf(main);
+    assert.equal(host.dataset.mode, 'band-right');
+    assert.equal(host.style.left, '1168px');
+    assert.equal(host.style.width, '720px');
   });
 
   it('the host never takes pointer input and is hidden from assistive tech', () => {

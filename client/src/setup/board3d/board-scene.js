@@ -146,6 +146,7 @@ function offsetAt(keys, elapsed) {
  *   setViewport: (size: { w: number, h: number }) => void, invalidate: () => void, render: () => void,
  *   rects: () => Record<string, { left: number, top: number, width: number, height: number }>,
  *   zoneRects: () => Record<string, { left: number, top: number, width: number, height: number }>,
+ *   artRects: () => { left: number, top: number, width: number, height: number }[],
  *   hitTest: (clientX: number, clientY: number, options?: { ignore?: number|null }) =>
  *     ({ instanceId: number|null, side: string|null, zone: string, index?: number, pile?: true,
  *     plane?: true, point: number[] })|null, refreshCards: () => void,
@@ -1105,6 +1106,18 @@ export function createBoardScene({
     return out;
   };
 
+  /** Client-px rects of each shown half's mat art (empty with no art), for placing the hover preview off the mat. */
+  const artRects = () => {
+    const box = canvasBox();
+    if (disposed || !cameraDesc || !box) return [];
+    return table
+      .artRects()
+      .map(({ x0, y0, x1, y1 }) =>
+        screenRectOf(footprintCorners({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, x1 - x0, y1 - y0, 0), box)
+      )
+      .filter(Boolean);
+  };
+
   /** The flat table point under a client-px point at height `z` off the cloth, or null. */
   const tablePointAt = (clientX, clientY, z) => {
     if (!aimAt(clientX, clientY)) return null;
@@ -1406,6 +1419,7 @@ export function createBoardScene({
     render,
     rects,
     zoneRects,
+    artRects,
     hitTest,
     liftCard,
     moveLifted,
