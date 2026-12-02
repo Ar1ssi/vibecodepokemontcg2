@@ -12,8 +12,8 @@ export const HOVER_FADE_OUT_MS = 80;
 export const HOVER_EDGE_GAP = 12;
 export const HOVER_MIN_WIDTH = 160;
 export const HOVER_ART_GAP = 4;
-export const HOVER_MAX_WIDTH = 720;
-export const HOVER_MAX_HEIGHT_FRAC = 0.96;
+export const HOVER_MAX_WIDTH = 480;
+export const HOVER_MAX_HEIGHT_FRAC = 0.9;
 export const CARD_ASPECT = 1.397;
 
 /**
@@ -142,9 +142,8 @@ const sideBox = ({ room, artEdge, side, viewport }) => {
 
 /**
  * Where the preview goes, in whole viewport pixels, vertically centred. `band`: against the mat art's
- * left edge; `band-right`: against its right edge, where the band plus the sidebox leave far more
- * room. The side that fits the larger card wins (left on a tie); a side that would cover the hovered
- * card loses to one that doesn't. `edge`: no side fits (two-player / `sim` layouts have no art box),
+ * left edge, preferred; `band-right`: against its right edge, used only when the left band is under
+ * HOVER_MIN_WIDTH or the card would cover the hovered one. `edge`: no side fits (two-player / `sim` layouts have no art box),
  * so it overlays the board's left edge at HOVER_MIN_WIDTH, mirrored to `edge-right` over the source.
  */
 export function previewPlacement({ gutter, boardRect, sourceRect, viewport }) {
@@ -166,7 +165,7 @@ export function previewPlacement({ gutter, boardRect, sourceRect, viewport }) {
   if (sides.length > 0) {
     const clear = sides.filter((side) => !intersects(side.box, sourceRect));
     const pool = clear.length > 0 ? clear : sides;
-    chosen = pool.reduce((best, side) => (side.box.width > best.box.width ? side : best));
+    chosen = pool.find((side) => side.mode === 'band') ?? pool[0];
   } else {
     const boardLeft = boardRect?.left ?? 0;
     const boardRight = boardRect ? boardRect.left + boardRect.width : viewport.width;

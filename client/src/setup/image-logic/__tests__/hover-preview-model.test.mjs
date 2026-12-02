@@ -225,14 +225,14 @@ describe('069 hover placement', () => {
     assert.equal(gutterBox({ boardRect: null, probeRects: [], viewport: VIEWPORT_1080 }).width, 0);
   });
 
-  it('row 9: 201 px band, 672 px free right of the art at 1920×1080 → 656×916 hugging the art', () => {
+  it('row 9: the left band is preferred even when the right of the art has more room → 185×258', () => {
     const placement = previewPlacement({
       gutter: { left: 0, top: 0, width: 201, height: 1080, artRight: 1248 },
       boardRect: BOARD_1080,
       sourceRect: { left: 600, top: 700, width: 100, height: 140 },
       viewport: VIEWPORT_1080,
     });
-    assert.deepEqual(placement, { left: 1252, top: 82, width: 656, height: 916, mode: 'band-right' });
+    assert.deepEqual(placement, { left: 12, top: 411, width: 185, height: 258, mode: 'band' });
   });
 
   it('row 9: with no room right of the art the left band holds a card against the art edge', () => {
@@ -269,6 +269,16 @@ describe('069 hover placement', () => {
       height: Math.round(160 * CARD_ASPECT),
       mode: 'edge',
     });
+  });
+
+  it('a left band under the minimum hands over to the right of the art', () => {
+    const placement = previewPlacement({
+      gutter: { left: 0, top: 0, width: 100, height: 1080, artRight: 1248 },
+      boardRect: BOARD_1080,
+      sourceRect: null,
+      viewport: VIEWPORT_1080,
+    });
+    assert.deepEqual(placement, { left: 1252, top: 205, width: 480, height: 671, mode: 'band-right' });
   });
 
   it('a band one pixel too narrow falls back to edge mode', () => {
@@ -312,7 +322,7 @@ describe('069 hover placement', () => {
     assert.equal(placement.mode, 'band');
   });
 
-  it('row 13: a 600 px tall viewport caps the height at 96%', () => {
+  it('row 13: a 600 px tall viewport caps the height at 90%', () => {
     const placement = previewPlacement({
       gutter: { left: 0, top: 0, width: 436, height: 600, artRight: 1484 },
       boardRect: { left: 0, top: 0, width: 1450, height: 600 },
@@ -320,10 +330,10 @@ describe('069 hover placement', () => {
       viewport: { width: 1920, height: 600 },
     });
     assert.deepEqual(placement, {
-      left: Math.round(436 - 4 - 576 / CARD_ASPECT),
-      top: 12,
-      width: Math.round(576 / CARD_ASPECT),
-      height: 576,
+      left: Math.round(436 - 4 - 540 / CARD_ASPECT),
+      top: 30,
+      width: Math.round(540 / CARD_ASPECT),
+      height: 540,
       mode: 'band',
     });
   });

@@ -127,7 +127,7 @@ describe('069 hover preview DOM — dwell and placement', () => {
     );
   });
 
-  it('3D board: with no iframe probe, the scene\'s art rects place the preview 4 px off the art', () => {
+  it('3D board: with no iframe probe, the scene\'s art rects place the preview 4 px left of the art', () => {
     const art = [
       { left: 285, top: 540, width: 879, height: 416 },
       { left: 313, top: 174, width: 823, height: 366 },
@@ -138,9 +138,9 @@ describe('069 hover preview DOM — dwell and placement', () => {
     pointer(addCard(doc, doc.getElementById('bench'), card('Pikachu')), 'pointerover');
     advance(HOVER_DWELL_MS);
     const host = hostOf(main);
-    assert.equal(host.dataset.mode, 'band-right');
-    assert.equal(host.style.left, '1168px');
-    assert.equal(host.style.width, '720px');
+    assert.equal(host.dataset.mode, 'band');
+    assert.equal(host.style.left, '12px');
+    assert.equal(host.style.width, '269px');
   });
 
   it('the host never takes pointer input and is hidden from assistive tech', () => {
