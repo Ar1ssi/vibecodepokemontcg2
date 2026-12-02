@@ -14,7 +14,6 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
-- I304 2026-12-02 P2 [engine] 12 engine tests fail on main 9b7c6fe5: customhb-giratina-shadow-force (6), customhb-abilities4 (2), attack-markers, attack-scaling-units (Counter record), customhb-trainers-tools, excadrill-piercing-drill — `node --test <file>` reproduces
 - I303 2026-12-02 P3 [rules] Not For You (Dragonite ex customhb-500) shields damage, HP, retreat, attack cost/lock, Checkup, Tool-negation and step effects via stadiumFor/stadiumEffectsPrevented, but not Special-Energy blanking, Stadium attack grants, bench-limit Stadiums, attach/evolve/play triggers, once-per-turn Stadium actions (reduce/attach.mjs, effects/special-energy.mjs)
 - I302 2026-11-29 P3 [rules] Bench-limit residues after benchLimitFor: Parallel City is ignored (no facing choice; needs a design); Eternal Zone's non-{D} lock covers hand plays, evolves, deck/discard searches, Call Energy, not Fossils/prize-to-Bench/opponent-hand placements
 - I301 2026-11-27 P3 [logging] `pnpm test` fails on Windows: disk-sink.test.mjs:17 `resolveLogDir` expects '/abs', path.resolve gives 'C:\abs' (POSIX-only assertion; CI on Linux passes). Fix: expect path.resolve('/abs').
@@ -36,7 +35,7 @@
 - I286 2026-11-14 P3 [tooling] `scripts/e2e/board3d-view-test.mjs` reports 4 FAILs on origin/main `6f5011bec` too (not from 089); not triaged (refs: 089)
 - I284 2026-11-13 P2 [tooling] e2e harness (merged I284, I245): boot, deck count, test:solo, flip-gate fixed 2026-11-13. Left: opening-coin-choice fails "the loser is told the opponent is deciding"; room-change-reset waits for a legacy coin picker; playtest-bot times out in setup (`waitFor` predicate, 2026-11-19); fx-sequence D1 (discard flies on a ghost mesh) fails; dead cdn.socket.io shims
 - I283 2026-11-12 P1 [board-ui] No-room board draws no cards: before the Solo tab is clicked, deck load and Set Up run on the hidden mirror (chat lines, client coin prompt) while the three.js board stays empty. Repro: load page, load both decks, Set Up Both (refs: D246, design 087 § No-room board)
-- I282 2026-11-09 P3 [mat-fx] 7 Homebrew Stadiums have no board: Altar of the Moone, Altar of the Sunne, Broken Time-Space, Shrine of Punishment, Sky Field, Sky Pillar, Temple of Sinnoh (pinned in stadium-environment-layout.test; the other 25 follow the card's name, D249; design 077)
+- I282 2026-11-09 P3 [mat-fx] 34 Homebrew Stadiums have no board (7 older: Altar of the Moone/Sunne, Broken Time-Space, Shrine of Punishment, Sky Field, Sky Pillar, Temple of Sinnoh; 27 from set regen da2d5701), pinned in stadium-environment-layout.test; D249; design 077
 - I280 2026-11-05 P3 [deck] Per-form Zygarde deck limit (D240) reads `form`/description/stage off deck data; rows with none (CSV imports, decks saved before D240) count under plain "Zygarde" or by stage, so a 50% Basic can read as 10% — backfill `form` on hydrate (review of D240)
 - I279 2026-11-03 P3 [rules] An Energy moved onto the other player's Pokémon (customhb Scyther Harvesting Scythe) is owned by its zone: discarded, it lands in the taker's discard pile, not its owner's — discardCard's ownerOf ignores card.ownerId (state.mjs:151); same for a moved Tool (Trickster)
 - I275 2026-11-01 P3 [mat-fx] Stadium board leftovers (merged I274, I275): design 083 rows for a later pass (swells, raised beds, snow drifts, rim rocks, sign blink, roof tones; see 083 Deviations); KIT_LEAVES loops 27 cells per foliage pixel at 30 fps, unmeasured on a low-end GPU (D234)
@@ -71,6 +70,7 @@
 - I10 2026-09-09 P1 [netcode] Netcode verification debt since slice 8 (merged I10, I12, I15, I23, I34): Stadium wipe on null view.stadium (maybe fixed, D93/D115); reconnect recovery untested; overlay parity with Card.buildImage; dead VSTARGXFunction; legacy turn deadlock (refs: design 002)
 
 ## Closed (newest first; older history in the archive)
+- I304 2026-12-02 P2 [engine] 12 engine tests failed on main (+1 Stadium-board test) → closed 2026-12-02: 11 pinned customhb text the set regen da2d5701 changed (tests updated); 2 stale after 08d37f8d/5ab2d180 (narrowed Close Combat rule to 'more')
 - I183 2026-09-26 P3 [tests] coin-flip-ceremony.test.mjs was load-sensitive (merged I183, I210, I244): fixed-delay probes failed in full `pnpm test` runs, passed alone → closed 2026-11-13: each probe waits for the state it reads; 8/8 three times under 6 busy processes
 - I262 2026-10-16 P3 [rules] attack-mirror-heal.test "Absorb Vitality" failed ('0' !== '20') → closed 2026-11-13: canPayAttackCost treats 'Dark' and 'Darkness' as one type; the legacy name guess read a typeless Darkness Energy as 'Dark' (attack-cost-darkness.test)
 - I261 2026-10-16 P3 [deck-builder] coin-normalize.test "committed coin catalog is already normalized" failed on a CRLF working copy → closed 2026-11-13: already fixed, the test normalizes line endings before comparing (coin-normalize.test.mjs:70)

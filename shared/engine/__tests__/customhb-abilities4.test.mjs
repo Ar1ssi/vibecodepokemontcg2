@@ -92,10 +92,10 @@ const hits = (damage) => ({ attacks: [{ name: 'Hit', cost: [], damage: String(da
 
 // ── Activated Abilities ───────────────────────────────────────────────────────────────────────
 
-test('HB 463 Porygon-Z Buggy Turbo: heads attaches from the discard pile, tails discards an Energy', () => {
+test('HB 463 Porygon-Z Data Corruption (Buggy Turbo before da2d5701, same text): heads attaches from the discard pile, tails discards an Energy', () => {
   const seen = new Set();
   for (let seed = 1; seed <= 16; seed++) {
-    const holder = mon('Porygon-Z', hb('463', 'Buggy Turbo'));
+    const holder = mon('Porygon-Z', hb('463', 'Data Corruption'));
     const state = game({ p1: [holder, energy('Fairy', holder)], p2: [mon('Def')] });
     state.players.p1.zones.discard.push(energy('Fire'));
     const res = resolveAll(use(state, holder, seed));
@@ -424,10 +424,14 @@ test('HB 578 Arceus ex Multitype: its type is the most recently attached Energy\
   assert.deepEqual(inPlayView(state, arceus).types, ['Water']);
 });
 
+// HB 440's record until the set regeneration da2d5701 dropped the Ability from the card; the engine
+// still reads the wording (reduce/turn.mjs DRAGONS_AMBITION).
+const DRAGONS_AMBITION = 'If this Pokémon discarded Energy last turn, draw a card.';
+
 test("HB 440 Mega Charizard X ex Dragon's Ambition draws 1 at the start of the turn after it discarded Energy", () => {
   const charizard = mon('Mega Charizard X ex', {
     attacks: [{ name: 'Burn', cost: [], damage: '50', text: 'Discard an Energy from this Pokémon.' }],
-    ...hb('440', "Dragon's Ambition"),
+    abilities: [{ type: 'Ability', name: "Dragon's Ambition", text: DRAGONS_AMBITION }],
   });
   const fresh = energy('Fire');
   const state = game({ p1: [charizard, energy('Fire', charizard)], p2: [mon('Def')] });

@@ -335,10 +335,11 @@ test('Conkeldurr V Counter (Pokémon GO 074): repeats the damage taken during th
 });
 
 test('reducer: an attack records the damage it did on the defender for a later Counter', () => {
-  const b = board('Machamp', { name: 'Punch', damage: '70', text: '' });
+  // With the attacker's Energy types, which Heatran GX Flash Fire reads (08d37f8d).
+  const b = board('Machamp', { name: 'Punch', damage: '70', text: '' }, { attached: ['Fire', 'Fighting'] });
   const res = attack(b);
   const defender = res.state.players.p2.zones.active.find((c) => !c.attachedTo);
-  assert.deepEqual(defender.attackDamageTaken, { turn: 5, amount: 70 });
+  assert.deepEqual(defender.attackDamageTaken, { turn: 5, amount: 70, attackerEnergyTypes: ['fire', 'fighting'] });
 });
 
 test('Melmetal VMAX G-Max Juggernaut (user scan; corpus PGO row is 160+/60/120): extra {M} beyond the cost only, added part capped at 100', () => {

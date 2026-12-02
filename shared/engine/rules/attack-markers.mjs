@@ -247,7 +247,7 @@ const WINDOW_PHRASES = [
   // Mega Lucario ex Close Combat (customhb-442, set.json record): "During your next turn, this Pokémon
   // takes 50 more damage from attacks." Attacks reach this Pokémon only on the opponent's turn, so it
   // reads as that turn (as Alcremie ex Bakery Bunker's "During your next turn" does).
-  [/^during your next turn, (this pokémon takes \d+ (?:more|less) damage.*)$/, 'opponentNextTurn'],
+  [/^during your next turn, (this pokémon takes \d+ more damage.*)$/, 'opponentNextTurn'],
   [/^during your next turn, (.+)$/, 'yourNextTurn'],
   // Galarian Zapdos ex Bulk Up: lasts while this Pokémon stays in the Active Spot
   // (stampActivePromotions in reduce/knockout.mjs ends `whileActive` markers when it leaves).

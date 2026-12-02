@@ -101,10 +101,11 @@ test('HB 327 Great Potion: "Heal 50 damage from your Active Pokémon ex." heals 
 });
 
 test('HB 531/673/675/674: a Tool naming its holder grants its attack only to that Pokémon', () => {
+  // G Booster (675) named "Genesect-EX" until the set regeneration da2d5701; it now names "Genesect".
   for (const [localId, right, wrong] of [
     ['531', 'Mega Zygarde ex', 'Zygarde'],
     ['673', 'Zygarde', 'Mega Zygarde ex'],
-    ['675', 'Genesect ex', 'Genesect'],
+    ['675', 'Genesect', 'Genesect ex'],
     ['674', 'Genesect', 'Genesect ex'],
   ]) {
     const holder = mon(right);

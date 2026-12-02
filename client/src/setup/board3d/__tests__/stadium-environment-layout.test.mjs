@@ -83,16 +83,43 @@ test('environmentKeyFor gives no board to other sets, other cards, or a card wit
   assert.equal(environmentKeyFor(null), null);
 });
 
-// Homebrew Stadiums nobody has built a board for yet (I282). A Stadium added to the set fails the
-// test below until it has a board or is named here.
+// Homebrew Stadiums nobody has built a board for yet (I282); 27 came with the set regeneration da2d5701.
+// A Stadium added to the set fails the test below until it has a board or is named here.
 const STADIUMS_WITHOUT_A_BOARD = [
+  'Aether Paradise Conservation Area',
   'Altar of the Moone',
   'Altar of the Sunne',
+  'Area Zero Underdepths',
+  'Blizzard Town',
   'Broken Time-Space',
+  'Calamitous Snowy Mountain',
+  'Chaotic Swell',
+  'Cycling Road',
+  'Darkest Day',
+  'Devoured Field',
+  'Dizzying Valley',
+  'Dust Island',
+  'Dyna Tree Hill',
+  'Fossil Quarry',
+  'Galar Mine',
+  'Gravity Mountain',
+  'Lake Acuity',
+  'Lively Stadium',
+  'Lost City',
+  'Martial Arts Dojo',
+  'Moonlit Hill',
+  'Mount Lanakila',
+  'Nighttime Mine',
+  'Pokémon League Headquarters',
+  'Practice Studio',
   'Shrine of Punishment',
   'Sky Field',
   'Sky Pillar',
+  'Slumbering Forest',
   'Temple of Sinnoh',
+  'Tower of Darkness',
+  'Tower of Waters',
+  'Viridian Forest',
 ];
 
 test('every board belongs to exactly one Homebrew Stadium in set.json, and no other card has one', () => {
