@@ -52,6 +52,8 @@ const PLAIN_UV = Object.freeze({ u0: 0, u1: 1, v0: 0, v1: 1 });
 const FLIGHT_TAIL_MS = 100;
 /** `.cmd-pending` (index.css): a card whose command is in flight shows at 60 % opacity. */
 const PENDING_OPACITY = 0.6;
+/** The shader warm-up's stand-in card: any width builds the same attributes, so the same programs. */
+const WARM_CARD_WIDTH_PX = 100;
 
 const uvKeyOf = (uv) =>
   uv === PLAIN_UV ? 'plain' : `foil:${uv.u0},${uv.u1},${uv.v0},${uv.v1}`;
@@ -530,6 +532,65 @@ export function createCardMeshPool({
       if (stepCardFx(card, card.fx.start)) endCardFx(card);
       onNeedsRender();
     });
+  };
+
+  // ── shader warm-up (shader-warmup.mjs): one stand-in card wearing every material a card only
+  // makes on demand, compiled while the board idles and kept until dispose (a program is freed
+  // with the last material using it).
+  let warm = null;
+
+  const createWarmCard = () => {
+    const geometry = holdGeometry(WARM_CARD_WIDTH_PX, PLAIN_UV);
+    // A card image stands in for every card's: programs key on having a map, not on which.
+    const texel = new three.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    texel.needsUpdate = true;
+    const uniforms = createCardFxUniforms(three);
+    const art = createCardArtMaterial(three, { map: texel });
+    const dimmed = createCardArtMaterial(three, { map: texel });
+    dimmed.transparent = true;
+    dimmed.opacity = PENDING_OPACITY;
+    // A burn cuts copies of a face (card art, or the plain back) and of the edge walls (MeshStandard).
+    const cut = [art, rim].map((base) => burningCopyOf(three, base, uniforms, createCardArtMaterial));
+    const boardGroup = new three.Group();
+    boardGroup.add(new three.Mesh(geometry.geometry, [dimmed, ...cut]));
+    boardGroup.add(createCardGlowTwin(three, geometry.geometry, uniforms, { bloom: false }));
+    const fxTwin = createCardGlowTwin(three, geometry.geometry, uniforms, { bloom: true });
+    const depth = new three.Mesh(geometry.geometry, createBurningDepthMaterial(three, uniforms));
+    // The shadow pass draws a burning card's depth once per face, with that face's map and the
+    // opposite side (three's WebGLShadowMap getDepthMaterial).
+    const flipped = { [three.FrontSide]: three.BackSide, [three.BackSide]: three.FrontSide, [three.DoubleSide]: three.DoubleSide };
+    const depthFaces = cut.map((face) => ({ side: face.shadowSide ?? flipped[face.side], map: face.map ?? null }));
+    const materials = [art, dimmed, ...cut, boardGroup.children[1].material, fxTwin.material, depth.material];
+    return {
+      boardGroup,
+      fxTwin,
+      depth,
+      depthFaces,
+      dispose: () => {
+        for (const material of materials) material.dispose();
+        texel.dispose();
+        dropGeometry(geometry);
+      },
+    };
+  };
+
+  /**
+   * Compiles the programs a card makes on demand: a dimmed (pending) front, an effect's glow twin
+   * in the board pass and on the FX layer, and a burn's cut faces and shadow depth.
+   * @param {(pass: 'board'|'offscreen'|'fx', root: import('three').Object3D) => void} compileIn
+   *   'board': the canvas pass; 'offscreen': a target bound, the board's lights (a shadow pass);
+   *   'fx': the FX layer's pass
+   */
+  const warmShaders = (compileIn) => {
+    if (disposed || typeof compileIn !== 'function') return;
+    warm ??= createWarmCard();
+    compileIn('board', warm.boardGroup);
+    for (const { side, map } of warm.depthFaces) {
+      warm.depth.material.side = side;
+      warm.depth.material.map = map;
+      compileIn('offscreen', warm.depth);
+    }
+    compileIn('fx', warm.fxTwin);
   };
 
   /** A card's effect values now (null = none running): what its uniforms hold. */
@@ -1270,6 +1331,8 @@ export function createCardMeshPool({
     if (disposed) return;
     for (const id of [...cards.keys()]) release(id);
     disposed = true;
+    warm?.dispose();
+    warm = null;
     for (const entry of geometries.values()) entry.geometry.dispose();
     geometries.clear();
     rim.dispose();
@@ -1285,6 +1348,7 @@ export function createCardMeshPool({
     drive,
     cardFx,
     cardFxOf,
+    warmShaders,
     tablePoseOf,
     restingPoses,
     pinPose,

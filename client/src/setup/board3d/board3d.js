@@ -109,6 +109,7 @@ async function loadFoil() {
   return {
     manifest,
     createFoilMaterial: material.createFoilMaterial,
+    createWarmMaterials: material.createFoilWarmMaterials,
     recordFor: (card) => {
       const reverse = holo.isReverseHoloCard(card);
       const id = holo.foilCardId(card, manifest, { reverse });
@@ -559,6 +560,8 @@ async function startBoard3d({
           if (!session || !loaded) return;
           current.foil = loaded;
           session.scene?.refreshCards?.();
+          // Every foil shader's program, compiled while the board idles (shader-warmup.mjs).
+          session.scene?.warmFoil?.(loaded.createWarmMaterials?.() ?? []);
         },
         (error) => console.warn('board3d: foil failed to load', error?.message || error)
       );

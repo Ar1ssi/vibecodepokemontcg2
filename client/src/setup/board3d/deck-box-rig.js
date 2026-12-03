@@ -549,5 +549,13 @@ export async function createDeckBoxRigs({ parent, onNeedsRender, findPile }) {
     owned.clear();
   };
 
-  return { setBox, setRest, playDeal, dispose, isDealing: () => Boolean(state.deal) };
+  return {
+    setBox,
+    setRest,
+    playDeal,
+    dispose,
+    isDealing: () => Boolean(state.deal),
+    /** Everything the rigs draw, hidden parts included (the board's shader warm-up compiles it). */
+    object3d: group,
+  };
 }

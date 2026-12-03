@@ -133,6 +133,19 @@ export function createElementLayer({
       return true;
     },
     /** Each kind's queued count this frame (`{ kind: number | object }`), for tests and fx-preview. */
+    /**
+     * Builds what a kind only makes on its first emit (a sprite bucket), so the shader warm-up
+     * (shader-warmup.mjs) finds every program's material in the group.
+     */
+    warm() {
+      for (const [name, kind] of defined) {
+        try {
+          kind.warm?.();
+        } catch (error) {
+          warnOnce(`warm:${name}`, 'elements: a kind failed to warm', name, error?.message || error);
+        }
+      }
+    },
     counts() {
       return Object.fromEntries([...defined].map(([name, kind]) => [name, kind.counts?.() ?? null]));
     },

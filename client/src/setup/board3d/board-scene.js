@@ -12,10 +12,12 @@ import { handGroupsOf, posesFor } from './card-poses.mjs';
 import { createCountLabels, createStackBadges } from './count-labels.js';
 import { createFramePacer } from './frame-pacer.mjs';
 import { createFxLayer } from './fx/fx-layer.js';
+import { FX_LAYER } from './fx/fx-layers.mjs';
 import { createOverlayMeshes } from './overlay-meshes.js';
 import { createPileMeshes } from './pile-mesh.js';
 import { PILE_ZONES, pilePose, pileThicknessPx } from './pile-poses.mjs';
 import { pileVisualCount } from './pile-stack.mjs';
+import { compileForPass, createWarmupQueue } from './shader-warmup.mjs';
 import { createTable } from './table-mesh.js';
 import { createStadiumEnvironment } from './stadium-environment-mesh.js';
 import { createStadiumCardShadows } from './stadium-card-shadows.js';
@@ -53,6 +55,8 @@ const IMPACT_FACE_Z = CARD_LIFT_PX + 1;
 const DROP_GLOW_RGB = '120, 200, 255';
 const DROP_GLOW_HEX = 0x78c8ff;
 const ZONE_LIT_OPACITY = 0.28;
+/** Foil programs compiled per idle slice by the shader warm-up: each is a large program. */
+const FOIL_WARM_BATCH = 3;
 const PLANE_ZONES = ['active', 'bench', 'prizes', 'board', 'hand', 'deck', 'discard', 'lostZone'];
 
 /** Bounding rect of flat rects `{ x, y, w, h }`, or null for none. */
@@ -150,6 +154,7 @@ function offsetAt(keys, elapsed) {
  *   hitTest: (clientX: number, clientY: number, options?: { ignore?: number|null }) =>
  *     ({ instanceId: number|null, side: string|null, zone: string, index?: number, pile?: true,
  *     plane?: true, point: number[] })|null, refreshCards: () => void,
+ *   warmShaders: (root: import('three').Object3D) => void, warmFoil: (materials: import('three').Material[]) => void,
  *   liftCard: (id: number, o: { z?: number, clientX: number, clientY: number }) => boolean,
  *   moveLifted: (clientX: number, clientY: number) => void,
  *   dropCard: (id: number, o?: { holdMs?: number }) => void,
@@ -333,6 +338,7 @@ export function createBoardScene({
     const calls = renderer.info?.render?.calls ?? 0;
     const triangles = renderer.info?.render?.triangles ?? 0;
     const fxRunning = fxLayer.active() && fxLayer.render();
+    if (!warmQueued) warmBoardShaders();
     if (cardsMoving || pilesMoving || fxRunning) invalidate();
     else if (cardsAnimating || overlaysAnimating || environmentAnimating) pacer.invalidateAmbient();
     onRender?.({
@@ -379,6 +385,63 @@ export function createBoardScene({
     renderer.autoClear = false;
     renderer.render(scene, camera);
     renderer.autoClear = autoClear;
+  };
+
+  // ── shader warm-up (shader-warmup.mjs): once the board has drawn, while it idles, the programs
+  // of what the board only makes on demand are compiled, each in its pass's state.
+  const warmups = createWarmupQueue();
+  let warmQueued = false;
+  /** Foil materials kept for their programs, with the geometry their stand-in meshes share. */
+  let foilWarm = null;
+
+  /** Runs `fn` with a 1×1 target that stands in for any offscreen pass's (shadow map, FX target). */
+  const withStandInTarget = (fn) => {
+    const stand = new three.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    try {
+      fn(stand);
+    } finally {
+      stand.dispose();
+    }
+  };
+
+  const compileInPass = (stand) => (pass, root) =>
+    compileForPass(renderer, root, camera, {
+      lightsFrom: scene,
+      target: pass === 'board' ? null : stand,
+      layer: pass === 'fx' ? FX_LAYER : null,
+    });
+
+  const warmBoardShaders = () => {
+    warmQueued = true;
+    warmups.add(() => withStandInTarget((stand) => pool.warmShaders(compileInPass(stand))));
+    warmups.add(() => withStandInTarget((stand) => fxLayer.warmShaders(stand)));
+  };
+
+  /** Compiles the materials under `root` for the board's own pass when the board next idles. */
+  const warmShaders = (root) => {
+    if (disposed || !root) return;
+    warmups.add(() => {
+      if (!disposed) compileForPass(renderer, root, camera, { lightsFrom: scene });
+    });
+  };
+
+  /**
+   * Takes the foil's warm-up materials (one per shader, tcgl-foil-material.js) and compiles them a
+   * few per idle slice: each is a large program. Kept until dispose, so their programs stay.
+   */
+  const warmFoil = (materials) => {
+    const list = Array.isArray(materials) ? materials.filter((material) => material?.isMaterial) : [];
+    if (disposed || foilWarm || list.length === 0) {
+      for (const material of list) material.dispose();
+      return;
+    }
+    const geometry = new three.PlaneGeometry(1, 1);
+    foilWarm = { geometry, materials: list };
+    for (let start = 0; start < list.length; start += FOIL_WARM_BATCH) {
+      const batch = new three.Group();
+      for (const material of list.slice(start, start + FOIL_WARM_BATCH)) batch.add(new three.Mesh(geometry, material));
+      warmShaders(batch);
+    }
   };
 
   const pacer = createFramePacer({ onFrame: render, requestFrame, cancelFrame });
@@ -1377,6 +1440,12 @@ export function createBoardScene({
     endHold();
     disposed = true;
     pacer.dispose();
+    warmups.dispose();
+    if (foilWarm) {
+      for (const material of foilWarm.materials) material.dispose();
+      foilWarm.geometry.dispose();
+      foilWarm = null;
+    }
     overlays.dispose();
     pool.dispose();
     scene.remove(cardsGroup);
@@ -1412,6 +1481,8 @@ export function createBoardScene({
   return {
     applyModel,
     refreshCards,
+    warmShaders,
+    warmFoil,
     setLayout,
     setCamera,
     setViewport,

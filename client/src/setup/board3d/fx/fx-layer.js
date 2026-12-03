@@ -8,6 +8,7 @@ import { createGpuCanvasMesh } from './gpu-canvas-mesh.js';
 import { stageToWorldMatrix } from './fx-stage.mjs';
 import { createElementLayer } from './elements/element-layer.js';
 import { ROLL_OFF_GLSL, SPLIT_COVER_GLSL } from './tone.mjs';
+import { compileForPass } from '../shader-warmup.mjs';
 
 // UnrealBloomPass passes a texel's whole colour once its luma clears the threshold and sums five
 // mips, so its glow is ~3 × strength × the source: ordinary additive overlaps (luma 1–2) stay out,
@@ -276,6 +277,34 @@ export function createFxLayer({
     return active();
   };
 
+  /**
+   * Compiles this layer's programs ahead of the first attack (shader-warmup.mjs), each in the state
+   * its pass draws in: the FX meshes on the FX layer, the occluder prepass, the bloom chain and the
+   * composite. `stand` stands in for the FX target (any bound target keys the same programs), so
+   * the full-size one is not allocated before an attack needs it.
+   * @param {import('three').WebGLRenderTarget} stand
+   */
+  const warmShaders = (stand) => {
+    if (disposed || !stand) return;
+    elements.warm();
+    const lit = { lightsFrom: scene, target: stand };
+    compileForPass(renderer, group, camera, { ...lit, layer: FX_LAYER });
+    // The prepass draws the card meshes (normals, no map) with depthOnly as the override.
+    const occluder = new three.Mesh(new three.PlaneGeometry(1, 1), depthOnly);
+    compileForPass(renderer, occluder, camera, { ...lit, layer: OCCLUDER_LAYER });
+    occluder.geometry.dispose();
+    // The bloom chain draws full-screen triangles (no normals) in an unlit scene of its own.
+    ensureTarget();
+    const post = new three.Scene();
+    for (const material of bloomMaterials()) post.add(new three.Mesh(fullScreen, material));
+    compileForPass(renderer, post, compositeCamera, { target: stand });
+    compileForPass(renderer, compositeScene, compositeCamera);
+  };
+
+  /** The bloom pass's shader materials (its plain copy material only draws to the screen). */
+  const bloomMaterials = () =>
+    bloom ? Object.values(bloom).flat().filter((value) => value?.isShaderMaterial === true) : [];
+
   const dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -309,6 +338,7 @@ export function createFxLayer({
     elements,
     /** Design 089: the composite's two draws (cover, then light), for the tests. */
     composite: compositeScene,
+    warmShaders,
     dispose,
   };
 }
