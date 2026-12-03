@@ -1629,6 +1629,7 @@ export function validateLegality(state, command) {
           ).length,
           handEnergyCount: (player.zones?.hand || []).filter((c) => isEnergy(c)).length,
           handPokemonCount: (player.zones?.hand || []).filter((c) => isPokemon(c)).length,
+          discardKnockedOutCount: (player.zones?.discard || []).filter((c) => isPokemon(c) && c.knockedOut).length,
           evolutionCardsLocked: abilityEvolutionCardLock(abilitySideContext(state, playerId)),
           ...trainerTargetCounts(
             player,
