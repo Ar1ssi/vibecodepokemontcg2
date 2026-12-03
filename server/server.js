@@ -15,6 +15,7 @@ import { createTurnOrderTransport } from './game/turn-order-transport.mjs';
 import { planRoomSweep } from './game/room-sweep.mjs';
 import {
   applySetupAction,
+  deckLoadRefusal,
   cacheSetupAction,
   dealOrderPayload,
   instanceMapPayload,
@@ -1226,6 +1227,12 @@ async function main() {
             });
             return;
           }
+        }
+        // A mid-game deck swap is dropped before it is relayed or cached: either would wipe a board.
+        const deckRefusal = event === 'pushAction' ? deckLoadRefusal(gameRooms.get(roomOfPacket(data)), data) : null;
+        if (deckRefusal) {
+          socket.emit('cmdRejected', { clientSeq: data.clientSeq, reason: deckRefusal.error, details: deckRefusal.reason });
+          return;
         }
         emitToRoom(event, data);
         if (event === 'pushAction' && data) handleSeatSetupAction(data);

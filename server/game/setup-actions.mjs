@@ -6,12 +6,29 @@
  */
 
 import { extractDeckData, extractDeckFormat } from './deck-packet.mjs';
+import { roomFormatLocked } from './room-format-seat.mjs';
 
 const DECK_LOAD_ACTIONS = new Set(['exchangeData', 'loadDeckData']);
 
 /** @param {object} data a pushAction packet */
 export function isDeckLoadAction(data) {
   return DECK_LOAD_ACTIONS.has(data?.action);
+}
+
+/**
+ * Why a deck-change packet must not take effect: once the cards are dealt, a deck swap would
+ * wipe the sender's board and, relayed, the opponent's too. Null when the packet may proceed.
+ * Only `loadDeckData` is a deck change; `exchangeData` is the join handshake and keeps flowing
+ * (the room's own `loadDeck` legality still refuses its deck).
+ *
+ * @param {object|null} gameRoom
+ * @param {object} data a pushAction packet
+ * @returns {{ error: string, reason: string }|null}
+ */
+export function deckLoadRefusal(gameRoom, data) {
+  if (data?.action !== 'loadDeckData') return null;
+  if (!gameRoom?.state?.rulesEnabled || !roomFormatLocked(gameRoom)) return null;
+  return { error: 'game_started', reason: 'Cannot load a deck after the game has started.' };
 }
 
 /**
