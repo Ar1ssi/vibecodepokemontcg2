@@ -140,6 +140,15 @@
             <button id="FREEBUTTON" class="self-color">🌺</button>
         </div>
         <input id="messageInput" type="text" placeholder="Type your message here...">
+        <div id="p1DeckLoader" class="battle-deck-loader">
+            <select class="battle-deck-loader__deck" aria-label="Saved deck"></select>
+            <select class="battle-deck-loader__target" aria-label="Load the deck for">
+                <option value="self">You</option>
+                <option value="opp">Opponent</option>
+            </select>
+            <button class="battle-deck-loader__load" type="button">Load Deck</button>
+            <span class="battle-deck-loader__status" role="status" aria-live="polite"></span>
+        </div>
         <div id="bottomP1ButtonContainer" class="sidebox-button-container">
             <button id="setupButton" class="self-color">Set Up</button>
             <button id="resetButton" class="self-color">Reset</button>
@@ -195,6 +204,11 @@
                 <button id="p2FREEBUTTON" class="self-color">🌺</button>
             </div>
             <input id="p2MessageInput" type="text" placeholder="Type your message here...">
+            <div id="p2DeckLoader" class="battle-deck-loader">
+                <select class="battle-deck-loader__deck" aria-label="Saved deck"></select>
+                <button class="battle-deck-loader__load" type="button">Load Deck</button>
+                <span class="battle-deck-loader__status" role="status" aria-live="polite"></span>
+            </div>
             <div id="p2BottomButtonContainer" class="sidebox-button-container">
                 <button id="p2SetupButton" class="self-color">Set Up</button>
                 <button id="p2ResetButton" class="self-color">Reset</button>

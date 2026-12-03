@@ -5521,6 +5521,77 @@ body.sidebox-hidden #lostZoneRail {
   }
 }
 
+/* The battle window's deck loader (battle-deck-loader.js): a saved-deck picker above Set Up. */
+.battle-deck-loader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 0 2px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+}
+.battle-deck-loader select {
+  height: 32px;
+  padding: 0 6px;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  background: #f4f8fc;
+  color: #1a2a3a;
+  font-size: 1.6vh;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+.battle-deck-loader__deck {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.battle-deck-loader__load {
+  height: 32px;
+  padding: 0 12px;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  background: linear-gradient(to bottom, #7fe08a, #2f9e44);
+  color: #fff;
+  font-family: 'Rodin Condensed', 'Barlow Semi Condensed', sans-serif;
+  font-size: 1.6vh;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+.battle-deck-loader__load:hover {
+  filter: brightness(1.08);
+}
+.battle-deck-loader__load:active {
+  transform: translateY(1px);
+}
+.battle-deck-loader select:disabled,
+.battle-deck-loader__load:disabled {
+  opacity: 0.55;
+  filter: none;
+  cursor: default;
+}
+.battle-deck-loader__status {
+  flex: 1 0 100%;
+  font-size: 1.5vh;
+  color: #2b3a4a;
+}
+.battle-deck-loader__status:empty {
+  display: none;
+}
+.battle-deck-loader__status--failed {
+  color: #b3261e;
+}
+#p1Box .battle-deck-loader__status {
+  color: #fff;
+}
+#p1Box .battle-deck-loader__status--failed {
+  color: #ffd0cc;
+}
+
 /* Design 038: the dragged card (drag-avatar.js). A body-level copy so it can
    cross the board; above every popup because it is under the
    pointer. Pointer-transparent, or it would swallow the dragover/drop hits. */
