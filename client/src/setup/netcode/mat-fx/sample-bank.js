@@ -3,7 +3,7 @@
 //
 // Best-effort like the rest of the audio layer: a missing manifest (fresh clone, files not
 // imported), a 404, or a decode failure leaves the bank empty or the cue dead, and every
-// entry point returns false/null so the caller falls back to the synthesized palette.
+// entry point returns false/null and the caller stays silent.
 // Nothing here throws.
 import { REACTION_COOLDOWN_MS, REACTION_FADE_SECONDS } from './crowd.mjs';
 import { CUES, pickVariant } from './sfx-cues.mjs';
@@ -109,7 +109,7 @@ export function createSampleBank(deps = {}) {
         Object.entries(manifest.cues).filter(([, cue]) => Array.isArray(cue?.files) && cue.files.length > 0),
       );
     } catch (err) {
-      log(`[sfx] no sampled audio (${err.message}); using synthesized sounds`);
+      log(`[sfx] no sampled audio (${err.message}); the board stays silent`);
       return {};
     }
   };
@@ -142,7 +142,7 @@ export function createSampleBank(deps = {}) {
     if (!ready || dead.has(key) || !cues[key]) return false;
     const variants = files.get(key);
     if (!variants) {
-      loadCue(key); // arrives later; this request falls back to the synth rather than playing late
+      loadCue(key); // arrives later; this request stays silent rather than playing late
       return false;
     }
     // A scheduled play belongs to a multi-cue sequence and is never dropped by the cap.
@@ -196,8 +196,7 @@ export function createSampleBank(deps = {}) {
   /**
    * Play a crowd reaction in the single reaction slot (design O7): reactions never stack. A request
    * inside the cooldown of the running one is dropped; after it, the newest replaces the old one,
-   * which fades out. A cue not decoded yet starts loading and this request is dropped (no synth
-   * stand-in for a crowd).
+   * which fades out. A cue not decoded yet starts loading and this request is dropped.
    * @returns {boolean} false = not played because the cue is unavailable
    */
   const playReaction = (key, { gain = 1 } = {}) => {
@@ -223,8 +222,8 @@ export function createSampleBank(deps = {}) {
   };
 
   /**
-   * Play a multi-cue sequence all-or-nothing: a half-sampled sequence would be worse than the
-   * synth, so if any key is not decoded nothing plays and the missing ones start loading.
+   * Play a multi-cue sequence all-or-nothing: a half-played sequence would be worse than
+   * silence, so if any key is not decoded nothing plays and the missing ones start loading.
    * @param {ReadonlyArray<{key: string, gain: number, delayMs: number}>} sequence
    * @returns {boolean} true when every cue was played
    */

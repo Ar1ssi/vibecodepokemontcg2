@@ -662,7 +662,10 @@ const VOICE_BY_EVENT = {
   sleeves: 'unbox-unwrap',
 };
 
-/** @returns {string|null} the `STATIC_VOICES` effect a beat plays; a reveal's pitch rises with its tier. */
+/**
+ * @returns {string|null} the sound effect a beat names; a reveal's climbs with its tier. No TCG Live
+ * sample answers these yet (sfx-cues.mjs), so the beats are silent until one is imported.
+ */
 export function unboxingVoiceFor(event, tier = 0) {
   if (event === 'revealCard') return tier >= 1 ? `unbox-hit-${Math.min(3, tier)}` : 'unbox-flip';
   return Object.hasOwn(VOICE_BY_EVENT, event) ? VOICE_BY_EVENT[event] : null;

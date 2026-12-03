@@ -6,8 +6,7 @@ import { HOLD_MS } from '../fx-holds.mjs';
 // Effects advisory-animations.mjs plans without an EVENT_FX entry (fxPlan(..., effect) calls).
 const PLANNED_DIRECTLY = ['attack-banner', 'enter', 'coin-flip', 'transit', 'pile-catch', 'discard'];
 // `enter` has no table hold on purpose: a Pokémon landing on its slot overlaps what follows, and
-// entry.js returns its own hold for a pile flight or a Mega/Tera entry scene. Every key of HOLD_MS
-// must have a synth voice (fx-audio.test.mjs), which `enter` (sampled by sfx-cues) does not.
+// entry.js returns its own hold for a pile flight or a Mega/Tera entry scene.
 const HOLD_RETURNED_BY_EFFECT = new Set(['enter']);
 
 test('fx-holds: every visual effect the planner can send has a hold entry or returns its own', () => {
