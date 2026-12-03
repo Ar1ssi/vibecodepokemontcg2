@@ -697,7 +697,9 @@ export function attackCostPayable(state, playerId, active, attack) {
   if (stadiumDiscount) discounts.push(stadiumDiscount);
   let effectiveCost = attack?.cost || [];
   if (effectiveCost.length > 0) {
-    effectiveCost = applyCostDiscount(effectiveCost, discounts.filter(Boolean));
+    effectiveCost = applyCostDiscount(effectiveCost, discounts.filter(Boolean), (rest) =>
+      canPayAttackCost(energyEntries, rest)
+    );
   }
   const abilityCost = abilityCostIgnores(state, playerId, active);
   if (abilityCost.ignoreAll || attackTextFreeReads(state, playerId, active).some((read) => read.attackName === attack?.name)) {

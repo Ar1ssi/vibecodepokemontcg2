@@ -52,6 +52,7 @@ import {
 } from '../rules/attack-markers.mjs';
 import { eachFilterMatches } from '../rules/each-filter.mjs';
 import { energyRemovalGuarded } from '../rules/legacy-attached-trainer.mjs';
+import { hybridsPaidByType } from '../rules/hybrid-cost.mjs';
 import { abilityPreventsAttackEffects, abilityGuardsActiveEnergy, healBlockedByAbility, sideContextFor, benchLimitOfSide, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
 import { evolvedView, rareCandyOptions, ownedCards } from '../rules/evolved-pokemon.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
@@ -241,8 +242,18 @@ function extraEnergyRequirementSatisfied(ctx, requirement) {
   const attached = attachedCards(ctx.player, ref.card.instanceId).filter(isEnergy);
   const type = requirement.energyType ? String(requirement.energyType).toUpperCase() : null;
   const pool = type ? attached.filter((card) => energyTypeMatches(card, type)) : attached;
-  const spent = type ? cost.filter((symbol) => costTypeLetter(symbol) === type).length : cost.length;
+  const spent = type ? cost.filter((symbol) => costTypeLetter(symbol) === type).length + hybridsSpentOn(type, attached, cost) : cost.length;
   return pool.length - spent >= (requirement.count || 1);
+}
+
+/** The cost's hybrid symbols ("Fire|Water") that must take an Energy of letter `type` (hybrid-cost.mjs). */
+function hybridsSpentOn(type, attached, cost) {
+  const letters = Object.keys(ENERGY_LETTER_WORDS).filter((letter) => letter !== 'C');
+  const units = attached.map((card) => letters.filter((letter) => energyTypeMatches(card, letter)));
+  const coloured = cost
+    .map((symbol) => String(symbol || '').split('|').map(costTypeLetter))
+    .filter((symbol) => symbol.every((letter) => letter && letter !== 'C'));
+  return hybridsPaidByType(type, units, coloured);
 }
 
 /** Up to `count` distinct cards of `cards` drawn at random; with no RNG in the context it takes from the front. */

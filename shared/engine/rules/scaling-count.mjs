@@ -13,6 +13,7 @@
 import { kindsOf } from './attack-conditions.mjs';
 import { escapeRegExp, symbolizeTypeWords } from './attack-text.mjs';
 import { prizesTakenFor } from '../formats.mjs';
+import { hybridsPaidByType } from './hybrid-cost.mjs';
 
 const LETTER_TYPES = {
   g: 'grass',
@@ -267,10 +268,21 @@ function attachedCount(unit, ctx) {
     const attached = ctx.attackerEnergyUnits.filter(
       (u) => !type || lower(u).split('|').some((part) => sameType(part, type))
     ).length;
-    const paid = list(ctx.attackCost).filter((symbol) => {
-      const raw = lower(symbol).replace(/[{}]/g, '').trim();
-      return !type || sameType(LETTER_TYPES[raw] || raw, type);
-    }).length;
+    const cost = list(ctx.attackCost).map((symbol) =>
+      lower(symbol)
+        .replace(/[{}]/g, '')
+        .split('|')
+        .map((part) => LETTER_TYPES[part.trim()] || part.trim())
+    );
+    let paid = cost.length;
+    if (type) {
+      // A hybrid symbol ("Fire|Water") spends the counted type only when no other Energy can pay it.
+      const pool = ctx.attackerEnergyUnits.map((u) => (lower(u) === 'wildcard' ? '*' : lower(u).split('|')));
+      const coloured = cost.filter((symbol) => !(symbol.length === 1 && symbol[0] === 'colorless'));
+      paid =
+        cost.filter((symbol) => symbol.length === 1 && sameType(symbol[0], type)).length +
+        hybridsPaidByType(type, pool, coloured, sameType);
+    }
     return { count: Math.max(0, attached - paid), label: `extra ${type ? `${type} ` : ''}Energy attached` };
   }
   if ((m = /^(?:\{([a-z])\} )?energy attached to this pokémon$/.exec(unit)) && Array.isArray(ctx.attackerEnergyUnits)) {

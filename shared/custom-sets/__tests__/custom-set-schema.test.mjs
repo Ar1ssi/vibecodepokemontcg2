@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  HYBRID_COST_SEPARATOR,
   customCardImageBase,
   isCustomCardId,
   isCustomSetId,
@@ -141,4 +142,21 @@ test('too many cards and printed decklist codes are refused', () => {
     /code: SVI is a printed set's decklist code/
   );
   assert.equal(validateCustomSet(sampleSet(), { reservedCodes: ['SVI'] }).ok, true);
+});
+
+test('a hybrid cost symbol is two different Energy types but Colorless, joined by HYBRID_COST_SEPARATOR', () => {
+  assert.equal(HYBRID_COST_SEPARATOR, '|');
+  const withCost = (cost) => {
+    const set = sampleSet();
+    set.cards[0] = { ...set.cards[0], attacks: [{ ...set.cards[0].attacks[0], cost }] };
+    return set;
+  };
+  assert.deepEqual(validateCustomSet(withCost(['Fire|Water', 'Colorless'])).errors, []);
+  assert.deepEqual(validateCustomSet(withCost(['Darkness|Fairy', 'Fire|Water', 'Fire', 'Grass|Dragon', 'Colorless'])).errors, []);
+  for (const bad of ['Fire|Fire', 'Fire|Colorless', 'Colorless|Water', 'Fire|Wter', 'Fire|Water|Grass', 'Fire|', '|Water']) {
+    assert.match(validateCustomSet(withCost([bad])).errors.join(), /attacks\[0\]\.cost: a hybrid symbol/, bad);
+  }
+  assert.match(validateCustomSet(withCost(Array(6).fill('Fire|Water'))).errors.join(), /cost: at most 5/);
+  // Types and weakness stay single types.
+  assert.match(validateCustomSet(withCard({ types: ['Fire|Water'] })).errors.join(), /types: unknown Energy type/);
 });

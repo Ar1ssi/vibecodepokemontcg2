@@ -30,6 +30,10 @@ export const ENERGY_TYPES = Object.freeze([
   'Dragon',
   'Colorless',
 ]);
+// A hybrid attack cost symbol joins two types, "Fire|Water": one symbol, drawn as a circle cut on the 45° diagonal
+// (the first type top-left, the second bottom-right), paid by one Energy of either type. Two different types, neither
+// Colorless; attack costs only. cardback's publish guard looks for this name to know the simulator takes hybrids.
+export const HYBRID_COST_SEPARATOR = '|';
 // MEGAHB / TERAHB / VMAXHB: the homebrew MEGA, Tera and VMAX stages (evolve from their named Pokémon of any stage; evolution.mjs).
 export const POKEMON_STAGES = Object.freeze(['Basic', 'Stage1', 'Stage2', 'MEGAHB', 'TERAHB', 'VMAXHB']);
 // cardback's editor stage for MEGA; its export writes the TCGdex slot below the Mega instead (Stage1/Stage2).
@@ -88,6 +92,26 @@ function checkTypes(list, where, errors) {
   }
 }
 
+// An attack's cost: Energy types, or hybrid symbols of two (HYBRID_COST_SEPARATOR).
+function checkCost(list, where, errors) {
+  if (!Array.isArray(list)) {
+    errors.push(`${where}: expected a list of Energy types`);
+    return;
+  }
+  for (const symbol of list) {
+    if (typeof symbol !== 'string' || !symbol.includes(HYBRID_COST_SEPARATOR)) {
+      if (!ENERGY_TYPES.includes(symbol)) errors.push(`${where}: unknown Energy type ${JSON.stringify(symbol)}`);
+      continue;
+    }
+    const parts = symbol.split(HYBRID_COST_SEPARATOR);
+    const ok =
+      parts.length === 2 &&
+      parts.every((part) => ENERGY_TYPES.includes(part) && part !== 'Colorless') &&
+      parts[0] !== parts[1];
+    if (!ok) errors.push(`${where}: a hybrid symbol is two different Energy types but Colorless, like "Fire|Water" (got ${JSON.stringify(symbol)})`);
+  }
+}
+
 function checkSide(side, where, errors) {
   if (!side || typeof side !== 'object' || Array.isArray(side) || !ENERGY_TYPES.includes(side.type) || typeof side.value !== 'string') {
     errors.push(`${where}: expected {type: <Energy type>, value: "×2" | "-30" | …}`);
@@ -108,7 +132,7 @@ function checkAttacks(attacks, where, errors) {
       return;
     }
     if (!isText(attack.name)) errors.push(`${at}.name: required, at most ${MAX_NAME} characters`);
-    checkTypes(attack.cost ?? [], `${at}.cost`, errors);
+    checkCost(attack.cost ?? [], `${at}.cost`, errors);
     if (Array.isArray(attack.cost) && attack.cost.length > MAX_COST) errors.push(`${at}.cost: at most ${MAX_COST}`);
     if (attack.effect !== undefined && typeof attack.effect !== 'string') errors.push(`${at}.effect: expected text`);
     const damage = attack.damage;

@@ -28,6 +28,7 @@
 
 import { escapeRegExp, normalizeAttackText } from './attack-text.mjs';
 import { prizesTakenFor } from '../formats.mjs';
+import { hybridsPaidByType } from './hybrid-cost.mjs';
 
 const STATUS_WORDS = {
   asleep: 'Asleep',
@@ -1170,12 +1171,15 @@ function costType(symbol) {
  */
 function extraEnergyCount(ctx, type) {
   const units = list(ctx.attackerEnergyUnits).map((unit) => String(unit).toLowerCase());
-  const cost = list(ctx.attackCost).map(costType);
+  const cost = list(ctx.attackCost).map((symbol) => String(symbol || '').split('|').map(costType));
   if (!type) return units.length - cost.length;
-  const wanted = String(type).toLowerCase() === 'dark' ? 'darkness' : String(type).toLowerCase();
-  const provides = (unit) =>
-    unit.split('|').some((part) => part === wanted || (wanted === 'darkness' && part === 'dark'));
-  return units.filter(provides).length - cost.filter((symbol) => symbol === wanted).length;
+  const wanted = costType(type);
+  const provides = (unit) => unit.split('|').map(costType).includes(wanted);
+  const plain = cost.filter((symbol) => symbol.length === 1 && symbol[0] === wanted).length;
+  // A hybrid symbol ("Fire|Water") spends the counted type only when no other Energy can pay it.
+  const pool = units.map((unit) => (unit === 'wildcard' ? '*' : unit.split('|').map(costType)));
+  const coloured = cost.filter((symbol) => !(symbol.length === 1 && symbol[0] === 'colorless'));
+  return units.filter(provides).length - plain - hybridsPaidByType(wanted, pool, coloured);
 }
 
 const CHECKS = {

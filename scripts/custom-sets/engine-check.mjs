@@ -36,7 +36,9 @@ function pkmncardsText(card) {
   const lines = [];
   for (const ab of card.abilities || []) lines.push(`${ab.type || 'Ability'} ⇢ ${ab.name}`, '', ab.effect || '', '');
   for (const at of card.attacks || []) {
-    const cost = (at.cost || []).map((t) => `{${SYMBOL[t] || t[0]}}`).join('');
+    // A hybrid symbol ("Fire|Water") reads {R/W}: its first letter alone would name another type.
+    const letter = (t) => SYMBOL[t] || t[0];
+    const cost = (at.cost || []).map((t) => `{${String(t).split('|').map(letter).join('/')}}`).join('');
     lines.push(`${cost} → ${String(at.name).trim()}${at.damage ? ` : ${at.damage}` : ''}`, '', at.effect || '', '');
   }
   return lines.join('\n').trim();

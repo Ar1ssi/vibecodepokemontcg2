@@ -515,6 +515,21 @@
   margin: 0 0.05em;
   vertical-align: -0.2em;
 }
+/* A hybrid cost slot (custom sets, "Fire|Water"): both textures in one icon box, cut on the 45°
+   diagonal, the first type top-left and the second bottom-right; no line between the halves. */
+.tcgl-icon--hybrid {
+  position: relative;
+  vertical-align: middle;
+}
+.tcgl-icon__half {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.tcgl-icon__half--first { clip-path: polygon(0 0, 100% 0, 0 100%); }
+.tcgl-icon__half--second { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 
 /* Hover/press: DynamicButtonAnimStates brightens a usable entry. */
 .tcgl-opt--usable { cursor: pointer; }

@@ -38,6 +38,18 @@ const typeKey = (raw) => {
 };
 
 /**
+ * The two type keys of a hybrid cost symbol ("Fire|Water" → ['fire', 'water'], custom sets), or null
+ * for a plain symbol or a malformed one (two of a type, a Colorless half, an unknown type).
+ */
+export const hybridKeys = (symbol) => {
+  const raw = String(symbol ?? '');
+  if (!raw.includes('|')) return null;
+  const parts = raw.split('|').map(typeKey);
+  const ok = parts.length === 2 && parts.every((key) => key && key !== 'colorless') && parts[0] !== parts[1];
+  return ok ? parts : null;
+};
+
+/**
  * The attached Energy as TCG Live's `GetAttachedEnergyList` sees it: one list per Energy card unit,
  * holding every type that unit can pay. A Prism/Stellar wildcard can pay any type; a Holon Research
  * Tower dual unit ("A|B") either of two.
@@ -62,7 +74,8 @@ export function attachedEnergyUnits(energyTypes = []) {
  * first appearance (ConvertCostStringToList builds a Dictionary), typed slots fill from single-type
  * units first, then from multi-type units, and whatever is left (surplus typed Energy, unmatched
  * types, unused multi-type units) pays Colorless. An empty cost is one filled `empty` icon
- * (EnergyCostDisplay.Setup).
+ * (EnergyCostDisplay.Setup). Where greedy leaves a typed slot empty that a reassignment fills, it
+ * is filled as the engine's matching pays it (hybrid symbols, dual units).
  *
  * @param {string[]} cost printed cost symbols ('Fire', 'Colorless', …)
  * @param {string[][]} attached `attachedEnergyUnits` output
@@ -71,41 +84,60 @@ export function attachedEnergyUnits(energyTypes = []) {
 export function costFulfillment(cost = [], attached = []) {
   const groups = [];
   for (const symbol of cost) {
-    const type = typeKey(symbol) ?? 'colorless';
+    const parts = hybridKeys(symbol);
+    const type = parts ? parts.join('|') : typeKey(symbol) ?? 'colorless';
     const group = groups.find((g) => g.type === type);
     if (group) group.needed += 1;
-    else groups.push({ type, needed: 1, filled: 0 });
+    else groups.push({ type, parts: parts ?? [type], needed: 1, filled: 0 });
   }
   if (groups.length === 0) return [{ type: 'empty', filled: true }];
 
-  const singles = new Map();
-  const multis = [];
-  for (const unit of attached) {
-    if (unit.length === 1) singles.set(unit[0], (singles.get(unit[0]) ?? 0) + 1);
-    else multis.push(unit);
-  }
+  // One slot per typed symbol: plain typed slots first, then hybrid slots ("fire|water", not a TCG
+  // Live cost: custom sets only), each paid by a unit of any of its types.
+  const typed = groups.filter((g) => g.type !== 'colorless');
+  const plainFirst = [...typed.filter((g) => g.parts.length === 1), ...typed.filter((g) => g.parts.length > 1)];
+  const slots = plainFirst.flatMap((group) => Array.from({ length: group.needed }, () => group));
+  const owner = new Array(attached.length).fill(-1); // unit index → the slot it pays
+  const filledSlot = new Array(slots.length).fill(false);
+  const pays = (unit, slot) => slots[slot].parts.some((part) => unit.includes(part));
+  const take = (k, slot) => {
+    owner[k] = slot;
+    filledSlot[slot] = true;
+  };
 
-  let spare = singles.get('colorless') ?? 0;
-  const costed = new Set(['colorless']);
-  for (const group of groups) {
-    if (group.type === 'colorless') continue;
-    costed.add(group.type);
-    const have = singles.get(group.type) ?? 0;
-    group.filled = Math.min(group.needed, have);
-    if (have > group.needed) spare += have - group.needed;
-  }
-  for (const [type, count] of singles) if (!costed.has(type)) spare += count;
-
-  for (const group of groups) {
-    if (group.type === 'colorless') continue;
-    while (group.filled < group.needed) {
-      const index = multis.findIndex((unit) => unit.includes(group.type));
-      if (index < 0) break;
-      group.filled += 1;
-      multis.splice(index, 1);
+  // TCG Live's greedy fill: single-type units (a slot's types in order), then multi-type units.
+  slots.forEach((group, slot) => {
+    for (const part of group.parts) {
+      const k = attached.findIndex((unit, i) => owner[i] < 0 && unit.length === 1 && unit[0] === part);
+      if (k >= 0) return take(k, slot);
     }
-  }
-  spare += multis.length;
+  });
+  slots.forEach((_, slot) => {
+    if (filledSlot[slot]) return;
+    const k = attached.findIndex((unit, i) => owner[i] < 0 && unit.length > 1 && pays(unit, slot));
+    if (k >= 0) take(k, slot);
+  });
+  // Then the engine's full matching (canPayAttackCost): a slot greedy left empty is filled when
+  // moving units between slots frees one for it (two hybrids sharing a type, dual units), so an
+  // attack the engine accepts never shows an empty slot.
+  const augment = (slot, seen) => {
+    for (let k = 0; k < attached.length; k++) {
+      if (seen[k] || !pays(attached[k], slot)) continue;
+      seen[k] = true;
+      if (owner[k] < 0 || augment(owner[k], seen)) {
+        take(k, slot);
+        return true;
+      }
+    }
+    return false;
+  };
+  slots.forEach((_, slot) => {
+    if (!filledSlot[slot]) augment(slot, new Array(attached.length).fill(false));
+  });
+  slots.forEach((group, slot) => {
+    if (filledSlot[slot]) group.filled += 1;
+  });
+  const spare = owner.filter((slot) => slot < 0).length;
 
   const colorless = groups.find((g) => g.type === 'colorless');
   if (colorless && spare > 0) colorless.filled = Math.min(spare, colorless.needed);

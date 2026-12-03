@@ -118,7 +118,7 @@ export function listAttacks(card, opts = {}) {
     const rawCost = atk.cost || [];
     let effectiveCost =
       passiveDiscount + stadiumDiscount > 0 && rawCost.length > 0
-        ? applyCostDiscount(rawCost, discounts)
+        ? applyCostDiscount(rawCost, discounts, (rest) => canPayAttackCost(energyTypes, rest))
         : rawCost;
     // An ability that ignores Energy in the attack cost (Cramorant Lost Provisions): the server
     // applies it after the discounts, and so does the panel.
@@ -234,5 +234,7 @@ const SYMBOL_LABELS = {
 
 function symbolLabel(sym) {
   if (typeof sym !== 'string') return '?';
+  // A hybrid symbol ("Fire|Water"): either type, written "🔥/💧".
+  if (sym.includes('|')) return sym.split('|').map(symbolLabel).join('/');
   return SYMBOL_LABELS[sym] || sym;
 }

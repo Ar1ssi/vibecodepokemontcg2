@@ -67,6 +67,28 @@ describe('074 — buildAttackOption (AttackOption.SetupCustom)', () => {
     assert.ok(icons[1].classList.contains('tcgl-icon--empty'));
   });
 
+  it('a hybrid slot is one icon box: the first type top-left, the second bottom-right', () => {
+    const row = buildAttackOption(
+      attack({ costIcons: [{ type: 'fire|water', filled: true }, { type: 'grass|darkness', filled: false }] }),
+      'Fire'
+    );
+    const boxes = [...row.querySelectorAll('.tcgl-opt__cost > .tcgl-icon')];
+    assert.equal(boxes.length, 2);
+    assert.ok(boxes.every((box) => box.classList.contains('tcgl-icon--hybrid')));
+    const halves = (box) => [...box.querySelectorAll('img')].map((img) => `${img.className}=${img.getAttribute('src')}`);
+    assert.deepEqual(halves(boxes[0]), [
+      'tcgl-icon__half tcgl-icon__half--first=/src/assets/attack-ui/type-fire.png',
+      'tcgl-icon__half tcgl-icon__half--second=/src/assets/attack-ui/type-water.png',
+    ]);
+    assert.deepEqual(halves(boxes[1]), [
+      'tcgl-icon__half tcgl-icon__half--first=/src/assets/attack-ui/type-grass-empty.png',
+      'tcgl-icon__half tcgl-icon__half--second=/src/assets/attack-ui/type-darkness-empty.png',
+    ]);
+    assert.ok(boxes[1].classList.contains('tcgl-icon--empty'));
+    assert.equal(boxes[0].getAttribute('aria-label'), 'fire or water');
+    assert.equal(typeIcon('Fire|Water').tagName, 'SPAN', 'a printed hybrid symbol is split too');
+    assert.equal(typeIcon('Fire|Colorless').getAttribute('src'), '/src/assets/attack-ui/type-colorless.png');
+  });
   it('an unpayable attack is the off look; an inert benched one keeps its colours', () => {
     assert.ok(buildAttackOption(attack({ usable: false, recede: true }), 'Fire').classList.contains('tcgl-opt--off'));
     assert.ok(buildAttackOption(attack({ usable: false, recede: false }), 'Fire').classList.contains('tcgl-opt--on'));
@@ -249,6 +271,7 @@ describe('074 — attack-options.css covers every class the builders emit', () =
     const rows = [
       buildAttackOption(attack({ text: 'x {R}', vstar: true, from: 'Mew', readout: { text: '120-180', tone: 'weakness', mod: 'buff', showTab: true } }), 'Fire'),
       buildAttackOption(attack({ gx: true, recede: true, readout: { text: '10', tone: 'resistance', mod: 'debuff', showTab: true } }), 'Fire'),
+      buildAttackOption(attack({ costIcons: [{ type: 'fire|water', filled: false }], readout: { text: '10', tone: 'resistance', mod: null, showTab: true } }), 'Fire'),
       buildAbilityOption({ name: 'a', text: 'b', passive: true }, 'Fire'),
       buildAbilityOption({ name: 'a', text: 'b', recede: true }, 'Fire'),
       buildStadiumOption(stadium({ recede: true })),

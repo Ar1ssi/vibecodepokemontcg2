@@ -371,12 +371,18 @@ export function attackVerdict({
   return 'ok';
 }
 
-/** The max copies of each cost symbol across the card's attacks (makes the printed cost payable). */
+/**
+ * The max copies of each cost symbol across the card's attacks (makes the printed cost payable).
+ * A hybrid symbol ("Fire|Water") is paid by its first type, so it adds a real Energy, not an "A|B" one.
+ */
 export function costPoolFor(attacks) {
   const pool = {};
   for (const a of attacks) {
     const counts = {};
-    for (const sym of a.cost || []) counts[sym] = (counts[sym] || 0) + 1;
+    for (const printed of a.cost || []) {
+      const sym = typeof printed === 'string' ? printed.split('|')[0] : printed;
+      counts[sym] = (counts[sym] || 0) + 1;
+    }
     for (const [sym, n] of Object.entries(counts)) pool[sym] = Math.max(pool[sym] || 0, n);
   }
   return pool;

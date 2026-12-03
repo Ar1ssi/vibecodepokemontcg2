@@ -402,8 +402,10 @@ export function passiveCostDiscount(card, ctx = {}) {
  * Apply cost discounts: a typed one ("{Y} less") removes that many matching symbols; a
  * Colorless one drops symbols from the end of the cost (where Colorless is printed).
  * `discount` may be a count (Colorless) or a list of `costDiscountRead` results.
+ * `payable(cost)` (optional: the attached Energy's `canPayAttackCost`) picks which hybrid symbol a
+ * typed discount takes when several contain its type: one whose removal leaves the rest payable.
  */
-export function applyCostDiscount(cost = [], discount = 0) {
+export function applyCostDiscount(cost = [], discount = 0, payable = null) {
   const reads = Array.isArray(discount) ? discount : [{ count: discount, symbol: null }];
   let out = [...cost];
   let generic = 0;
@@ -414,12 +416,27 @@ export function applyCostDiscount(cost = [], discount = 0) {
       continue;
     }
     for (let i = 0; i < read.count; i++) {
-      const at = out.lastIndexOf(read.symbol);
+      let at = out.lastIndexOf(read.symbol);
+      // No plain symbol of that type left: a hybrid symbol it pays ("Fire|Water" for "{R} less").
+      if (at < 0) at = hybridToDiscount(out, read.symbol, payable);
       if (at < 0) break;
       out.splice(at, 1);
     }
   }
   return out.slice(0, Math.max(0, out.length - generic));
+}
+
+/** The index of the hybrid symbol a typed discount takes: the last one, or the last whose removal stays payable. */
+function hybridToDiscount(cost, symbol, payable) {
+  const candidates = [];
+  cost.forEach((s, at) => {
+    if (typeof s === 'string' && s.split('|').includes(symbol)) candidates.push(at);
+  });
+  if (candidates.length === 0) return -1;
+  const last = candidates[candidates.length - 1];
+  if (typeof payable !== 'function' || candidates.length === 1) return last;
+  const stays = candidates.reverse().find((at) => payable(cost.filter((_, k) => k !== at)));
+  return stays ?? last;
 }
 
 // --- when-played -------------------------------------------------------

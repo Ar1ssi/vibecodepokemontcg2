@@ -15,6 +15,7 @@ import { ENERGY_SYMBOL_TO_TYPE } from '../../../../shared/engine/rules/energy-ef
 import { normalizeEnergyType } from '../../actions/move-card-bundle/energy-token-assets.mjs';
 import { TYPE_GLOW } from './card-glow-colors.mjs';
 import { formatWeakResist } from './card-inspector-model.mjs';
+import { hybridKeys } from './attack-ui-model.mjs';
 import { el } from './overlay-chrome.mjs';
 
 const ICON_DIR = '/src/assets/attack-ui/';
@@ -28,11 +29,35 @@ export const typeKeyFor = (type) => {
 
 const ICON_KEYS = new Set([...Object.keys(TYPE_GLOW), 'rainbow', 'plus', 'empty']);
 
+const iconSrc = (key, filled) => `${ICON_DIR}type-${key}${filled || key === 'empty' ? '' : '-empty'}.png`;
+
+/**
+ * A hybrid cost slot ("fire|water", custom sets; not a TCG Live icon): one icon box holding both
+ * types' textures, the first clipped to the top-left half and the second to the bottom-right, cut
+ * on the 45° diagonal (attack-options.css).
+ */
+const hybridIcon = (keys, filled, className) => {
+  const box = el('span', `${className} tcgl-icon--hybrid`);
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', `${keys[0]} or ${keys[1]}`);
+  keys.forEach((key, i) => {
+    const half = el('img', `tcgl-icon__half tcgl-icon__half--${i === 0 ? 'first' : 'second'}`);
+    half.src = iconSrc(typeKeyFor(key), filled);
+    half.alt = '';
+    half.draggable = false;
+    box.appendChild(half);
+  });
+  if (!filled) box.classList.add('tcgl-icon--empty');
+  return box;
+};
+
 /** One EnergyCostDisplay icon: the filled type texture, or its empty outline. */
 export const typeIcon = (type, filled = true, className = 'tcgl-icon') => {
+  const hybrid = hybridKeys(type);
+  if (hybrid) return hybridIcon(hybrid, filled, className);
   const key = ICON_KEYS.has(type) ? type : typeKeyFor(type);
   const img = el('img', className);
-  img.src = `${ICON_DIR}type-${key}${filled || key === 'empty' ? '' : '-empty'}.png`;
+  img.src = iconSrc(key, filled);
   img.alt = key;
   img.draggable = false;
   if (!filled) img.classList.add(`${className}--empty`);

@@ -495,24 +495,51 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     const costToken = (token) =>
       typeof token === 'string' ? token.split('|').map(costType).join('|') : token;
 
+    /**
+     * The two types of a hybrid cost symbol (custom sets: "Fire|Water", printed as one circle cut
+     * on the diagonal), or null for a plain symbol. One Energy of either type pays it. Two
+     * different types, neither Colorless (the custom-set schema's HYBRID_COST_SEPARATOR rule).
+     */
+    export function hybridCostTypes(symbol) {
+      if (typeof symbol !== 'string' || !symbol.includes('|')) return null;
+      const parts = symbol.split('|').map((part) => costType(part.trim()));
+      if (parts.length !== 2 || !parts[0] || !parts[1] || parts[0] === parts[1]) return null;
+      return parts.includes('Colorless') ? null : parts;
+    }
+
     export function canPayAttackCost(attachedEnergies = [], cost = []) {
       const pool = expandEnergyEntries(attachedEnergies).map(costToken);
       // Colored symbols are paid first whatever the cost's listed order; any Energy left over
-      // (including Wildcard/dual) pays a Colorless symbol.
+      // (including Wildcard/dual) pays a Colorless symbol. Each colored symbol lists the types that
+      // pay it: one, or two for a hybrid symbol.
       let colorless = 0;
+      const colored = [];
       for (const printedSymbol of cost) {
-        const symbol = costType(printedSymbol);
-        if (symbol === 'Colorless') {
-          colorless += 1;
-          continue;
-        }
-        let idx = pool.indexOf(symbol);
-        if (idx === -1) idx = pool.findIndex((token) => dualMatches(token, symbol));
-        if (idx === -1) idx = pool.indexOf('Wildcard');
-        if (idx === -1) return false;
-        pool.splice(idx, 1);
+        const hybrid = hybridCostTypes(printedSymbol);
+        const symbol = hybrid ? null : costType(printedSymbol);
+        if (symbol === 'Colorless') colorless += 1;
+        else colored.push(hybrid || [symbol]);
       }
-      return pool.length >= colorless;
+      if (pool.length < colored.length + colorless) return false;
+      // Hybrid symbols and dual/Wildcard units can pair up several ways, so a first-fit choice can
+      // spend the one Energy a later symbol needed (cost Fire|Water + Fire, Fire and Water attached).
+      // Match symbols to units as a bipartite matching instead (augmenting paths); every unit left
+      // over pays Colorless, so a full matching plus the count above is the whole check.
+      const pays = (token, types) =>
+        token === 'Wildcard' || types.some((type) => token === type || dualMatches(token, type));
+      const owner = new Array(pool.length).fill(-1);
+      const assign = (i, seen) => {
+        for (let k = 0; k < pool.length; k++) {
+          if (seen[k] || !pays(pool[k], colored[i])) continue;
+          seen[k] = true;
+          if (owner[k] === -1 || assign(owner[k], seen)) {
+            owner[k] = i;
+            return true;
+          }
+        }
+        return false;
+      };
+      return colored.every((_, i) => assign(i, new Array(pool.length).fill(false)));
     }
     
     // Full attack flow. Returns a result object for the UI to announce.
