@@ -50,6 +50,7 @@ import { playDeckReveal } from './mat-fx/deck-reveal.js';
 import { playFxSound } from './mat-fx/fx-audio.js';
 import { createBoardEnvironmentQueue } from './mat-fx/board-environment-queue.mjs';
 import { createFxQueue } from './mat-fx/fx-queue.mjs';
+import { createHeldBackstop } from './mat-fx/held-backstop.mjs';
 import { holdFor, turnBannerLead } from './mat-fx/fx-holds.mjs';
 import { drawSceneHold } from './mat-fx/draw-scene.mjs';
 import { flightSrcOf } from './mat-fx/card-flight.mjs';
@@ -80,9 +81,19 @@ const shuffleZoneCount = (user, zoneId) => {
 
 // Deals a later mulligan replaced in the batch being applied (design 044).
 let skippedDeals = new Set();
-// Revealed by this if their plan never runs (the queue was cleared). Covers the
-// opening coin ceremony the opening deal waits behind (holdFxQueue).
+// Held cards show if this long passes with no plan started (held-backstop.mjs): their plan is stuck,
+// not just queued behind a long chain. Covers the opening coin ceremony the deal waits behind.
 const HELD_DRAW_BACKSTOP_MS = 9000;
+
+/** Shows what a queued plan holds back if the queue stalls before the plan runs; `.cancel()` when it runs. */
+const heldBackstop = (fire) =>
+  createHeldBackstop({
+    ms: HELD_DRAW_BACKSTOP_MS,
+    progress: () => fxQueue.startedCount(),
+    fire,
+    schedule: (fn, ms) => setTimeout(fn, ms),
+    cancel: (id) => clearTimeout(id),
+  });
 // Design 045: where each taken prize sat before the diff moved it to the hand.
 let prizeSeats = new Map();
 // Coin flips of the batch being applied, merged into one ceremony per run.
@@ -175,7 +186,7 @@ const holdUntilFlown = (plan, ids) => {
   if (fxDisabled() || motionReduced()) return { ...plan, held: [] };
   const held = heldCards(ids);
   held.forEach(hideForFlight);
-  const backstop = setTimeout(() => held.forEach(showAfterFlight), HELD_DRAW_BACKSTOP_MS);
+  const backstop = heldBackstop(() => held.forEach(showAfterFlight));
   return { ...plan, held, backstop };
 };
 
@@ -201,18 +212,18 @@ const holdDrawnCards = (plan) => {
     });
   }
   drawn.forEach(hideForFlight);
-  const backstop = setTimeout(() => {
+  const backstop = heldBackstop(() => {
     for (const card of drawn) {
       card.from?.release?.();
       showAfterFlight(card);
     }
-  }, HELD_DRAW_BACKSTOP_MS);
+  });
   return { ...plan, drawn, backstop };
 };
 
 // Your own draw holds the queue for its scene; the opponent's flies alongside.
 const playDrawPlan = (plan) => {
-  clearTimeout(plan.backstop);
+  plan.backstop?.cancel();
   const played = playDrawBatch(plan.user, plan.drawn || []);
   return plan.user === 'self' ? drawSceneHold(played) : 0;
 };
@@ -239,7 +250,7 @@ const holdRevealedCards = (plan) => {
   }
   if (!revealSceneAllowed()) return { ...plan, held };
   held.forEach(hideForFlight);
-  const backstop = setTimeout(() => held.forEach(showAfterFlight), HELD_DRAW_BACKSTOP_MS);
+  const backstop = heldBackstop(() => held.forEach(showAfterFlight));
   return { ...plan, held, backstop };
 };
 
@@ -257,7 +268,7 @@ const playRevealSound = (user) => soundPlan({ effect: 'deck-reveal', user });
 // Sound follows the dispatcher's rule: off with effects off, on under reduced motion;
 // with the scene it plays as the cards leave the deck.
 const playRevealPlan = (plan) => {
-  clearTimeout(plan.backstop);
+  plan.backstop?.cancel();
   const held = plan.held || [];
   if (held.length === 0 || fxDisabled()) {
     held.forEach(showAfterFlight);
@@ -399,7 +410,7 @@ const fxQueue = createFxQueue({
   onDrop: (plan) =>
     settleDroppedPlan(plan, {
       show: showAfterFlight,
-      clearTimer: (id) => clearTimeout(id),
+      clearTimer: (backstop) => backstop?.cancel?.(),
       forgetKnockout: (instanceId) => pendingKnockoutGhosts.delete(instanceId),
     }),
   onEvent: ({ type, plan, hold, pending, dropped }) =>
@@ -493,19 +504,9 @@ export function holdFxQueueUntil(promise) {
  */
 export function whenFxQueueIdle() {
   const queueIdle = new Promise((resolve) => {
-    let seen = fxQueue.startedCount();
-    let backstop = null;
-    const arm = () => {
-      backstop = setTimeout(() => {
-        const now = fxQueue.startedCount();
-        if (now === seen) return resolve();
-        seen = now;
-        arm();
-      }, HELD_DRAW_BACKSTOP_MS);
-    };
-    arm();
+    const backstop = heldBackstop(resolve);
     fxQueue.whenIdle().then(() => {
-      clearTimeout(backstop);
+      backstop.cancel();
       resolve();
     });
   });

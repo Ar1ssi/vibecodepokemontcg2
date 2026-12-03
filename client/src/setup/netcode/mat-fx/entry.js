@@ -416,7 +416,7 @@ export function playSignatureEntry(kind, instanceId, card, rect = rectForInstanc
  * (`plan.held`: the card, hidden since the plan was queued).
  */
 export const enter = (plan) => {
-  clearTimeout(plan.backstop);
+  plan.backstop?.cancel?.();
   const card = getCardRegistry().get(plan.instanceId)?.card;
   const held = Array.isArray(plan.held) ? plan.held[0] : null;
   const kind = signatureEntryKind(card);
