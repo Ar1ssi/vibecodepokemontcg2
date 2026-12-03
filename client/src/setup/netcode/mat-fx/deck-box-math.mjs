@@ -29,17 +29,31 @@ export const BAND_MARGIN_PX = 10;
 export const REST_YAW_DEG = 10;
 /** How far beside its deck, toward the mat's centre, the box hovers while it deals (deck widths). */
 export const HOVER_OFFSET_DECKS = 1.45;
-/** How high the hovering box's centre floats off the cloth (deck-card heights). */
+/** How high the hovering box's centre floats off the cloth at least (deck-card heights). */
 export const HOVER_LIFT_CARDS = 0.4;
+/** Box units every corner of the standing box, open lid included, keeps clear of the cloth. */
+export const HOVER_CLEARANCE = 0.6;
 /** The hovering box stands up off its back this far, its open top toward the camera, turned toward its deck. */
 export const HOVER_PITCH_DEG = 48;
 export const HOVER_YAW_DEG = 14;
+/** How far the lid swings back off the standing box, and how far past that its spring overshoots. */
+export const LID_OPEN_DEG = 118;
+const LID_OVERSHOOT = 0.9;
 /** Where a box with no band to rest in comes from: this many box widths past the table's edge. */
 export const OFF_TABLE_WIDTHS = 1.2;
 
 /** A flap vertex sits in front of the body's front wall (mesh y < −2.03) and clear of its bottom rim. */
 const FLAP_FRONT_Y = -2.03;
 const FLAP_FLOOR_Z = -0.3;
+/**
+ * The flap's own seam: an edge ring at mesh z −5.90 … −5.97 that no flap triangle crosses. Flap above
+ * it flips with the cap; flap below it is the box's printed front and stays on the body.
+ */
+export const FLAP_CUT_Z = -5.88;
+/** Box-space bounds (mesh x ±3.43, y −2.22 … 2.08; floor 0, cap 9.48): the body, and the cap with its flap. */
+const BOX_BACK_Z = -2.08;
+const BOX_FRONT_Z = 2.22;
+const LID_BOTTOM_Y = -FLAP_CUT_Z;
 /** Vertices this close to the cut outline the walls the cut leaves open. */
 const RIM_BAND = 0.35;
 
@@ -56,10 +70,11 @@ const grow = (bounds, [x, , z]) => {
 
 /**
  * Cuts the welded box shell into a body and a lid. The lid is everything above the groove plus the
- * long front flap (a flip-top box: the flap hangs from the lid down the box's front). Triangles keep
- * their submesh (0 exterior, 1 interior) so both halves draw with the box's two materials. The hinge
- * is the back edge of the cut; the rims are the wall outlines there, in box space, so a flat ring can
- * close the gap between the exterior and interior skins.
+ * front flap's top down to the flap's own seam (FLAP_CUT_Z); the rest of the flap is the box's printed
+ * front and stays on the body, so the box keeps its face while the cap flips. Triangles keep their
+ * submesh (0 exterior, 1 interior) so both halves draw with the box's two materials. The hinge is the
+ * back edge of the cut; the rims are the wall outlines there, in box space, so a flat ring can close
+ * the gap between the exterior and interior skins.
  *
  * @param {{ p: number[], i: number[], submeshes: Array<{ name: string, start: number, count: number }> }} mesh
  * @param {number} [cutZ]
@@ -76,7 +91,8 @@ export function splitBoxMesh(mesh, cutZ = LID_CUT_Z) {
       const triangle = [mesh.i[t], mesh.i[t + 1], mesh.i[t + 2]];
       const centroidZ = triangle.reduce((sum, v) => sum + mesh.p[v * 3 + 2], 0) / 3;
       const flap = triangle.every(isFlapVertex);
-      const part = centroidZ < cutZ || flap ? parts.lid : parts.body;
+      const capFlap = flap && triangle.every((v) => mesh.p[v * 3 + 2] <= FLAP_CUT_Z);
+      const part = (flap ? capFlap : centroidZ < cutZ) ? parts.lid : parts.body;
       part.index.push(...triangle);
       if (flap) continue;
       for (const v of triangle) {
@@ -103,6 +119,43 @@ export function splitBoxMesh(mesh, cutZ = LID_CUT_Z) {
 }
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
+const DEG = Math.PI / 180;
+
+/** The lid's hinge in box space: the back edge of the groove cut. */
+export const LID_HINGE = Object.freeze({ y: -LID_CUT_Z, z: BOX_BACK_Z });
+
+/**
+ * Height off the box's centre, in box units, of the lowest corner of a box pitched `pitchDeg` up off
+ * its back with its lid `opening` (0 shut, 1 open, a little past 1 while it springs) and pushed `kick`
+ * units down its own axis. Body and lid are their bounding boxes (the lid's reaches down to the flap seam).
+ */
+export function lowestCornerZ(pitchDeg, opening = 0, kick = 0) {
+  const pitch = pitchDeg * DEG;
+  const swing = -LID_OPEN_DEG * DEG * opening;
+  const tableZ = ([y, z]) => (y - BOX_HEIGHT / 2 - kick) * Math.sin(pitch) + z * Math.cos(pitch);
+  const hinged = ([y, z]) => {
+    const dy = y - LID_HINGE.y;
+    const dz = z - LID_HINGE.z;
+    return [LID_HINGE.y + dy * Math.cos(swing) - dz * Math.sin(swing), LID_HINGE.z + dy * Math.sin(swing) + dz * Math.cos(swing)];
+  };
+  const corners = (y0, y1) => [y0, y1].flatMap((y) => [BOX_BACK_Z, BOX_FRONT_Z].map((z) => [y, z]));
+  return Math.min(...corners(0, -LID_CUT_Z).map(tableZ), ...corners(LID_BOTTOM_Y, BOX_HEIGHT).map(hinged).map(tableZ));
+}
+
+/** easeOutBack's peak: how far past fully open the lid springs. */
+const peakOf = (overshoot) => {
+  const x = (-2 * overshoot) / (3 * (overshoot + 1));
+  return 1 + (overshoot + 1) * x ** 3 + overshoot * x ** 2;
+};
+
+/** Most the box sinks down its own axis while it pops its lid and fires its cards (box units). */
+export const KICK_MAX_UNITS = 0.55;
+
+/** Table px the standing box's centre floats so no corner, open lid and recoil included, dips under the cloth. */
+const standingLiftPx = (scale) => {
+  const reach = -lowestCornerZ(HOVER_PITCH_DEG, peakOf(LID_OVERSHOOT), KICK_MAX_UNITS);
+  return Math.max(HOVER_LIFT_CARDS * CARD_SIZE.height, reach + HOVER_CLEARANCE) * scale;
+};
 const finite = (...values) => values.every(Number.isFinite);
 const isPile = (deck) => Boolean(deck) && finite(deck.x, deck.y, deck.widthPx) && deck.widthPx > 0;
 const isSpan = (span) => Boolean(span) && finite(span.x0, span.x1) && span.x1 > span.x0;
@@ -165,7 +218,7 @@ export function hoverPose({ deck, table }) {
   return {
     x: deck.x - dir * deck.widthPx * HOVER_OFFSET_DECKS,
     y: deck.y,
-    z: HOVER_LIFT_CARDS * CARD_SIZE.height * scale,
+    z: standingLiftPx(scale),
     yawDeg: -dir * HOVER_YAW_DEG,
     pitchDeg: HOVER_PITCH_DEG,
     scale,
@@ -195,34 +248,39 @@ export const stackDepthAfter = (flown, total) => {
 };
 
 export const DEAL_MS = Object.freeze({
+  windup: 220,
   lift: 650,
   open: 350,
-  firstCard: 950,
+  cardLead: 300,
   stagger: 45,
   rise: 180,
-  travel: 380,
-  reveal: 200,
+  travel: 420,
+  reveal: 220,
   returnLead: 150,
-  return: 650,
+  return: 760,
 });
 
 /**
- * The deal's schedule for `deckCount` cards. Card k leaves at `firstCardMs + k·staggerMs`, rises
- * out of the box for `riseMs`, then travels to the deck spot for `travelMs`. The deck spot shows the
- * real deck once the last card lands; the box starts home `returnLeadMs` before that reveal ends.
+ * The deal's schedule for `deckCount` cards. The resting box hops and shivers (`windupMs`), is
+ * tossed onto the mat spinning (`liftMs`), pops its lid (`openMs`); card k leaves at
+ * `firstCardMs + k·staggerMs`, rises out of the box for `riseMs`, then travels to the deck spot for
+ * `travelMs`. The deck spot shows the real deck once the last card lands; the box starts home
+ * `returnLeadMs` before that reveal ends.
  */
 export function dealTimeline(deckCount) {
   const cards = flyingCardCount(deckCount);
   const flightMs = DEAL_MS.rise + DEAL_MS.travel;
-  const openEndMs = DEAL_MS.lift + DEAL_MS.open;
-  const lastLandMs = cards > 0 ? DEAL_MS.firstCard + (cards - 1) * DEAL_MS.stagger + flightMs : openEndMs;
+  const openStartMs = DEAL_MS.windup + DEAL_MS.lift;
+  const firstCardMs = openStartMs + DEAL_MS.cardLead;
+  const lastLandMs = cards > 0 ? firstCardMs + (cards - 1) * DEAL_MS.stagger + flightMs : openStartMs + DEAL_MS.open;
   const returnStartMs = lastLandMs + DEAL_MS.reveal - DEAL_MS.returnLead;
   return {
     cards,
+    windupMs: DEAL_MS.windup,
     liftMs: DEAL_MS.lift,
-    openStartMs: DEAL_MS.lift,
+    openStartMs,
     openMs: DEAL_MS.open,
-    firstCardMs: DEAL_MS.firstCard,
+    firstCardMs,
     staggerMs: DEAL_MS.stagger,
     riseMs: DEAL_MS.rise,
     travelMs: DEAL_MS.travel,
@@ -254,14 +312,116 @@ export function cardPhase(timeline, k, ms) {
 export const cardsLaunched = (timeline, ms) =>
   ms < timeline.firstCardMs ? 0 : Math.min(timeline.cards, Math.floor((ms - timeline.firstCardMs) / timeline.staggerMs) + 1);
 
-/** The lid's opening, 0 shut → 1 open, at `ms`. */
+/** The lid's opening, 0 shut → 1 open, at `ms` (its spring overshoot not included). */
 export const lidProgress = (timeline, ms) => clamp((ms - timeline.openStartMs) / timeline.openMs, 0, 1);
 
-/** The box's travel: 0 at rest → 1 hovering, and back to 0 on the way home. */
+/** The box's travel: the hop at rest, 0 at rest → 1 hovering, and back to 0 on the way home. */
 export function boxTravel(timeline, ms) {
-  if (ms < timeline.liftMs) return { leg: 'out', u: clamp(ms / timeline.liftMs, 0, 1) };
+  const windupMs = timeline.windupMs ?? 0;
+  if (ms < windupMs) return { leg: 'windup', u: clamp(ms / windupMs, 0, 1) };
+  if (ms < windupMs + timeline.liftMs) return { leg: 'out', u: clamp((ms - windupMs) / timeline.liftMs, 0, 1) };
   if (ms < timeline.returnStartMs) return { leg: 'hover', u: 1 };
   return { leg: 'home', u: clamp((ms - timeline.returnStartMs) / timeline.returnMs, 0, 1) };
+}
+
+/** Turns the box makes on its way out (and again on its way home), about the table's up axis. */
+export const SPIN_TURNS = 1;
+/** The resting box's hop before the toss (box units) and its shiver (degrees). */
+const WINDUP_HOP_UNITS = 0.9;
+const WINDUP_SHIVER_DEG = 7;
+/** A box's flight arcs this many of its own heights above the straight line (in table z). */
+const BOX_ARC_HEIGHTS = 0.55;
+/** The lid's pop knocks the box down its axis; each card fired nudges it again. */
+const POP_KICK_UNITS = 0.8;
+const POP_KICK_MS = 320;
+const CARD_KICK_UNITS = 0.14;
+const CARD_KICK_MS = 70;
+/** The box home: its trip takes this share of the leg, then it bounces once on the cloth. */
+const HOME_TRAVEL_SHARE = 0.84;
+const HOME_BOUNCE_UNITS = 0.7;
+/** The lid snaps shut over this share of the trip home. */
+const HOME_LID_SHARE = 0.32;
+
+/** A damped kick: 0 at t = 0, peaks early, gone by t = 1 (fraction of its length). */
+const kickCurve = (t) => (t <= 0 || t >= 1 ? 0 : Math.sin(Math.PI * Math.min(1, t * 2.2)) * Math.exp(-3 * t));
+
+/** The lid's opening at `ms`, its spring overshoot included: shut, popping, open, snapping shut on the way home. */
+export function lidOpeningAt(timeline, ms) {
+  if (ms >= timeline.returnStartMs) {
+    const u = clamp((ms - timeline.returnStartMs) / (timeline.returnMs * HOME_LID_SHARE), 0, 1);
+    return 1 - easeInOutCubic(u);
+  }
+  const progress = lidProgress(timeline, ms);
+  return progress <= 0 ? 0 : easeOutBack(progress, LID_OVERSHOOT);
+}
+
+/** How far the box is pushed down its own axis at `ms` (box units): the lid's pop, then each card's recoil. */
+export function boxKickAt(timeline, ms) {
+  let kick = POP_KICK_UNITS * kickCurve((ms - timeline.openStartMs) / POP_KICK_MS);
+  for (let k = 0; k < timeline.cards; k += 1) {
+    const t = (ms - (timeline.firstCardMs + k * timeline.staggerMs)) / CARD_KICK_MS;
+    if (t > 0 && t < 1) kick += CARD_KICK_UNITS * kickCurve(t);
+  }
+  return Math.min(kick, KICK_MAX_UNITS);
+}
+
+const lerp = (a, b, u) => a + (b - a) * u;
+const between = (from, to, u, arcPx) => ({
+  x: lerp(from.x, to.x, u),
+  y: lerp(from.y, to.y, u),
+  z: lerp(from.z, to.z, u) + arcPx * 4 * u * (1 - u),
+  yawDeg: lerp(from.yawDeg || 0, to.yawDeg || 0, u),
+  pitchDeg: lerp(from.pitchDeg || 0, to.pitchDeg || 0, u),
+  scale: lerp(from.scale, to.scale, u),
+});
+
+/**
+ * The box's table pose at `ms` into the deal, flying between `start` (its rest, or just off the table)
+ * and `hover`: `{ x, y, z, yawDeg, pitchDeg, scale, lid, kick }`. It hops and shivers where it lies,
+ * is tossed onto the mat turning SPIN_TURNS times, pops its lid (recoiling down its axis, and again
+ * as each card fires), snaps the lid shut and spins home, where it bounces once and settles.
+ */
+export function boxPoseAt(timeline, { start, hover }, ms) {
+  const travel = boxTravel(timeline, ms);
+  const spinDeg = 360 * SPIN_TURNS * (hover.dir > 0 ? 1 : -1);
+  const arcPx = BOX_ARC_HEIGHTS * BOX_HEIGHT * hover.scale;
+  const lid = lidOpeningAt(timeline, ms);
+  const kick = boxKickAt(timeline, ms);
+  if (travel.leg === 'windup') {
+    const fade = 1 - travel.u;
+    return {
+      ...between(start, start, 0, 0),
+      z: start.z + WINDUP_HOP_UNITS * start.scale * Math.sin(Math.PI * travel.u) ** 2,
+      yawDeg: (start.yawDeg || 0) + WINDUP_SHIVER_DEG * Math.sin(4 * Math.PI * travel.u) * fade,
+      lid,
+      kick: 0,
+    };
+  }
+  if (travel.leg === 'out') {
+    const u = easeInOutCubic(travel.u);
+    const pose = between(start, hover, u, arcPx);
+    return { ...pose, yawDeg: pose.yawDeg + spinDeg * u, lid, kick };
+  }
+  if (travel.leg === 'hover') return { ...between(hover, hover, 0, 0), lid, kick };
+  const tripU = clamp(travel.u / HOME_TRAVEL_SHARE, 0, 1);
+  const u = easeInOutCubic(tripU);
+  const pose = between(hover, start, u, arcPx);
+  const bounceU = clamp((travel.u - HOME_TRAVEL_SHARE) / (1 - HOME_TRAVEL_SHARE), 0, 1);
+  const bounce = HOME_BOUNCE_UNITS * start.scale * Math.sin(Math.PI * bounceU) * (1 - bounceU * 0.35);
+  return { ...pose, z: pose.z + bounce, yawDeg: pose.yawDeg + spinDeg * u, lid, kick: 0 };
+}
+
+/** Table z of the lowest corner of the box at a pose from `boxPoseAt` (0 is the cloth). */
+export const poseLowestZ = (pose) => pose.z + lowestCornerZ(pose.pitchDeg || 0, pose.lid || 0, pose.kick || 0) * pose.scale;
+
+/**
+ * How card k of `cards` flies: a sideways fan (card widths, alternating sides and growing), a spin
+ * about its own face (turns), and a bank toward the fan side at mid-flight (degrees).
+ */
+export function cardFlightStyle(k, cards) {
+  const side = k % 2 === 0 ? 1 : -1;
+  const spread = cards > 1 ? ((k * 7) % cards) / (cards - 1) : 0;
+  return { fan: side * (0.2 + 0.55 * spread), spinTurns: k % 3 === 2 ? -1 : 1, bankDeg: side * 22 };
 }
 
 export const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
