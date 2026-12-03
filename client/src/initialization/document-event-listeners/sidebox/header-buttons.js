@@ -108,6 +108,12 @@ export const initializeHeaderButtons = () => {
     closeOverlays();
   });
 
+  const oppCardsButton = document.getElementById('oppCardsButton');
+  oppCardsButton?.addEventListener('click', () => {
+    show('oppCardsBox', oppCardsButton);
+    closeOverlays();
+  });
+
   const deckImportButton = document.getElementById('deckImportButton');
   deckImportButton.addEventListener('click', () => {
     show('deckImport', deckImportButton);

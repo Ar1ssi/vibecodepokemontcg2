@@ -130,7 +130,7 @@ const button = (className, label) => {
 const instant = () => motionReduced() || fxDisabled();
 
 // "Sound before sight": every beat calls this before its first frame. playFxSound re-checks the
-// mute and the kill switch, and stays silent until the page has had a gesture.
+// mute and the kill switch; it plays TCG Live samples only, and none answers an unboxing beat yet.
 const sound = (effect) => {
   if (effect) playFxSound({ effect });
 };

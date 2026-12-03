@@ -31,6 +31,7 @@ export const handleSpectatorButtons = () => {
     'p2PassButton',
     'p2SetupButton',
     'p2ResetButton',
+    'p2DeckLoader',
     'passBoardButton',
     'flipCoinButton',
   ];

@@ -121,6 +121,8 @@ const ensureRigs = (scene) => {
         return null;
       }
       rigs = created;
+      // The lid, the stack and the deal's sparks first show mid-deal: their programs are compiled now.
+      scene.warmShaders?.(created.object3d);
       lastRestKey = '';
       scheduleSync();
       return created;

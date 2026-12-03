@@ -111,6 +111,7 @@
     <div id="topButtonContainer">
         <button id="p1Button" class="selected-page">Solo</button>
         <button id="p2Button" class="not-selected-page">Multiplayer</button>
+        <button id="oppCardsButton" class="not-selected-page" title="Cards your opponent has played or revealed">Opp Cards</button>
         <button id="deckImportButton" class="not-selected-page">Deck</button>
         <button id="settingsButton" class="not-selected-page">Settings</button>
     </div>
@@ -140,6 +141,15 @@
             <button id="FREEBUTTON" class="self-color">🌺</button>
         </div>
         <input id="messageInput" type="text" placeholder="Type your message here...">
+        <div id="p1DeckLoader" class="battle-deck-loader">
+            <select class="battle-deck-loader__deck" aria-label="Saved deck"></select>
+            <select class="battle-deck-loader__target" aria-label="Load the deck for">
+                <option value="self">You</option>
+                <option value="opp">Opponent</option>
+            </select>
+            <button class="battle-deck-loader__load" type="button">Load Deck</button>
+            <span class="battle-deck-loader__status" role="status" aria-live="polite"></span>
+        </div>
         <div id="bottomP1ButtonContainer" class="sidebox-button-container">
             <button id="setupButton" class="self-color">Set Up</button>
             <button id="resetButton" class="self-color">Reset</button>
@@ -195,6 +205,11 @@
                 <button id="p2FREEBUTTON" class="self-color">🌺</button>
             </div>
             <input id="p2MessageInput" type="text" placeholder="Type your message here...">
+            <div id="p2DeckLoader" class="battle-deck-loader">
+                <select class="battle-deck-loader__deck" aria-label="Saved deck"></select>
+                <button class="battle-deck-loader__load" type="button">Load Deck</button>
+                <span class="battle-deck-loader__status" role="status" aria-live="polite"></span>
+            </div>
             <div id="p2BottomButtonContainer" class="sidebox-button-container">
                 <button id="p2SetupButton" class="self-color">Set Up</button>
                 <button id="p2ResetButton" class="self-color">Reset</button>
@@ -203,6 +218,15 @@
             </div>
         </div>
        
+    </div>
+    <!-- Opp Cards tab (opp-cards-tab.js): the opponent's played and revealed cards as a decklist. -->
+    <div id="oppCardsBox" class="sidebox">
+        <div class="opp-cards__header">
+            <strong>Opponent's cards</strong>
+            <span id="oppCardsTotal" class="opp-cards__total"></span>
+        </div>
+        <p class="opp-cards__hint">Played or revealed this game. Each card counts once, wherever it is now.</p>
+        <div id="oppCardsList" class="opp-cards__list" aria-live="polite"></div>
     </div>
     <!-- Deck tab: the deck builder opens in its own browser tab (design 050);
          this panel keeps only the per-player card back. -->

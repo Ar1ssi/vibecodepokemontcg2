@@ -9,6 +9,7 @@ import {
   loadDismissedStarters,
   setDeckStarterKey,
   getDeckFromLibrary,
+  DECK_LIBRARY_SAVED_EVENT,
   LIBRARY_STORAGE_KEY,
   parseLibrary,
   saveDeckToLibrary,
@@ -82,12 +83,17 @@ test('autosave with unchanged cards writes nothing, so it cannot revert another 
   const { controller, storage, deckId, stored } = boot();
   assert.equal(controller.openDeckById('self', deckId), true);
   const writesBefore = storage.writes;
+  // The battle window's deck loader hears each stored write (same tab: no storage event).
+  let heard = 0;
+  document.addEventListener(DECK_LIBRARY_SAVED_EVENT, () => (heard += 1));
 
   assert.equal(controller.saveActiveDeck(pikachu(4)), true);
   assert.equal(storage.writes, writesBefore);
+  assert.equal(heard, 0);
 
   assert.equal(controller.saveActiveDeck(pikachu(3)), true);
   assert.equal(storage.writes, writesBefore + 1);
+  assert.equal(heard, 1);
   assert.equal(getDeckFromLibrary(stored(), deckId).Pikachu.totalCount, 3);
 });
 

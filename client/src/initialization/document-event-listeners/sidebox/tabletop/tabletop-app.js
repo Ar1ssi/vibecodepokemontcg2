@@ -549,7 +549,7 @@ async function buildTabletopApp(options, life) {
     faceUp: () => !view().deckUnwrapped,
     home: DECK_SPOT,
     slot: () => slots.deck,
-    sound: 'item-land',
+    sound: null,
   };
   const leafletItem = {
     key: 'leaflet',
@@ -560,7 +560,7 @@ async function buildTabletopApp(options, life) {
     faceUp: () => true,
     home: LEAFLET_SPOT,
     slot: () => slots.leaflet,
-    sound: 'item-land',
+    sound: null,
   };
   const promoItem = {
     key: 'promo',
@@ -583,7 +583,7 @@ async function buildTabletopApp(options, life) {
     faceUp: () => true,
     home: packRowSpot(pack.visual, packCount),
     slot: () => slots.packs[pack.visual],
-    sound: 'pack-land',
+    sound: null,
   }));
   const boxItems = () => [deckItem, leafletItem, ...packItems];
 
@@ -1019,27 +1019,15 @@ async function buildTabletopApp(options, life) {
   async function tearWrap(hitWorld = null, fromT = 0, grabbed = null) {
     const grab = grabbed || wrapGrab(hitWorld);
     if (!send({ type: 'tearWrap' })) return;
-    // A drag already sounded the tear as it began.
-    if (fromT <= 0) audio.play('wrap-tear');
-    let crumpleSounded = fromT > 0.35;
     await stage.animate({
       durationMs: 1700 * (1 - fromT),
-      update: (t) => {
-        const at = fromT + (1 - fromT) * t;
-        poseWrap(grab, at);
-        if (!crumpleSounded && at > 0.35) {
-          crumpleSounded = true;
-          audio.play('wrap-crumple');
-        }
-      },
+      update: (t) => poseWrap(grab, fromT + (1 - fromT) * t),
     });
     wrapShadow.mesh.visible = true;
-    audio.play('wrap-drop');
   }
 
   async function openLid(fromDeg = 0) {
     if (!send({ type: 'openLid' })) return;
-    audio.play('lid-open');
     const span = LID_OPEN_DEG - fromDeg;
     const cameraMove = stage.blendCamera(cameraPose('open', aspect()), 1200);
     const fromRest = fromDeg <= 0;
@@ -1074,25 +1062,22 @@ async function buildTabletopApp(options, life) {
     scene.attach(object);
     const start = object.position.clone();
     const up = start.clone().add(new Vector3(0, dims.height + 25 - start.y + 40, 0));
-    audio.play('item-lift');
     await stage.animate({
       durationMs: 420,
       update: (t) => object.position.lerpVectors(start, up, easeOutCubic(t)),
     });
     // Lifted clear of the box, it keeps that height until it is past the front wall.
     await flyTo(object, pose(), { durationMs: 680, lift: 18, over: 'higher' });
-    audio.play(sound);
+    if (sound) audio.play(sound);
   }
 
   async function unwrapDeck() {
     const v = view();
     if (!v.itemsOut || v.deckUnwrapped) return;
-    audio.play('item-lift');
     const inHand = handPose({ halfWidth: 46, halfHeight: 60 });
     focusTable(true);
     await flyTo(deck.group, inHand, { durationMs: 700, lift: 22 });
     if (!send({ type: 'unwrapDeck' })) return;
-    audio.play('deck-unwrap');
     const uniforms = deck.wrap.uniforms;
     uniforms.uTear.value.set(CARD.width / 2, CARD.height / 2, deck.thickness / 2, 1);
     const from = new Vector3(0, CARD.height * 0.7, 10);
@@ -1151,7 +1136,6 @@ async function buildTabletopApp(options, life) {
     const pack = packObjects[visual];
     const u = getUnboxing();
     if (hand || !pack || nextPackToTear(u) < 0 || logicalOfVisual(cosmetic, visual) >= 0) return;
-    audio.play('pack-pick');
     // The cards it will hold start loading now: it takes the next logical pack's.
     const logical = nextPackToTear(u);
     stackFor(logical).forEach((item) => {
@@ -1204,8 +1188,6 @@ async function buildTabletopApp(options, life) {
     // It stays registered until its light is out, so a teardown mid-tear still frees it.
     const fx = tearFx;
     const start = Math.max(0, Math.min(1, fromProgress));
-    // The rip sounds with the cut; its snap lands as the light flashes.
-    audio.play('pack-tear');
     await stage.animate({
       durationMs: 90 + 170 * (1 - start),
       update: (t) => {
@@ -1346,7 +1328,6 @@ async function buildTabletopApp(options, life) {
     ]);
     group.scale.set(1, 1, 0.35);
     pack.wrapperDown = true;
-    audio.play('pack-land');
   }
 
   async function revealNext(side = 1, { fast = false } = {}) {
@@ -1660,7 +1641,7 @@ async function buildTabletopApp(options, life) {
     audio.unlock();
     const hit = hitAt(event);
     const v = view();
-    press = { x: event.clientX, y: event.clientY, hit, mode: null, progress: 0, peelTicks: 0, side: 1 };
+    press = { x: event.clientX, y: event.clientY, hit, mode: null, progress: 0, side: 1 };
     if (hit?.tag.kind === 'box' && v.wrapOn) press.mode = 'wrap';
     else if (hit?.tag.kind === 'box' && !v.lidOpen && boxModel.isLidMesh(hit.object)) press.mode = 'lid';
     else if (hand?.kind === 'pack' && hit?.node === packObjects[hand.visual].model.group) {
@@ -1709,11 +1690,6 @@ async function buildTabletopApp(options, life) {
       press.progress = dragProgress(Math.abs(dx), width);
       pack.setPeel(press.progress, press.side, PEEL_FLEX_DEG);
       tearFx?.setCut(press.progress, press.side, 1);
-      const ticks = Math.floor(press.progress * 10);
-      if (ticks > press.peelTicks) {
-        press.peelTicks = ticks;
-        audio.play('pack-peel');
-      }
       stage.requestRender();
       if (press.progress >= PACK_TORN_AT + 0.25) {
         const { progress, side } = press;
@@ -1729,10 +1705,7 @@ async function buildTabletopApp(options, life) {
       press.progress = dx;
     } else if (press.mode === 'wrap') {
       // The film tears open under the fingers as far as they drag it; all the way and it comes off.
-      if (!press.grab) {
-        press.grab = wrapGrab(press.hit?.point || null);
-        audio.play('wrap-tear');
-      }
+      if (!press.grab) press.grab = wrapGrab(press.hit?.point || null);
       press.progress = dragProgress(Math.hypot(dx, dy), WRAP_DRAG_PX);
       poseWrap(press.grab, press.progress * WRAP_DRAG_SPAN);
       stage.requestRender();
@@ -1853,7 +1826,6 @@ async function buildTabletopApp(options, life) {
 
   /** A tap on the shut lid: it lifts a little and drops back, to show it opens by hand. */
   async function nudgeLid() {
-    audio.play('lid-open');
     await stage.animate({ durationMs: 520, update: (t) => boxModel.setLidAngle(12 * Math.sin(Math.PI * t)) });
     boxModel.setLidAngle(0);
   }
@@ -1896,7 +1868,6 @@ async function buildTabletopApp(options, life) {
     };
     canvas.style.cursor = 'grabbing';
     ui.setHint('Let go to set it down.');
-    audio.play('item-lift');
     // Near the floor its shadow shows where it will land.
     setCastShadow(object, true);
     if (fromBox) frameTable();
@@ -1956,7 +1927,7 @@ async function buildTabletopApp(options, life) {
     recordSpot(item, spot);
     return run(async () => {
       await flyTo(object, restPose(item, spot), { durationMs: 240, lift: 3 });
-      audio.play(item.sound);
+      if (item.sound) audio.play(item.sound);
     });
   }
 

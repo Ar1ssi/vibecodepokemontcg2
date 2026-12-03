@@ -1,8 +1,8 @@
 // Design 064: which sampled cue (if any) an fx plan sounds. Pure data + lookups, no Audio.
 //
 // A cue key names a group of files in the importer's manifest (scripts/sfx/source-map.mjs). The
-// driver (fx-audio.js) tries the cue first and falls back to the synthesized palette
-// (fx-audio.mjs) when the sample is missing or not decoded yet.
+// driver (fx-audio.js) plays only these TCG Live samples: an effect with no cue is silent, and so is
+// a cue still decoding.
 //
 //   CUES[key] = { gain, preload, bus: 'sfx'|'ui'|'crowd'|'status', loop?, delayMs? }
 //     gain     per-cue mix knob (the transcode keeps source loudness)
@@ -12,7 +12,6 @@
 // Card-dependent rows (Tool vs Energy, Pokémon type) read `plan.soundCard`, which index.js
 // `soundPlanFor` resolves from the card registry, so this module stays registry-free.
 //
-// Attack-owned effects (design 063) deliberately have no cue: they keep their synthesized voices.
 import { classifyHitOnce } from './damage-hit.mjs';
 import { FLIGHT_MS } from './card-flight.mjs';
 import { coinCeremonyTimeline } from './coin-pose.mjs';
@@ -265,8 +264,8 @@ const playLockPlays = (plan) =>
 const single = (key) => (key ? [[key, undefined]] : []);
 
 // Each resolver returns [key, delayMs, alignMs?] (delayMs undefined = the cue's default).
-// `attack-banner` has no file and keeps its synth voice; `damage` resolves only its heal kind (the
-// hit's synth voice carries amount and Weakness).
+// `attack-banner` has no file and is silent; `damage` resolves only its heal kind (the attack's own
+// sampled hit carries the blow).
 const CUE_PLAYS_FOR_EFFECT = {
   attack: attackPlays,
   'turn-banner': (plan) => single(sideKey(plan, { self: 'your-turn', opp: 'opp-turn' })),
@@ -317,8 +316,7 @@ const CUE_PLAYS_FOR_EFFECT = {
 };
 
 /**
- * The sampled cues one fx plan sounds, each with its start offset; [] means no sample and the
- * caller uses the synthesized voices.
+ * The sampled cues one fx plan sounds, each with its start offset; [] means it is silent.
  * @returns {ReadonlyArray<{key: string, gain: number, delayMs: number, alignMs?: number}>}
  */
 export function cuesFor(effect, plan) {
@@ -331,8 +329,8 @@ export function cuesFor(effect, plan) {
 
 /**
  * Resolve the card-dependent parts of a plan before it is sounded. `cardOf` is the registry
- * lookup (index.js). A Tool arrives as the `attach` effect, so it is renamed `tool-attach` (which
- * also revives its synthesized voice); an Active-bound Pokémon carries its card as `soundCard`
+ * lookup (index.js). A Tool arrives as the `attach` effect, so it is renamed `tool-attach` (its own
+ * cue); an Active-bound Pokémon carries its card as `soundCard`
  * for the type cue. Anything unresolved returns the plan itself.
  */
 export function withSoundCard(plan, cardOf) {

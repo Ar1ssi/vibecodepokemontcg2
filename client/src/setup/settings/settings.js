@@ -51,6 +51,7 @@ export const darkMode = () => {
   const elementIds2 = [
     'p1Box',
     'p2Box',
+    'oppCardsBox',
     'settings',
     'deckImport',
     'deckHeader',

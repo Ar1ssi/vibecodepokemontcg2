@@ -1,7 +1,7 @@
 // Pure timing + text for the full-screen coin-flip ceremony (coin-flip-ceremony.js).
 // Every in-game flip plays that ceremony; several flips from one effect play in
 // one overlay, one toss after another. DOM-free so the FX queue hold, the landing
-// chimes (fx-audio.mjs) and the ceremony itself all read the same schedule.
+// sounds and the ceremony itself all read the same schedule.
 
 /** Full turns per toss. Each toss lands on the next multiple, so the coin never spins back. */
 export const COIN_SPINS = 5;

@@ -22,23 +22,25 @@ import { createCardArtMaterial } from '../gl/card-art-material.js';
 import {
   BOX_HEIGHT,
   CARD_SIZE,
+  LID_OPEN_DEG,
   STACK_BACK_Z,
   STACK_DEPTH,
   STACK_FLOOR_Y,
   bezier2,
+  boxPoseAt,
   boxTravel,
+  cardFlightStyle,
   cardPhase,
   cardsLaunched,
   dealTimeline,
   easeInOutCubic,
-  easeOutBack,
   easeOutCubic,
   landPose,
-  lidProgress,
   splitBoxMesh,
   stackDepthAfter,
 } from '../netcode/mat-fx/deck-box-math.mjs';
 import { DEFAULT_CARD_BACK_PATH } from '../deck-constructor/default-card-back.mjs';
+import { createDealSparks } from './deck-box-sparks.js';
 
 const ASSET_DIR = '/src/assets/deckbox/';
 const DEG = Math.PI / 180;
@@ -51,14 +53,23 @@ const CARD_BACK_COLOR = 0x2a2d38;
 const BOX_ROUGHNESS = 0.62;
 /** Resting boxes stand a hair above the cloth's art and zone overlay (table-mesh.js Z.overlay = 1). */
 const REST_LIFT_PX = 1.5;
-/** How far the lid swings back off the standing box; the long front flap then hangs behind it. */
-const LID_OPEN = 118 * DEG;
+/** How far the lid swings back off the standing box. */
+const LID_OPEN = LID_OPEN_DEG * DEG;
 /** How far a card rises out of the stack before it flies (box units; the body is 6.25 tall). */
 const RISE_UNITS = 4.5;
-/** A box's flight arcs this many of its own heights above the straight line (in table z). */
-const BOX_ARC_HEIGHTS = 0.35;
 /** A card's flight arcs this many card heights above the straight line. */
-const CARD_ARC_HEIGHTS = 0.3;
+const CARD_ARC_HEIGHTS = 0.62;
+/** Sparks: the lid's burst (count, speed and size in box units, life ms), one per card, and the deck's ring. */
+const POP_SPARKS = { count: 28, speed: 34, size: 2.1, lifeMs: 720, spreadDeg: 42 };
+const CARD_SPARKS = { count: 1, speed: 20, size: 1.6, lifeMs: 420, spreadDeg: 25 };
+const LAND_SPARKS = { count: 26, speed: 44, size: 1.9, lifeMs: 700, spreadDeg: 78 };
+/** The light spilling from the open box: size in box heights, peak opacity at the pop, then while it deals. */
+const GLOW_SIZE_HEIGHTS = 1.05;
+const GLOW_POP = 0.55;
+const GLOW_DEALING = 0.2;
+const GLOW_POP_MS = 260;
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const SLEEVE_WAIT_MS = 1200;
 const STRIPE_REPEAT = 30;
 
@@ -128,17 +139,6 @@ const applyTransform = (object, transform) => {
   object.position.copy(transform.position);
   object.quaternion.copy(transform.quaternion);
   object.scale.setScalar(transform.scale);
-};
-
-/** Between two transforms along a lifted arc: `arc` table px above the midpoint. */
-const blendTransform = (from, to, u, arc) => {
-  const control = from.position.clone().lerp(to.position, 0.5);
-  control.z += arc;
-  return {
-    position: new THREE.Vector3(...bezier2(from.position.toArray(), control.toArray(), to.position.toArray(), u)),
-    quaternion: from.quaternion.clone().slerp(to.quaternion, u),
-    scale: from.scale + (to.scale - from.scale) * u,
-  };
 };
 
 /**
@@ -256,6 +256,8 @@ export async function createDeckBoxRigs({ parent, onNeedsRender, findPile }) {
   const rigs = { self: createRig(), opp: createRig() };
   parent.add(group);
 
+  const sparks = createDealSparks({ group });
+
   const setLid = (rig, opening) => {
     rig.lidPivot.rotation.x = -LID_OPEN * opening;
   };
@@ -369,10 +371,10 @@ export async function createDeckBoxRigs({ parent, onNeedsRender, findPile }) {
         rig,
         timeline,
         cards,
-        start: rootTransform(plan.start),
-        hover: rootTransform(plan.hover),
-        arc: BOX_ARC_HEIGHTS * CARD_SIZE.height * plan.hover.scale,
+        scale: plan.hover.scale,
         cardArc: CARD_ARC_HEIGHTS * CARD_SIZE.height * plan.hover.scale,
+        popped: false,
+        sparked: 0,
         landed: false,
         land: (k) =>
           flatTransform(
@@ -382,54 +384,113 @@ export async function createDeckBoxRigs({ parent, onNeedsRender, findPile }) {
       };
     });
     const schedule = runs.reduce((longest, run) => (run.timeline.totalMs > longest.totalMs ? run.timeline : longest), runs[0].timeline);
+    // Both boxes fly, pop and go home together; each recoils with its own cards.
+    for (const run of runs) run.boxTimeline = { ...schedule, cards: run.timeline.cards };
+    sparks.reset();
 
-    const risePose = (run, k, u) => {
-      const local = new THREE.Vector3(
+    /** A box-space point of `run`'s box in the deck boxes' group (table px). */
+    const boxPoint = (run, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(run.rig.centred.matrix).applyMatrix4(run.rig.root.matrix);
+    const boxUp = (run) => Y_AXIS.clone().applyQuaternion(run.rig.root.quaternion);
+    const openingOf = (run) => boxPoint(run, 0, split.cutY + 0.3, 0.1);
+
+    const risePose = (run, k, u) => ({
+      position: boxPoint(
+        run,
         0,
         STACK_FLOOR_Y + CARD_SIZE.height / 2 + RISE_UNITS * easeOutCubic(u),
         STACK_BACK_Z + stackDepthAfter(k, run.timeline.cards) - 0.04
-      );
+      ),
+      quaternion: run.rig.root.quaternion.clone(),
+      scale: run.rig.root.scale.x,
+    });
+
+    /** Card k on its way to the deck: a high arc fanned to one side, spinning on its face and banking. */
+    const travelPose = (run, k, u) => {
+      const from = risePose(run, k, 1);
+      const land = run.land(k);
+      const style = cardFlightStyle(k, run.timeline.cards);
+      const eased = easeInOutCubic(u);
+      const control = from.position.clone().lerp(land.position, 0.5);
+      control.z += run.cardArc;
+      const across = new THREE.Vector3(from.position.y - land.position.y, land.position.x - from.position.x, 0);
+      if (across.lengthSq() > 1e-6) control.add(across.normalize().multiplyScalar(style.fan * CARD_SIZE.width * run.scale));
+      const spin = new THREE.Quaternion().setFromAxisAngle(Z_AXIS, style.spinTurns * 2 * Math.PI * eased);
+      const bank = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, style.bankDeg * DEG * Math.sin(Math.PI * eased));
       return {
-        position: local.applyMatrix4(run.rig.centred.matrix).applyMatrix4(run.rig.root.matrix),
-        quaternion: run.rig.root.quaternion.clone(),
-        scale: run.rig.root.scale.x,
+        position: new THREE.Vector3(...bezier2(from.position.toArray(), control.toArray(), land.position.toArray(), eased)),
+        quaternion: from.quaternion.clone().slerp(land.quaternion, eased).multiply(spin).multiply(bank),
+        scale: from.scale + (land.scale - from.scale) * eased,
       };
+    };
+
+    /** The pop's burst and the light from the open box; a spark as each card leaves; a ring off the landed deck. */
+    const dressRun = (run, ms, lid) => {
+      const { boxTimeline, timeline, scale } = run;
+      const opening = openingOf(run);
+      const up = boxUp(run);
+      const gravity = sparks.gravityFor(scale);
+      const popMs = boxTimeline.openStartMs + 40;
+      if (!run.popped && ms >= popMs) {
+        run.popped = true;
+        sparks.burst({ ...POP_SPARKS, birthMs: popMs, origin: opening, direction: up, gravity, speed: POP_SPARKS.speed * scale, size: POP_SPARKS.size * scale, hot: true });
+      }
+      const launched = cardsLaunched(timeline, ms);
+      for (; run.sparked < launched; run.sparked += 1) {
+        const birthMs = timeline.firstCardMs + run.sparked * timeline.staggerMs;
+        sparks.burst({ ...CARD_SPARKS, birthMs, origin: opening, direction: up, gravity, speed: CARD_SPARKS.speed * scale, size: CARD_SPARKS.size * scale });
+      }
+      const sincePop = ms - boxTimeline.openStartMs;
+      const open = Math.min(1, Math.max(0, lid));
+      const popBoost = sincePop >= 0 ? (GLOW_POP - GLOW_DEALING) * Math.exp(-sincePop / GLOW_POP_MS) : 0;
+      sparks.setGlow(run.plan.side, {
+        position: opening.clone().addScaledVector(up, 0.12 * BOX_HEIGHT * scale),
+        size: GLOW_SIZE_HEIGHTS * BOX_HEIGHT * scale,
+        opacity: (GLOW_DEALING + popBoost) * open,
+      });
+    };
+
+    const ringOffDeck = (run) => {
+      const { plan, timeline, scale } = run;
+      sparks.burst({
+        ...LAND_SPARKS,
+        birthMs: timeline.lastLandMs,
+        origin: new THREE.Vector3(plan.deck.x, plan.deck.y, plan.topZ + REST_LIFT_PX),
+        direction: Z_AXIS,
+        gravity: sparks.gravityFor(scale),
+        speed: LAND_SPARKS.speed * scale,
+        size: LAND_SPARKS.size * scale,
+        ring: true,
+        radius: (CARD_SIZE.width / 2) * scale,
+      });
     };
 
     const step = (run, ms) => {
       const { rig, timeline } = run;
-      const travel = boxTravel(schedule, ms);
-      const eased = easeInOutCubic(travel.u);
-      const pose =
-        travel.leg === 'out'
-          ? blendTransform(run.start, run.hover, eased, run.arc)
-          : travel.leg === 'hover'
-            ? run.hover
-            : blendTransform(run.hover, run.start, eased, run.arc);
-      applyTransform(rig.root, pose);
+      const pose = boxPoseAt(run.boxTimeline, run.plan, ms);
+      applyTransform(rig.root, rootTransform(pose));
       rig.root.updateMatrix();
+      rig.centred.position.y = -BOX_HEIGHT / 2 - pose.kick;
+      rig.centred.updateMatrix();
+      const travel = boxTravel(schedule, ms);
       rig.root.visible = travel.leg !== 'home' || travel.u < 1 || Boolean(run.plan.rest);
 
-      // The lid springs open once the box is up, and shuts on the way home.
-      setLid(rig, travel.leg === 'home' ? 1 - eased : easeOutBack(lidProgress(schedule, ms), 0.9));
+      setLid(rig, pose.lid);
       setStackDepth(rig, stackDepthAfter(cardsLaunched(timeline, ms), timeline.cards));
+      dressRun(run, ms, pose.lid);
 
       run.cards.forEach((card, k) => {
         const { phase, u } = cardPhase(timeline, k, ms);
         card.visible = phase !== 'waiting' && !run.landed;
         if (phase === 'waiting') return;
-        if (phase === 'rising') {
-          applyTransform(card, risePose(run, k, u));
-          return;
-        }
-        const land = run.land(k);
-        applyTransform(card, phase === 'landed' ? land : blendTransform(risePose(run, k, 1), land, easeInOutCubic(u), run.cardArc));
+        if (phase === 'rising') applyTransform(card, risePose(run, k, u));
+        else applyTransform(card, phase === 'landed' ? run.land(k) : travelPose(run, k, u));
       });
 
       // The flying cards are the deck until the last one is down; then the real pile takes over.
       if (!run.landed && ms >= timeline.lastLandMs) {
         run.landed = true;
         run.cards.forEach((card) => (card.visible = false));
+        if (timeline.cards > 0) ringOffDeck(run);
         run.plan.onLanded?.();
       }
       setPileShown(run.plan.side, run.landed);
@@ -441,6 +502,8 @@ export async function createDeckBoxRigs({ parent, onNeedsRender, findPile }) {
       if (!run.landed) run.plan.onLanded?.();
       run.rig.rest = run.plan.rest;
       run.rig.dealt = true;
+      run.rig.centred.position.y = -BOX_HEIGHT / 2;
+      run.rig.centred.updateMatrix();
       showRest(run.rig);
     };
 
@@ -453,6 +516,7 @@ export async function createDeckBoxRigs({ parent, onNeedsRender, findPile }) {
         if (state.deal?.frame) cancelAnimationFrame(state.deal.frame);
         state.deal = null;
         runs.forEach(finish);
+        sparks.reset();
         onNeedsRender();
         resolve();
       };
@@ -462,6 +526,7 @@ export async function createDeckBoxRigs({ parent, onNeedsRender, findPile }) {
         const ms = now - started;
         try {
           runs.forEach((run) => step(run, ms));
+          sparks.update(ms);
           onNeedsRender();
         } catch (error) {
           console.error('deck box deal: a frame failed', error);
@@ -478,10 +543,19 @@ export async function createDeckBoxRigs({ parent, onNeedsRender, findPile }) {
     if (state.closed) return;
     state.deal?.stop();
     state.closed = true;
+    sparks.dispose();
     parent.remove(group);
     for (const disposable of owned) disposable.dispose();
     owned.clear();
   };
 
-  return { setBox, setRest, playDeal, dispose, isDealing: () => Boolean(state.deal) };
+  return {
+    setBox,
+    setRest,
+    playDeal,
+    dispose,
+    isDealing: () => Boolean(state.deal),
+    /** Everything the rigs draw, hidden parts included (the board's shader warm-up compiles it). */
+    object3d: group,
+  };
 }

@@ -185,9 +185,18 @@ const deckToSimRows = (deck = {}) => {
 };
 
 let restoreLastUsedDeckImpl = null;
+let loadSavedDeckImpl = null;
 
 /** Restore the last played deck (and its customization) onto the self playmat. */
 export const restoreLastUsedDeckToPlaymat = () => Boolean(restoreLastUsedDeckImpl?.());
+
+/**
+ * Loads a saved deck and its sleeve, coin, mat and box onto `target`'s playmat, as the builder's
+ * Play does (the battle window's deck loader). False when the deck is gone or empty.
+ * @param {'self'|'opp'} target
+ * @param {string} deckId
+ */
+export const loadSavedDeckToPlaymat = (target, deckId) => Boolean(loadSavedDeckImpl?.(target, deckId));
 
 const coinPayload = (coin) =>
   coin ? { id: coin.id, name: coin.name, thumb: coin.thumb, material: coin.material } : null;
@@ -206,6 +215,15 @@ const matPayload = (mat) =>
         layout: mat.layout,
       }
     : null;
+
+// The builder tab stays open after Play: a short note in the library bar says where the deck went.
+const flashPlayStatus = (message) => {
+  const status = document.getElementById('nativeDeckBuilderLibraryStatus');
+  if (!status) return;
+  status.textContent = message;
+  status.classList.add('visible');
+  setTimeout(() => status.classList.remove('visible'), 2400);
+};
 
 // Shows the game's own sidebox again after Play.
 const showGameSidebox = () => {
@@ -266,10 +284,8 @@ const createRemoteGameLink = ({ onHostState }) => {
       host.post('mat', { target, matId: mat?.id ?? null, emit: Boolean(emit) }),
     announceCoin: (target, coin) => host.post('coin', { target, coinId: coin?.id ?? null }),
     announceDeckBox: (target, deckBoxId) => host.post('deck-box', { target, deckBoxId: deckBoxId ?? null }),
-    play: (target) => {
-      host.post('play', { target });
-      window.close();
-    },
+    // The builder tab stays open, so the deck can be tweaked between games.
+    play: (target) => host.post('play', { target }),
     isTwoPlayer: () => hostState.isTwoPlayer,
     isConnected: () => host.isConnected(),
   };
@@ -457,6 +473,7 @@ export const initializeNativeDeckBuilder = ({
       gameLink.changeCardBack(target, sleeve?.image || resolveDefaultCardBackSrc(), false);
     });
     gameLink.play(target);
+    if (isEditor) flashPlayStatus(gameLink.isConnected() ? 'Deck sent to the game tab.' : 'Not connected to a game tab.');
   });
 
   const syncedDecks = {
@@ -2263,32 +2280,34 @@ const tabCustomize = document.getElementById('nativeDeckBuilderTabCustomize');
   // own layout on load, even if the player never opens the mat picker.
   if (!isEditor) announceAllMats();
 
+  loadSavedDeckImpl = (target, deckId) => {
+    if (target !== 'self' && target !== 'opp') return false;
+    // In a room the opponent's deck is theirs to load.
+    if (target === 'opp' && systemState.isTwoPlayer && !systemState.solo) return false;
+    // The builder tab may have changed the library since this tab loaded it.
+    deckLibrary?.refresh();
+    const cards = getDeckFromLibrary(deckLibrary?.getLibrary?.(), deckId);
+    if (!cards || Object.keys(cards).length === 0) return false;
+    if (currentLoadTarget !== target) switchTarget(target);
+    deckLibrary?.setActiveDeck(target, deckId);
+    deck = cards;
+    syncedDecks[target] = cards;
+    noteDeckReplaced();
+    deckDirty = true;
+    loadCurrentDeck();
+    refreshSleeveSelection();
+    refreshCoinSelection();
+    refreshMatSelection();
+    refreshDeckBoxSelection();
+    syncCustomizationToDeck();
+    updateReadyButtons();
+    return true;
+  };
+
   restoreLastUsedDeckImpl = () => {
     try {
-      // The builder tab may have changed the library since this tab loaded it.
-      deckLibrary?.refresh();
       const session = loadLastSession(window.localStorage);
-      if (!session?.deckId) return false;
-      const lib = deckLibrary?.getLibrary?.();
-      const cards = getDeckFromLibrary(lib, session.deckId);
-      if (!cards || Object.keys(cards).length === 0) return false;
-
-      if (currentLoadTarget !== 'self') {
-        switchTarget('self');
-      }
-      deckLibrary?.setActiveDeck('self', session.deckId);
-      deck = cards;
-      syncedDecks.self = cards;
-      noteDeckReplaced();
-      deckDirty = true;
-      loadCurrentDeck();
-      refreshSleeveSelection();
-      refreshCoinSelection();
-      refreshMatSelection();
-      refreshDeckBoxSelection();
-      syncCustomizationToDeck();
-      updateReadyButtons();
-      return true;
+      return Boolean(session?.deckId) && loadSavedDeckImpl('self', session.deckId);
     } catch (error) {
       console.warn('[deck builder] could not restore the last used deck.', error);
       return false;

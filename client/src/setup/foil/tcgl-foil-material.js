@@ -107,6 +107,32 @@ const PLAIN = {
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
 // ── material
+const stripVersion = (src) => src.replace(/^#version 300 es\s*/, '');
+
+/** The RawShaderMaterial of one foil shader: three prepends its own `#version` line. */
+const programMaterial = (sh, uniforms) =>
+  new THREE.RawShaderMaterial({
+    vertexShader: stripVersion(sh.vs),
+    fragmentShader: stripVersion(sh.fs),
+    uniforms,
+    glslVersion: THREE.GLSL3,
+    side: THREE.FrontSide,
+    depthWrite: true,
+    transparent: false,
+  });
+
+/**
+ * One bare material per loaded foil shader, for the board's shader warm-up (board3d/shader-warmup.mjs):
+ * the program of every card that will ever wear that shader, without its textures or uniforms (compiling
+ * needs neither). Empty until loadFoilData has resolved. The caller disposes them.
+ */
+export function createFoilWarmMaterials() {
+  if (!foilData) return [];
+  return Object.values(foilData.shaders)
+    .filter((sh) => typeof sh?.vs === 'string' && typeof sh?.fs === 'string')
+    .map((sh) => programMaterial(sh, {}));
+}
+
 /**
  * RawShaderMaterial for one card record (tcgl-foil-manifest FoilRecord). Throws when the shader is unknown.
  * `material.ready` resolves when every card and material texture has loaded and rejects on the first failure.
@@ -234,16 +260,7 @@ export function createFoilMaterial(record) {
   }
   for (const [slot, name] of Object.entries(sh.fsTex)) uniforms[`t${slot}`] = { value: textureFor(name) };
 
-  const strip = (src) => src.replace(/^#version 300 es\s*/, '');
-  const material = new THREE.RawShaderMaterial({
-    vertexShader: strip(sh.vs),
-    fragmentShader: strip(sh.fs),
-    uniforms,
-    glslVersion: THREE.GLSL3,
-    side: THREE.FrontSide,
-    depthWrite: true,
-    transparent: false,
-  });
+  const material = programMaterial(sh, uniforms);
   material.ready = Promise.all(held.map((entry) => entry.ready));
   material.ready.catch(() => {});
 

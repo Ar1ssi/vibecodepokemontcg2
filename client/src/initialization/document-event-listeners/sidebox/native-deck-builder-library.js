@@ -1,5 +1,6 @@
 import {
       createDeckInLibrary,
+      DECK_LIBRARY_SAVED_EVENT,
       deckCardsKey,
       deleteDeckFromLibrary,
       dismissStarter,
@@ -140,6 +141,9 @@ import {
       const commit = (nextLibrary, { savedMessage, silent = false } = {}) => {
         library = nextLibrary;
         const stored = saveLibraryToStorage(browserStorage(), library);
+        // Same-tab readers of the library (the battle window's deck loader) get no storage event.
+        // The event is built in the document's own realm: dispatchEvent refuses another's.
+        if (stored) document.dispatchEvent(new (document.defaultView ?? globalThis).CustomEvent(DECK_LIBRARY_SAVED_EVENT));
         if (!silent) render();
         if (!stored) showStatus(STORAGE_FAILED_MESSAGE);
         else if (savedMessage) showStatus(savedMessage);

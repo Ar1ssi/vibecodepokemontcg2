@@ -5,22 +5,28 @@ import {
   BAND_MARGIN_PX,
   CARD_SIZE,
   BOX_DEPTH,
+  FLAP_CUT_Z,
   HOVER_PITCH_DEG,
   LID_CUT_Z,
   MAX_FLYING_CARDS,
   REST_YAW_DEG,
   STACK_DEPTH,
+  boxPoseAt,
   boxScaleFor,
   boxTravel,
+  cardFlightStyle,
   cardPhase,
   cardsLaunched,
   dealTimeline,
   flyingCardCount,
   hoverPose,
   landPose,
+  lidOpeningAt,
   lidProgress,
+  lowestCornerZ,
   meshToBox,
   offTablePose,
+  poseLowestZ,
   restFootprintPx,
   restPose,
   splitBoxMesh,
@@ -51,21 +57,28 @@ test('splitBoxMesh hands every triangle to exactly one half and keeps both subme
   }
 });
 
-test('splitBoxMesh puts the cap above the groove and the front flap in the lid, the floor in the body', () => {
+test('splitBoxMesh flips the cap with the flap’s top and keeps the printed front on the body', () => {
   const { body, lid } = splitBoxMesh(boxMesh);
   const z = (v) => boxMesh.p[v * 3 + 2];
   const y = (v) => boxMesh.p[v * 3 + 1];
   const centroidZ = (index, t) => (z(index[t]) + z(index[t + 1]) + z(index[t + 2])) / 3;
-  for (let t = 0; t < body.index.length; t += 3) assert.ok(centroidZ(body.index, t) >= LID_CUT_Z);
-  // Every lid triangle below the groove is flap: in front of the body's front wall.
+  const isFlap = (index, t) => [0, 1, 2].every((k) => y(index[t + k]) < -2.03 && z(index[t + k]) < -0.3);
+  // Below the groove, the lid holds only flap, and only above the flap's own seam.
   for (let t = 0; t < lid.index.length; t += 3) {
     if (centroidZ(lid.index, t) >= LID_CUT_Z) {
-      assert.ok([0, 1, 2].every((k) => y(lid.index[t + k]) < -2.03));
+      assert.ok(isFlap(lid.index, t));
+      assert.ok([0, 1, 2].every((k) => z(lid.index[t + k]) <= FLAP_CUT_Z));
     }
   }
-  // The flap reaches almost to the bottom of the box: the lowest lid vertex is below z −0.5.
-  const lowest = Math.max(...lid.index.map(z));
-  assert.ok(lowest > -0.5 && lowest < -0.3, `lowest lid vertex z ${lowest}`);
+  // The body keeps the flap below its seam, so the box's face stays put when the lid opens (it read as
+  // see-through when the whole flap swung away with the cap).
+  let frontTriangles = 0;
+  for (let t = 0; t < body.index.length; t += 3) {
+    if (isFlap(body.index, t)) frontTriangles += 1;
+    else assert.ok(centroidZ(body.index, t) >= LID_CUT_Z);
+  }
+  assert.ok(frontTriangles > 100, `front triangles on the body ${frontTriangles}`);
+  assert.ok(Math.max(...lid.index.map(z)) <= FLAP_CUT_Z + 1e-9);
 });
 
 test('splitBoxMesh hinges the lid on the back edge of the cut, rims nested inside the walls', () => {
@@ -167,50 +180,101 @@ test('stackDepthAfter empties the box as the cards leave', () => {
   assert.equal(stackDepthAfter(3, 0), 0);
 });
 
-test('dealTimeline: lift, open, the card stream, the reveal, then the trip home', () => {
+test('dealTimeline: wind-up, toss, pop, the card stream, the reveal, then the trip home', () => {
   const full = dealTimeline(60);
   assert.equal(full.cards, 24);
-  assert.equal(full.lastLandMs, 950 + 23 * 45 + 560);
-  assert.equal(full.returnStartMs, full.lastLandMs + 200 - 150);
-  assert.equal(full.totalMs, full.returnStartMs + 650);
-  assert.ok(full.openStartMs >= full.liftMs);
+  assert.equal(full.openStartMs, 220 + 650);
+  assert.equal(full.firstCardMs, 870 + 300);
+  assert.equal(full.lastLandMs, 1170 + 23 * 45 + 600);
+  assert.equal(full.returnStartMs, full.lastLandMs + 220 - 150);
+  assert.equal(full.totalMs, full.returnStartMs + 760);
   assert.ok(full.firstCardMs > full.openStartMs && full.firstCardMs < full.openStartMs + full.openMs);
 
   const one = dealTimeline(1);
   assert.equal(one.cards, 1);
-  assert.equal(one.lastLandMs, 950 + 560);
+  assert.equal(one.lastLandMs, 1170 + 600);
 
   const none = dealTimeline(0);
   assert.equal(none.cards, 0);
-  assert.equal(none.lastLandMs, 650 + 350);
+  assert.equal(none.lastLandMs, 870 + 350);
   assert.ok(none.totalMs > none.lastLandMs);
 });
 
 test('cardPhase walks a card from the box to the deck spot', () => {
   const timeline = dealTimeline(24);
-  assert.deepEqual(cardPhase(timeline, 2, 950), { phase: 'waiting', u: 0 });
-  assert.equal(cardPhase(timeline, 2, 1040).phase, 'rising');
-  assert.ok(near(cardPhase(timeline, 2, 1040 + 90).u, 0.5));
-  assert.equal(cardPhase(timeline, 2, 1040 + 180).phase, 'travelling');
-  assert.ok(near(cardPhase(timeline, 2, 1040 + 180 + 190).u, 0.5));
-  assert.deepEqual(cardPhase(timeline, 2, 1040 + 560), { phase: 'landed', u: 1 });
+  const leaves = 1170 + 2 * 45;
+  assert.deepEqual(cardPhase(timeline, 2, leaves - 10), { phase: 'waiting', u: 0 });
+  assert.equal(cardPhase(timeline, 2, leaves).phase, 'rising');
+  assert.ok(near(cardPhase(timeline, 2, leaves + 90).u, 0.5));
+  assert.equal(cardPhase(timeline, 2, leaves + 180).phase, 'travelling');
+  assert.ok(near(cardPhase(timeline, 2, leaves + 180 + 210).u, 0.5));
+  assert.deepEqual(cardPhase(timeline, 2, leaves + 600), { phase: 'landed', u: 1 });
 });
 
 test('cardsLaunched counts the cards that have left the box', () => {
   const timeline = dealTimeline(24);
   assert.equal(cardsLaunched(timeline, 0), 0);
-  assert.equal(cardsLaunched(timeline, 950), 1);
-  assert.equal(cardsLaunched(timeline, 950 + 45), 2);
+  assert.equal(cardsLaunched(timeline, 1170), 1);
+  assert.equal(cardsLaunched(timeline, 1170 + 45), 2);
   assert.equal(cardsLaunched(timeline, 99999), 24);
 });
 
 test('lidProgress and boxTravel follow the schedule', () => {
   const timeline = dealTimeline(24);
   assert.equal(lidProgress(timeline, 0), 0);
-  assert.ok(near(lidProgress(timeline, 650 + 175), 0.5));
+  assert.ok(near(lidProgress(timeline, 870 + 175), 0.5));
   assert.equal(lidProgress(timeline, 5000), 1);
-  assert.deepEqual(boxTravel(timeline, 325), { leg: 'out', u: 0.5 });
+  assert.deepEqual(boxTravel(timeline, 110), { leg: 'windup', u: 0.5 });
+  assert.deepEqual(boxTravel(timeline, 220 + 325), { leg: 'out', u: 0.5 });
   assert.deepEqual(boxTravel(timeline, 2000), { leg: 'hover', u: 1 });
-  assert.deepEqual(boxTravel(timeline, timeline.returnStartMs + 325), { leg: 'home', u: 0.5 });
+  assert.deepEqual(boxTravel(timeline, timeline.returnStartMs + 380), { leg: 'home', u: 0.5 });
   assert.deepEqual(boxTravel(timeline, timeline.totalMs + 50), { leg: 'home', u: 1 });
+});
+
+test('a standing box with its lid swung open reaches below its centre by more than the old hover lift', () => {
+  // The old hover floated the centre 0.4 card heights (3.56 units) up: the back of the box's floor
+  // poked 1.35 units (18 px at a 88 px deck) through the cloth while it dealt.
+  assert.ok(lowestCornerZ(HOVER_PITCH_DEG, 1) < -0.4 * CARD_SIZE.height);
+  // Lying on its back with the lid shut, its back face is the lowest point.
+  assert.ok(near(lowestCornerZ(0, 0), -2.08));
+});
+
+test('no corner of either box dips under the cloth anywhere on the deal’s path', () => {
+  for (const deck of [selfDeck, oppDeck]) {
+    const hover = hoverPose({ deck, table });
+    for (const start of [restPose({ deck, art, table }), offTablePose({ deck, table })]) {
+      const timeline = dealTimeline(60);
+      for (let ms = 0; ms <= timeline.totalMs; ms += 5) {
+        const pose = boxPoseAt(timeline, { start, hover }, ms);
+        assert.ok(poseLowestZ(pose) >= -1e-6, `${ms} ms: lowest corner at ${poseLowestZ(pose).toFixed(2)} px`);
+      }
+    }
+  }
+});
+
+test('boxPoseAt tosses the box out spinning whole turns, and brings it home shut to its rest', () => {
+  const start = restPose({ deck: selfDeck, art, table });
+  const hover = hoverPose({ deck: selfDeck, table });
+  const timeline = dealTimeline(60);
+  const at = (ms) => boxPoseAt(timeline, { start, hover }, ms);
+  assert.ok(near(at(0).z, start.z) && near(at(0).yawDeg, start.yawDeg));
+  assert.ok(at(110).z > start.z, 'the wind-up hops');
+  const arriving = at(timeline.openStartMs - 0.01);
+  assert.ok(near(arriving.x, hover.x, 0.01) && near(arriving.pitchDeg, HOVER_PITCH_DEG, 0.01));
+  assert.ok(near(arriving.yawDeg - hover.yawDeg, 360, 0.01), 'one whole turn on the way out');
+  assert.equal(at(timeline.openStartMs - 1).lid, 0);
+  assert.ok(at(timeline.openStartMs + timeline.openMs).lid >= 1 - 1e-9);
+  assert.ok(at(timeline.openStartMs + 80).kick > 0, 'the pop kicks the box');
+  const home = at(timeline.totalMs);
+  assert.ok(near(home.x, start.x, 1e-6) && near(home.z, start.z, 1e-6) && near(home.pitchDeg, 0, 1e-6));
+  assert.equal(home.lid, 0);
+  assert.equal(lidOpeningAt(timeline, timeline.returnStartMs + timeline.returnMs * 0.5), 0);
+});
+
+test('cardFlightStyle fans cards to alternate sides and spins them whole turns so they land true', () => {
+  const styles = Array.from({ length: 24 }, (_, k) => cardFlightStyle(k, 24));
+  assert.ok(styles.every((style, k) => Math.sign(style.fan) === (k % 2 === 0 ? 1 : -1)));
+  assert.ok(styles.every((style) => Number.isInteger(style.spinTurns) && style.spinTurns !== 0));
+  assert.ok(styles.some((style) => style.spinTurns < 0) && styles.some((style) => style.spinTurns > 0));
+  assert.deepEqual(cardFlightStyle(0, 1), { fan: 0.2, spinTurns: 1, bankDeg: 22 });
 });

@@ -148,7 +148,7 @@ export const pileCatch = (plan) => {
  * Holds until the last has left the deck.
  */
 export const prizesDeal = (plan) => {
-  clearTimeout(plan.backstop);
+  plan.backstop?.cancel?.();
   const held = Array.isArray(plan.held) ? plan.held : [];
   const deck = plan.user ? pileOf(plan.user, 'deck') : null;
   const registry = getCardRegistry();

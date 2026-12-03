@@ -284,6 +284,7 @@ export function createBoardMirror({ hostSelf, hostOpp, doc = globalThis.document
   }
 
   const observers = new Set();
+  const listeners = new Set();
   // The state last handed to the scene per card, by a report or a `uiState()` snapshot (which
   // feeds the model): a mutation that leaves a card's state as the scene has it (sync's own rect
   // writes, an unrelated class) reports nothing, so the scene never re-dresses in a loop.
@@ -355,8 +356,14 @@ export function createBoardMirror({ hostSelf, hostOpp, doc = globalThis.document
       const id = instanceIdOf(img);
       if (id === null) continue;
       const card = stateOf(id);
+      const before = known.get(id);
       // `pending` does not ride on the model, so the scene still learns it from a report.
-      known.set(id, { ...card, pending: known.get(id)?.pending ?? false });
+      const next = { ...card, pending: before?.pending ?? false };
+      known.set(id, next);
+      // The scene keeps what it was last told per card and that outranks the model, so a card it
+      // was told about must hear the change too: else a card drawn, put back and drawn again keeps
+      // its old "shown" and stands in the hand before its flight.
+      if (before && !sameState(before, next)) for (const listener of listeners) listener(id, next);
       if (card.selected) state.selected.add(id);
       if (card.glow !== null) state.glows.set(id, card.glow);
       if (card.matPick !== null) state.matPick.set(id, card.matPick);
@@ -390,8 +397,10 @@ export function createBoardMirror({ hostSelf, hostOpp, doc = globalThis.document
     });
     const entry = { disconnect: () => perRoot.forEach((observer) => observer.disconnect()) };
     observers.add(entry);
+    listeners.add(onUiState);
     return () => {
       if (!observers.delete(entry)) return;
+      listeners.delete(onUiState);
       entry.disconnect();
     };
   };
@@ -444,6 +453,7 @@ export function createBoardMirror({ hostSelf, hostOpp, doc = globalThis.document
     disposed = true;
     for (const entry of observers) entry.disconnect();
     observers.clear();
+    listeners.clear();
     known.clear();
   };
 

@@ -44,6 +44,7 @@ import { startKeybindsSleep } from '../../actions/keybinds/keybindSleep.js';
 import { forceRulesEnabledForMultiplayer } from '../../setup/rules/rules-bridge.js';
 import { getStoredMatId } from '../../setup/sizing/apply-mat-layout.js';
 import { restoreLastUsedDeckToPlaymat } from '../document-event-listeners/sidebox/native-deck-builder.js';
+import { noteOppSeenEvent } from '../../setup/netcode/opp-seen-cards.js';
 import { logSync } from '../../log/sync-log.js';
 import { log } from '../../log/client-log.js';
 import { applyViewLogged } from '../../setup/netcode/apply-view-logged.js';
@@ -587,6 +588,7 @@ export const initializeSocketEventListeners = () => {
             handleServerBattleLog(event, null, spectatorPlayerNames());
           } else {
             handleServerBattleLog(event, selfPlayerId);
+            noteOppSeenEvent(event, selfPlayerId);
           }
         },
       };
