@@ -207,6 +207,15 @@ const matPayload = (mat) =>
       }
     : null;
 
+// The builder tab stays open after Play: a short note in the library bar says where the deck went.
+const flashPlayStatus = (message) => {
+  const status = document.getElementById('nativeDeckBuilderLibraryStatus');
+  if (!status) return;
+  status.textContent = message;
+  status.classList.add('visible');
+  setTimeout(() => status.classList.remove('visible'), 2400);
+};
+
 // Shows the game's own sidebox again after Play.
 const showGameSidebox = () => {
   if (systemState.isTwoPlayer && !systemState.solo) {
@@ -266,10 +275,8 @@ const createRemoteGameLink = ({ onHostState }) => {
       host.post('mat', { target, matId: mat?.id ?? null, emit: Boolean(emit) }),
     announceCoin: (target, coin) => host.post('coin', { target, coinId: coin?.id ?? null }),
     announceDeckBox: (target, deckBoxId) => host.post('deck-box', { target, deckBoxId: deckBoxId ?? null }),
-    play: (target) => {
-      host.post('play', { target });
-      window.close();
-    },
+    // The builder tab stays open, so the deck can be tweaked between games.
+    play: (target) => host.post('play', { target }),
     isTwoPlayer: () => hostState.isTwoPlayer,
     isConnected: () => host.isConnected(),
   };
@@ -457,6 +464,7 @@ export const initializeNativeDeckBuilder = ({
       gameLink.changeCardBack(target, sleeve?.image || resolveDefaultCardBackSrc(), false);
     });
     gameLink.play(target);
+    if (isEditor) flashPlayStatus(gameLink.isConnected() ? 'Deck sent to the game tab.' : 'Not connected to a game tab.');
   });
 
   const syncedDecks = {
