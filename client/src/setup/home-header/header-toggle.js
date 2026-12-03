@@ -3,19 +3,22 @@ export const show = (id, button) => {
   const settings = document.getElementById('settings');
   const p1Box = document.getElementById('p1Box');
   const p2Box = document.getElementById('p2Box');
+  const oppCardsBox = document.getElementById('oppCardsBox');
   const p1Button = document.getElementById('p1Button');
   const p2Button = document.getElementById('p2Button');
   const settingsButton = document.getElementById('settingsButton');
   const deckImportButton = document.getElementById('deckImportButton');
+  const oppCardsButton = document.getElementById('oppCardsButton');
   const page = document.getElementById(id);
 
   deckImport.style.display = 'none';
   settings.style.display = 'none';
   p1Box.style.display = 'none';
   p2Box.style.display = 'none';
+  if (oppCardsBox) oppCardsBox.style.display = 'none';
   page.style.display = 'flex';
 
-  const buttons = [p1Button, p2Button, settingsButton, deckImportButton];
+  const buttons = [p1Button, p2Button, oppCardsButton, settingsButton, deckImportButton].filter(Boolean);
 
   buttons.forEach((btn) => {
     btn.classList.remove('selected-page');

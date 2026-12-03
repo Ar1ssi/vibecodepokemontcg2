@@ -2,6 +2,7 @@ import { initializeHeaderButtons } from './header-buttons.js';
 import { initializeImport } from './import-deck.js';
 import { initializeNativeDeckBuilder } from './native-deck-builder.js';
 import { initializeBattleDeckLoader } from './battle-deck-loader.js';
+import { initializeOppCardsTab } from './opp-cards-tab.js';
 import { initializeP1Page } from './p1/initialize-p1-page.js';
 import { initializeP2Page } from './p2/initialize-p2-page.js';
 import { initializeSettings } from './settings.js';
@@ -28,6 +29,7 @@ export const initializeSidebox = () => {
   });
   if (role === 'host') {
     initializeBattleDeckLoader();
+    initializeOppCardsTab();
     // A finished game on the game tab fills the Build & Battle run's next node (design 071).
     installRunReporter();
   }
