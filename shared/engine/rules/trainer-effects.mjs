@@ -55,6 +55,8 @@
 //   { type: 'revealOpponentDeckBench', count: N }
 //   { type: 'attachMultipleFromDiscard', count: N, energy: '…', target: '…' }
 //   { type: 'opponentPrizeHandSwap' }
+//   { type: 'revealOpponentRandomPerNamed', nameContains: 'Rotom' }   (Drone Rotom: 1 random opponent hand card per such Pokémon in play)
+//   { type: 'swapActiveTools' }   (Silver Mirror: the Active Pokémon swap their Pokémon Tools)
 //   { type: 'revealOpponentHandDiscard', what: 'Item', count: N }
 //   { type: 'opponentHandBottom', what: 'card'|'Energy', optionalOpponentDraw?: true }
 //   { type: 'opponentDiscardUntil', count: N }
@@ -385,11 +387,12 @@ function cardKindWhat(phrase) {
   return titleCaseKind(p);
 }
 
-// "Item cards that have the word “Ball” in their name", "a Pokémon with Team Aqua in its name",
+// "Item cards that have the word “Ball” in their name", "a Pokémon with the word "Rotom" in the name",
+// "a Pokémon with Team Aqua in its name",
 // "cards named Looker": the kind before the clause plus the name needle. The text arrives
 // lowercased, so the needle is title-cased back; the executor compares case-insensitively.
 const NAME_CLAUSE_RE =
-  /^((?:different )?(?:cards?|pokémon|trainer cards?|item cards?|evolution cards?|pokémon tool cards?)) (?:that have|with) (?:the word )?["“]?([^"”]+?)["”]? in (?:its|their) names?/;
+  /^((?:different )?(?:cards?|pokémon|trainer cards?|item cards?|evolution cards?|pokémon tool cards?)) (?:that have|with) (?:the word )?["“]?([^"”]+?)["”]? in (?:its|their|the) names?/;
 const NAMED_CARDS_RE = /^cards? named ([a-z0-9' .-]+?)(?=,|\.| and| that)/;
 
 function nameClause(phrase) {
@@ -2167,6 +2170,22 @@ function parseTrainerStepsInner(lower) {
   // Supporter card you find there and use the effect of that card as the effect of this card."
   if (/^your opponent reveals their hand\. you may choose a supporter card you find there and use the effect of that card as the effect of this card\.?$/.test(lower.trim())) {
     steps.push({ type: 'useOpponentSupporter' });
+    return { steps, recognizable: true };
+  }
+
+  // Drone Rotom (customhb-972): "Your opponent reveals a random card from their hand for each
+  // Pokémon in play that has Rotom in its name."
+  const randomRevealPer = lower
+    .trim()
+    .match(/^your opponent reveals a random card from their hand for each pokémon in play that has (?:the word )?["“]?([^"”.]+?)["”]? in (?:its|their) names?\.?$/);
+  if (randomRevealPer) {
+    steps.push({ type: 'revealOpponentRandomPerNamed', nameContains: titleCaseKind(randomRevealPer[1].trim()) });
+    return { steps, recognizable: true };
+  }
+
+  // Silver Mirror (customhb-1182): the two Active Pokémon swap their Pokémon Tools.
+  if (/^switch your active pokémon's pokémon tool with your opponent's active pokémon's pokémon tool\.?$/.test(lower.trim())) {
+    steps.push({ type: 'swapActiveTools' });
     return { steps, recognizable: true };
   }
 
@@ -4063,6 +4082,8 @@ function describeStepBody(step) {
     case 'reshufflePrizes': return 'Count your Prize cards, shuffle them into your deck, then set that many new Prize cards from the top of your deck.';
     case 'revealOpponentDeckBench': return `Reveal the top ${step.count} cards of your opponent's deck; you may put any Basic Pokémon found onto their Bench, then they shuffle the rest.`;
     case 'opponentPrizeHandSwap': return "Turn 1 of your opponent's face-down Prize cards face up, reveal a random card from their hand, and optionally swap those cards (that Prize stays face up).";
+    case 'revealOpponentRandomPerNamed': return `Your opponent reveals a random card from their hand for each Pokémon in play that has ${step.nameContains} in its name.`;
+    case 'swapActiveTools': return "Switch your Active Pokémon's Pokémon Tool with your opponent's Active Pokémon's Pokémon Tool.";
     case 'revealOpponentHandDiscard':
       return `Your opponent reveals their hand; discard up to ${step.count} ${step.what} card${step.count > 1 ? 's' : ''} you find there.`;
     case 'opponentHandBottom':
