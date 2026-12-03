@@ -794,10 +794,10 @@ export function parseAbility(text = '') {
     const what = parsed.what;
     // "…and attach it to 1 of your Benched {D} Pokémon" (Sinister Surge), "…attach them to this
     // Pokémon", "…attach them to your Pokémon in any way you like": the searched cards go onto
-    // Pokémon, not into the hand.
+    // Pokémon, not into the hand. "…attach it to your Active Pokémon" (customhb Garchomp Excavation).
     // "…and attach to one of your Pokémon" (Alolan Golem Electrum Deposit) drops the pronoun.
     const attachClause = lower.match(
-      /search your deck for [^.]*? and attach (?:(?:it|them) )?to (this pok[eé]mon|(?:1|one) of your [^.]*?pok[eé]mon|your (?:[^.]*?pok[eé]mon|[a-z0-9 .'’-]+? or [a-z0-9 .'’-]+?) in any way you like)/
+      /search your deck for [^.]*? and attach (?:(?:it|them) )?to (this pok[eé]mon|(?:1|one) of your [^.]*?pok[eé]mon|your (?:[^.]*?pok[eé]mon|[a-z0-9 .'’-]+? or [a-z0-9 .'’-]+?) in any way you like|your active pok[eé]mon)/
     )?.[1];
     const attachEach = Boolean(attachClause?.endsWith('in any way you like'));
     const attachTarget = !attachClause
