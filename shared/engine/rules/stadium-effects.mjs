@@ -1336,7 +1336,9 @@ export function playerHasTeraInPlay(pokemonInPlay = []) {
  */
 export function parseStadiumDamagePreventionDetail(card) {
   const t = textOf(card);
-  if (!t || !/prevent/.test(t) || !/damage/.test(t)) return null;
+  if (!t || !/damage/.test(t)) return null;
+  const cantBeDamaged = /can'?t be damaged by attacks/.test(t);
+  if (!cantBeDamaged && !/prevent/.test(t)) return null;
   let zone = 'any';
   if (/benched pokémon|on the bench|from the bench/.test(t)) zone = 'bench';
   else if (/active pokémon|your active|the active/.test(t)) zone = 'active';
@@ -1349,7 +1351,7 @@ export function parseStadiumDamagePreventionDetail(card) {
     ? counted[1] === 'all'
       ? Infinity
       : parseInt(counted[1], 10)
-    : /prevent all effects of [^.]*?including damage/.test(t)
+    : /prevent all effects of [^.]*?including damage/.test(t) || cantBeDamaged
       ? Infinity
       : null;
   if (amount === null) return null;
@@ -2235,9 +2237,12 @@ export function stadiumAttackDamageBonusFor(
 export function stadiumPreventsAttackDamage(stadiumCard, { defender, attacker = null, zoneId = 'active', ownAttack = false } = {}) {
   const t = textOf(stadiumCard);
   if (!t || !defender || !stadiumAffectsBothPlayers(stadiumCard)) return false;
-  const m = t.match(
-    /prevent all (?:damage|effects of (?:the opponent'?s )?attacks, including damage,) done to ([^.]*?)(?:\s+by attacks([^.]*))?\./
-  );
+  const m =
+    t.match(
+      /prevent all (?:damage|effects of (?:the opponent'?s )?attacks, including damage,) done to ([^.]*?)(?:\s+by attacks([^.]*))?\./
+    ) ||
+    // Jamming Tower (homebrew): "Benched Pokémon (both yours and your opponent's) can't be damaged by attacks."
+    t.match(/(?:^|\.\s+)([^.]*?)\s+can'?t be damaged by attacks()\./);
   if (!m) return false;
   const subjectText = m[1].replace(BOTH_SIDES_RE, '').trim();
   const matches = stadiumSubjectPredicate(subjectText);
