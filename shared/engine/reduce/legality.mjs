@@ -532,7 +532,8 @@ export function validateReferences(state, command) {
 }
 
 // Alakazam ex Dimensional Hand: "This attack can be used even if this Pokémon is on the Bench."
-const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on the Bench/i;
+// (the cardback homebrew wording says "on your Bench").
+const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on (?:the|your) Bench/i;
 
 // The Pokémon an attack command names. No `attackerInstanceId` (or the Active's own id) means
 // the Active. A Benched Pokémon qualifies only for an attack that prints the Bench clause;

@@ -23,6 +23,7 @@
 //   - `bench`     : bonus damage available against a benched Pokémon (0 = none)
 //   - `heal`      : damage counters removed (0 = none)
 //   - `selfDamage`: damage the attack deals to itself (e.g. coin tails)
+//   - `selfDamageUnlessKo`: recoil dealt only when the Defending Pokémon is not Knocked Out
 //   - `resolved`  : true when `total` is final (no pending coin/condition)
 //
 // ctx (all optional, defaulted):
@@ -1055,6 +1056,10 @@ export function parseAttackDamage(
   // attack, not just a bonus/self-damage component.
   const tailsFizzles = /if tails, this attack does nothing/.test(text);
   let selfDamage = 0;
+  // Tapu Koko ex Supercell Slam (customhb-126, set.json record): "If this attack does not Knock Out your
+  // opponent's Active Pokémon, this Pokémon also does 80 damage to itself." The recoil needs the
+  // Knock Out result, which only attack-effect knows: it adds this when the Defending Pokémon survives.
+  let selfDamageUnlessKo = 0;
   if (
     (headsBonus > 0 || tailsSelf > 0 || tailsFizzles) &&
     /flip a coin|flip \d+ coins?/.test(text)
@@ -1123,7 +1128,9 @@ export function parseAttackDamage(
     // Alolan Golem Electromagnetic Catapult (customhb): "Flip 4 coins. … This Pokémon does 70
     // damage to itself for each tails."
     const perTails = /does \d+ damage to itself for each tails/.test(selfSentence);
-    if (
+    if (directSelfDamage > 0 && /^if this attack does not knock out your opponent's active pok[ée]mon,/.test(selfSentence)) {
+      selfDamageUnlessKo = directSelfDamage;
+    } else if (
       directSelfDamage > 0 &&
       !declinedRecoil &&
       !perTails &&
@@ -1141,9 +1148,14 @@ export function parseAttackDamage(
   if (selfCounters) selfDamage += Number(selfCounters[1]) * 10;
   // Lt. Surge's Raticate Focus Energy doubles the next Double-edge's recoil (attack-damage-context.mjs).
   if (ctx.selfDamageDoubled) selfDamage *= 2;
+  if (ctx.selfDamageDoubled) selfDamageUnlessKo *= 2;
   if (selfDamage > 0) {
     if (!components.includes('self-damage')) components.push('self-damage');
     notes.push(`${selfDamage} damage to self`);
+  }
+  if (selfDamageUnlessKo > 0) {
+    if (!components.includes('self-damage')) components.push('self-damage');
+    notes.push(`${selfDamageUnlessKo} damage to self unless the Defending Pokémon is Knocked Out`);
   }
 
   // ── Side effects (reported, never executed) ──
@@ -1182,6 +1194,7 @@ export function parseAttackDamage(
     bench,
     heal,
     selfDamage,
+    selfDamageUnlessKo,
     resolved,
   };
 }

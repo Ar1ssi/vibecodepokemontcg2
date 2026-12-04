@@ -93,7 +93,7 @@ const MECH = [
   ['heal', /heal \d+ damage/, /^own:heal$/],
   [
     'status-opp',
-    /(opponent's active pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
+    /(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
     /^opp:status$/,
   ],
   ['status-self', /this pokémon is now (asleep|burned|confused|paralyzed|poisoned)/, /^own:status$/],
