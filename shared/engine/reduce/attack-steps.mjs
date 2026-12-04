@@ -562,6 +562,15 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
           allowedIds: [],
         };
       }
+      if (cost.exactly && !clause.counterSwap) {
+        return {
+          prompt: `${attack.name}: put ${cost.exactly} damage counters on this Pokémon${bonus > 0 ? ` for ${bonus} more damage` : ' for its added effect'}?`,
+          options: YES_NO_OPTIONS(bonus > 0 ? bonusLabel : 'Added effect'),
+          min: 1,
+          max: 1,
+          allowedIds: [],
+        };
+      }
       if (cost.exactly) {
         const { paid, unpaid } = clause.counterSwap;
         return {
@@ -828,6 +837,11 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       attacker.damage = (attacker.damage || 0) + k * 10;
       events.push({ type: 'damageCountersPlaced', instanceId: attacker.instanceId, count: k, playerId });
       events.push({ type: 'damageUpdated', instanceId: attacker.instanceId, damage: attacker.damage });
+      if (cost.then) {
+        const steps = parseAttackSteps(cost.then).after;
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        if (steps.length > 0) runAttackSteps(draft, { steps, attackerId: attacker.instanceId, playerId, oppId, activeRng, events });
+      }
       return { paid: true, count: k };
     }
     default:

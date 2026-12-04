@@ -642,6 +642,17 @@ function withIfYouDoHalves(lower, parsed) {
     ];
   }
 
+  // Mega Heatran ex Burning Bargain (customhb-1190): "you may put a card from your hand into the
+  // Lost Zone. If you do, …" — any hand card pays, and the effect after it only runs if one was put.
+  const lostAnyCard = lower.match(/you may put (a|an|\d+) cards? from your hand (?:in|into) the lost zone\. if you do/);
+  if (lostAnyCard && !lostCost) {
+    const count = /^\d+$/.test(lostAnyCard[1]) ? Number(lostAnyCard[1]) : 1;
+    steps = [
+      { type: 'lostZoneCost', count, cost: true, guidance: 'Put a card from your hand in the Lost Zone (cost).' },
+      ...steps,
+    ];
+  }
+
   // Tyrunt In Fighting (customcheck-012): the Benched Pokémon is the cost, so it runs before the draw.
   if (/you may discard (?:a|1) benched pok[eé]mon and all cards attached to it in order to/.test(lower)) {
     steps = [

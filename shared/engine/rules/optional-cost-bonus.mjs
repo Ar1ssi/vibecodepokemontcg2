@@ -68,6 +68,8 @@ const COSTS = [
   // Mega Excadrill ex Triple Drill (customhb-435, set.json record): "discard the top 3 cards of your deck".
   [/^discard the top (?:(\d+) cards|card) of your deck$/, (m) => ({ kind: 'mill', count: m[1] ? Number(m[1]) : 1 })],
   [/^put up to (\d+) damage counters on this pokémon$/, (m) => ({ kind: 'selfCounters', upTo: Number(m[1]) })],
+  // Mega Manectric ex Riotous Blasting (customhb-777): "You may put 10 damage counters on this Pokémon."
+  [/^put (\d+) damage counters on this pokémon$/, (m) => ({ kind: 'selfCounters', exactly: Number(m[1]) })],
 ];
 
 const costOf = (wording) => {
@@ -111,6 +113,13 @@ const SWAP_UNPAID = /^otherwise, put (\d+) damage counters on your opponent's po
 // 5 damage counters on this Pokémon. If you do, this attack does 30 damage to each of your
 // opponent's Benched Pokémon." The reducer applies the spread only when the cost was paid.
 const BENCH_IF_PAID = /^if you do, this attack does (\d+) damage to each of your opponent's benched pokémon\.$/;
+
+// Mega Manectric ex Flash Ray (customhb-777, set.json record): "You may put 5 damage counters on this
+// Pokémon. If you do, your opponent's Active Pokémon is now Paralyzed and can't be moved out of the
+// Active Spot." The status is a paid-gated branch (attack-status.mjs); the lock is the cost's `then`.
+const LOCK_IF_PAID =
+  /^if you do, (?:your opponent's active pokémon is now [^.]+? and |your opponent's active pokémon )can't be moved out of the active spot\.$/;
+const LOCK_THEN = "your opponent's active pokémon can't be moved out of the active spot";
 
 // Tsareena V / Aegislash ex Royal Command: "You may discard any number of your Benched Pokémon.
 // This attack does 40 more damage for each Benched Pokémon you discarded in this way." M
@@ -175,6 +184,16 @@ export function optionalCostBonusClause(attackText, selfName = '') {
         extraCondition: null,
         perEach: false,
         benchSpread: { amount: Number(benchIfPaid[1]) },
+        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
+      };
+    }
+    const lockIfPaid = swapCost && LOCK_IF_PAID.test(sentences[i + 1]);
+    if (lockIfPaid) {
+      return {
+        cost: { kind: 'selfCounters', exactly: Number(swapCost[1]), then: LOCK_THEN },
+        bonus: 0,
+        extraCondition: null,
+        perEach: false,
         consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
       };
     }
