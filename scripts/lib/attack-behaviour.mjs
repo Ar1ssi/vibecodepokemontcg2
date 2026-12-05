@@ -72,7 +72,8 @@ const MECH = [
     'search-to-bench',
     // "if Mew ex is on your Bench" (Holon Phantoms 100) is a position condition, not a placement;
     // "for each Stage 2 Pokémon on your Bench" (Mamoswine ex) counts the Bench.
-    /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis |\bfor each [^.]*)(on|onto|to) your bench(?!ed))/,
+    // "Discard as many {F} Pokémon on your Bench as you like" (Golem ex Dynamic Roll) removes from the Bench.
+    /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis |\bfor each [^.]*|\bdiscard (?:as many|any number of|all) [^.]*)(on|onto|to) your bench(?!ed))/,
     /^own:(deck|discard)->bench$/,
   ],
   // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
@@ -97,7 +98,7 @@ const MECH = [
   ['heal', /heal \d+ damage/, /^own:heal$/],
   [
     'status-opp',
-    /(opponent's active pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
+    /(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
     /^opp:status$/,
   ],
   ['status-self', /this pokémon is now (asleep|burned|confused|paralyzed|poisoned)/, /^own:status$/],
@@ -113,7 +114,8 @@ const MECH = [
   ],
   [
     'move-energy',
-    /\bmove (an|a|\d+|all|up to \d+) [^.]*energy[^.]*(from|to)/,
+    // "Move 2 Energy attached to this Pokémon into the Lost Zone" (Bulky Bump) is a Lost Zone move.
+    /\bmove (an|a|\d+|all|up to \d+) (?![^.]*\binto the lost zone)[^.]*energy[^.]*(from|to)/,
     /attached-move|own:(bench|active)->attached|own:attached->attached/,
   ],
   // customhb Krookodile Super Chomp: "discard 1 of those Special Energy from it" is the opponent's
@@ -151,7 +153,7 @@ const MECH = [
   // Dusk Mane / Dawn Wings Necrozma-GX (customhb): both decks, so the opponent's must move too.
   ['mill-both', /discard the top \d+ cards? of both yours and your opponent's deck/, /^opp:deck->discard$/],
   ['lost-zone-both', /put the top \d+ cards? of both yours and your opponent's deck (in|into) the lost zone/, /^opp:deck->lostZone$/],
-  ['lost-zone', /(put|send)[^.]*(in|into) the lost zone/, /->lostZone$/],
+  ['lost-zone', /(put|send|move)[^.]*(in|into) the lost zone/, /->lostZone$/],
   // Alolan Ninetales-GX Moonblast (customhb): the marker lands on the Defending Pokémon.
   ['outgoing-reduce', /(your opponent's active pokémon|the defending pokémon)(?:'s attacks)? (?:does|do) \d+ less damage/, /^opp:lock$/],
   // Dialga-GX Roar of Time (customhb): a play lock on the opponent's evolutions.
@@ -162,10 +164,11 @@ const MECH = [
   ['lock-opp-play', /(your opponent|they) can't (play|draw) any/, /^opp:play-lock$/],
   [
     'lock-opp-pokemon',
-    /(defending pokémon|your opponent's active pokémon) can't (attack|retreat|use)/,
+    // "can no longer retreat" (Gengar VMAX Fear and Panic) is the same lock as "can't retreat".
+    /(defending pokémon|your opponent's active pokémon) (?:can't|can no longer) (attack|retreat|use)/,
     /^opp:(lock|play-lock)$/,
   ],
-  ['lock-self', /this pokémon can't (attack|retreat|use)/, /^own:lock$/],
+  ['lock-self', /this pokémon (?:can't|can no longer) (attack|retreat|use)/, /^own:lock$/],
 ];
 
 // Damage-parser notes that mean a printed count or condition was not understood (the engine
@@ -270,6 +273,29 @@ export function attackBoardFor(text) {
       )
     );
   }
+  // "If your opponent's Active Pokémon is an Evolved Pokémon, devolve it …" (customhb Dialga
+  // Timewinder): the stock Defending Pokémon is a Basic, so the devolve never finds a target.
+  if (/devolve it\b/i.test(t) && /opponent[’']s active pok[ée]mon is an evolved pok[ée]mon/i.test(t)) {
+    steps.push((state) => {
+      const zone = state.players.p2.zones.active;
+      const defender = zone.find((c) => !c.attachedTo);
+      zone.push(
+        createCard({
+          instanceId: 99120,
+          name: 'Probe Defender Evolution',
+          supertype: 'Pokémon',
+          type: 'Pokémon',
+          stage: 'Stage 1',
+          subtypes: ['Stage 1'],
+          types: ['Colorless'],
+          hp: 90,
+          evolvesFrom: defender.name,
+          attachedTo: defender.instanceId,
+          ownerId: 'p2',
+        })
+      );
+    });
+  }
   // "If this Pokémon has at least 1 extra {D} Energy attached" (customhb Greninja V Poison Tipped
   // Shurikens): the cost pool pays the attack exactly, so the condition needs spare Energy.
   const extra = /at least (\d+) extra (?:\{([a-z])\} )?energy attached/i.exec(t);
@@ -310,6 +336,23 @@ export function attackBoardFor(text) {
           type: 'Energy',
           attachedTo: defender.instanceId,
           ownerId: 'p2',
+        })
+      );
+    });
+  }
+  // "If your opponent's Active Pokémon is an Evolved Pokémon, devolve it …" (Dialga Timewinder)
+  // shows nothing on a Basic Active: stack a Stage 1 on it.
+  if (/your opponent[’']s active pok[ée]mon is an evolved pok[ée]mon, devolve/i.test(t)) {
+    steps.push((state) => {
+      const root = state.players.p2.zones.active.find((c) => !c.attachedTo);
+      if (!root) return;
+      state.players.p2.zones.active.push(
+        mon('Probe Opponent Evolution', {
+          instanceId: 99004,
+          stage: 'Stage 1',
+          subtypes: ['Stage 1'],
+          evolvesFrom: root.name,
+          attachedTo: root.instanceId,
         })
       );
     });

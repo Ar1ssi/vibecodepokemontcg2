@@ -1346,7 +1346,7 @@ export function abilityPrizeModify(victim, ctx = {}) {
     if (!takeClause) continue;
     if (/when your opponent's active pok[eé]mon is knocked out/.test(t)) continue;
     // An attacker-side "take N more" (Greedy Eater) pays its holder's owner, never the
-    // player Knocking Out the holder's side: abilityAttackerKoPrizeBonus reads it.
+    // player Knocking Out the holder's side: abilityPrizeOnOwnKo reads it.
     const { delta, side } = parsePrizeModify(holder);
     if (!delta || side === 'attacker') continue;
 
@@ -1362,24 +1362,6 @@ export function abilityPrizeModify(victim, ctx = {}) {
     total += delta;
   }
   return total;
-}
-
-// Hydreigon ex Greedy Eater (customhb-255): "If your opponent's Basic Pokémon is Knocked Out by
-// damage from an attack used by this Pokémon, take 1 more Prize card." Also Overflow ("…by an
-// attack of this Pokémon") and Space Virus ("…of Rayquaza & Deoxys LEGEND", the holder itself).
-const ATTACKER_KO_PRIZE =
-  /if your opponent['’]s (basic )?pok[eé]mon is knocked out by damage from an attack (?:used by|of) [^,.]+, take (\d+) more prize cards?/;
-
-/**
- * Extra Prizes the attacking Pokémon's own Ability earns for a Knock Out. The caller establishes
- * that `holder` used the attack whose damage Knocked Out `victim`, an opponent's Pokémon.
- */
-export function abilityAttackerKoPrizeBonus(holder, victim, ctx = {}) {
-  if (!holder || !victim) return 0;
-  const m = ATTACKER_KO_PRIZE.exec(cardAbilityText(holder) || '');
-  if (!m || isAbilitySuppressed(holder, ctx)) return 0;
-  if (m[1] && !isBasicPokemon(victim)) return 0;
-  return Number(m[2]);
 }
 
 // --- retreat cost --------------------------------------------------------
@@ -1564,7 +1546,9 @@ export function abilityIgnoresDefenderEffects(attacker) {
   if (!t) return false;
   return (
     /isn't affected by any effects on your opponent's active pok[eé]mon/.test(t) ||
-    /ignore (?:any )?effects on the defending pok[eé]mon/.test(t) ||
+    /ignore (?:any |all )?effects on the defending pok[eé]mon/.test(t) ||
+    // Homebrew Lycanroc ex No Guard: "This Pokémon's attacks ignore all effects on your opponent's Active Pokémon."
+    /attacks ignore (?:any |all )?effects on your opponent's active pok[eé]mon/.test(t) ||
     /ignore (?:any )?effects of (?:the )?defending pok[eé]mon/.test(t) ||
     BYPASS_IMMUNITY_AND_REDUCTION.test(t)
   );
@@ -2787,6 +2771,26 @@ export function abilityLostZoneKnockouts(card, ctx = {}) {
   return Boolean(
     liveText(card, ctx, /if your opponent's pok[eé]mon is knocked out by damage from this pok[eé]mon's attacks, put that pok[eé]mon and all cards attached to it in the lost zone instead of the discard pile/)
   );
+}
+
+/**
+ * Hydreigon ex Greedy Eater (WHT 067 / customhb-255): "If your opponent's Basic Pokémon is Knocked Out
+ * by [damage from an attack used by] this Pokémon, take 1 more Prize card." Also Overflow ("…of this
+ * Pokémon") and Space Virus ("…of Rayquaza & Deoxys LEGEND", the holder itself). The attacker's own
+ * Ability; `{ count, ruleBox?, byDamage }` (ruleBox 'basic' when the victim must be Basic), or null.
+ */
+export function abilityPrizeOnOwnKo(card, ctx = {}) {
+  const match = liveText(
+    card,
+    ctx,
+    /if (?:1 of )?your opponent[’']s (basic )?pok[eé]mon is knocked out by (damage from an attack (?:used by|of) (?:this pok[eé]mon|rayquaza & deoxys legend)|damage from this pok[eé]mon[’']s attacks|this pok[eé]mon), take (an?|\d+) more prize cards?/
+  );
+  if (!match) return null;
+  return {
+    count: Number(match[3]) || 1,
+    ...(match[1] ? { ruleBox: 'basic' } : {}),
+    byDamage: match[2] !== 'this pokémon' && match[2] !== 'this pokemon',
+  };
 }
 
 /**

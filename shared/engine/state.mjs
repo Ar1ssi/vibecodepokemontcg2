@@ -50,6 +50,8 @@ export function discardCardToPlayerZone(player, card) {
   }
   // A Pokémon attached as a Tool (Unown Q, Shedinja) is a plain Pokémon card again in the discard.
   delete card?.asTool;
+  // Only a Knock Out marks a Pokémon "Knocked Out" (Max Revive); any other discard clears an old mark.
+  delete card?.knockedOut;
   const zoneKey = isPrismStarCard(card) ? 'lostZone' : 'discard';
   if (!Array.isArray(player.zones[zoneKey])) player.zones[zoneKey] = [];
   player.zones[zoneKey].push(card);

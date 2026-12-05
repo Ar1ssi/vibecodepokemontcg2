@@ -159,6 +159,11 @@ const TEMPLATES = [
     /^choose 1 of this pokemon's attacks from its previous evolutions and use it as this attack\.$/,
     () => ({ source: 'ownEvolutionStack' }),
   ],
+  // Mew Lost Link (customhb-1177, from sm3.5-40): the attacks of the Pokémon in your own Lost Zone.
+  [
+    /^choose 1 of your pokemon's attacks from the lost zone and use it as this attack.$/,
+    () => ({ source: 'ownLostZone' }),
+  ],
   // Slowking Seek Inspiration: discard the deck top, then copy from it if it has no Rule Box.
   [
     /^discard the top card of your deck, and if that card is a pokemon that doesn't have a rule box, choose 1 of its attacks and use it as this attack\.$/,
@@ -393,7 +398,13 @@ export function parseAttackBorrowAbility(text) {
   const phrase = t.match(/can use (?:the attacks of|any attack from) (.+?)(?: as its own)?\s*\./)?.[1]?.trim();
   if (!phrase) return null;
   let scopes;
-  if (/lost zone/.test(phrase)) scopes = ['ownLostZone', 'oppLostZone'];
+  if (/lost zone/.test(phrase)) {
+    // Mew Lost Link (customhb): "any of your Pokémon in the Lost Zone" is the player's own pile; the
+    // printed "(both yours and your opponent's)" and an unqualified "any Pokémon" take both.
+    const ownOnly = /\byour pokemon\b/.test(phrase) && !/both yours/.test(raw);
+    const oppOnly = /\byour opponent's pokemon\b/.test(phrase) && !/both yours/.test(raw);
+    scopes = ownOnly ? ['ownLostZone'] : oppOnly ? ['oppLostZone'] : ['ownLostZone', 'oppLostZone'];
+  }
   else if (/opponent's active|^that pokemon/.test(phrase)) scopes = ['oppActive'];
   // Gyarados Dragon DNA: "its Basic Pokémon" is the Basic under this Pokémon.
   else if (phrase === 'its basic pokemon') scopes = ['selfBasic'];

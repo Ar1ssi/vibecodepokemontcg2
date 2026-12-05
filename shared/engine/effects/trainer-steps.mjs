@@ -2921,13 +2921,18 @@ function reviveFromDiscard(ctx) {
   const side = step.side === 'opponent' ? opponent : player;
   if (!side) return skip(ctx, 'no_opponent');
   if (benchRootsOf(side).length >= benchLimitIn(ctx, side)) return skip(ctx, 'bench_full');
+  // Max Revive (customcheck-001): any Pokémon that was Knocked Out, of any stage.
   const basics = (side.zones.discard || []).filter(
-    (c) => isPokemon(c) && stageOf(c) === 'Basic' && !pokemonBarredFromPlay(ctx.draft, side.playerId, c)
+    (c) =>
+      isPokemon(c) &&
+      (step.knockedOut ? c.knockedOut : stageOf(c) === 'Basic') &&
+      !pokemonBarredFromPlay(ctx.draft, side.playerId, c)
   );
   if (ctx.selection) {
     const card = basics.find((c) => c.instanceId === ctx.selection[0]);
     if (!card) return skip(ctx, 'target_not_found');
     removeFromZones(side, card);
+    delete card.knockedOut;
     side.zones.bench.push(card);
     ctx.events.push({
       type: 'cardMoved',
@@ -2940,7 +2945,7 @@ function reviveFromDiscard(ctx) {
   }
   if (basics.length === 0) return skip(ctx, 'empty_discard');
   return ctx.ask({
-    prompt: `${sourceName(ctx, 'Trainer')}: Choose a Basic Pokémon from ${
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose ${step.knockedOut ? 'a Knocked Out' : 'a Basic'} Pokémon from ${
       side === player ? 'your' : "your opponent's"
     } discard pile to put onto the Bench`,
     options: basics,
@@ -3284,6 +3289,36 @@ function lostZoneCost(ctx) {
     options: hand,
     min: count,
     max: count,
+  });
+}
+
+// Mars' Bargain (customhb-1176): up to N hand cards go to the Lost Zone; for each, the top card of
+// the opponent's deck follows. Choosing none is legal (the effect then does nothing).
+function lostZoneHandPerOpponentTop(ctx) {
+  const { player, opponent, step } = ctx;
+  const hand = player.zones.hand || [];
+  const max = Math.min(step.count || 1, hand.length);
+
+  if (ctx.selection) {
+    const picked = pickById(hand, ctx.selection).slice(0, max);
+    for (const card of picked) {
+      removeFromZones(player, card);
+      pushToLostZone(player, card);
+      ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to: 'lostZone', playerId: player.playerId });
+    }
+    if (!opponent) return null;
+    for (const card of opponent.zones.deck.splice(0, picked.length)) {
+      pushToLostZone(opponent, card);
+      ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'lostZone', playerId: opponent.playerId });
+    }
+    return null;
+  }
+  if (max === 0) return skip(ctx, 'empty_hand');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose up to ${max} card${max > 1 ? 's' : ''} from your hand to put in the Lost Zone`,
+    options: hand,
+    min: 0,
+    max,
   });
 }
 
@@ -6350,6 +6385,7 @@ function playableFromHand(ctx, card) {
     ownAttachedEnergyCount: inPlay.filter((c) => isAttached(c) && isEnergy(c)).length,
     handEnergyCount: (player.zones.hand || []).filter(isEnergy).length,
     handPokemonCount: (player.zones.hand || []).filter(isPokemon).length,
+    discardKnockedOutCount: (player.zones.discard || []).filter((c) => isPokemon(c) && c.knockedOut).length,
     evolutionCardsLocked: abilityEvolutionCardLock(sideContextFor(ctx.draft, player.playerId)),
   });
 }
@@ -6733,6 +6769,7 @@ export const EXTRA_STEP_HANDLERS = {
   opponentActiveEnergyToDeck,
   discardOwnBenchPokemon,
   lostZoneCost,
+  lostZoneHandPerOpponentTop,
   opponentChoosesFromTop,
   lookAtOpponentHand,
   opponentHandShuffleDeck,

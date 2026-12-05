@@ -28,6 +28,7 @@
 import { normalizeAttackText } from './attack-steps.mjs';
 import { classifyAttackEffect } from './attack-effects.mjs';
 import { parseConditionClause } from './attack-conditions.mjs';
+import { optionalCostBonusClause } from './optional-cost-bonus.mjs';
 
 const STATUS_WORDS = {
   asleep: 'Asleep',
@@ -81,7 +82,9 @@ function sentenceGate(sentence) {
   return null;
 }
 
-const SUBJECT = `(?:this pokémon|your opponent's active pokémon)`;
+// Kyogre ex Water Pulse (customhb-546, set.json record) prints "your opponent's Pokémon is now
+// Confused": the Defending Pokémon, like the Active wording.
+const SUBJECT = `(?:this pokémon|your opponent's active pokémon|your opponent's pokémon)`;
 // One or more status nouns joined by "and" / "or" / commas ("Burned, Paralyzed, and Poisoned").
 const STATUS_LIST = `(?:'?(?:${STATUS_RE})'?)(?:\\s*(?:,\\s*(?:and|or)?\\s*|and\\s+|or\\s+)'?(?:${STATUS_RE})'?)*`;
 const BOTH_RE = new RegExp(`both (${SUBJECT}) and (${SUBJECT}) (?:is|are) (?:now|also) (${STATUS_LIST})`);
@@ -161,6 +164,9 @@ function conditionBranch(sentence) {
 export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
   const normalized = normalizeAttackText(text, selfName);
   if (!normalized) return [];
+  // An "If you do" the reducer offers and settles (Flash Ray's self-counters cost) is gated on the
+  // payment, unlike the always-paid "you may" steps below.
+  const paidGated = new Set(optionalCostBonusClause(text, selfName)?.consumed || []);
   const branches = [];
   let sawConditional = false;
   let previousWasOptionalCost = false;
@@ -171,7 +177,7 @@ export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
     // Magcargo Lava Plume: "You may discard the top card of your deck. If you do, the
     // Defending Pokémon is now Burned." — the engine always pays optional "you may" costs
     // (attack-steps.mjs's `optional` executors), so "if you do" after one is unconditional.
-    const doChain = previousWasOptionalCost && /^if you do,\s*/.test(sentence);
+    const doChain = previousWasOptionalCost && /^if you do,\s*/.test(sentence) && !paidGated.has(sentence);
     previousWasOptionalCost = /^you may\b/.test(sentence);
     if (doChain) {
       const body = sentence.replace(/^if you do,\s*/, '');

@@ -8,7 +8,7 @@
  */
 
 const BAR_RE =
-  /\bcan(?:['’]t|not) be (?:put|returned|shuffled|moved) into (?:your )?(hand|deck)(?: or (?:into )?(?:your )?(hand|deck))? from the discard pile/;
+  /\bcan(?:['’]t|not) be (?:put|returned|shuffled|moved) into (?:your )?(hand|deck)(?: or (?:into )?(?:your )?(hand|deck))? from (?:the|your) discard pile/;
 
 const cardTextOf = (card) => String(card?.text || card?.effect || card?.cardText || '').toLowerCase();
 

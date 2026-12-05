@@ -19,7 +19,7 @@ import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.m
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
   abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
-  abilityKoDeniesPrizes, abilityAttackerKoPrizeBonus,
+  abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
@@ -398,6 +398,7 @@ export function handleKnockout(
     {
       stadium: draft.stadium,
       skipSpecialEnergy: legacyUsed || !koByOpponentAttack,
+      koByOpponentAttack,
       holder: inPlayView(draft, victim),
       flags: {
         prizesRemaining: (victimPlayer?.zones?.prizes || []).length,
@@ -458,19 +459,20 @@ export function handleKnockout(
     }
   }
 
+  // Hydreigon ex Greedy Eater: the attacker's own Ability pays more Prize cards for a Knock Out its
+  // attack caused (any victim, Benched included), so it reads the attacker's Active, not the victim.
+  if (attackerActive && byAttack && draft.turn?.player === attackerPlayerId) {
+    const greedy = abilityPrizeOnOwnKo(inPlayView(draft, attackerActive), abilitySideContext(draft, attackerPlayerId));
+    const ruleBox = greedy?.ruleBox ? { ruleBox: greedy.ruleBox } : null;
+    if (greedy && (byDamage || !greedy.byDamage) && prizeFilterMatches(ruleBox, prizeRuleBoxes(victimView))) {
+      prizeCount += greedy.count;
+    }
+  }
+
   // Briar (Prismatic Evolutions 100, pkmncards): the opponent's Active, not only an ex, Knocked Out by
   // damage from an attack used by the player's Tera Pokémon.
   if (attacker?.flags?.briarActive && koByOpponentAttack && wasActive && attackerActive && isTeraCard(attackerActive)) {
     prizeCount += 1;
-  }
-
-  // Greedy Eater: the attacking Pokémon's own Ability, for a Knock Out its attack's damage caused.
-  if (koByOpponentAttack && attackerActive) {
-    prizeCount += abilityAttackerKoPrizeBonus(
-      inPlayView(draft, attackerActive),
-      victimView,
-      abilitySideContext(draft, attackerPlayerId)
-    );
   }
 
   // Ribombee Plentiful Pollen: a `prizeBonus` marker on the victim pays its printed count
@@ -623,6 +625,7 @@ export function handleKnockout(
         } else {
           // Prism Star cards go to the Lost Zone instead of discard (App. 17).
           discardCardToPlayerZone(victimPlayer, c);
+          if (c.instanceId === victim.instanceId) c.knockedOut = true;
         }
       }
     }

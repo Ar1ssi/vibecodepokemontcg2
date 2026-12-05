@@ -22,7 +22,7 @@ import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { resolveAbilitySteps } from '../effects/ability.mjs';
 import { isExecutableStepType } from '../effects/executor.mjs';
 import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng, abilitySideContext } from './shared.mjs';
-import { isAttached, isRoot, rootsIn, shownName } from '../pokemon-in-play.mjs';
+import { evolvedView, isAttached, isRoot, rootsIn, shownName } from '../pokemon-in-play.mjs';
 import { attackViewFor } from './attack.mjs';
 import { resolveDamageCounterKnockouts } from './knockout.mjs';
 import { applyAttackTargets } from './attack-damage.mjs';
@@ -434,6 +434,19 @@ export function moveAttachedEnergyToHand(draft, { playerId, attacker, energyType
   return false;
 }
 
+// The Benched Pokémon a "discard … Benched Pokémon" cost may take: an evolved stack is read at its
+// top card, and `cost.pokemonType` ("Discard as many {F} Pokémon on your Bench") narrows by type.
+function discardableBench(player, cost) {
+  const bench = player?.zones?.bench || [];
+  const wanted = cost.pokemonType ? String(cost.pokemonType).toLowerCase() : null;
+  const isType = (root) =>
+    (evolvedView(bench, root).types || []).some((type) => {
+      const t = String(type).toLowerCase();
+      return (t === 'dark' ? 'darkness' : t) === wanted;
+    });
+  return bench.filter((c) => isRoot(c) && isPokemon(c) && (!wanted || isType(c)));
+}
+
 const YES_NO_OPTIONS = (bonusLabel) => [
   // Numeric sentinels: the choice validator only accepts integer instanceIds.
   { instanceId: 1, name: `Yes — ${bonusLabel}`, type: 'option' },
@@ -534,10 +547,10 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       };
     }
     case 'discardBench': {
-      const bench = (draft.players[playerId]?.zones?.bench || []).filter((c) => isRoot(c) && isPokemon(c));
+      const bench = discardableBench(draft.players[playerId], cost);
       if (bench.length === 0) return null;
       return {
-        prompt: `${attack.name}: choose Benched Pokémon to discard (${bonus} more damage each, pick none to decline).`,
+        prompt: `${attack.name}: choose ${cost.pokemonType ? `Benched ${cost.pokemonType} ` : 'Benched '}Pokémon to discard (${bonus} ${cost.millOpponent ? 'damage' : 'more damage'} each, pick none to decline).`,
         options: bench.map((c) => ({ instanceId: c.instanceId, name: shownName(draft, c), type: 'card' })),
         min: 0,
         max: bench.length,
@@ -558,6 +571,15 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
         return {
           prompt: `${attack.name}: put ${cost.exactly} damage counters on this Pokémon to do ${amount} damage to each of your opponent's Benched Pokémon?`,
           options: YES_NO_OPTIONS(`${amount} to each Benched Pokémon, ${cost.exactly} counters on this Pokémon`),
+          min: 1,
+          max: 1,
+          allowedIds: [],
+        };
+      }
+      if (cost.exactly && !clause.counterSwap) {
+        return {
+          prompt: `${attack.name}: put ${cost.exactly} damage counters on this Pokémon${bonus > 0 ? ` for ${bonus} more damage` : ' for its added effect'}?`,
+          options: YES_NO_OPTIONS(bonus > 0 ? bonusLabel : 'Added effect'),
           min: 1,
           max: 1,
           allowedIds: [],
@@ -735,9 +757,10 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
     case 'discardBench': {
       const player = draft.players[playerId];
       const bench = player?.zones?.bench || [];
+      const allowed = discardableBench(player, cost);
       let n = 0;
       for (const id of [...new Set(picked)]) {
-        const root = bench.find((c) => c.instanceId === id && isRoot(c));
+        const root = allowed.find((c) => c.instanceId === id);
         if (!root) continue;
         const cards = [root, ...bench.filter((c) => c.attachedTo === id)];
         for (const card of cards) {
@@ -754,6 +777,17 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
           cards: cards.map((c) => ({ instanceId: c.instanceId, name: c.name })),
         });
         n++;
+      }
+      if (n > 0 && cost.millOpponent) {
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        runAttackSteps(draft, {
+          steps: [{ type: 'atkMill', side: 'opponent', count: n }],
+          attackerId: attacker?.instanceId,
+          playerId,
+          oppId,
+          activeRng,
+          events,
+        });
       }
       return { paid: n > 0, count: n };
     }
@@ -829,6 +863,11 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       attacker.damage = (attacker.damage || 0) + k * 10;
       events.push({ type: 'damageCountersPlaced', instanceId: attacker.instanceId, count: k, playerId });
       events.push({ type: 'damageUpdated', instanceId: attacker.instanceId, damage: attacker.damage });
+      if (cost.then) {
+        const steps = parseAttackSteps(cost.then).after;
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        if (steps.length > 0) runAttackSteps(draft, { steps, attackerId: attacker.instanceId, playerId, oppId, activeRng, events });
+      }
       return { paid: true, count: k };
     }
     default:
@@ -965,7 +1004,9 @@ export function planAttackSteps(attack, attacker, { coin, headsCount, flips = []
   };
 }
 
-const AFTER_YOU_ATTACK = /^after (you attack|this pokémon attacks), (.+)$/;
+// customhb Hisuian Arcanine V Rock Head: "If this Pokémon attacks, during your opponent's next turn, …"
+// is the same trigger as "After this Pokémon attacks, …".
+const AFTER_YOU_ATTACK = /^(?:after (you attack|this pokémon attacks)|if (this pokémon) attacks), (.+)$/;
 
 /**
  * The executable steps of an "After you attack, …" / "After this Pokémon attacks, …" Ability text,
@@ -974,12 +1015,12 @@ const AFTER_YOU_ATTACK = /^after (you attack|this pokémon attacks), (.+)$/;
 export function afterYouAttackStepsOf(text, selfName = '') {
   const m = AFTER_YOU_ATTACK.exec(String(text || '').toLowerCase().replace(/[‘’]/g, "'").trim());
   if (!m) return { steps: [], ownOnly: false };
-  const clause = m[2];
+  const clause = m[3];
   const steps = [
     ...resolveAbilitySteps(clause, { selfName }).steps.filter((step) => isExecutableStepType(step.type)),
     ...parseAttackSteps(clause, { selfName }).after,
   ];
-  return { steps, ownOnly: m[1] === 'this pokémon attacks' };
+  return { steps, ownOnly: m[1] === 'this pokémon attacks' || Boolean(m[2]) };
 }
 
 /**

@@ -114,7 +114,7 @@ const OPPONENT_ANY_ENERGY_DISCARD = /when you play [^.]*from your hand (?:on)?to
 
 // Mist Concealment (HB 242): the evolve play shields the holder from the opponent's next turn.
 const DECK_BOTTOM_ATTACH =
-  /look at the bottom card of your deck\. if it(?:'|’)?s an? (basic )?(?:\{([a-z])\} )?energy(?: card)?, attach it to (?:1|one) of your pok[eé]mon\. otherwise, discard (?:that|the|this) card/;
+  /look at the bottom card of your deck\. if it(?:'|’)?s an? (basic )?(?:\{([a-z])\} )?energy(?: card)?, attach it to (?:1|one) of your pok[eé]mon\.(?! otherwise, put)( otherwise, discard (?:that|the|this) card)?/;
 const MIST_CONCEALMENT = /when you play this pok[eé]mon from your hand to evolve 1 of your pok[eé]mon, you may prevent all effects of attacks, including damage, done to this pok[eé]mon by your opponent[’']s pok[eé]mon during your opponent[’']s next turn/;
 
 // Bench ↔ Active swap wording ("switch … Benched … with your Active …").
@@ -644,6 +644,17 @@ function withIfYouDoHalves(lower, parsed) {
     ];
   }
 
+  // Mega Heatran ex Burning Bargain (customhb-1190): "you may put a card from your hand into the
+  // Lost Zone. If you do, …" — any hand card pays, and the effect after it only runs if one was put.
+  const lostAnyCard = lower.match(/you may put (a|an|\d+) cards? from your hand (?:in|into) the lost zone\. if you do/);
+  if (lostAnyCard && !lostCost) {
+    const count = /^\d+$/.test(lostAnyCard[1]) ? Number(lostAnyCard[1]) : 1;
+    steps = [
+      { type: 'lostZoneCost', count, cost: true, guidance: 'Put a card from your hand in the Lost Zone (cost).' },
+      ...steps,
+    ];
+  }
+
   // Tyrunt In Fighting (customcheck-012): the Benched Pokémon is the cost, so it runs before the draw.
   if (/you may discard (?:a|1) benched pok[eé]mon and all cards attached to it in order to/.test(lower)) {
     steps = [
@@ -976,11 +987,15 @@ export function parseAbility(text = '') {
     // player pick ANY of their Pokémon, unlike a self/Active-only heal. Flag it so the
     // interactive executor opens a target picker instead of healing the ability's owner.
     // Miltank Milk Drink (customhb): "heal 10 damage from each of your Pokémon" heals every one.
-    const target = /from 1 of your pok[eé]mon/.test(lower)
-      ? '1 of your Pokémon'
-      : /heal \d+ damage from each of your pok[eé]mon/.test(lower)
-        ? 'each of your Pokémon'
-        : null;
+    // customhb Garganacl Salt Cure: "heal 50 damage from one of your {F} Pokémon" names the type the pick is limited to.
+    const typedTarget = /from (?:1|one) of your (\{[a-z]\}) pok[eé]mon/.exec(lower);
+    const target = typedTarget
+      ? `1 of your ${typedTarget[1]} Pokémon`
+      : /from (?:1|one) of your pok[eé]mon/.test(lower)
+        ? '1 of your Pokémon'
+        : /heal \d+ damage from each of your pok[eé]mon/.test(lower)
+          ? 'each of your Pokémon'
+          : null;
     steps.push({
       type: 'healAbility',
       amount: amount ? Number(amount) : null,
@@ -1001,15 +1016,18 @@ export function parseAbility(text = '') {
   // basic Energy card, attach it to 1 of your Pokémon." is ONE mill-then-maybe-attach step; the
   // generic attach branch below would drop the mill (and a source-less attach does not execute).
   // Excadrill Excavation (customhb-1194): "look at the bottom card of your deck. If it's a {F}
-  // Energy, attach it to one of your Pokémon. Otherwise, discard that card."
+  // Energy, attach it to one of your Pokémon. Otherwise, discard that card." Without the last
+  // sentence the card stays on the bottom; the "put that card in your hand" print is a template.
   const bottomAttach = DECK_BOTTOM_ATTACH.exec(lower);
   if (bottomAttach) {
     steps.push({
       type: 'atkDeckBottomAttachIfEnergy',
       ...(bottomAttach[1] ? { basic: true } : {}),
       ...(bottomAttach[2] ? { energyType: bottomAttach[2].toUpperCase() } : {}),
-      guidance:
-        "Once during your turn: look at the bottom card of your deck; attach it if it's the printed Energy, otherwise discard it.",
+      ...(bottomAttach[3] ? { discardOtherwise: true } : {}),
+      guidance: `Once during your turn: look at the bottom card of your deck; attach it if it's the printed Energy${
+        bottomAttach[3] ? ', otherwise discard it' : ''
+      }.`,
     });
   } else if (
     /discard the top card of your deck/.test(lower) &&
@@ -1404,7 +1422,9 @@ export function parseAbility(text = '') {
     !evolvesSelf &&
     lower.includes('evolve') &&
     (lower.includes('this pokémon') || lower.includes('onto this pokémon')) &&
-    !/from (?:your|his or her|their) hand to evolve/.test(lower)
+    !/from (?:your|his or her|their) hand to evolve/.test(lower) &&
+    // Zygarde Multicell: "This Pokémon and all cards that evolve from it can have 2 Pokémon Tools …"
+    !/cards? that evolve from (?:it|this pokémon)/.test(lower)
   ) {
     steps.push({
       type: 'evolveAbility',

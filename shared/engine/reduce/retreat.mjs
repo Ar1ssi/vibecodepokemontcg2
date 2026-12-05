@@ -48,7 +48,14 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
   const benchViews = (player?.zones?.bench || []).map((b) =>
     inPlayView(state, b)
   );
-  if (isActive && teamNoRetreatCostForActive(inPlayView(state, card), benchViews, activeZone)) return 0;
+  if (
+    isActive &&
+    teamNoRetreatCostForActive(inPlayView(state, card), benchViews, activeZone, {
+      lostZoneCount: (player?.zones?.lostZone || []).length,
+    })
+  ) {
+    return 0;
+  }
   // Magnetic Metal / Hiding Darkness / Holon WP Energy (audit SE6): "has no Retreat Cost".
   if (hasSpecialEnergyFreeRetreat(inPlayView(state, card), activeZone, state.stadium)) return 0;
   // Giratina Dimension Breach, Wimpod Punk Out (customhb).

@@ -440,6 +440,7 @@ export function classifyAttackEffect(attack) {
   if (
     /choose 1 of .* attacks and use it as this attack/.test(t) ||
     /choose an attack from .* and use it as this attack/.test(t) ||
+    /choose 1 of your pok[ée]mon's attacks from the lost zone and use it as this attack/.test(t) ||
     /choose 1 of the defending pok[ée]mon's attacks/.test(t) ||
     /choose 1 of your opponent's benched pok[ée]mon's attacks/.test(t)
   ) {
@@ -933,7 +934,9 @@ export function parseNextTurnLock(
     t.match(
       /during your next turn, this pok[ée]mon can(?:'t|not) use ([^.]+)/i
     ) ||
-    t.match(/this pok[ée]mon can(?:'t|not) use ([^.]+) during your next turn/i);
+    t.match(/this pok[ée]mon can(?:'t|not) use ([^.]+) during your next turn/i) ||
+    // Homebrew Aegislash King's Shield: "You can't use King's Shield during your next turn."
+    t.match(/\byou can(?:'t|not) use (?!this attack\b)([^.]+?) during your next turn/i);
   if (specificMatch) {
     out.selfCannotUseAttack = specificMatch[1].trim();
   } else if (/you can(?:'t|not) use this attack during your next turn/.test(t) && attack?.name) {

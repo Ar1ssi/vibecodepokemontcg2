@@ -712,6 +712,19 @@ export const MARKER_TEMPLATES = [
       marker: { kind: m[1] === 'attack' ? 'cantAttack' : 'cantRetreat', ...(m[2] ? { whileSourceActive: true } : {}) },
     }),
   ],
+  // Mega Manectric ex Flash Ray (customhb-777, set.json record): the lock half of "…is now Paralyzed and
+  // can't be moved out of the Active Spot", run after the cost by optional-cost-bonus.mjs (`then`).
+  [
+    /^your opponent's active pokémon can't be moved out of the active spot$/,
+    () => ({
+      type: 'atkAddMarker',
+      target: 'opponentActive',
+      window: 'whileActive',
+      presence: true,
+      marker: { kind: 'cantRetreat' },
+      alsoMarkers: [{ kind: 'cantSwitchOut' }],
+    }),
+  ],
   // Darkrai GX Dead End GX (customhb-1046): "… can't retreat or recover from Special Conditions."
   // (set.json) / "… can't be moved from the Active Spot or recover from Special Conditions." (the
   // printing the game sends). The statusLock marker is read by special-conditions.mjs (every cure

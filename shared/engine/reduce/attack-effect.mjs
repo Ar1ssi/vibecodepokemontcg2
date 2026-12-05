@@ -732,6 +732,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
       let dmgDealt = 0;
       let weaknessApplied = false;
       let stadiumSelfDamage = 0;
+      let defenderKnockedOut = false;
       if (attacker && defender) {
         const {
           result: dmgResult,
@@ -938,7 +939,6 @@ export function resolveAttackEffectPhase(draft, ctx) {
             : [];
         const reactiveToolEffects = reactiveTools('damage');
         const koCounterToolEffects = reactiveTools('ko').filter((eff) => eff.damageAttacker > 0);
-        let defenderKnockedOut = false;
 
         if (dmgDealt > 0) {
           // "If this Pokémon was damaged by an attack during your opponent's last turn, this
@@ -1281,13 +1281,15 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // Vermilion City Gym tails). A recoil KO hands the prize entitlement to the
       // DEFENDING player.
       // Defender (base1-80) on the attacker: "Damage done to that Pokémon by attacks" includes its own.
+      // Tapu Koko ex Supercell Slam: recoil only when the Defending Pokémon survived.
+      const printedRecoil = parsed.selfDamage + (defenderKnockedOut ? 0 : parsed.selfDamageUnlessKo || 0);
       const recoil = attacker
         ? legacyModifiedDamage(draft, {
             victim: attacker,
             victimPlayerId: playerId,
-            amount: Math.max(0, parsed.selfDamage - attachedTrainerDamageReduction(attackerPlayer?.zones?.active || [], attacker)),
+            amount: Math.max(0, printedRecoil - attachedTrainerDamageReduction(attackerPlayer?.zones?.active || [], attacker)),
           })
-        : parsed.selfDamage;
+        : printedRecoil;
       const selfDamage = recoil + stadiumSelfDamage;
       if (selfDamage > 0 && attacker) {
         attacker.damage = (attacker.damage || 0) + selfDamage;

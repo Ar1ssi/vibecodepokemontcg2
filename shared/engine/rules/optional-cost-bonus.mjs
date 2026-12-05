@@ -68,6 +68,8 @@ const COSTS = [
   // Mega Excadrill ex Triple Drill (customhb-435, set.json record): "discard the top 3 cards of your deck".
   [/^discard the top (?:(\d+) cards|card) of your deck$/, (m) => ({ kind: 'mill', count: m[1] ? Number(m[1]) : 1 })],
   [/^put up to (\d+) damage counters on this pokémon$/, (m) => ({ kind: 'selfCounters', upTo: Number(m[1]) })],
+  // Mega Manectric ex Riotous Blasting (customhb-777): "You may put 10 damage counters on this Pokémon."
+  [/^put (\d+) damage counters on this pokémon$/, (m) => ({ kind: 'selfCounters', exactly: Number(m[1]) })],
 ];
 
 const costOf = (wording) => {
@@ -112,12 +114,26 @@ const SWAP_UNPAID = /^otherwise, put (\d+) damage counters on your opponent's po
 // opponent's Benched Pokémon." The reducer applies the spread only when the cost was paid.
 const BENCH_IF_PAID = /^if you do, this attack does (\d+) damage to each of your opponent's benched pokémon\.$/;
 
+// Mega Manectric ex Flash Ray (customhb-777, set.json record): "You may put 5 damage counters on this
+// Pokémon. If you do, your opponent's Active Pokémon is now Paralyzed and can't be moved out of the
+// Active Spot." The status is a paid-gated branch (attack-status.mjs); the lock is the cost's `then`.
+const LOCK_IF_PAID =
+  /^if you do, (?:your opponent's active pokémon is now [^.]+? and |your opponent's active pokémon )can't be moved out of the active spot\.$/;
+const LOCK_THEN = "your opponent's active pokémon can't be moved out of the active spot";
+
 // Tsareena V / Aegislash ex Royal Command: "You may discard any number of your Benched Pokémon.
 // This attack does 40 more damage for each Benched Pokémon you discarded in this way." M
 // Gardevoir-EX: "Discard as many of your Benched Pokémon as you like. …".
 // Cofagrigus Spirit Juggling (sm8-100): "Discard any number of your Benched Pokémon."
 const DISCARD_BENCH = /^(?:(?:you may )?discard any number of your benched pokémon|discard as many of your benched pokémon as you like)\.$/;
 const PER_BENCH = /^this attack does (\d+) more damage for each benched pokémon you discarded in this way\.$/;
+// customhb Golem ex Dynamic Roll (sv03.5-076 reworded): "Discard as many {F} Pokémon on your Bench as
+// you like. This attack does 50 damage and discards a card from the top of your opponent's deck for
+// each Pokémon discarded in that way." The mill rides on the cost (`cost.millOpponent`, one card per
+// Pokémon paid).
+const DISCARD_TYPED_BENCH = /^discard as many \{([a-z])\} pokémon on your bench as you like\.$/;
+const PER_TYPED_BENCH_MILL =
+  /^this attack does (\d+) damage and discards a card from the top of your opponent's deck for each pokémon discarded in (?:that|this) way\.$/;
 
 // Gourgeist Pumpkin Bomb (sm4-45): "Before doing damage, you may discard any number of Pokémon Tool
 // cards from your Pokémon. This attack does 40 more damage for each card you discarded in this way."
@@ -178,6 +194,16 @@ export function optionalCostBonusClause(attackText, selfName = '') {
         consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
       };
     }
+    const lockIfPaid = swapCost && LOCK_IF_PAID.test(sentences[i + 1]);
+    if (lockIfPaid) {
+      return {
+        cost: { kind: 'selfCounters', exactly: Number(swapCost[1]), then: LOCK_THEN },
+        bonus: 0,
+        extraCondition: null,
+        perEach: false,
+        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
+      };
+    }
     const perCard = PER_CARD.exec(sentences[i + 1]);
     const ownTools = perCard?.[3] === 'discarded' && DISCARD_OWN_TOOLS.test(sentences[i]);
     const revealed = perCard?.[3] === 'revealed' && REVEAL_NAMED.exec(sentences[i]);
@@ -188,6 +214,17 @@ export function optionalCostBonusClause(attackText, selfName = '') {
         extraCondition: null,
         perEach: true,
         consumed: [stripPeriod(sentences[i])],
+      };
+    }
+    const typedBench = DISCARD_TYPED_BENCH.exec(sentences[i]);
+    const typedMill = typedBench && PER_TYPED_BENCH_MILL.exec(sentences[i + 1]);
+    if (typedMill) {
+      return {
+        cost: { kind: 'discardBench', pokemonType: LETTER_TYPES[typedBench[1]], millOpponent: true },
+        bonus: Number(typedMill[1]),
+        extraCondition: null,
+        perEach: true,
+        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
       };
     }
     const perBench = DISCARD_BENCH.test(sentences[i]) && PER_BENCH.exec(sentences[i + 1]);

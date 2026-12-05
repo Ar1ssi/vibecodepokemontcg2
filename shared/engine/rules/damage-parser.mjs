@@ -23,6 +23,7 @@
 //   - `bench`     : bonus damage available against a benched Pokémon (0 = none)
 //   - `heal`      : damage counters removed (0 = none)
 //   - `selfDamage`: damage the attack deals to itself (e.g. coin tails)
+//   - `selfDamageUnlessKo`: recoil dealt only when the Defending Pokémon is not Knocked Out
 //   - `resolved`  : true when `total` is final (no pending coin/condition)
 //
 // ctx (all optional, defaulted):
@@ -327,7 +328,15 @@ function timesAsForEach(text) {
     .map((printed) => {
       // Older prints drop the "more" (Granbull [Neo Genesis 37] Raging Charge: "10 damage plus 10
       // damage for each damage counter on Granbull").
-      const sentence = printed.replace(/plus (\d+) damage for each/, 'plus $1 more damage for each');
+      // customhb Golem ex Dynamic Roll: "This attack does 50 damage and discards a card from the top of
+      // your opponent's deck for each Pokémon discarded in that way." The damage counts the benched
+      // discards; the mill rides on the optional cost (optional-cost-bonus.mjs).
+      const sentence = printed
+        .replace(
+          /does (\d+) damage and discards a card from the top of your opponent's deck for each pokémon discarded in (?:that|this) way/,
+          'does $1 damage for each benched pokémon you discarded in this way'
+        )
+        .replace(/plus (\d+) damage for each/, 'plus $1 more damage for each');
       const unit = /damage times the (?:amount|number) of (.+)/.exec(sentence)?.[1];
       // Magnezone Lost Burn (hgss4-96): "times the number of Energy cards put in the Lost Zone in
       // this way" counts the cards the attack moved (ctx.lostZoned), not the Energy still attached.
@@ -377,6 +386,7 @@ function replacedBase(text, conditionHolds) {
 // Parse the attack text into an effective base damage number + breakdown.
 // See the module header for the shape contract and ctx options.
 const NEW_ACTIVE_DAMAGE = /this attack does (\d+) damage to the new (?:active|defending) pokémon/;
+const CHOSEN_TARGET_ONLY_DAMAGE = /^this attack does (\d+) damage to 1 of your opponent's pokémon\./;
 // Mewtwo ex Photon Bullets (customhb-713, set.json record): the Active takes the first amount with no
 // Bench to snipe, else the second (the Benched share is attackTargetClause's).
 const ACTIVE_OR_SNIPE =
@@ -438,7 +448,10 @@ export function parseAttackDamage(
 
   // Malamar Drag Off (customhb set.json) prints no number: "This attack does 30 damage to the new
   // Active Pokémon" is the attack's damage, dealt after the switch.
-  let total = base || Number(NEW_ACTIVE_DAMAGE.exec(text)?.[1] ?? 0);
+  // customhb Lycanroc V Rock Throw prints "40" and "This attack does 40 damage to 1 of your opponent's
+  // Pokémon": the header number is the chosen target's damage, not a second hit on the Active Pokémon.
+  const chosenTargetOnly = base > 0 && Number(CHOSEN_TARGET_ONLY_DAMAGE.exec(text)?.[1]) === base;
+  let total = chosenTargetOnly ? 0 : base || Number(NEW_ACTIVE_DAMAGE.exec(text)?.[1] ?? 0);
   const activeOrSnipe = ACTIVE_OR_SNIPE.exec(text);
   if (activeOrSnipe) {
     if (typeof opponentBenchCount === 'number') {
@@ -559,7 +572,9 @@ export function parseAttackDamage(
   } else if (
     text &&
     /discarded in this way/.test(text) &&
-    /this attack does \d+ damage for each/.test(text)
+    /this attack does \d+ damage for each/.test(text) &&
+    // Golem ex Dynamic Roll: the Benched discard is an optional cost (ctx.optionalCostCount).
+    !/for each benched pokémon you discarded in this way/.test(text)
   ) {
     // Hand-discard scaling (design 048): "Discard any number of Supporter cards … This attack
     // does 40 damage for each card you discarded in this way." The reducer marks the discard
@@ -1055,6 +1070,10 @@ export function parseAttackDamage(
   // attack, not just a bonus/self-damage component.
   const tailsFizzles = /if tails, this attack does nothing/.test(text);
   let selfDamage = 0;
+  // Tapu Koko ex Supercell Slam (customhb-126, set.json record): "If this attack does not Knock Out your
+  // opponent's Active Pokémon, this Pokémon also does 80 damage to itself." The recoil needs the
+  // Knock Out result, which only attack-effect knows: it adds this when the Defending Pokémon survives.
+  let selfDamageUnlessKo = 0;
   if (
     (headsBonus > 0 || tailsSelf > 0 || tailsFizzles) &&
     /flip a coin|flip \d+ coins?/.test(text)
@@ -1123,7 +1142,9 @@ export function parseAttackDamage(
     // Alolan Golem Electromagnetic Catapult (customhb): "Flip 4 coins. … This Pokémon does 70
     // damage to itself for each tails."
     const perTails = /does \d+ damage to itself for each tails/.test(selfSentence);
-    if (
+    if (directSelfDamage > 0 && /^if this attack does not knock out your opponent's active pok[ée]mon,/.test(selfSentence)) {
+      selfDamageUnlessKo = directSelfDamage;
+    } else if (
       directSelfDamage > 0 &&
       !declinedRecoil &&
       !perTails &&
@@ -1139,11 +1160,19 @@ export function parseAttackDamage(
   // Beldum Metal Charge / Gengar V Pain Explosion: "Put 3 damage counters on this Pokémon."
   const selfCounters = /(?:^|\. )put (\d+) damage counters? on this pok[ée]mon\./.exec(text);
   if (selfCounters) selfDamage += Number(selfCounters[1]) * 10;
+  // customhb Hisuian Arcanine V Head Smash: "Flip a coin. If heads, put 6 damage counters on this Pokémon."
+  const headsSelfCounters = /(?:^|\. )if heads, put (\d+) damage counters? on this pok[ée]mon\./.exec(text);
+  if (headsSelfCounters && ctx.coin === 'heads') selfDamage += Number(headsSelfCounters[1]) * 10;
   // Lt. Surge's Raticate Focus Energy doubles the next Double-edge's recoil (attack-damage-context.mjs).
   if (ctx.selfDamageDoubled) selfDamage *= 2;
+  if (ctx.selfDamageDoubled) selfDamageUnlessKo *= 2;
   if (selfDamage > 0) {
     if (!components.includes('self-damage')) components.push('self-damage');
     notes.push(`${selfDamage} damage to self`);
+  }
+  if (selfDamageUnlessKo > 0) {
+    if (!components.includes('self-damage')) components.push('self-damage');
+    notes.push(`${selfDamageUnlessKo} damage to self unless the Defending Pokémon is Knocked Out`);
   }
 
   // ── Side effects (reported, never executed) ──
@@ -1182,6 +1211,7 @@ export function parseAttackDamage(
     bench,
     heal,
     selfDamage,
+    selfDamageUnlessKo,
     resolved,
   };
 }

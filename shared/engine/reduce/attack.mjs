@@ -756,6 +756,8 @@ function copySourceCards(draft, { copy, playerId, oppId, attacker, deckTopCard }
       return rootsIn(own.discard).filter((c) => (c.types || []).includes(copy.pokemonType));
     case 'ownInPlay':
       return [...rootsIn(own.active), ...rootsIn(own.bench)];
+    case 'ownLostZone':
+      return rootsIn(own.lostZone);
     case 'ownEvolutionStack': {
       // Incineroar/Charizard: the Basic plus every Evolution below the current top.
       const ref = attacker ? findCard(draft, attacker.instanceId) : null;
@@ -788,6 +790,7 @@ function copySourceCards(draft, { copy, playerId, oppId, attacker, deckTopCard }
 // Sources whose attacks are read from the card as stored, not from its in-play view.
 const RAW_ATTACK_SOURCES = new Set([
   'ownDiscard',
+  'ownLostZone',
   'oppDeckTop',
   'oppDiscard',
   'ownDeckTop',

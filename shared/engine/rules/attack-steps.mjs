@@ -807,6 +807,12 @@ const TEMPLATES = [
       count: m[1] ? Number(m[1]) : 1,
     }),
   ],
+  // Tyranitar V Tyrant's Will (customhb-431): "draw the top card of your opponent's deck and put
+  // it into your hand."
+  [
+    /^draw the top card of your opponent's deck and put it into your hand$/,
+    () => ({ type: 'atkTakeOppDeckTop' }),
+  ],
   [
     /^your opponent discards the top (?:(\d+) cards|card) (?:of|from) their deck$/,
     (m) => ({ type: 'atkMill', side: 'opponent', count: m[1] ? Number(m[1]) : 1 }),
@@ -965,7 +971,8 @@ const TEMPLATES = [
     }),
   ],
   [
-    new RegExp(String.raw`^put (any number of|any amount of|as many|an?|\d+) ${ENERGY_TYPE}energy(?: cards?)? attached to (this pokémon|your pokémon|your opponent's active pokémon|1 of your opponent's pokémon)(?: as you like)? in the lost zone$`),
+    // "Move 2 Energy attached to this Pokémon into the Lost Zone" (customhb Coalossal Bulky Bump) is the same move.
+    new RegExp(String.raw`^(?:put|move) (any number of|any amount of|as many|an?|\d+) ${ENERGY_TYPE}energy(?: cards?)? attached to (this pokémon|your pokémon|your opponent's active pokémon|1 of your opponent's pokémon)(?: as you like)? (?:in|into) the lost zone$`),
     (m, s) => ({
       type: 'atkLostZoneEnergy',
       from: { 'this pokémon': 'self', 'your pokémon': 'yours', "your opponent's active pokémon": 'opponentActive' }[m[3]] || 'opponentAny',
@@ -2013,12 +2020,24 @@ const BLOCKS = [
       target: m[3] === 'this pokémon' ? 'self' : 'any',
     }),
   ],
+  // Gengar VMAX G-Max Swallow Up (customhb-987, set.json record from cardback): the Energy in the
+  // opponent's top cards is attached to your Pokémon; it is discarded into its owner's pile later.
+  [
+    /look at the top (\d+) cards of your opponent's deck\. if there are any energy cards, attach them to your own pokémon in any way you like\. these energy cards are discarded into their discard pile\./g,
+    (m) => ({ type: 'atkMillAttachMatching', from: 'opponent', count: Number(m[1]), target: 'any' }),
+  ],
   // Magcargo-GX Crushing Charge (design 048): mill the deck top, attach it if it is a Basic
   // Energy. The block consumes both sentences so the plain atkMill template cannot drop the
   // conditional attach.
   [
     /discard the top card of your deck\. if it(?:'s| is) a basic energy card, attach it to 1 of your pokémon\./g,
     () => ({ type: 'atkMillAttachIfEnergy' }),
+  ],
+  // Excadrill Excavation (customhb-1194): look at the deck bottom; a matching Energy is attached to
+  // one of your Pokémon, any other card goes to the hand. One block so neither sentence is read alone.
+  [
+    /look at the bottom card of your deck\. if it(?:'s| is) an? (?:\{([a-z])\} )?energy(?: card)?, attach it to (?:1|one) of your pokémon\. otherwise, put that card (?:in|into) your hand\./g,
+    (m) => ({ type: 'atkLookBottomAttachElseHand', ...(m[1] ? { energyType: m[1].toUpperCase() } : {}) }),
   ],
   // Xerneas Geomancy (Steam Siege 81): choose exactly 2 Benched Pokémon, and each takes a Fairy
   // Energy from the deck. The block consumes all three sentences so the chosen targets stay
@@ -2422,7 +2441,7 @@ const UNLIMITED_ENERGY_STEAL =
   /^you may move (?:an?|1) [^.]*energy[^.]* from your opponent's active pokémon to this pokémon\.?$/;
 
 const HOLDER_POSITION =
-  /^if this pokémon is (in the active spot|your active pokémon|on your bench|in your discard pile|in your hand), (?:you may )?/;
+  /^if this pokémon is (in (?:the|your) active spot|your active pokémon|on your bench|in your discard pile|in your hand), (?:you may )?/;
 
 /**
  * Applies a coin result to gated steps: "If heads/tails" steps are dropped on the other face

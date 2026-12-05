@@ -535,7 +535,8 @@ export function validateReferences(state, command) {
 }
 
 // Alakazam ex Dimensional Hand: "This attack can be used even if this Pokémon is on the Bench."
-const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on the Bench/i;
+// (the cardback homebrew wording says "on your Bench").
+const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on (?:the|your) Bench/i;
 
 // The Pokémon an attack command names. No `attackerInstanceId` (or the Active's own id) means
 // the Active. A Benched Pokémon qualifies only for an attack that prints the Bench clause;
@@ -1363,12 +1364,13 @@ export function validateLegality(state, command) {
         const lockedName = String(active.cannotAttackAttackName || '').trim();
         if (
           !lockedName ||
-          attackName.toLowerCase() === lockedName.toLowerCase()
+          attackName.replace(/[‘’]/g, "'").toLowerCase() ===
+            lockedName.replace(/[‘’]/g, "'").toLowerCase()
         ) {
           return {
             allowed: false,
             reason: lockedName
-              ? `This Pokémon can't use ${active.cannotAttackAttackName} during this turn.`
+              ? `This Pokémon can't use ${attack?.name || active.cannotAttackAttackName} during this turn.`
               : "This Pokémon can't attack during this turn.",
           };
         }
@@ -1641,6 +1643,7 @@ export function validateLegality(state, command) {
           ).length,
           handEnergyCount: (player.zones?.hand || []).filter((c) => isEnergy(c)).length,
           handPokemonCount: (player.zones?.hand || []).filter((c) => isPokemon(c)).length,
+          discardKnockedOutCount: (player.zones?.discard || []).filter((c) => isPokemon(c) && c.knockedOut).length,
           evolutionCardsLocked: abilityEvolutionCardLock(abilitySideContext(state, playerId)),
           ...trainerTargetCounts(
             player,

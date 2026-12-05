@@ -8,7 +8,7 @@
 
 import { isBasicPokemon, isPokemon, isEnergy, isAttachedAsTool } from '../cards.mjs';
 import { unguarded } from '../stack-guard.mjs';
-import { evolvedView, isAttached, rootsIn } from '../pokemon-in-play.mjs';
+import { cardItself, evolvedView, isAttached, rootsIn } from '../pokemon-in-play.mjs';
 import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard } from './card-classify.mjs';
 import { prizesTakenFor } from '../formats.mjs';
 import { rewriteLegacyPowerWording, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
@@ -69,8 +69,9 @@ const textOf = cardAbilityText;
 // "You can't use more than 1 Quick Search Ability each turn" (Pidgeot ex, Dudunsparce): every copy
 // shares the limit, where the once-per-turn flag is each Pokémon's own. Meowth ex's wording
 // covers every Ability with "Last-Ditch" in its name. Printed as `each turn` or `during your turn`.
+// Drakloak Recon Directive (customhb-120) words it "You may not use more than one Recon Directive a turn."
 const ABILITY_NAME_LIMIT =
-  /you can't use more than 1 (?:ability that has ["\u201c]([^"\u201c\u201d]+)["\u201d] in its name|([^.]+?) ability) (?:each|during your) turn/;
+  /(?:you can't|you may not) use more than (?:1|one) (?:ability that has ["\u201c]([^"\u201c\u201d]+)["\u201d] in its name|([^.]+?) ability|([^.]+?)) (?:each|during your|a) turn/;
 
 // Homebrew Hydreigon Tri Howl: "You can't use more than one Tri Howl per turn." names the Ability.
 const ABILITY_NAME_PER_TURN = /you can't use more than (?:1|one) ([^.]+?) per turn/;
@@ -79,7 +80,7 @@ const ABILITY_NAME_PER_TURN = /you can't use more than (?:1|one) ([^.]+?) per tu
 export function abilityNameLimitKey(text) {
   const lowered = lower(text);
   const match = ABILITY_NAME_LIMIT.exec(lowered);
-  const name = (match?.[1] ?? match?.[2] ?? ABILITY_NAME_PER_TURN.exec(lowered)?.[1])?.trim();
+  const name = (match?.[1] ?? match?.[2] ?? match?.[3] ?? ABILITY_NAME_PER_TURN.exec(lowered)?.[1])?.trim();
   return name ? `abilityName:${name}` : null;
 }
 
@@ -111,7 +112,7 @@ export function abilityNameLimitKeyFor(card, abilityIndex = 0) {
 // "As long as this Pokémon is in the Active Spot, once during your turn, you may …" (Latios ex Gentle
 // Jet, customhb-1083) is the same gate on an activated ability: the "once during your turn" follows.
 const ACTIVE_SPOT_CLAUSE =
-  /if this pok[eé]mon is (?:in the active spot|active|your active pok[eé]mon)\b|as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon),? once during your turn\b/;
+  /if this pok[eé]mon is (?:in (?:the|your) active spot|active|your active pok[eé]mon)\b|as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon),? once during your turn\b/;
 
 // The clause gates the Ability only as its use condition: in the first sentence, or a sentence
 // about using it. A later sentence is a bonus or branch the effect reads — Gholdengo ex Coin
@@ -984,7 +985,7 @@ export function applyRetreatCostModifier(baseCost, delta) {
 // the Active Spot (e.g. Latias ex "Skyliner": "Your Basic Pokémon in play have
 // no Retreat Cost."). The active Pokémon's own copy is handled by
 // parseRetreatCostModifier; this covers the ability holder sitting on the Bench.
-export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCards = []) {
+export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCards = [], { lostZoneCount } = {}) {
   if (!activeCard) return false;
   const activeName = lower(activeCard?.name || '');
   const activeIsBasic = isBasicPokemon(activeCard);
@@ -1019,6 +1020,13 @@ export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCar
     if (/except[^.]*pok[eé]mon-(?:gx|ex)/.test(t) && activeIsExOrGx) continue;
     if (/your basic pok[eé]mon in play have no retreat cost/.test(t)) {
       if (activeIsBasic) return true;
+      continue;
+    }
+    // Giratina V Lost Luster (customhb): "If you have 8 cards in the Lost Zone, your Pokémon in play
+    // have no Retreat Cost." Read as "at least"; an unknown Lost Zone count fails closed.
+    const lostZoneGate = t.match(/if you have (\d+)(?: or more)? cards? in the lost zone, your pok[eé]mon in play have no retreat cost/);
+    if (lostZoneGate) {
+      if (Number(lostZoneCount) >= Number(lostZoneGate[1])) return true;
       continue;
     }
     if (/your pok[eé]mon in play have no retreat cost/.test(t)) return true;
@@ -1056,6 +1064,11 @@ export function parsePrizeModify(card) {
   return {
     delta: /(fewer|less)/.test(m[2]) ? -n : n,
     side: victim ? 'victim' : 'attacker',
+    // Luxurious Cape: "if it is Knocked Out by damage from an attack from your opponent's Pokémon" —
+    // a Knock Out by Poison, Burn or a retreat-free effect does not pay it.
+    ...(victim && /knocked out by damage from an attack from your opponent'?s pok[eé]mon/.test(t)
+      ? { requiresOpponentAttackKo: true }
+      : {}),
   };
 }
 
@@ -1210,8 +1223,25 @@ export function parseToolCap(card) {
   if (!t || !t.includes('tool') || !/(attach|slot|more|extra)/.test(t)) {
     return { extra: 0 };
   }
+  // "can have 2 Pokémon Tools attached" names the total (Zygarde Multicell): one slot is the default.
+  const total = t.match(/can have (\d+) pok[eé]mon tools? attached/);
+  if (total) return { extra: Math.max(0, parseInt(total[1], 10) - 1) };
   const m = t.match(/(\d+)\s*(?:more|extra)/) || t.match(/extra\s+(\d+)/);
   return { extra: m ? parseInt(m[1], 10) || 1 : 1 };
+}
+
+const TOOL_SLOTS_FOR_EVOLUTIONS = /and all cards that evolve from it/;
+
+/** Extra Tool slots from a lower card of the stack whose Ability reaches its Evolutions (Multicell). */
+function evolutionToolSlots(host, zoneCards) {
+  if (!host || host.instanceId == null) return 0;
+  const rootId = host.attachedTo ?? host.instanceId;
+  // Each lower card is read as itself: the Ability belongs to that card, not to the Pokémon on top.
+  return (zoneCards || [])
+    .filter((c) => c !== host && isPokemon(c) && (c.instanceId === rootId || c.attachedTo === rootId))
+    .map(cardItself)
+    .filter((c) => TOOL_SLOTS_FOR_EVOLUTIONS.test(textOf(c)))
+    .reduce((best, c) => Math.max(best, parseToolCap(c).extra), 0);
 }
 
 // Technical Machine: Confuse etc.: "The Pokémon this card is attached to can have 1 more Pokémon
@@ -1224,7 +1254,7 @@ export function toolCapacity(host, zoneCards = []) {
     const m = textOf(tool).replace(/[‘’]/g, "'").match(TOOL_GRANTED_SLOT);
     return sum + (m ? Number(m[1]) || 1 : 0);
   }, 0);
-  return 1 + (parseToolCap(host)?.extra || 0) + granted;
+  return 1 + Math.max(parseToolCap(host)?.extra || 0, evolutionToolSlots(host, zoneCards)) + granted;
 }
 
 // Use attacks from previous Evolutions

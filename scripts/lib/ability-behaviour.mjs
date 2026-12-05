@@ -85,7 +85,7 @@ const ranForReal = (row) =>
 // them as bench searches.
 const ABILITY_GATES = [
   /\bwhen you (?:put|play) [^,.]+? (?:from your hand )?(?:onto|on|to) your bench(?: during your turn)?,?/g,
-  /\b(?:if|while|as long as) this pokémon is (?:on your bench|in the active spot|your active pokémon),?/g,
+  /\b(?:if|while|as long as) this pokémon is (?:on your bench|in (?:the|your) active spot|your active pokémon),?/g,
   /\bwhen this pokémon moves from your bench to the active spot,?/g,
 ];
 

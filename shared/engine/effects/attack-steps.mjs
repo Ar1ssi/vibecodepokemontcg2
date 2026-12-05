@@ -1253,6 +1253,19 @@ function atkMill(ctx) {
   return null;
 }
 
+// Tyranitar V Tyrant's Will: the top card of the opponent's deck goes into the acting player's
+// hand (it keeps its ownerId, so it returns to its owner's piles).
+function atkTakeOppDeckTop(ctx) {
+  const { player, opponent } = ctx;
+  const card = opponent?.zones?.deck?.[0];
+  if (!card) return skip(ctx, 'opponent_deck_empty');
+  opponent.zones.deck.shift();
+  card.attachedTo = null;
+  player.zones.hand.push(card);
+  ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'hand', playerId: player.playerId });
+  return null;
+}
+
 // Golduck Mind Play: pick 1 card from the opponent's hand without looking and look at it. The
 // card stays in their hand; the damage and atkDiscardRecordedIf read the record.
 function atkPickOppHandCard(ctx) {
@@ -1322,8 +1335,8 @@ function atkMillAttachIfEnergy(ctx) {
 }
 
 // Excadrill Excavation (customhb-1194): look at the bottom card of the deck; the printed Energy
-// goes straight onto 1 of your Pokémon, anything else is discarded. The card stays at the
-// bottom while the target is picked.
+// goes straight onto 1 of your Pokémon; anything else is discarded when printed (`discardOtherwise`),
+// or stays on the bottom. The card stays at the bottom while the target is picked.
 function atkDeckBottomAttachIfEnergy(ctx) {
   const { player, step } = ctx;
   const deck = player.zones.deck || [];
@@ -1333,6 +1346,7 @@ function atkDeckBottomAttachIfEnergy(ctx) {
     ctx.events.push({ type: 'cardsRevealed', playerId: player.playerId, revealedTo: player.playerId, cards: [revealedCard(lookedAt)] });
   }
   if (!energyMatches(lookedAt, step)) {
+    if (!step.discardOtherwise) return null;
     deck.splice(deck.indexOf(lookedAt), 1);
     discardCards(player, [lookedAt], ctx.events);
     return null;
@@ -1352,30 +1366,78 @@ function atkDeckBottomAttachIfEnergy(ctx) {
     min: 1,
     max: 1,
     memo: { cardId: lookedAt.instanceId },
+    });
+}
+
+// Excadrill Excavation: look at the bottom card of the deck. A matching Energy is attached to one of
+// your Pokémon; any other card goes to the hand.
+function atkLookBottomAttachElseHand(ctx) {
+  const { player, step } = ctx;
+  const deck = player.zones.deck || [];
+  const card = ctx.memo?.cardId != null ? deck.find((c) => c.instanceId === ctx.memo.cardId) : deck[deck.length - 1];
+  if (!card) return skip(ctx, 'empty_deck');
+  if (ctx.memo?.cardId == null) ctx.events.push({ type: 'cardsLookedAt', playerId: ctx.playerId, count: 1 });
+  const targets = rootsOf(player);
+  if (!energyMatches(card, step) || targets.length === 0) {
+    removeFromZones(player, card);
+    player.zones.hand.push(card);
+    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'hand', playerId: player.playerId });
+    return null;
+  }
+  if (targets.length === 1) {
+    attachTo(player, card, targets[0], ctx.events);
+    return null;
+  }
+  if (ctx.memo?.cardId != null && ctx.selection) {
+    const target = targets.find((c) => c.instanceId === ctx.selection[0]);
+    if (!target) return skip(ctx, 'target_not_found');
+    attachTo(player, card, target, ctx.events);
+    return null;
+  }
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Ability')}: Attach ${card.name} to which Pokémon?`,
+    options: targets,
+    min: 1,
+    max: 1,
+    memo: { cardId: card.instanceId },
   });
 }
 
 // Guzzlord-GX Eat Sloppily / Torkoal Flaming Honk: discard the top N cards, then attach the
 // Energy cards (of the printed type) among them to this Pokémon, or to your Pokémon one by one.
+// Customhb Gengar VMAX G-Max Swallow Up (`step.from: 'opponent'`): look at the top N of the
+// opponent's deck instead; the Energy among them is attached to your Pokémon, the rest stay on
+// top. An attached card keeps its owner, so it goes to their discard pile when it leaves play.
 function atkMillAttachMatching(ctx) {
-  const { player, step } = ctx;
+  const { player, opponent, step } = ctx;
+  const fromOpponent = step.from === 'opponent';
+  const holder = fromOpponent ? opponent : player;
   let pending = ctx.memo?.pending;
   if (!pending) {
-    const deck = player.zones.deck || [];
+    if (!holder) return skip(ctx, 'no_opponent');
+    const deck = holder.zones.deck || [];
     if (deck.length === 0) return skip(ctx, 'empty_deck');
-    const milled = deck.splice(0, Math.min(step.count || 1, deck.length));
-    discardCards(player, milled, ctx.events);
-    pending = milled
+    const taken = deck.slice(0, Math.min(step.count || 1, deck.length));
+    if (fromOpponent) ctx.events.push({ type: 'cardsLookedAt', playerId: ctx.playerId, count: taken.length });
+    else {
+      deck.splice(0, taken.length);
+      discardCards(player, taken, ctx.events);
+    }
+    pending = taken
       .filter((c) => isEnergy(c) && (!step.energyType || energyMatches(c, { energyType: step.energyType })))
       .map((c) => c.instanceId);
   }
-  const inDiscard = (id) => (player.zones.discard || []).find((c) => c.instanceId === id);
+  const heldAt = (id) => (holder.zones[fromOpponent ? 'deck' : 'discard'] || []).find((c) => c.instanceId === id);
+  const attachPending = (card, root) => {
+    if (fromOpponent) removeFromZones(holder, card);
+    attachTo(player, card, root, ctx.events);
+  };
   if (step.target === 'self') {
     const ref = attackerRef(ctx);
     if (!ref) return skip(ctx, 'attacker_left_play');
     for (const id of pending) {
-      const card = inDiscard(id);
-      if (card) attachTo(player, card, ref.card, ctx.events);
+      const card = heldAt(id);
+      if (card) attachPending(card, ref.card);
     }
     return null;
   }
@@ -1383,15 +1445,15 @@ function atkMillAttachMatching(ctx) {
   let [current, ...rest] = pending;
   if (ctx.memo?.pending && ctx.selection) {
     const target = targets.find((c) => c.instanceId === ctx.selection[0]);
-    const card = inDiscard(current);
-    if (target && card) attachTo(player, card, target, ctx.events);
+    const card = heldAt(current);
+    if (target && card) attachPending(card, target);
     [current, ...rest] = rest;
   }
   for (; current != null; [current, ...rest] = rest) {
-    const card = inDiscard(current);
+    const card = heldAt(current);
     if (!card || targets.length === 0) continue;
     if (targets.length === 1) {
-      attachTo(player, card, targets[0], ctx.events);
+      attachPending(card, targets[0]);
       continue;
     }
     return ctx.ask({
@@ -5337,9 +5399,11 @@ export const ATTACK_STEP_HANDLERS = {
   atkLostZoneOppActive,
   atkDiscardHandEnergy: optional(atkDiscardHandEnergy, (step) => `Discard ${energyLabel(step)} from your hand`),
   atkMill: optional(atkMill, (step) => `Discard the top ${step.count || 1} card(s) of the deck`),
+  atkLookBottomAttachElseHand,
   atkMillAttachIfEnergy,
   atkDeckBottomAttachIfEnergy,
   atkMillAttachMatching,
+  atkTakeOppDeckTop,
   atkSearchItemToolOption,
   atkAttachDiscardedForDamage,
   atkPickOppHandCard,

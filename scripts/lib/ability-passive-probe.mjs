@@ -18,6 +18,7 @@ import {
   abilityHandDiscardProtector,
   abilityWeaknessOverride,
   abilityLostZoneKnockouts,
+  abilityPrizeOnOwnKo,
   abilityTrainersToLostZone,
   abilityBenchShield,
   stadiumEffectsPrevented,
@@ -306,6 +307,8 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`damageBonusLowHp:${card.name}`, () => abilityDamageBonus({ ...card, damage: Math.max(0, (card.hp || 0) - 10) }, p2Active, ctx));
       // Tyranitar GX Lost Out: the holder's Knock Outs go to the Lost Zone.
       ask(`lostZoneKnockouts:${card.name}`, () => abilityLostZoneKnockouts(card, ctx));
+      // Hydreigon ex Greedy Eater: the holder's own Knock Outs pay more Prize cards (knockout.mjs).
+      ask(`prizeOnOwnKo:${card.name}`, () => abilityPrizeOnOwnKo(card, ctx));
       // Tyranitar GX Lost Out (customhb): played Trainers go to the Lost Zone.
       ask(`trainersToLostZone:${card.name}`, () => abilityTrainersToLostZone(card, ctx));
       // Aggron Iron Armor: "your Benched Pokémon take no damage" (attack-damage.mjs bench shield).

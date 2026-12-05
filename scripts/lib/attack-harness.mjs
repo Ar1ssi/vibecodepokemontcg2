@@ -128,6 +128,13 @@ function enrich(state, costPool) {
     trainer('Discard Stadium', 'Stadium'),
     mk({ name: 'Discard Tool', supertype: 'Trainer', subtypes: ['Pokémon Tool'], type: 'Pokémon Tool' })
   );
+  // A Pokémon with an attack in the Lost Zone, so "choose 1 of your Pokémon's attacks from the Lost
+  // Zone and use it as this attack" (Mew Lost Link) has something to copy, and "for each card in the
+  // Lost Zone" scaling has cards to count.
+  z.lostZone = [
+    mon('Lost Zone Basic', { hp: 60, attacks: [{ name: 'Dummy Strike', cost: [], damage: '10', text: '' }] }),
+    trainer('Lost Zone Item', 'Item'),
+  ];
   // Cost pool: attach just enough extra Energy that every printed cost symbol of this card
   // is payable (double-colored costs otherwise fail on the stock single-of-each board).
   const active = z.active.find((c) => !c.attachedTo);

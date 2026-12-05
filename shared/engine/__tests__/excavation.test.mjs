@@ -1,6 +1,7 @@
 // Excadrill Excavation (customhb set.json, customhb-1194, as the game log carries it): "Once during
 // your turn, you may look at the bottom card of your deck. If it's a {F} Energy, attach it to one
-// of your Pokémon. Otherwise, discard that card."
+// of your Pokémon. Otherwise, discard that card." The cardback also carries the print without the
+// last sentence (PR 338) and with "Otherwise, put that card in your hand." (PR 336).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState, createPlayerZones } from '../state.mjs';
@@ -18,7 +19,7 @@ const energy = (type) =>
   createCard({ instanceId: nextId++, name: `Basic ${type} Energy`, supertype: 'Energy', subtypes: ['Basic'], energyType: type });
 const item = (name) => createCard({ instanceId: nextId++, name, supertype: 'Trainer', subtypes: ['Item'], type: 'Item' });
 
-function board(bottom, { bench = 0 } = {}) {
+function board(bottom, { bench = 0, text = EXCAVATION } = {}) {
   nextId = 1;
   const state = createGameState({ gameId: 'excavation', seed: 5, rulesEnabled: true });
   for (const id of ['p1', 'p2']) {
@@ -32,7 +33,7 @@ function board(bottom, { bench = 0 } = {}) {
     stage: 'Stage1',
     evolvesFrom: 'Drilbur',
     types: ['Fighting'],
-    abilities: [{ type: 'Ability', name: 'Excavation', text: EXCAVATION }],
+    abilities: [{ type: 'Ability', name: 'Excavation', text }],
   });
   state.players.p1.zones.active.push(excadrill);
   for (let i = 0; i < bench; i++) state.players.p1.zones.bench.push(mon(`Bench ${i}`));
@@ -83,4 +84,26 @@ test('Excavation: anything else at the bottom is discarded', () => {
     assert.deepEqual(p1.zones.discard.map((c) => c.instanceId), [bottom.instanceId]);
     assert.equal(p1.zones.deck.length, 5);
   }
+});
+
+test('Excavation without "Otherwise": anything else stays on the bottom of the deck', () => {
+  const text = EXCAVATION.replace(' Otherwise, discard that card.', '');
+  const bottom = item('Bottom Item');
+  const { state, excadrill } = board(bottom, { text });
+  const res = use(state, excadrill);
+  assert.equal(res.error, null);
+  const p1 = res.state.players.p1;
+  assert.equal(p1.zones.discard.length, 0);
+  assert.equal(p1.zones.deck.at(-1).instanceId, bottom.instanceId);
+});
+
+test('Excavation "Otherwise, put that card in your hand": anything else goes to the hand', () => {
+  const text = EXCAVATION.replace('discard that card', 'put that card in your hand');
+  const bottom = item('Bottom Item');
+  const { state, excadrill } = board(bottom, { text });
+  const res = use(state, excadrill);
+  assert.equal(res.error, null);
+  const p1 = res.state.players.p1;
+  assert.ok(p1.zones.hand.some((c) => c.instanceId === bottom.instanceId));
+  assert.equal(p1.zones.deck.length, 5);
 });
