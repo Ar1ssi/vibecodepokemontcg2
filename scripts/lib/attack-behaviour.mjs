@@ -158,10 +158,11 @@ const MECH = [
   ['lock-opp-play', /(your opponent|they) can't (play|draw) any/, /^opp:play-lock$/],
   [
     'lock-opp-pokemon',
-    /(defending pokémon|your opponent's active pokémon) can't (attack|retreat|use)/,
+    // "can no longer retreat" (Gengar VMAX Fear and Panic) is the same lock as "can't retreat".
+    /(defending pokémon|your opponent's active pokémon) (?:can't|can no longer) (attack|retreat|use)/,
     /^opp:(lock|play-lock)$/,
   ],
-  ['lock-self', /this pokémon can't (attack|retreat|use)/, /^own:lock$/],
+  ['lock-self', /this pokémon (?:can't|can no longer) (attack|retreat|use)/, /^own:lock$/],
 ];
 
 // Damage-parser notes that mean a printed count or condition was not understood (the engine
@@ -294,6 +295,23 @@ export function attackBoardFor(text) {
           type: 'Energy',
           attachedTo: defender.instanceId,
           ownerId: 'p2',
+        })
+      );
+    });
+  }
+  // "If your opponent's Active Pokémon is an Evolved Pokémon, devolve it …" (Dialga Timewinder)
+  // shows nothing on a Basic Active: stack a Stage 1 on it.
+  if (/your opponent[’']s active pok[ée]mon is an evolved pok[ée]mon, devolve/i.test(t)) {
+    steps.push((state) => {
+      const root = state.players.p2.zones.active.find((c) => !c.attachedTo);
+      if (!root) return;
+      state.players.p2.zones.active.push(
+        mon('Probe Opponent Evolution', {
+          instanceId: 99004,
+          stage: 'Stage 1',
+          subtypes: ['Stage 1'],
+          evolvesFrom: root.name,
+          attachedTo: root.instanceId,
         })
       );
     });

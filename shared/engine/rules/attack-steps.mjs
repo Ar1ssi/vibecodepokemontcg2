@@ -2013,6 +2013,12 @@ const BLOCKS = [
       target: m[3] === 'this pokémon' ? 'self' : 'any',
     }),
   ],
+  // Gengar VMAX G-Max Swallow Up (customhb-987, set.json record from cardback): the Energy in the
+  // opponent's top cards is attached to your Pokémon; it is discarded into its owner's pile later.
+  [
+    /look at the top (\d+) cards of your opponent's deck\. if there are any energy cards, attach them to your own pokémon in any way you like\. these energy cards are discarded into their discard pile\./g,
+    (m) => ({ type: 'atkMillAttachMatching', from: 'opponent', count: Number(m[1]), target: 'any' }),
+  ],
   // Magcargo-GX Crushing Charge (design 048): mill the deck top, attach it if it is a Basic
   // Energy. The block consumes both sentences so the plain atkMill template cannot drop the
   // conditional attach.
