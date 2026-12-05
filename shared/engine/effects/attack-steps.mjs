@@ -1328,8 +1328,8 @@ function atkMillAttachIfEnergy(ctx) {
 }
 
 // Excadrill Excavation (customhb-1194): look at the bottom card of the deck; the printed Energy
-// goes straight onto 1 of your Pokémon, anything else is discarded. The card stays at the
-// bottom while the target is picked.
+// goes straight onto 1 of your Pokémon; anything else is discarded when printed (`discardOtherwise`),
+// or stays on the bottom. The card stays at the bottom while the target is picked.
 function atkDeckBottomAttachIfEnergy(ctx) {
   const { player, step } = ctx;
   const deck = player.zones.deck || [];
@@ -1339,6 +1339,7 @@ function atkDeckBottomAttachIfEnergy(ctx) {
     ctx.events.push({ type: 'cardsRevealed', playerId: player.playerId, revealedTo: player.playerId, cards: [revealedCard(lookedAt)] });
   }
   if (!energyMatches(lookedAt, step)) {
+    if (!step.discardOtherwise) return null;
     deck.splice(deck.indexOf(lookedAt), 1);
     discardCards(player, [lookedAt], ctx.events);
     return null;
