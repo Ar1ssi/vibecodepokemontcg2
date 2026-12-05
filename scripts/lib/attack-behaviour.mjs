@@ -254,6 +254,29 @@ export function attackBoardFor(text) {
       )
     );
   }
+  // "If your opponent's Active Pokémon is an Evolved Pokémon, devolve it …" (customhb Dialga
+  // Timewinder): the stock Defending Pokémon is a Basic, so the devolve never finds a target.
+  if (/devolve it\b/i.test(t) && /opponent[’']s active pok[ée]mon is an evolved pok[ée]mon/i.test(t)) {
+    steps.push((state) => {
+      const zone = state.players.p2.zones.active;
+      const defender = zone.find((c) => !c.attachedTo);
+      zone.push(
+        createCard({
+          instanceId: 99120,
+          name: 'Probe Defender Evolution',
+          supertype: 'Pokémon',
+          type: 'Pokémon',
+          stage: 'Stage 1',
+          subtypes: ['Stage 1'],
+          types: ['Colorless'],
+          hp: 90,
+          evolvesFrom: defender.name,
+          attachedTo: defender.instanceId,
+          ownerId: 'p2',
+        })
+      );
+    });
+  }
   // "If this Pokémon has at least 1 extra {D} Energy attached" (customhb Greninja V Poison Tipped
   // Shurikens): the cost pool pays the attack exactly, so the condition needs spare Energy.
   const extra = /at least (\d+) extra (?:\{([a-z])\} )?energy attached/i.exec(t);

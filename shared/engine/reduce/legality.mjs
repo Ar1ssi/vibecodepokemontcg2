@@ -1353,7 +1353,8 @@ export function validateLegality(state, command) {
         const lockedName = String(active.cannotAttackAttackName || '').trim();
         if (
           !lockedName ||
-          attackName.toLowerCase() === lockedName.toLowerCase()
+          attackName.replace(/[‘’]/g, "'").toLowerCase() ===
+            lockedName.replace(/[‘’]/g, "'").toLowerCase()
         ) {
           return {
             allowed: false,

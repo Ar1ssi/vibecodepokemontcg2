@@ -933,7 +933,9 @@ export function parseNextTurnLock(
     t.match(
       /during your next turn, this pok[ée]mon can(?:'t|not) use ([^.]+)/i
     ) ||
-    t.match(/this pok[ée]mon can(?:'t|not) use ([^.]+) during your next turn/i);
+    t.match(/this pok[ée]mon can(?:'t|not) use ([^.]+) during your next turn/i) ||
+    // Homebrew Aegislash King's Shield: "You can't use King's Shield during your next turn."
+    t.match(/you can(?:'t|not) use (?!this attack)([^.]+?) during your next turn/i);
   if (specificMatch) {
     out.selfCannotUseAttack = specificMatch[1].trim();
   } else if (/you can(?:'t|not) use this attack during your next turn/.test(t) && attack?.name) {
