@@ -5,6 +5,7 @@ import { getMatLayout } from '../../sizing/mat-layouts.mjs';
 import {
   benchSlotRect,
   boardWidthFrac,
+  boardXBetween,
   flatLayout,
   halfFromViewport,
   slotIndexAt,
@@ -53,8 +54,10 @@ test('sim zone rects equal the CSS vars in px', () => {
   closeRect(self.discard, { x: 579.84, y: 158.76, w: 130.464, h: 117.936 }, 'discard');
   // --lost-zone-*: left 1%W, bottom 84%D, width 7%W, height 15%D.
   closeRect(self.lostZone, { x: -710.304, y: 381.024, w: 101.472, h: 68.04 }, 'lostZone');
-  // .self-board: left 66%W, bottom 61%D, 24%W × 30%D plus #board's 5px padding each side.
-  closeRect(self.board, { x: 231.936, y: 276.696, w: 357.904, h: 146.08 }, 'board');
+  // .self-board: bottom 61%D, 24%W × 30%D plus #board's 5px padding each side; x not the CSS
+  // left (66%W) but centred between the Active card's right edge (52.110) and the deck card's left
+  // edge (579.84 + (130.464 - 90.938) / 2 = 599.603): gaps of 94.795 each side.
+  closeRect(self.board, { x: 146.905, y: 276.696, w: 357.904, h: 146.08 }, 'board');
   // #stadium (parent page): bottom 43.28vh = 467.424 - 86.4 strip; left 26% of 1920 = 499.2;
   // height 13.44vh = 145.152; width height * 0.718 (--card-aspect).
   closeRect(layout.stadium, { x: -225.6, y: 381.024, w: 104.219, h: 145.152 }, 'stadium');
@@ -68,6 +71,25 @@ test('sim zone rects equal the CSS vars in px', () => {
     'active card'
   );
   closeRect({ x: 0, y: 0, ...self.cardBox.pile }, { x: 0, y: 0, w: 90.938, h: 127.008 }, 'pile card');
+});
+
+test('boardXBetween: even gaps to the Active card and the deck card, else the fallback', () => {
+  const active = { x: -50, y: 0, w: 100, h: 100 }; // card 71.8 wide, right edge 35.9
+  const deck = { x: 200, y: 0, w: 71.6, h: 100 }; // card 71.6 wide, left edge 200
+  close(boardXBetween(active, deck, 100, 999), 35.9 + (200 - 35.9 - 100) / 2, 'centred');
+  assert.equal(boardXBetween(active, deck, 200, 999), 999, 'too wide to fit: the fallback');
+});
+
+test('no-mat board (edge-to-edge): the Trainer board has even space to the Active card and the deck', () => {
+  for (const half of [HALF, { w: 1000, h: 700 }, { w: 1900, h: 500 }]) {
+    const { self } = flatLayout(getMatLayout('edge-to-edge'), half);
+    const activeRight = self.active.x + self.active.w / 2 + self.cardBox.active.w / 2;
+    const deckLeft = self.deck.x + (self.deck.w - self.cardBox.deck.w) / 2;
+    const left = self.board.x - activeRight;
+    const right = deckLeft - (self.board.x + self.board.w);
+    assert.ok(left > 0, `space left of the board at ${half.w}x${half.h}`);
+    close(left, right, `even gaps at ${half.w}x${half.h}`, 1e-6);
+  }
 });
 
 test('sim bench slots follow the 5-column grid at --bench-gap', () => {
