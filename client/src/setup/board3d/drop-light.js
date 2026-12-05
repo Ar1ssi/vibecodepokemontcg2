@@ -1,10 +1,17 @@
 // The drop well a held card lights on a zone of the three.js board (design 046's look, rebuilt in
 // the scene): a lit floor brighter toward the near edge, a shaded inner edge, a bright rim with a
-// top-edge highlight, corner brackets, and an outer halo, painted once per (level, side, size) on a
+// top-edge highlight, corner caps along its rounded corners, and an outer halo, painted once per (level, side, size) on a
 // canvas and laid just over the cloth. `ready` (the Trainer board while an Item/Supporter is held) is
 // the quiet form: rim, halo and a faint floor, breathing deeper. Looks and timing: target-light.mjs.
 // `three` is the namespace from `import('three')`; this module never imports it statically.
-import { cornerBrackets, targetRgbFor, zoneLevelOf, zoneLightOpacity } from './target-light.mjs';
+import {
+  DROP_LIGHT_FRAGMENT,
+  DROP_LIGHT_VERTEX,
+  DROP_MOTION_STRENGTH,
+  DROP_SPARK_LAP_S,
+  DROP_SWEEP_S,
+} from './drop-light-glsl.mjs';
+import { cornerCaps, targetRgbFor, zoneLevelOf, zoneLightOpacity } from './target-light.mjs';
 
 const MAX_PIXEL_RATIO = 2;
 /** Room round the zone for the outer halo (flat px). */
@@ -30,11 +37,13 @@ function roundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+const cornerRadius = (w, h) => Math.min(CORNER_MAX_PX, Math.min(w, h) * CORNER_SHARE);
+
 /** Paints the well for a `w` × `h` zone inside a canvas grown by HALO_PX on every side. */
 function paintWell(ctx, w, h, level, rgb) {
   const x = HALO_PX;
   const y = HALO_PX;
-  const r = Math.min(CORNER_MAX_PX, Math.min(w, h) * CORNER_SHARE);
+  const r = cornerRadius(w, h);
   const hover = level === 'hover';
 
   // Outer halo: a blurred stroke just outside the rim.
@@ -87,18 +96,30 @@ function paintWell(ctx, w, h, level, rgb) {
     ctx.strokeStyle = sheen;
     ctx.stroke();
 
-    // Corner brackets just inside the rim mark the slot.
+    // Corner caps just inside the rim, following its rounded corners, mark the slot.
+    const inset = 5;
+    const capR = Math.max(0, r - inset);
+    const caps = cornerCaps(x + inset, y + inset, w - 2 * inset, h - 2 * inset, { rx: capR, ry: capR, arm: 0.16 });
+    ctx.save();
     ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.shadowColor = `rgba(${rgb.light}, 0.9)`;
     ctx.shadowBlur = 6;
-    for (const arm of cornerBrackets(x + 6, y + 6, w - 12, h - 12, 0, 0.14)) {
-      ctx.beginPath();
-      arm.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-      ctx.stroke();
+    for (const pass of [
+      { width: 3, style: `rgb(${rgb.light})` },
+      { width: 1, style: 'rgba(255, 255, 255, 0.85)' },
+    ]) {
+      ctx.lineWidth = pass.width;
+      ctx.strokeStyle = pass.style;
+      for (const cap of caps) {
+        ctx.beginPath();
+        ctx.moveTo(...cap.from);
+        ctx.ellipse(cap.cx, cap.cy, cap.rx, cap.ry, 0, cap.startRad, cap.endRad);
+        ctx.lineTo(...cap.to);
+        ctx.stroke();
+      }
+      ctx.shadowColor = 'transparent';
     }
+    ctx.restore();
   }
 }
 
@@ -107,9 +128,10 @@ function paintWell(ctx, w, h, level, rgb) {
  *   motionReduced?: () => boolean }} deps  `z` = the light's height over the cloth (flat px).
  * @returns {{ set: (key: string, rect: {x:number,y:number,w:number,h:number}|null, side: string|null,
  *     level: 'ready'|'hover'|null) => void, update: (now: number) => boolean,
- *   clear: () => void, dispose: () => void }}
+ *   clear: () => void, warmRoot: () => import('three').Object3D, dispose: () => void }}
  *   `set` with a null level (or rect) puts the light at `key` out. `update` returns true while a
- *   light breathes (reduced motion holds each at full).
+ *   light moves (reduced motion holds each at full, with no sweep or sparks). Each light is the
+ *   painted well and, over it, the moving light of drop-light-glsl.mjs, which starts as it lights.
  */
 export function createDropLights({ three, group, z, motionReduced = () => false }) {
   const textures = new Map();
@@ -151,8 +173,9 @@ export function createDropLights({ three, group, z, motionReduced = () => false 
   const remove = (key) => {
     const light = lights.get(key);
     if (!light) return;
-    group.remove(light.mesh);
+    group.remove(light.mesh, light.motion);
     light.mesh.material.dispose();
+    light.motion.material.dispose();
     releaseTexture(light.textureKey);
     lights.delete(key);
   };
@@ -188,14 +211,69 @@ export function createDropLights({ three, group, z, motionReduced = () => false 
     mesh.renderOrder = 1;
     // Pick rays go to the zone planes underneath, never to the light.
     mesh.raycast = () => {};
-    group.add(mesh);
-    lights.set(key, { mesh, level: lvl, side, sizeKey, textureKey });
+    const motion = motionMesh(rect, side, lvl);
+    motion.position.copy(mesh.position);
+    motion.scale.copy(mesh.scale);
+    group.add(mesh, motion);
+    lights.set(key, { mesh, motion, level: lvl, side, sizeKey, textureKey, litAt: null });
+  };
+
+  /** The moving light over a well: additive, so it only ever brightens what is under it. */
+  const motionMesh = (rect, side, level) => {
+    const light = targetRgbFor(side).light.split(',').map((part) => Number(part) / 255);
+    const material = new three.ShaderMaterial({
+      vertexShader: DROP_LIGHT_VERTEX,
+      fragmentShader: DROP_LIGHT_FRAGMENT,
+      uniforms: {
+        uPlane: { value: new three.Vector2(rect.w + 2 * HALO_PX, rect.h + 2 * HALO_PX) },
+        uHalf: { value: new three.Vector2(rect.w / 2, rect.h / 2) },
+        uRadius: { value: cornerRadius(rect.w, rect.h) },
+        uLight: { value: new three.Vector3(...light) },
+        uTime: { value: 0 },
+        uStrength: { value: 0 },
+        uSweepS: { value: DROP_SWEEP_S },
+        uLapS: { value: DROP_SPARK_LAP_S },
+      },
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      blending: three.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -8,
+    });
+    const mesh = new three.Mesh(plane, material);
+    mesh.name = `board3d-drop-light-motion-${level}`;
+    mesh.renderOrder = 2;
+    mesh.raycast = () => {};
+    return mesh;
+  };
+
+  /**
+   * A hidden stand-in of the moving light, kept until dispose, for the board's idle shader warm-up
+   * (a first drag then does not stall on the compile; three frees a program with its last material).
+   */
+  let warm = null;
+  const warmRoot = () => {
+    if (!warm) {
+      warm = motionMesh({ x: 0, y: 0, w: 100, h: 100 }, 'self', 'hover');
+      warm.name = 'board3d-drop-light-warm';
+      warm.visible = false;
+      group.add(warm);
+    }
+    return warm;
   };
 
   const update = (now) => {
     if (lights.size === 0) return false;
     const still = motionReduced();
-    for (const light of lights.values()) light.mesh.material.opacity = zoneLightOpacity(light.level, still ? Number.NaN : now);
+    for (const light of lights.values()) {
+      light.mesh.material.opacity = zoneLightOpacity(light.level, still ? Number.NaN : now);
+      light.litAt ??= now;
+      const uniforms = light.motion.material.uniforms;
+      uniforms.uStrength.value = still ? 0 : DROP_MOTION_STRENGTH[light.level];
+      if (!still) uniforms.uTime.value = Math.max(0, now - light.litAt) / 1000;
+    }
     return !still;
   };
 
@@ -205,10 +283,15 @@ export function createDropLights({ three, group, z, motionReduced = () => false 
 
   const dispose = () => {
     clear();
+    if (warm) {
+      group.remove(warm);
+      warm.material.dispose();
+      warm = null;
+    }
     for (const entry of textures.values()) entry.texture.dispose();
     textures.clear();
     plane.dispose();
   };
 
-  return { set, update, clear, dispose };
+  return { set, update, clear, warmRoot, dispose };
 }

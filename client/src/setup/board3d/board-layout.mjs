@@ -126,6 +126,19 @@ function zoneBox(zone, frame) {
   return { left, bottom: up(zone.bottom, true), width, height: up(zone.height, false) };
 }
 
+/**
+ * The Trainer board's left edge (flat px) that leaves even gaps between the Active card's right edge
+ * and the deck's top card's left edge (both centred in their zones), or `fallbackX` when the board is
+ * wider than the space between them.
+ */
+export function boardXBetween(active, deck, boardW, fallbackX) {
+  const activeRight = active.x + active.w / 2 + (active.h * PLAY_CARD_ASPECT) / 2;
+  const deckCardW = containCard(deck, PILE_CARD_ASPECT).w;
+  const deckLeft = deck.x + (deck.w - deckCardW) / 2;
+  const gap = (deckLeft - activeRight - boardW) / 2;
+  return gap >= 0 ? activeRight + gap : fallbackX;
+}
+
 /** Playfield box → flat rect (x from the pivot, y up from the pivot). */
 const toFlat = (box, W) => ({ x: box.left - W / 2, y: box.bottom, w: box.width, h: box.height });
 
@@ -283,10 +296,11 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
   const discard = rectOf(zones.discard);
   const lostZone = rectOf(zones.lostZone);
   const boardBox = rectOf(zones.board);
+  const boardW = boardBox.w + 2 * BOARD_PADDING_PX;
   const board = {
-    x: boardBox.x,
+    x: zones.board.centerBetweenActiveAndDeck ? boardXBetween(active, deck, boardW, boardBox.x) : boardBox.x,
     y: boardBox.y,
-    w: boardBox.w + 2 * BOARD_PADDING_PX,
+    w: boardW,
     h: boardBox.h + 2 * BOARD_PADDING_PX,
   };
   const cropPx = half.h * HAND_CROP_FRAC;

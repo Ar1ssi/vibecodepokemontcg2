@@ -421,6 +421,7 @@ export function createBoardScene({
     warmQueued = true;
     warmups.add(() => withStandInTarget((stand) => pool.warmShaders(compileInPass(stand))));
     warmups.add(() => withStandInTarget((stand) => fxLayer.warmShaders(stand)));
+    warmups.add(() => compileInPass(null)('board', dropLights.warmRoot()));
   };
 
   /** Compiles the materials under `root` for the board's own pass when the board next idles. */
