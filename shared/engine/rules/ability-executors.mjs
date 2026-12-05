@@ -1070,8 +1070,9 @@ export function parsePrizeModify(card) {
     side: victim ? 'victim' : 'attacker',
     // Luxurious Cape: "if it is Knocked Out by damage from an attack from your opponent's Pokémon" —
     // a Knock Out by Poison, Burn or a retreat-free effect does not pay it.
-    requiresOpponentAttackKo:
-      Boolean(victim) && /knocked out by damage from an attack from your opponent'?s pok[eé]mon/.test(t),
+    ...(victim && /knocked out by damage from an attack from your opponent'?s pok[eé]mon/.test(t)
+      ? { requiresOpponentAttackKo: true }
+      : {}),
   };
 }
 
