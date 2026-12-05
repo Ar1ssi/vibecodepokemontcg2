@@ -28,11 +28,11 @@ import {
 } from '../rules/ability-combat.mjs';
 import { pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { cardItself, isAttached, isRoot, rootsIn, topPokemonCard, watchStacks } from '../pokemon-in-play.mjs';
 import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import { shuffleInPlace } from '../rng.mjs';
-import { addCondition, removeCondition, clearConditions, clearConditionsOnEvolve, listConditions } from '../rules/special-conditions.mjs';
-import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext, conditionsUpdatedEvent, rootsIn } from './shared.mjs';
+import { addConditionInPlay, removeCondition, clearConditions, clearConditionsOnEvolve, listConditions } from '../rules/special-conditions.mjs';
+import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext, conditionsUpdatedEvent } from './shared.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { resolveCheckup, advanceTurn } from './turn.mjs';
 import { chaosGymBlocks } from './trainer.mjs';
@@ -124,7 +124,7 @@ function applyGnawingCurseCounters(draft, { host, energy, playerId, events }) {
     if (ownerId === playerId) continue;
     const ctx = abilitySideContext(draft, ownerId);
     for (const holder of [...(owner.zones?.active || []), ...(owner.zones?.bench || [])]) {
-      if (holder.attachedTo) continue;
+      if (isAttached(holder)) continue;
       const holderView = inPlayView(draft, holder);
       const counters = abilityEnergyAttachCounters(holderView, ctx, energy);
       if (counters <= 0) continue;
@@ -175,7 +175,7 @@ function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, eve
   const top = hostTop || host;
   const player = draft.players[playerId];
   if ((player?.zones?.active || []).includes(host) && abilityAttachMakesSelfAsleep(top, side)) {
-    if (addCondition(host, 'Asleep')) events.push(conditionsUpdatedEvent(host, 'Asleep'));
+    if (addConditionInPlay(draft, host, 'Asleep')) events.push(conditionsUpdatedEvent(host, 'Asleep'));
   }
   if (isBasicEnergy(energy) && abilityEnergyEvolution(top, side) && offerEnergyEvolution(draft, { host, top, energy, playerId })) return;
   if (offerAttachBenchSearch(draft, { top, energy, playerId, side })) return;
@@ -302,10 +302,10 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
   let endsTurn = false;
   if (picked) {
     endsTurn = requiresTurnEndOnEvolve(picked, {
-      ...host,
       attachedCards: [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => c.attachedTo === host.instanceId),
     });
     attachToRoot(player, picked, host, events);
+    watchStacks(draft);
     const turn = draft.turn?.number;
     picked.enteredPlayTurn = turn;
     host.lastEvolvedTurn = turn;
@@ -525,6 +525,8 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         true;
       cardRef.card.enteredPlayTurn = draft.turn.number;
       hostRef.card.lastEvolvedTurn = draft.turn.number;
+      // A host that entered play during this command is guarded from here on (stack-guard.mjs).
+      watchStacks(draft);
       // Sea of Nothingness: Special Conditions survive evolving.
       if (
         !isStadiumStatusPersistsOnEvolve(
@@ -546,9 +548,12 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
       runSpecialEnergyTriggers(draft, {
         trigger: 'evolve',
         host: hostRef.card,
-        evolvedFrom: topPokemonCard(
-          evolveZone.filter((c) => c !== cardRef.card),
-          hostRef.card
+        // "evolve the Pokémon V this card is attached to": the one card that was on top.
+        evolvedFrom: cardItself(
+          topPokemonCard(
+            evolveZone.filter((c) => c !== cardRef.card),
+            hostRef.card
+          )
         ),
         hostPlayerId: hostRef.playerId,
         hostZoneId: hostRef.zoneId,
@@ -596,10 +601,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         (c) => c.attachedTo === hostRef.card.instanceId
       );
       if (
-        requiresTurnEndOnEvolve(cardRef.card, {
-          ...hostRef.card,
-          attachedCards,
-        })
+        requiresTurnEndOnEvolve(cardRef.card, { attachedCards })
       ) {
         if (forestOffered && draft.pendingChoice?.resumeToken?.effectType === STADIUM_EVOLVE_SEARCH_EFFECT) {
           draft.pendingChoice.resumeToken.endTurnInstanceId = payload.instanceId;
@@ -619,9 +621,9 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
     if (cardRef.zoneId === 'hand' && isPokemonToolCard(cardRef.card) && hostRef.playerId === playerId && draft.turn?.player === playerId) {
       const charm = abilityToolAttachCondition(inPlayView(draft, hostRef.card), abilitySideContext(draft, playerId));
       const opponentActive = charm && String(cardRef.card.name || '').toLowerCase().includes(charm.toolName)
-        ? (Object.values(draft.players).find((p) => p.playerId !== playerId)?.zones?.active || []).find((c) => !c.attachedTo)
+        ? (Object.values(draft.players).find((p) => p.playerId !== playerId)?.zones?.active || []).find(isRoot)
         : null;
-      if (opponentActive && addCondition(opponentActive, charm.condition)) {
+      if (opponentActive && addConditionInPlay(draft, opponentActive, charm.condition)) {
         events.push(conditionsUpdatedEvent(opponentActive, charm.condition));
       }
     }

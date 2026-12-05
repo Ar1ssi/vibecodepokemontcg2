@@ -4,7 +4,7 @@
 // reconcileStadium) with the same pure helpers, so the scene and the DOM board agree.
 
 import { isPokemon } from '../../../../shared/engine/cards.mjs';
-import { topPokemonCard } from '../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../shared/engine/pokemon-in-play.mjs';
 import { listConditions } from '../../../../shared/engine/rules/special-conditions.mjs';
 import { computeHandStacks } from '../../../../shared/engine/zones/hand-stack.mjs';
 import {

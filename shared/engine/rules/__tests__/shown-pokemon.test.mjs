@@ -47,3 +47,17 @@ test('a face-down evolved stack is not named', () => {
 
   assert.equal(shownEvolutionCard(state, 1), null);
 });
+
+// A sentinel answer ("Don't discard", "Discard 1": reduce/attack-effect.mjs) is numbered from 1,
+// the same numbers card ids start at.
+test('an answer option numbered like an evolved Pokémon keeps its own label', () => {
+  const state = boardWithCharmeleon();
+  // The Evolution on Charmander (id 1) is not one of the numbers offered.
+  state.players.p1.zones.active[1].instanceId = 9;
+  const answers = [
+    { instanceId: 1, name: "Don't discard", type: 'option' },
+    { instanceId: 2, name: 'Discard 1', type: 'option' },
+  ];
+
+  assert.deepEqual(choiceForChooser(state, { player: 'p1', options: answers }).options, answers);
+});

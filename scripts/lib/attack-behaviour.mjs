@@ -9,7 +9,8 @@ import { parseAttackSteps } from '../../shared/engine/rules/attack-steps.mjs';
 import { parseAttackDamage, parsePrizeOnKo } from '../../shared/engine/rules/damage-parser.mjs';
 import { parseAttackCondition } from '../../shared/engine/rules/attack-conditions.mjs';
 import { mon, DEFAULT_SEEDS, printedBase } from './oracle-harness.mjs';
-import { runAttackRich } from './attack-harness.mjs';
+import { runAttackOnce, runAttackRich } from './attack-harness.mjs';
+import { TWIN_SEEDS, flagsOf, stackOnDecoys, twinFindings } from './evolved-twin.mjs';
 import { replayBonuses } from './condition-replay.mjs';
 import { parseDrift } from './text-variants.mjs';
 import { splitCard } from './split-card-text.mjs';
@@ -76,6 +77,9 @@ const MECH = [
   ],
   // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
   ['search-to-lost-zone', /search your deck for [^.]*put (?:it|them) in the lost zone/, /^own:deck->lostZone$/],
+  // Glaceon V Frozen Awakening (swsh7-175): "Search your deck for a card that evolves from this
+  // Pokémon and put it onto this Pokémon to evolve it." The card ends up on the Pokémon, not in hand.
+  ['search-to-evolve', /search your deck for [^.]*put it onto [^.]*to evolve it/, /^own:deck->attached$/],
   ['search-to-hand', /(search your deck for|look through your deck)/, /^own:deck->hand$/],
   ['draw', /(?<!can't )draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
   ['draw-opp', /your opponent draws/, /^opp:deck->hand$/],
@@ -243,6 +247,18 @@ export function attackBoardFor(text) {
       });
     });
   }
+  // "Search your deck for a card that evolves from this Pokémon" (Glaceon V Frozen Awakening,
+  // Magikarp Waterfall Evolution) finds nothing in a deck with no Evolution of the holder, and
+  // the rich board's holder entered play this turn, which no Pokémon may evolve on.
+  if (/search your deck for a card that evolves from this pok[ée]mon/i.test(t)) {
+    steps.push((state) => {
+      const holder = state.players.p1.zones.active.find((c) => c.attachedTo == null);
+      if (holder) holder.enteredPlayTurn = state.turn.number - 1;
+      state.players.p1.zones.deck.push(
+        mon('Probe Holder Evolution', { stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: holder?.name })
+      );
+    });
+  }
   // Ho-Oh-GX Eternal Flame GX: "Put 3 in any combination of Fire Pokémon-GX or Fire Pokémon-EX from
   // your discard pile onto your Bench" needs rule-box Pokémon of every type in the discard pile.
   if (/pok[ée]mon-(?:gx|ex)[^.]*from your discard pile (?:onto|on) your bench/i.test(t)) {
@@ -397,6 +413,21 @@ const familyOf = (attack) => {
 };
 
 /**
+ * The attack on the evolved twin of the rich board (evolved-twin.mjs), seed by seed against the
+ * lone-card run `runAttackRich` already made: `[{ flag, detail }]`.
+ */
+export function attackTwinFindings(holder, attackIndex, { text, costPool, board, bySeed, seeds = TWIN_SEEDS }) {
+  const twinBoard = (state) => {
+    board?.(state);
+    stackOnDecoys(state);
+  };
+  return seeds.flatMap((seed) => {
+    const lone = bySeed?.[seed] || runAttackOnce(holder, attackIndex, seed, costPool, board);
+    return twinFindings(text, lone, runAttackOnce(holder, attackIndex, seed, costPool, twinBoard));
+  });
+}
+
+/**
  * Runs one unique attack on the rich board and classes it. `allAttacks` is the holder card's
  * attack list (alias-mapped costs); `attackIndex` is this attack's index in it.
  */
@@ -413,7 +444,9 @@ export function classifyAttackRow(card, item, attackIndex, allAttacks, { seeds =
     return m;
   };
   const costPool = costPoolFor(allAttacks);
-  const run = runAttackRich(holder, attackIndex, { seeds, costPool, mutate: attackBoardFor(item.text) });
+  const board = attackBoardFor(item.text);
+  const run = runAttackRich(holder, attackIndex, { seeds, costPool, mutate: board });
+  const twin = attackTwinFindings(holder, attackIndex, { text: item.text, costPool, board, bySeed: run.bySeed });
   const replay = replayBonuses(holder, attackIndex, {
     text: item.text,
     printedBase: printedBase(item.damageText),
@@ -447,6 +480,9 @@ export function classifyAttackRow(card, item, attackIndex, allAttacks, { seeds =
     scaled: run.scaled,
     errors: run.errors,
     mismatches,
+    // Evolved-twin findings, ratcheted per row beside the verdict (checkAttackGate).
+    flags: flagsOf(twin),
+    twin,
     untestedBonus: replay.untested,
     printings: [],
   };
@@ -457,31 +493,26 @@ export function classifyAttackRow(card, item, attackIndex, allAttacks, { seeds =
 const COST_ALIAS = { Dark: 'Darkness' };
 const engineCost = (cost) => (cost || []).map((s) => COST_ALIAS[s] || s);
 
+const engineAttacksOf = (items) =>
+  items
+    .filter((i) => i.kind === 'attack')
+    .map((a) => ({ name: a.name, cost: engineCost(a.cost), damage: a.damageText || '', text: a.text }));
+
 /**
- * Classes every unique effect-text attack in a pkmncards corpus (printings sharing a name and
- * text are one row; damage-only attacks are skipped). `onProgress(scanned, total, rows)` is
- * called every 500 printings.
+ * The unique effect-text attacks of a pkmncards corpus, first printing first: printings sharing a
+ * name and text are one task, damage-only attacks are skipped. Each task is classed on its own
+ * (`classifyAttackTask`), so the list can be split across workers.
+ * @returns {{ card: object, index: number, printings: string[] }[]} `index` counts the card's attacks
  */
-export function scanCorpus(corpus, { seeds = DEFAULT_SEEDS, onProgress } = {}) {
-  const rows = [];
+export function attackTasks(corpus) {
+  const tasks = [];
   const seen = new Map();
-  let scanned = 0;
   for (const card of corpus || []) {
-    scanned += 1;
-    if (onProgress && scanned % 500 === 0) onProgress(scanned, corpus.length, rows.length);
-    const { items } = splitCard(card);
-    const attacks = items.filter((i) => i.kind === 'attack');
-    const allAttacks = attacks.map((a) => ({
-      name: a.name,
-      cost: engineCost(a.cost),
-      damage: a.damageText || '',
-      text: a.text,
-    }));
     const printing = `${card.name} [${card.set} ${card.number}]`;
-    let idx = -1;
-    for (const item of items) {
+    let index = -1;
+    for (const item of splitCard(card).items) {
       if (item.kind !== 'attack') continue;
-      idx += 1;
+      index += 1;
       if (!String(item.text || '').trim()) continue;
       const key = attackKey(item.name, item.text);
       const existing = seen.get(key);
@@ -489,13 +520,26 @@ export function scanCorpus(corpus, { seeds = DEFAULT_SEEDS, onProgress } = {}) {
         existing.printings.push(printing);
         continue;
       }
-      const row = classifyAttackRow(card, item, idx, allAttacks, { seeds });
-      row.printings.push(printing);
-      seen.set(key, row);
-      rows.push(row);
+      const task = { card, index, printings: [printing] };
+      seen.set(key, task);
+      tasks.push(task);
     }
   }
-  return rows;
+  return tasks;
+}
+
+/** One `attackTasks` task classed (`classifyAttackRow`), carrying its printings. */
+export function classifyAttackTask(task, { seeds = DEFAULT_SEEDS } = {}) {
+  const { items } = splitCard(task.card);
+  const item = items.filter((i) => i.kind === 'attack')[task.index];
+  const row = classifyAttackRow(task.card, item, task.index, engineAttacksOf(items), { seeds });
+  row.printings.push(...task.printings);
+  return row;
+}
+
+/** Classes every unique effect-text attack in a pkmncards corpus, in this thread. */
+export function scanCorpus(corpus, { seeds = DEFAULT_SEEDS } = {}) {
+  return attackTasks(corpus).map((task) => classifyAttackTask(task, { seeds }));
 }
 
 /** `{ <family>: { n, ok, partial, ran-no-effect, engine-error } }` over classed rows. */
@@ -539,6 +583,7 @@ export function baselineOf(rows, { seeds = DEFAULT_SEEDS, corpus = 'out/pkmn-pok
       family: row.family,
       verdict: row.verdict,
       ...(row.errors?.length ? { errors: [...row.errors].sort() } : {}),
+      ...(row.flags?.length ? { flags: [...row.flags].sort() } : {}),
     };
   }
   return { corpus, seeds, unique: rows.length, entries };
@@ -546,11 +591,16 @@ export function baselineOf(rows, { seeds = DEFAULT_SEEDS, corpus = 'out/pkmn-pok
 
 const label = (row) => `${row.name || row.card} ${row.attack}`;
 
+const twinDetail = (row, flag) => {
+  const detail = (row.twin || []).find((f) => f.flag === flag)?.detail;
+  return detail ? ` — ${detail}` : '';
+};
+
 /**
  * Compares the run with the baseline. A row's verdict may only move up and its error strings
- * may only disappear (a failure needs `--update-baseline`); a vanished key is a corpus/text
- * edit and a new key is report-only (trainer-gate precedent), but a new engine error always
- * fails even when another seed kept the verdict up.
+ * and evolved-twin flags may only disappear (a failure needs `--update-baseline`); a vanished
+ * key is a corpus/text edit and a new key is report-only (trainer-gate precedent), but a new
+ * engine error or evolved-twin flag always fails, on a new attack too.
  */
 export function checkAttackGate(rows, baseline) {
   const failures = [];
@@ -575,6 +625,10 @@ export function checkAttackGate(rows, baseline) {
       if (!beforeErrors.has(error)) failures.push(`${label(row)}: engine error ${error}`);
     for (const error of beforeErrors)
       if (!nowErrors.has(error)) improvements.push(`${label(row)}: engine error gone (${error})`);
+    const beforeFlags = new Set(before.flags || []);
+    const nowFlags = new Set(row.flags || []);
+    for (const flag of nowFlags) if (!beforeFlags.has(flag)) failures.push(`${label(row)}: new ${flag}${twinDetail(row, flag)}`);
+    for (const flag of beforeFlags) if (!nowFlags.has(flag)) improvements.push(`${label(row)}: ${flag} gone`);
     if (row.family !== before.family)
       warnings.push(`${label(row)}: family ${before.family} → ${row.family}`);
   }
@@ -583,6 +637,7 @@ export function checkAttackGate(rows, baseline) {
     if (row.verdict === 'engine-error' || row.errors?.length)
       failures.push(`${label(row)}: engine-error (new attack)`);
     else warnings.push(`${label(row)}: new to the corpus (${row.verdict})`);
+    for (const flag of row.flags || []) failures.push(`${label(row)}: ${flag} (new attack)${twinDetail(row, flag)}`);
   }
   return { failures, improvements, warnings };
 }

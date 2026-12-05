@@ -23,7 +23,7 @@ import {
   getSpecialEnergyStatusImmunity,
 } from '../rules/special-energy-parse.mjs';
 import { clearConditions, cureConditions, hasCondition, removeCondition } from '../rules/special-conditions.mjs';
-import { evolvedView, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { evolvedView, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { isEnergy } from '../cards.mjs';
@@ -89,7 +89,7 @@ function moveStackToZone(draft, playerId, root, toZoneId, events) {
 /** Swaps a player's Active with the given Benched root (attachments follow). */
 function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn = true } = {}) {
   const zones = draft.players[playerId].zones;
-  const active = zones.active.find((c) => !c.attachedTo);
+  const active = zones.active.find(isRoot);
   if (!active || active === benchRoot) return;
   benchRoot.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
   moveStackToZone(draft, playerId, benchRoot, 'active', events);
@@ -115,7 +115,7 @@ function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn 
 }
 
 function benchSpace(draft, playerId) {
-  const roots = zoneOf(draft, playerId, 'bench').filter((c) => c && !c.attachedTo);
+  const roots = zoneOf(draft, playerId, 'bench').filter(isRoot);
   return Math.max(0, benchLimitFor(draft, playerId) - roots.length);
 }
 
@@ -424,7 +424,7 @@ function handleChoicePlan(draft, item, ctx, queue, index) {
     plan.side === 'self'
       ? ctx.hostPlayerId
       : Object.keys(draft.players || {}).find((id) => id !== ctx.hostPlayerId);
-  const bench = zoneOf(draft, playerId, 'bench').filter((c) => !c.attachedTo);
+  const bench = zoneOf(draft, playerId, 'bench').filter(isRoot);
   if (bench.length === 0) return 'done';
   if (bench.length === 1) {
     swapActiveBench(draft, playerId, bench[0], ctx.events, {
@@ -560,7 +560,7 @@ export function runEndOfTurnSpecialEnergies(draft, { events } = {}) {
     for (const zoneId of ['active', 'bench']) {
       const zone = zoneOf(draft, pid, zoneId);
       for (const host of [...zone]) {
-        if (!host || host.attachedTo) continue;
+        if (!host || isAttached(host)) continue;
         runSpecialEnergyTriggers(draft, {
           trigger: 'endTurn',
           host,
@@ -605,7 +605,7 @@ export function resolveSpecialEnergyDiscard(
  * its zone. Returns `'hand'`, `'reattach'`, or null to discard normally.
  */
 export function resolveAttackEnergyDiscard(draft, energy) {
-  if (!energy || energy.attachedTo == null || !isSpecialEnergyCard(energy)) return null;
+  if (!energy || isRoot(energy) || !isSpecialEnergyCard(energy)) return null;
   const hostRef = findCard(draft, energy.attachedTo);
   if (!hostRef) return null;
   const zone = zoneOf(draft, hostRef.playerId, hostRef.zoneId);
@@ -653,7 +653,7 @@ function inPlayHosts(draft, playerIds = Object.keys(draft?.players || {})) {
     for (const zoneId of ['active', 'bench']) {
       const zone = zoneOf(draft, pid, zoneId);
       for (const root of zone) {
-        if (!root || root.attachedTo || isEnergy(root)) continue;
+        if (!root || isAttached(root) || isEnergy(root)) continue;
         hosts.push({ pid, zoneId, zone, root, view: evolvedView(zone, root) });
       }
     }

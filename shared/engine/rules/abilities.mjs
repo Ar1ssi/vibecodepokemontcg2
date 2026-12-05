@@ -2213,9 +2213,16 @@ export function parseAbility(text = '') {
 
   // ── 60. Return this Pokémon to hand / put it on the deck ────────────────
   if (/return [^.]*and all cards attached to it to your hand/.test(lower)) {
+    // Unown U [Undo] returns "your Active Pokémon"; Shiftry Evolutionary Fan "1 of your Evolved
+    // Pokémon in play (excluding any Shiftry)". Every other printing returns the Ability's own Pokémon.
+    const chosenEvolved = /choose 1 of your evolved pok[eé]mon[^.]*\. return that pok[eé]mon and all cards/.test(lower);
     steps.push({
       type: 'returnSelfToHandAbility',
+      ...(/return your active pok[eé]mon and all cards/.test(lower) ? { target: 'active' } : {}),
+      ...(chosenEvolved ? { target: 'evolved', exceptName: lower.match(/\(excluding any ([^)]+)\)/)?.[1] || null } : {}),
       coinFlip: lower.includes('flip a coin'),
+      // "… and all cards attached to it to your hand": nothing is discarded.
+      keepAttached: true,
       guidance: 'Once during your turn: return this Pokémon and all attached cards to your hand (as described).',
     });
   }

@@ -2,6 +2,9 @@
 // Mysterious, Claw, Root, Helix, Dome, Skull, Armor Fossils and Old Amber. In play the card is a
 // Pokémon (so it can evolve and be targeted as one); anywhere else it is the Item again.
 
+import { unguarded } from '../stack-guard.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
+
 // "Play this card as if it were a 60-HP Basic {C} Pokémon" / "… a 60-HP Colorless Basic Pokémon"
 // (TCGdex) / "Play Skull Fossil as if it were a Colorless Basic Pokémon" / "… a Basic Pokémon".
 const PLAY_AS_POKEMON =
@@ -107,7 +110,7 @@ const hasEvolvedFrom = (zoneCards, card) =>
  * @param {object[]} zoneCards the zone the card sits in (attached cards included)
  */
 export function fossilDiscardBlockReason(zoneCards, card) {
-  if (!card?.fossilOrigin || card.attachedTo != null) {
+  if (!card?.fossilOrigin || isAttached(card)) {
     return 'Only a Fossil played as a Pokémon can be discarded from play this way.';
   }
   if (hasEvolvedFrom(zoneCards || [], card)) {
@@ -127,12 +130,14 @@ export function settleFossilCards(state) {
       if (!Array.isArray(zone)) continue;
       for (const card of zone) {
         if (!card?.fossilOrigin) continue;
-        if (!IN_PLAY_ZONES.has(zoneId) || card.attachedTo != null) {
+        if (!IN_PLAY_ZONES.has(zoneId) || isAttached(card)) {
           revertFossilPokemon(card);
           continue;
         }
-        // A printed-stats resync (room.mjs cardStats) can write the Item text back.
-        if (card.text && !card.fossilOrigin.text) card.fossilOrigin.text = card.text;
+        // A printed-stats resync (room.mjs cardStats) can write the Item text back. The text is this
+        // stored card's own (the Fossil Item it was played as), whatever has evolved from it since.
+        const itemText = unguarded(() => card.text);
+        if (itemText && !card.fossilOrigin.text) card.fossilOrigin.text = itemText;
         card.text = null;
         card.effect = null;
         const evolved = hasEvolvedFrom(zone, card);

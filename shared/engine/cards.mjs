@@ -2,6 +2,7 @@
  * @file Pure Card data model and instanceId minting.
  * Strictly DOM-free; holds no HTMLImageElement or DOM references.
  */
+import { unguarded } from './stack-guard.mjs';
 
 /**
  * Mint a new integer instanceId stable for the life of the game.
@@ -85,7 +86,8 @@ export function createCard(props = {}) {
  */
 export function cloneCard(card) {
   if (!card) return null;
-  return createCard(card);
+  // A copy of the stored card, whatever sits on top of it.
+  return unguarded(() => createCard(card));
 }
 
 /**
@@ -106,13 +108,23 @@ export function describeCard(card) {
 /**
  * Card type predicates.
  */
+/** Whether the card is attached to another card (an Evolution, an Energy, a Tool on its Pokémon). */
+export function isAttached(card) {
+  return card?.attachedTo != null;
+}
+
+/** Whether the card stands in its zone by itself: in play, the card a Pokémon's state is kept on. */
+export function isRoot(card) {
+  return Boolean(card) && card.attachedTo == null;
+}
+
 /**
  * A Pokémon card attached as a Special Energy by its own Ability (Electrode Buzzap, Charjabug
  * Battery): `asEnergy.provides` lists the Energy it provides. It is Energy only while attached;
  * anywhere else it is the Pokémon card again, so the marker needs no cleanup.
  */
 export function isAttachedAsEnergy(card) {
-  return Boolean(card?.asEnergy && card.attachedTo != null);
+  return Boolean(card?.asEnergy && isAttached(card));
 }
 
 /**
@@ -121,24 +133,21 @@ export function isAttachedAsEnergy(card) {
  * asEnergy, it is a Tool only while attached.
  */
 export function isAttachedAsTool(card) {
-  return Boolean(card?.asTool && card.attachedTo != null);
+  return Boolean(card?.asTool && isAttached(card));
 }
 
+// The kind predicates ask which kind of card this is, not what the Pokémon on top of it is: the
+// printed fields they fall back on are read off the stored card (stack-guard.mjs).
 export function isPokemon(card) {
   if (!card) return false;
   if (isTrainer(card) || isEnergy(card) || isAttachedAsTool(card)) return false;
-  return (
-    card.supertype === 'Pokémon' ||
-    card.supertype === 'Pokemon' ||
-    Boolean(card.stage) ||
-    card.hp != null ||
-    (Array.isArray(card.types) && card.types.length > 0) ||
-    Boolean(
-      card.type &&
-        !['Trainer', 'Energy', 'Item', 'Supporter', 'Stadium'].includes(
-          card.type
-        )
-    )
+  if (card.supertype === 'Pokémon' || card.supertype === 'Pokemon') return true;
+  return unguarded(
+    () =>
+      Boolean(card.stage) ||
+      card.hp != null ||
+      (Array.isArray(card.types) && card.types.length > 0) ||
+      Boolean(card.type && !['Trainer', 'Energy', 'Item', 'Supporter', 'Stadium'].includes(card.type))
   );
 }
 
@@ -148,14 +157,8 @@ export function isEnergy(card) {
   // The name fallback is for bare Energy rows only: "Ancient Booster Energy Capsule" (a Tool) and
   // "Energy Retrieval" (an Item) are Trainers, and counting them spent the turn's Energy attach.
   if (isTrainer(card) || card.trainerType) return false;
-  return (
-    card.supertype === 'Energy' ||
-    card.type === 'Energy' ||
-    Boolean(
-      typeof card.name === 'string' &&
-        card.name.toLowerCase().includes('energy')
-    )
-  );
+  if (card.supertype === 'Energy' || card.type === 'Energy') return true;
+  return unguarded(() => typeof card.name === 'string' && card.name.toLowerCase().includes('energy'));
 }
 
 export function isTrainer(card) {

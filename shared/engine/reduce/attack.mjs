@@ -28,13 +28,13 @@ import {
   isStadiumToolNegation, isStadiumGlimwoodReFlip, stadiumExtraAttacks, mergeAttacks,
 } from '../rules/stadium-effects.mjs';
 import { isRuleBoxPokemon } from '../rules/card-classify.mjs';
-import { priorEvolutionCards, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { isRoot, priorEvolutionCards, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { isBabyPokemon } from '../rules/baby-rule.mjs';
 import { clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   benchTargets, activeAttackMarkers, inPlayView, cardText, ensureOncePerGame, isGameConcluded,
-  abilitySideContext, shuffleDeckWithRng, rootsIn, cardEffectiveHp,
+  abilitySideContext, shuffleDeckWithRng, cardEffectiveHp,
 } from './shared.mjs';
 import { onceAttackBlockReason, resolveAttacker, attackCostPayable } from './legality.mjs';
 import { resolveAttackEffectPhase } from './attack-effect.mjs';
@@ -116,7 +116,7 @@ export function coinCountReader(draft, { playerId, attacker, attackerView, targe
     if (!built) {
       const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
       const target = targetInstanceId != null ? findCard(draft, targetInstanceId) : null;
-      const defender = target?.card || draft.players[oppId]?.zones?.active?.find((c) => !c.attachedTo) || null;
+      const defender = target?.card || draft.players[oppId]?.zones?.active?.find(isRoot) || null;
       built = buildServerAttackContext(draft, {
         attackerPlayerId: playerId,
         defenderPlayerId: target?.playerId || oppId,
@@ -140,7 +140,7 @@ export const NINJA_TRICK_EFFECT = 'ninjaTrick';
 function offerNinjaTrick(draft, declared) {
   const { oppId, playerId, attacker, attack, atkIdx, targetInstanceId } = declared;
   const side = draft.players[oppId];
-  const active = (side?.zones?.active || []).find((c) => !c.attachedTo);
+  const active = (side?.zones?.active || []).find(isRoot);
   if (!active || !hasAttachedTrainerEffect(side.zones.active, active, 'switchWhenAttacked')) return false;
   const bench = benchTargets(side);
   if (bench.length === 0) return false;
@@ -165,7 +165,7 @@ function offerNinjaTrick(draft, declared) {
 
 /** Swaps the defending side's Active for the chosen Benched Pokémon, attachments following. */
 export function ninjaTrickSwitch(draft, player, benchRoot, events) {
-  const active = player.zones.active.find((c) => !c.attachedTo);
+  const active = player.zones.active.find(isRoot);
   if (!active || !benchRoot) return;
   const moveStack = (root, from, to) => {
     for (const card of player.zones[from].filter((c) => c === root || c.attachedTo === root.instanceId)) {
@@ -202,7 +202,7 @@ export function resumeNinjaTrick(draft, { token, selection, choicePlayerId, acti
     activeRng,
     events,
     attacker,
-    defender: targetRef ? targetRef.card : (side.zones.active || []).find((c) => !c.attachedTo) || null,
+    defender: targetRef ? targetRef.card : (side.zones.active || []).find(isRoot) || null,
     defenderPlayerId: targetRef?.playerId || choicePlayerId,
     oppId: choicePlayerId,
     attack,
@@ -336,7 +336,7 @@ export function endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, ev
  */
 function babyRuleStopsAttack(draft, { playerId, oppId, attacker, attack, activeRng, events }) {
   const oppActive = draft.players[oppId]?.zones?.active || [];
-  const root = oppActive.find((c) => !c.attachedTo);
+  const root = oppActive.find(isRoot);
   if (!isBabyPokemon(topPokemonCard(oppActive, root))) return false;
   const face = flipCoin(activeRng);
   events.push({ type: 'coinFlipped', playerId, face, source: 'Baby rule', instanceId: root.instanceId });
@@ -751,7 +751,7 @@ function copySourceCards(draft, { copy, playerId, oppId, attacker, deckTopCard }
   const opp = draft.players[oppId]?.zones || {};
   switch (copy.source) {
     case 'ownBench':
-      return rootsIn(own.bench).filter((c) => !copy.group || inCopyGroup(c, copy.group));
+      return rootsIn(own.bench).filter((c) => !copy.group || inCopyGroup(inPlayView(draft, c), copy.group));
     case 'ownDiscard':
       return rootsIn(own.discard).filter((c) => (c.types || []).includes(copy.pokemonType));
     case 'ownInPlay':
@@ -811,7 +811,7 @@ function copyCandidateAllowed(draft, { copy, playerId, attacker, attack }) {
   // The full attack view (grants scan both sides) only when a gate needs the board.
   const attackerView = attacker ? attackViewFor(draft, attacker) : null;
   const defenderPlayerId = Object.keys(draft.players || {}).find((id) => id !== playerId);
-  const defender = (draft.players[defenderPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
+  const defender = (draft.players[defenderPlayerId]?.zones?.active || []).find(isRoot);
   const conditionCtx = buildServerAttackContext(draft, {
     attackerPlayerId: playerId,
     defenderPlayerId,
@@ -846,7 +846,7 @@ function copyAttackCandidates(draft, { copy, playerId, oppId, attacker, deckTopC
       if (copy.excludeGx && isGxAttack(attack)) continue;
       if (copy.needsEnergy && !attackCostPayable(draft, playerId, attacker, attack)) continue;
       if (!copyCandidateAllowed(draft, { copy, playerId, attacker, attack })) continue;
-      candidates.push({ sourceId: card.instanceId, sourceName: card.name, attack: { ...attack } });
+      candidates.push({ sourceId: card.instanceId, sourceName: view.name, attack: { ...attack } });
     }
   }
   return candidates;
@@ -1024,7 +1024,7 @@ export function resumeCopiedAttack(draft, { token, selection, activeRng, events 
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   if (token.shuffleOppDeck) shuffleDeckWithRng(draft.players[oppId], activeRng);
   const attacker = attackerPlayer?.zones?.active?.find(
-    (c) => !c.attachedTo && c.instanceId === token.attackerId
+    (c) => isRoot(c) && c.instanceId === token.attackerId
   );
   if (!attacker) return;
   const attackerView = attackViewFor(draft, attacker);
@@ -1107,7 +1107,7 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
       defenderPlayerId = targetRef.playerId;
     }
   } else {
-    defender = defenderPlayer?.zones?.active?.find((c) => !c.attachedTo);
+    defender = defenderPlayer?.zones?.active?.find(isRoot);
   }
 
   // Check confused condition

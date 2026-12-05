@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateLegality } from '../reduce.mjs';
 import { createCard, isBasicPokemon } from '../cards.mjs';
-import { topPokemonCard, evolvedView } from '../rules/evolved-pokemon.mjs';
+import { topPokemonCard, evolvedView } from '../pokemon-in-play.mjs';
 import { isVmaxCard } from '../rules/card-classify.mjs';
 import { MEGAHB, TERAHB, VMAXHB, canPlayPokemonFromHand, isNextStage, normalizeStage } from '../rules/evolution.mjs';
 import { validateCustomSet } from '../../custom-sets/custom-set-schema.mjs';

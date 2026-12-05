@@ -1,12 +1,12 @@
 // An evolved Pokémon is stored as its Basic (the root) with its Evolution cards attached under it
-// (evolved-pokemon.mjs), so the instanceId the engine names a Pokémon by is the Basic's, and a
+// (pokemon-in-play.mjs), so the instanceId the engine names a Pokémon by is the Basic's, and a
 // lookup by that id finds the Basic's card. Anything that shows the Pokémon to a player — a
 // battle-log line, a choice option — must name the card on top of the stack instead.
 // Pure and DOM-free.
 
 import { findCard } from '../state.mjs';
 import { isPokemon } from '../cards.mjs';
-import { evolvedFromCard, topPokemonCard } from './evolved-pokemon.mjs';
+import { evolvedFromCard, isAttached, topPokemonCard } from '../pokemon-in-play.mjs';
 
 const IN_PLAY_ZONES = new Set(['active', 'bench']);
 
@@ -16,7 +16,7 @@ const hidden = (card) => Boolean(card?.faceDown && !card.revealed);
 function inPlayStack(state, instanceId) {
   if (instanceId == null) return null;
   const ref = findCard(state, instanceId);
-  if (!ref || !IN_PLAY_ZONES.has(ref.zoneId) || ref.card?.attachedTo != null) return null;
+  if (!ref || !IN_PLAY_ZONES.has(ref.zoneId) || isAttached(ref.card)) return null;
   return { root: ref.card, zone: ref.player?.zones?.[ref.zoneId] || [] };
 }
 
@@ -101,6 +101,8 @@ export function stampShownPokemonNames(before, after, events) {
   }
 }
 
+const SENTINEL_OPTION_TYPE = 'option';
+
 // A pick among one Pokémon's own cards (its Basic and Evolutions) means each card itself.
 const picksAmongStack = (stack, optionIds) =>
   stack.zone.some(
@@ -118,7 +120,8 @@ export function withShownPokemonOptions(state, options) {
   if (!Array.isArray(options)) return options;
   const optionIds = new Set(options.map((option) => option?.instanceId));
   return options.map((option) => {
-    if (!option || option.faceDown) return option;
+    // An answer ("Yes", "Discard 2") is numbered from 1, like card ids: it is not the card with that id.
+    if (!option || option.faceDown || option.type === SENTINEL_OPTION_TYPE) return option;
     const stack = inPlayStack(state, option.instanceId);
     const top = stack && shownTop(stack);
     if (!top || picksAmongStack(stack, optionIds)) return option;

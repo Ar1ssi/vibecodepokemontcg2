@@ -9,7 +9,7 @@
 // is remembered as `{ hidden: true }`. A `cardMoved` into the pile counts as
 // a discard of its card; a `zoneMoved` into it names no cards, so every card
 // then in the source zone is snapshotted and listed as that zone's sweep.
-import { topPokemonCard } from '../../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../../shared/engine/pokemon-in-play.mjs';
 import { deckSweepSource, moveIdsForEvent, pileTransitOf } from './lifecycle-pose.mjs';
 
 const MAX_ENTRIES = 24;

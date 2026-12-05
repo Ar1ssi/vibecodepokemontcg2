@@ -7,6 +7,7 @@ import { computeEffectiveRetreatCost } from './retreat.mjs';
 import { attackExtrasFor } from './attack.mjs';
 import { inPlayView } from './shared.mjs';
 import { attackDamagePreview } from './attack-damage-preview.mjs';
+import { isRoot } from '../pokemon-in-play.mjs';
 
 const NOT_ENOUGH_ENERGY = 'Not enough energy attached.';
 
@@ -26,7 +27,7 @@ const verdictOf = (state, playerId, type, payload) => {
  */
 export function actionVerdictsFor(state, playerId) {
   if (!state?.rulesEnabled) return null;
-  const active = (state.players?.[playerId]?.zones?.active || []).find((c) => !c.attachedTo);
+  const active = (state.players?.[playerId]?.zones?.active || []).find(isRoot);
   if (!active) return null;
   const printed = inPlayView(state, active)?.attacks?.length || 0;
   const count = printed + attackExtrasFor(state, active).length;

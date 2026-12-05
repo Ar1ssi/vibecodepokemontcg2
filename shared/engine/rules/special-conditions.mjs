@@ -11,6 +11,7 @@
 // treat that as the marker and every write here moves it into the marker key.
 
 import { abilityStatusImmune, abilityBouncesConditions } from './ability-combat.mjs';
+import { pokemonOf } from '../pokemon-in-play.mjs';
 
 export const MARKER_KEYS = { Poisoned: 'poisoned', Burned: 'burned' };
 export const ROTATION_CONDITIONS = ['Asleep', 'Confused', 'Paralyzed'];
@@ -46,17 +47,24 @@ export function hasAnyCondition(card) {
   return listConditions(card).length > 0;
 }
 
-/** Adds a condition. A rotation condition replaces the previous one; markers are kept. */
-export function addCondition(card, condition) {
+/**
+ * Adds a condition. A rotation condition replaces the previous one; markers are kept.
+ * @param {object} card the stored card the condition is written to (an evolved Pokémon's root)
+ * @param {string} condition
+ * @param {object} [pokemon] what the Pokémon is (its view): its Ability can refuse the condition.
+ *   Only an unevolved Pokémon is its own card; in play, use `addConditionInPlay`.
+ * @returns {boolean} whether the condition was added
+ */
+export function addCondition(card, condition, pokemon = card) {
   if (!card) return false;
   // "This Pokémon can't be affected by any Special Conditions" (Garganacl ex,
   // Hoothoot, Pachirisu, Slowpoke, Dachsbun) refuses the write here, the one
   // place every effect path goes through (design 034 slice 3).
-  if (abilityStatusImmune(card, condition)) {
+  if (abilityStatusImmune(pokemon, condition)) {
     // Hatterene Magic Bounce (customhb): "If an effect would make this Pokémon <condition>, your
     // opponent's Active Pokémon is affected by that Special Condition instead." addCondition has
     // no board; the post-command sweep (reduce/turn.mjs applyMagicBounce) moves it across.
-    if (abilityBouncesConditions(card)) card.bouncedConditions = [...(card.bouncedConditions || []), condition];
+    if (abilityBouncesConditions(pokemon)) card.bouncedConditions = [...(card.bouncedConditions || []), condition];
     return false;
   }
   // Rare / Antique Fossils: "This card can't be affected by any Special Conditions."
@@ -154,7 +162,15 @@ export function cureConditions(card) {
   return true;
 }
 
-/** Makes `to` carry exactly the conditions `from` has. */
+/**
+ * `addCondition` for a Pokémon in play of `state`: the Ability that can refuse the condition is the
+ * one on the card on top of its stack.
+ */
+export function addConditionInPlay(state, card, condition) {
+  return addCondition(card, condition, pokemonOf(state, card)?.printed ?? card);
+}
+
+/** Makes `to` carry exactly the conditions `from` has. `to` is a card just put into play, read as itself. */
 export function copyConditions(from, to) {
   if (!to) return;
   clearConditions(to);

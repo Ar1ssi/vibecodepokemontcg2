@@ -19,7 +19,8 @@ import {
 } from './trainer-steps.mjs';
 import { legacyAttachedTrainer } from '../rules/legacy-attached-trainer.mjs';
 import { abilityTrainersToLostZone } from '../rules/ability-combat.mjs';
-import { abilitySideContext, inPlayView, rootsIn } from '../reduce/shared.mjs';
+import { abilitySideContext, inPlayView } from '../reduce/shared.mjs';
+import { rootsIn } from '../pokemon-in-play.mjs';
 
 // Tyranitar-GX Lost Out: while an Active Pokémon on either side has it, a played Trainer goes to
 // its owner's Lost Zone instead of the discard pile.

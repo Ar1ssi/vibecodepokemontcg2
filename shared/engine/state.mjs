@@ -4,7 +4,7 @@
  */
 
 import { hashBoardSnapshot, hashZoneMap } from './zones/zone-hash.mjs';
-import { cloneCard, createCard } from './cards.mjs';
+import { cloneCard, createCard, isAttached } from './cards.mjs';
 import { isPrismStarCard } from './rules/card-classify.mjs';
 import { DECK_FORMAT_TCG, isDeckFormat } from './formats.mjs';
 
@@ -79,7 +79,7 @@ export function clearDetachedCardMarkers(state) {
       if (!Array.isArray(zone)) continue;
       const inPlay = zoneId === 'active' || zoneId === 'bench';
       for (const card of zone) {
-        if (card && !(inPlay && card.attachedTo != null)) clear(card);
+        if (card && !(inPlay && isAttached(card))) clear(card);
         // Alolan Graveler Rolling Tackle counts uses while the Pokémon stays in play.
         if (card && !inPlay) {
           delete card.attackUses;
@@ -294,7 +294,7 @@ export function attachmentHostId(state, instanceId) {
   // `seen` only guards a malformed state that points `attachedTo` at itself or into a
   // cycle; a well-formed state has at most one hop (evolutions attach to the Basic).
   const seen = new Set();
-  while (ref?.card?.attachedTo != null && !seen.has(ref.card.instanceId)) {
+  while (isAttached(ref?.card) && !seen.has(ref.card.instanceId)) {
     seen.add(ref.card.instanceId);
     ref = findCard(state, ref.card.attachedTo);
   }

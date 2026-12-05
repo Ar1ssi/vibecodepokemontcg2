@@ -3,14 +3,8 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../state.mjs';
 import { createCard } from '../cards.mjs';
 import { applyCommand } from '../reduce.mjs';
-import {
-  evolvedView,
-  topPokemonCard,
-  trainerTargetCounts,
-  rareCandyOptions,
-  stage2EvolvesFromBasic,
-  ownedCards,
-} from '../rules/evolved-pokemon.mjs';
+import { trainerTargetCounts, rareCandyOptions, stage2EvolvesFromBasic, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { evolvedView, topPokemonCard } from '../pokemon-in-play.mjs';
 import { trainerPlayBlockReason } from '../rules/trainer-play-conditions.mjs';
 
 function game() {

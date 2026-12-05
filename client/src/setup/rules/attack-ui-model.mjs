@@ -13,7 +13,7 @@ import {
   computeAttackDamage,
   expandEnergyEntries,
 } from '../../../../shared/engine/rules/attack-engine.mjs';
-import { topPokemonCard } from '../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../shared/engine/pokemon-in-play.mjs';
 import { liveAttackMarkers, parseDamageImmunity } from '../../../../shared/engine/rules/attack-markers.mjs';
 import { listConditions } from '../../../../shared/engine/rules/special-conditions.mjs';
 import { isPokemonToolCard } from '../../../../shared/engine/rules/ability-executors.mjs';

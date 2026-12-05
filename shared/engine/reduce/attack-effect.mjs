@@ -48,13 +48,13 @@ import { hasSpecialEnergyEffectShield, isSpecialEnergyCard } from '../rules/spec
 import { resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import { runSpecialEnergyTriggers, resolveAttackEnergyDiscard } from '../effects/special-energy.mjs';
 import { stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
-import { addCondition, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock, parseAttackEnergyDiscard } from '../rules/attack-effects.mjs';
 import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupClause, burnCheckupCounters } from '../rules/attack-status.mjs';
 import { stepExtraEnergySatisfied } from '../effects/attack-steps.mjs';
 import {
   benchTargets, discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp,
-  conditionsUpdatedEvent, isGameConcluded, abilitySideContext, shuffleDeckWithRng, rootsIn,
+  conditionsUpdatedEvent, isGameConcluded, abilitySideContext, shuffleDeckWithRng, 
   onlyPokemonInPlay,
 } from './shared.mjs';
 import {
@@ -76,6 +76,7 @@ import {
 import { handleKnockout } from './knockout.mjs';
 import { resolveCheckup, advanceTurn } from './turn.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
+import { isRoot, rootsIn } from '../pokemon-in-play.mjs';
 
 /**
  * Charity's choices for `damage`: no reduction, every multiple of 10 below it, and all of it
@@ -98,7 +99,7 @@ function survivesOnCoin(activeRng, playerId, events) {
 // The bench zone of the player's first Benched Pokémon (Handheld Fan's destination).
 function firstBenchRootZone(state, playerId) {
   const bench = state.players?.[playerId]?.zones?.bench || [];
-  return bench.some((c) => !c.attachedTo) ? bench : null;
+  return bench.some(isRoot) ? bench : null;
 }
 
 // Giratina Broken-space Blow (pl1-27) is printed on TCGdex without the "it": "all cards attached to in".
@@ -164,7 +165,7 @@ function stampOpponentRetreatCosts(draft, oppId) {
   const opponent = draft.players?.[oppId];
   if (!opponent) return;
   for (const zoneId of ['active', 'bench']) {
-    for (const root of (opponent.zones?.[zoneId] || []).filter((c) => !c.attachedTo)) {
+    for (const root of (opponent.zones?.[zoneId] || []).filter(isRoot)) {
       root.effectiveRetreatCost = computeEffectiveRetreatCost(draft, root, oppId, { zoneId });
     }
   }
@@ -656,7 +657,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
     }
     if (attackSteps.before.some((step) => step.type === 'atkGust')) {
       defender =
-        draft.players[defenderPlayerId]?.zones?.active?.find((c) => !c.attachedTo) || null;
+        draft.players[defenderPlayerId]?.zones?.active?.find(isRoot) || null;
     }
   }
   // Cards a before-damage Lost Zone cost moved (Rotom V Scrap Short). The cost is those
@@ -1073,7 +1074,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
           const attackerName = String(attackerView?.name || '').toLowerCase();
           for (const rider of draft.players[playerId]?.flags?.turnAttackRiders || []) {
             if (!attackerName.includes(rider.nameTag)) continue;
-            if (addCondition(defender, rider.condition)) events.push(conditionsUpdatedEvent(defender, rider.condition));
+            if (addConditionInPlay(draft, defender, rider.condition)) events.push(conditionsUpdatedEvent(defender, rider.condition));
           }
         }
 
@@ -1125,7 +1126,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
             }
             // Team Rocket's Hypnotizer: the Attacking Pokémon is now Asleep.
             if (eff.statusAttacker && attacker) {
-              addCondition(attacker, eff.statusAttacker);
+              addConditionInPlay(draft, attacker, eff.statusAttacker);
               events.push({
                 type: 'statusApplied',
                 playerId,
@@ -1140,10 +1141,10 @@ export function resolveAttackEffectPhase(draft, ctx) {
                 (c) => c.attachedTo === attacker.instanceId && isEnergy(c)
               );
               const benchZone = firstBenchRootZone(draft, playerId);
-              const benchRoot = benchZone?.find((c) => !c.attachedTo) || null;
+              const benchRoot = benchZone?.find(isRoot) || null;
               const toHand = eff.moveEnergyOnKo.to === 'opponentHand';
               const dest = toHand ? draft.players[playerId]?.zones?.hand : benchZone;
-              const benchRoots = (benchZone || []).filter((c) => !c.attachedTo);
+              const benchRoots = (benchZone || []).filter(isRoot);
               if (energy && !toHand && benchRoots.length > 1) {
                 // The Fan holder's owner picks the Benched Pokémon (settleToolEnergyBenchMoves).
                 draft.__toolEnergyBench = [
@@ -1246,7 +1247,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
               lands = face === (onDamageStatus.landsOn || 'heads');
             }
             for (const cond of lands ? onDamageStatus.conditions : []) {
-              if (addCondition(atkRef.card, cond)) events.push(conditionsUpdatedEvent(atkRef.card, cond));
+              if (addConditionInPlay(draft, atkRef.card, cond)) events.push(conditionsUpdatedEvent(atkRef.card, cond));
             }
           }
 
@@ -1364,7 +1365,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
         if (defRef && defRef.zoneId === 'active' && !shielded) {
           for (const cond of defenderConditions) {
             if (markersBlockCondition(defMarkers, cond)) continue;
-            addCondition(defRef.card, cond);
+            addConditionInPlay(draft, defRef.card, cond);
             if (cond === 'Poisoned') setPoisonCounters(defRef.card, attackPoisonCounters(draft, attackerPlayer, attacker, attack));
             if (cond === 'Burned') setBurnCounters(defRef.card, burnCheckupCounters(attack.text));
             events.push(conditionsUpdatedEvent(defRef.card, cond));
@@ -1378,7 +1379,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
           const atkMarkers = activeAttackMarkers(draft, atkRef.playerId, atkRef.card);
           for (const cond of attackerConditions) {
             if (markersBlockCondition(atkMarkers, cond)) continue;
-            addCondition(atkRef.card, cond);
+            addConditionInPlay(draft, atkRef.card, cond);
             events.push(conditionsUpdatedEvent(atkRef.card, cond));
           }
         }
@@ -1843,7 +1844,7 @@ function attackPoisonCounters(draft, attackerPlayer, attacker, attack) {
 // Beast Game-GX's "… take 3 more Prize cards instead" condition, read against the attacker.
 function prizeInsteadHolds(draft, playerId, attack, instead) {
   const condition = parseConditionClause(instead.condition);
-  const attacker = (draft.players[playerId]?.zones?.active || []).find((c) => !c.attachedTo);
+  const attacker = (draft.players[playerId]?.zones?.active || []).find(isRoot);
   if (!condition || !attacker) return false;
   const defenderPlayerId = Object.keys(draft.players).find((id) => id !== playerId);
   return (
@@ -1853,7 +1854,7 @@ function prizeInsteadHolds(draft, playerId, attack, instead) {
         attackerPlayerId: playerId,
         defenderPlayerId,
         attacker,
-        defender: (draft.players[defenderPlayerId]?.zones?.active || []).find((c) => !c.attachedTo) || null,
+        defender: (draft.players[defenderPlayerId]?.zones?.active || []).find(isRoot) || null,
         attackerView: inPlayView(draft, attacker),
         attack,
       })
@@ -2097,7 +2098,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
         const ownRoots = [
           ...(attackerPlayer.zones.active || []),
           ...(attackerPlayer.zones.bench || []),
-        ].filter((c) => !c.attachedTo && isPokemon(c));
+        ].filter((c) => isRoot(c) && isPokemon(c));
         if (ownRoots.length === 1) {
           attachMilledCards(attackerPlayer, milledIds, ownRoots[0], events);
         } else if (ownRoots.length > 1) {
@@ -2148,7 +2149,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
       const extraRemains =
         attacker &&
         attackerPlayer.flags.attacksThisTurn < 2 &&
-        extraAttackAvailable(attacker, {
+        extraAttackAvailable(inPlayView(draft, attacker), {
           stadium: draft.stadium,
           attacksThisTurn: attackerPlayer.flags.attacksThisTurn,
         }).allowed;

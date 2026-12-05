@@ -12,7 +12,7 @@ import { hashBoardSnapshot } from '/shared/engine/zones/zone-hash.mjs';
 import { getCardDamage, getCardSpecialCondition } from '/shared/engine/zones/card-state.mjs';
 import { resolveAttachedEnergyType } from '/shared/engine/rules/energy-effects.mjs';
 import { isBoardPokemon } from '/shared/engine/zones/active-pokemon.mjs';
-import { evolvedView } from '/shared/engine/rules/evolved-pokemon.mjs';
+import { evolvedView } from '/shared/engine/pokemon-in-play.mjs';
 import { isEnergy } from '/shared/engine/cards.mjs';
 import { enumerateOptions } from './e2e-options.mjs';
 import { cardRectOf } from './e2e-card-rect.mjs';
@@ -115,7 +115,7 @@ function serializeHandCard(card, index) {
 function boardPokemon(user, zoneId) {
   const cards = liveZoneArray(user, zoneId);
   // The server keeps an Evolution card attached under the Basic; read the Pokémon as its top
-  // card, the way the server does (evolved-pokemon.mjs), so offered attacks match its rules.
+  // card, the way the server does (pokemon-in-play.mjs), so offered attacks match its rules.
   return hasAuthoritativeView()
     ? cards.filter((card) => card.attachedTo == null).map((root) => evolvedView(cards, root))
     : cards.filter(isBoardPokemon);
