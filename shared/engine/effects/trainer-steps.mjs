@@ -3657,7 +3657,7 @@ function toolOrStadiumToLostZone(ctx) {
     const onHost = tools.filter((c) => c.attachedTo === host.instanceId);
     if (onHost.length === 1) return sendToLostZone(onHost[0]);
     return ctx.ask({
-      prompt: `${sourceName(ctx, 'Trainer')}: Choose the ${what} on ${host.name} to put in the Lost Zone`,
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose the ${what} on ${shownName(ctx.draft, host)} to put in the Lost Zone`,
       options: onHost,
       min: 1,
       max: 1,
@@ -4105,15 +4105,37 @@ function turnDamageBonusAbility(ctx) {
  * when a lone Benched Pokémon exists, else raises the same promote choice the
  * trainer Scoop Up path uses.
  */
+/** The Pokémon a return-to-hand Ability names: its own (default), `target` 'active', or a chosen 'evolved' one. */
+function returnToHandTargets(ctx) {
+  const { player, step } = ctx;
+  if (step.target === 'active') return [activeOf(player)].filter(Boolean);
+  if (step.target !== 'evolved') return [sourceRoot(ctx)].filter(Boolean);
+  return rootsOf(player).filter((root) => {
+    const top = topPokemonCard(player, root);
+    return top !== root && String(top.name || '').toLowerCase() !== step.exceptName;
+  });
+}
+
 function returnSelfToHandAbility(ctx) {
   const { player, step } = ctx;
   if (ctx.memo?.phase === 'promote') return promoteChosenActive(ctx);
-  const root = sourceRoot(ctx);
-  if (!root) return skip(ctx, 'source_not_in_play');
+  const targets = returnToHandTargets(ctx);
+  if (targets.length === 0) return skip(ctx, step.target ? 'no_target' : 'source_not_in_play');
+  if (step.target === 'evolved' && !ctx.selection) {
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Ability')}: Choose 1 of your Evolved Pokémon to return to your hand`,
+      options: targets,
+      min: 1,
+      max: 1,
+    });
+  }
+  const root = step.target === 'evolved' ? targets.find((c) => c.instanceId === ctx.selection[0]) : targets[0];
+  if (!root) return skip(ctx, 'target_not_found');
   const wasActive = zoneIdOf(player, root) === 'active';
   for (const card of [root, ...attachedCards(player, root.instanceId)]) {
     removeFromZones(player, card);
-    card.attachedTo = null;
+    // Back in the hand it is a fresh card: no damage counters, no Special Conditions.
+    resetLeftPlay(card);
     const keep = step.keepAttached || isPokemon(card);
     if (keep) player.zones.hand.push(card);
     else discardCardToPlayerZone(player, card);
@@ -4836,7 +4858,7 @@ function attachToolFromDiscardAbility(ctx) {
     return null;
   }
   return ctx.ask({
-    prompt: `${sourceName(ctx, 'Ability')}: You may attach a Pokémon Tool from your discard pile to ${self.name}`,
+    prompt: `${sourceName(ctx, 'Ability')}: You may attach a Pokémon Tool from your discard pile to ${shownName(ctx.draft, self)}`,
     options: tools,
     min: 0,
     max: 1,

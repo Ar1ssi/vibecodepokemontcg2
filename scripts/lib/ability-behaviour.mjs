@@ -7,13 +7,15 @@ import { resolveAbilitySteps } from '../../shared/engine/effects/ability.mjs';
 import { isExecutableStepType } from '../../shared/engine/effects/executor.mjs';
 import {
   isActivatedAbility,
+  isBenchPlayedTrigger,
   isDiscardActivatedAbility,
+  isEvolvePlayedTrigger,
   isHandActivatedAbility,
 } from '../../shared/engine/rules/ability-executors.mjs';
 import { parseAbility } from '../../shared/engine/rules/abilities.mjs';
 import { passiveReads, stackDrops } from './ability-passive-probe.mjs';
 import { attackKey, attackMismatches } from './attack-behaviour.mjs';
-import { TWIN_SEEDS, flagsOf, scenarioTwinFindings } from './evolved-twin.mjs';
+import { TWIN_SEEDS, flagsOf, scenarioTwin, unplayedFindings } from './evolved-twin.mjs';
 import { buildState, mon, oracleCorpus } from './oracle-harness.mjs';
 import { parseDrift } from './text-variants.mjs';
 
@@ -97,7 +99,8 @@ export function abilityClauseText(text) {
 /**
  * The Ability on the evolved twin of the oracle board (evolved-twin.mjs), rules on: an activated
  * Ability is used from each zone it can be used from, a passive one just stands there, and then
- * each Active Pokémon attacks once. `[{ flag, detail }]`.
+ * each Active Pokémon attacks once. `[{ flag, detail }]`. An Ability the lone board lets it use
+ * from no zone compared nothing: that is the one finding `twin:unplayed`, with the refusal.
  */
 export function abilityTwinFindings(row, plan = abilityPlan(row.text, row.card)) {
   const ability = { name: row.name, type: row.abilityType, text: row.text };
@@ -107,8 +110,15 @@ export function abilityTwinFindings(row, plan = abilityPlan(row.text, row.card))
     : isDiscardActivatedAbility({ abilities: [ability] })
       ? 'discard'
       : null;
-  return (awayFromPlay ? [awayFromPlay] : ['active', 'bench']).flatMap((zone) => {
-    const build = () => Object.assign(buildState(holder, zone), { rulesEnabled: true });
+  const perZone = (awayFromPlay ? [awayFromPlay] : ['active', 'bench']).map((zone) => {
+    const build = () => {
+      const state = Object.assign(buildState(holder, zone), { rulesEnabled: true });
+      // "When you play this Pokémon from your hand to evolve / onto your Bench": it came in this turn.
+      const entered = state.players.p1.zones[zone].find((c) => c.abilities?.length);
+      if (!awayFromPlay && isEvolvePlayedTrigger(entered)) entered.enteredPlayTurn = state.turn.number;
+      if (zone === 'bench' && isBenchPlayedTrigger(entered)) entered.playedToBenchTurn = state.turn.number;
+      return state;
+    };
     // The command names the card the Ability is printed on: on the twin, the card on top.
     const command = (state) => ({
       type: 'useAbility',
@@ -117,9 +127,11 @@ export function abilityTwinFindings(row, plan = abilityPlan(row.text, row.card))
     });
     // A passive row has no coin to flip before the probe attacks: one seed covers it.
     return plan.activated
-      ? scenarioTwinFindings(row.text, { build, commands: [command] })
-      : scenarioTwinFindings(row.text, { build, seeds: TWIN_SEEDS.slice(0, 1) });
+      ? scenarioTwin(row.text, { build, commands: [command] })
+      : scenarioTwin(row.text, { build, seeds: TWIN_SEEDS.slice(0, 1) });
   });
+  if (perZone.every((zone) => zone.unplayed)) return unplayedFindings(perZone[0].unplayed);
+  return perZone.flatMap((zone) => zone.findings);
 }
 
 // Parsers whose output decides what an ability does in play.
@@ -137,6 +149,7 @@ const abilityParsers = (selfName) => ({
  *   typography:<v>:<p>     parser <p> reads the TCGdex spelling <v> differently (text-variants.mjs)
  *   stack-<zone>:<read>    a passive read lost when the holder is an Evolution on a Basic
  *   evolved:<kind>         the row's evolved-twin findings (`row.twin`, from `abilityTwinFindings`)
+ *   twin:unplayed          the oracle board could not use the Ability, so the twin compared nothing
  */
 export function rowFlags(row, { plan, reads }) {
   const flags = parseDrift(row.text, abilityParsers(row.card)).map((d) => `typography:${d}`);

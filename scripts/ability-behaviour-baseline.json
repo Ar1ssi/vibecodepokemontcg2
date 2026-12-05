@@ -462,6 +462,13 @@
     }
   },
   "flagged": {
+    "Articuno|frosty flapping#1xngh6n": {
+      "card": "Articuno",
+      "name": "Frosty Flapping",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
     "Beldum|metal chain#1x9kgpb": {
       "card": "Beldum",
       "name": "Metal Chain",
@@ -509,6 +516,13 @@
       "name": "Darkness Navigation",
       "flags": [
         "clause:attach-from-deck"
+      ]
+    },
+    "Ditto|transformative start#10dqkkt": {
+      "card": "Ditto",
+      "name": "Transformative Start",
+      "flags": [
+        "twin:unplayed"
       ]
     },
     "Drilbur|dig dig dig#zcn4do": {
@@ -600,7 +614,8 @@
       "card": "Fan Rotom",
       "name": "Fan Call",
       "flags": [
-        "clause:search-to-hand"
+        "clause:search-to-hand",
+        "twin:unplayed"
       ]
     },
     "Feraligatr|major tsunami#1fjojnv": {
@@ -608,6 +623,13 @@
       "name": "Major Tsunami",
       "flags": [
         "clause:gust"
+      ]
+    },
+    "Fezandipiti ex|flip the script#1ufa6d2": {
+      "card": "Fezandipiti ex",
+      "name": "Flip the Script",
+      "flags": [
+        "twin:unplayed"
       ]
     },
     "Flapple|apple drop#1qcbn1y": {
@@ -629,6 +651,13 @@
       "name": "Exploding Energy",
       "flags": [
         "clause:attach-from-deck"
+      ]
+    },
+    "Gastrodon East Sea|osmotic pressure#d7ce5g": {
+      "card": "Gastrodon East Sea",
+      "name": "Osmotic Pressure",
+      "flags": [
+        "twin:unplayed"
       ]
     },
     "Gengar|manipulate#uq45zm": {
@@ -657,6 +686,41 @@
       "name": "Upside-Down Evolution",
       "flags": [
         "clause:search-to-hand"
+      ]
+    },
+    "Linoone|excited dash#e4xcpf": {
+      "card": "Linoone",
+      "name": "Excited Dash",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Lucario|precognitive aura#1o5bfiq": {
+      "card": "Lucario",
+      "name": "Precognitive Aura",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Ludicolo|excited heal#1yp0uxz": {
+      "card": "Ludicolo",
+      "name": "Excited Heal",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Lunala|blessing of the moone#1qgyxpl": {
+      "card": "Lunala",
+      "name": "Blessing of the Moone",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Lunatone|lunar cycle#v25wua": {
+      "card": "Lunatone",
+      "name": "Lunar Cycle",
+      "flags": [
+        "twin:unplayed"
       ]
     },
     "Magcargo|streaming mantle#kv2llk": {
@@ -715,6 +779,20 @@
         "clause:attach-from-hand"
       ]
     },
+    "Minun|minus charge#ts3115": {
+      "card": "Minun",
+      "name": "Minus Charge",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Moltres|fiery flapping#1pk99lx": {
+      "card": "Moltres",
+      "name": "Fiery Flapping",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
     "Ninjask|cast-off shell#1cofqoa": {
       "card": "Ninjask",
       "name": "Cast-Off Shell",
@@ -736,6 +814,27 @@
         "clause:search-to-bench"
       ]
     },
+    "Oricorio ex|excited turbo#69zios": {
+      "card": "Oricorio ex",
+      "name": "Excited Turbo",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Oricorio-GX|dance of tribute#rwq25l": {
+      "card": "Oricorio-GX",
+      "name": "Dance of Tribute",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Persian-GX|cat walk#uyockq": {
+      "card": "Persian-GX",
+      "name": "Cat Walk",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
     "Pidove|emergency evolution#6c26x8": {
       "card": "Pidove",
       "name": "Emergency Evolution",
@@ -743,11 +842,25 @@
         "clause:search-to-evolve"
       ]
     },
+    "Plusle|plus charge#1iwvhf3": {
+      "card": "Plusle",
+      "name": "Plus Charge",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
     "Politoed|leap frog#fjbscs": {
       "card": "Politoed",
       "name": "Leap Frog",
       "flags": [
         "clause:search-to-bench"
+      ]
+    },
+    "Poliwag|round 'n' round#6nz7ko": {
+      "card": "Poliwag",
+      "name": "Round 'n' Round",
+      "flags": [
+        "twin:unplayed"
       ]
     },
     "Porygon-Z|bug transmission#1uwnyvc": {
@@ -800,6 +913,13 @@
         "clause:attach-from-hand"
       ]
     },
+    "Scatterbug|abnormal outbreak#awmv7o": {
+      "card": "Scatterbug",
+      "name": "Abnormal Outbreak",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
     "Sceptile|nurture and heal#1jh76lg": {
       "card": "Sceptile",
       "name": "Nurture and Heal",
@@ -819,6 +939,27 @@
       "name": "Solar Evolution",
       "flags": [
         "clause:attach-from-hand"
+      ]
+    },
+    "Slowking|trump card#iug42u": {
+      "card": "Slowking",
+      "name": "Trump Card",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Solrock|sunshine fate#1rdbz1d": {
+      "card": "Solrock",
+      "name": "Sunshine Fate",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Squawkabilly ex|squawk and seize#1uykztz": {
+      "card": "Squawkabilly ex",
+      "name": "Squawk and Seize",
+      "flags": [
+        "twin:unplayed"
       ]
     },
     "Starmie|metal navigation#14ae51z": {
@@ -953,6 +1094,20 @@
       "name": "Grand Wing",
       "flags": [
         "clause:opp-shuffle-hand"
+      ]
+    },
+    "Volbeat|light conduct#1yb9ob2": {
+      "card": "Volbeat",
+      "name": "Light Conduct",
+      "flags": [
+        "twin:unplayed"
+      ]
+    },
+    "Zapdos|flash-pop flapping#1qaqx5x": {
+      "card": "Zapdos",
+      "name": "Flash-Pop Flapping",
+      "flags": [
+        "twin:unplayed"
       ]
     }
   }

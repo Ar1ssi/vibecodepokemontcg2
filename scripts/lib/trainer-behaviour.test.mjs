@@ -86,3 +86,11 @@ test('checkTrainerGate: a lost step or a baseline key missing from the corpus fa
   const oldFormat = { entries: { [trainerKey(DRAW)]: {}, [trainerKey(MIRAGE)]: { playCondition: 'lostZone>=7' } } };
   assert.deepEqual(checkTrainerGate(lost, oldFormat).failures, []);
 });
+
+test('classifyCorpus with play: a card the board cannot play carries the gap twin:unplayed', () => {
+  const [draw, mirage] = classifyCorpus([DRAW, MIRAGE], { play: true });
+  assert.equal(draw.unplayed, null);
+  assert.ok(!draw.gaps.includes('twin:unplayed'));
+  assert.ok(mirage.unplayed, 'no cards in the Lost Zone on the oracle board');
+  assert.ok(mirage.gaps.includes('twin:unplayed'));
+});

@@ -746,6 +746,26 @@ test('Tapu Lele Magical Swap (sm5-94) moves counters between the opponent’s Po
   assert.equal(res.state.players.p2.zones.bench[0].damage, 20);
 });
 
+test('Tapu Lele Magical Swap (sm5-94) names the evolved Pokémon the counter leaves', () => {
+  const prompts = [];
+  attack(
+    board('Tapu Lele', 'Move any number of damage counters on your opponent’s Pokémon to their other Pokémon in any way you like.', {
+      setup: (s, { defender }) => {
+        defender.damage = 10;
+        s.players.p2.zones.active.push(mon('Evolved Defender', { stage: 'Stage 1', attachedTo: defender.instanceId }));
+        s.players.p2.zones.bench.push(mon('Bench'));
+      },
+    }),
+    (pc) => {
+      prompts.push(pc.prompt);
+      const done = pc.options.find((o) => o.name === 'Done');
+      if (done && prompts.length > 2) return [done.instanceId];
+      return [(pc.options.find((o) => o.name === (/to which/.test(pc.prompt) ? 'Bench' : 'Defender')) || pc.options[0]).instanceId];
+    }
+  );
+  assert.ok(prompts.some((prompt) => /from Evolved Defender to which/.test(prompt)), prompts.join(' | '));
+});
+
 test('Cinccino Amazing Plea (sm4-86): the opponent’s answer decides cards or 80 damage', () => {
   const text =
     'Choose 2 cards from your discard pile. Then, ask your opponent if you may put them into your hand. If yes, put those cards into your hand. If no, this attack does 80 damage to your opponent’s Active Pokémon.';

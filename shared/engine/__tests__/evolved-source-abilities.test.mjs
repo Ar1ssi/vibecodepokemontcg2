@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createGameState, createPlayerZones } from '../state.mjs';
 import { createCard } from '../cards.mjs';
 import { applyCommand } from '../reduce.mjs';
+import { addCondition, listConditions } from '../rules/special-conditions.mjs';
 
 const BASIC_ID = 1;
 const TOP_ID = 2;
@@ -148,7 +149,9 @@ test('Big Jump returns the evolved Pokémon and its cards to the hand', () => {
   putEvolved(state, 'active', 'Lopunny', {
     abilityName: 'Big Jump',
     text: 'Once during your turn (before your attack), you may return this Pokémon and all cards attached to it to your hand.',
+    damage: 30,
   });
+  addCondition(state.players.p1.zones.active[0], 'Poisoned');
   state.players.p1.zones.active.push(energy(11, 'Grass', BASIC_ID));
   state.players.p1.zones.bench.push(pokemon({ instanceId: 10, name: 'Next' }));
 
@@ -157,6 +160,9 @@ test('Big Jump returns the evolved Pokémon and its cards to the hand', () => {
   assert.equal(result.error, null);
   const hand = result.state.players.p1.zones.hand.map((c) => c.instanceId).sort((a, b) => a - b);
   assert.deepEqual(hand, [BASIC_ID, TOP_ID, 11]);
+  const basic = result.state.players.p1.zones.hand.find((c) => c.instanceId === BASIC_ID);
+  assert.equal(basic.damage, 0, 'a card in the hand has no damage counters');
+  assert.deepEqual(listConditions(basic), [], 'nor Special Conditions');
   assert.equal(result.state.players.p1.zones.active[0].instanceId, 10);
 });
 
@@ -226,4 +232,86 @@ test('Showtime switches the evolved Pokémon on the Bench with the Active', () =
   assert.equal(result.error, null);
   assert.equal(result.state.pendingChoice, null, 'the Ability names which Pokémon moves up');
   assert.deepEqual(result.state.players.p1.zones.active.map((c) => c.instanceId).sort(), [BASIC_ID, TOP_ID]);
+});
+
+// Excadrill, customhb-1026 (client/src/assets/custom-sets/customhb/set.json): a Stage 1 from Drilbur
+test('Excavation asks about the evolved Pokémon by its own name', () => {
+  const state = setupGame();
+  putEvolved(state, 'active', 'Excadrill', {
+    abilityName: 'Excavation',
+    text: 'Once during your turn, you may attach a Pokémon Tool from your discard pile to this Pokémon.',
+  });
+  state.players.p1.zones.discard.push(
+    createCard({ instanceId: 11, name: 'Choice Band', supertype: 'Trainer', trainerType: 'Tool', subtypes: ['Pokémon Tool'] })
+  );
+
+  const result = useAbility(state);
+
+  assert.equal(result.error, null);
+  assert.match(result.state.pendingChoice?.prompt || '', /to Excadrill$/);
+});
+
+// The return-to-hand step with a printed target other than the Ability's own Pokémon.
+
+// Unown U, Neo Discovery 51
+test('[Undo] returns the Active Pokémon, evolved or not, and leaves Unown U on the Bench', () => {
+  const state = setupGame();
+  state.players.p1.zones.active.push(
+    pokemon({ instanceId: 10, name: 'Lead Basic', damage: 40 }),
+    pokemon({ instanceId: 11, name: 'Lead', stage: 'Stage 1', subtypes: ['Stage 1'], attachedTo: 10 }),
+    energy(12, 'Grass', 10)
+  );
+  state.players.p1.zones.bench.push(
+    pokemon({
+      instanceId: TOP_ID,
+      name: 'Unown U',
+      abilities: [
+        {
+          name: '[Undo]',
+          type: 'Poké-Power',
+          text: 'Once during your turn (before your attack), if you have Unown U, Unown N, Unown D, and Unown O on your Bench, you may return your Active Pokémon and all cards attached to it to your hand.',
+        },
+      ],
+    }),
+    ...['Unown N', 'Unown D', 'Unown O'].map((name, i) => pokemon({ instanceId: 30 + i, name }))
+  );
+
+  const result = playOut(useAbility(state), () => [30]);
+
+  assert.equal(result.error, null);
+  const hand = result.state.players.p1.zones.hand.map((c) => c.instanceId).sort((a, b) => a - b);
+  assert.deepEqual(hand, [10, 11, 12]);
+  assert.equal(result.state.players.p1.zones.hand.find((c) => c.instanceId === 10).damage, 0);
+  assert.ok(inZone(result.state, 'bench', TOP_ID), 'Unown U stays in play');
+  assert.equal(result.state.players.p1.zones.active[0].instanceId, 30);
+});
+
+// Shiftry, Legend Maker 12
+test('Evolutionary Fan returns a chosen Evolved Pokémon that is not a Shiftry', () => {
+  const state = setupGame();
+  putEvolved(state, 'active', 'Shiftry', {
+    abilityName: 'Evolutionary Fan',
+    text: 'Once during your turn, when you play Shiftry from your hand to evolve 1 of your Pokémon, you may choose 1 of your Evolved Pokémon in play (excluding any Shiftry). Return that Pokémon and all cards attached to it to your hand.',
+  });
+  inZone(state, 'active', TOP_ID).enteredPlayTurn = state.turn.number;
+  state.players.p1.zones.bench.push(
+    pokemon({ instanceId: 10, name: 'Plain' }),
+    pokemon({ instanceId: 20, name: 'Seedot' }),
+    pokemon({ instanceId: 21, name: 'Nuzleaf', stage: 'Stage 1', subtypes: ['Stage 1'], attachedTo: 20 }),
+    energy(22, 'Grass', 20)
+  );
+
+  const asked = useAbility(state);
+
+  assert.equal(asked.error, null);
+  assert.deepEqual(
+    asked.state.pendingChoice.options.map((o) => o.instanceId),
+    [20],
+    'only the evolved Pokémon that is not a Shiftry'
+  );
+  const result = playOut(asked, firstOption);
+  assert.equal(result.error, null);
+  const hand = result.state.players.p1.zones.hand.map((c) => c.instanceId).sort((a, b) => a - b);
+  assert.deepEqual(hand, [20, 21, 22]);
+  assert.ok(inZone(result.state, 'active', BASIC_ID), 'Shiftry stays in play');
 });

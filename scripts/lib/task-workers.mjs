@@ -63,9 +63,8 @@ export async function mapOnWorkers({ moduleUrl, exportName, tasks, options = {},
         return feed(worker);
       });
       worker.on('error', finish);
-      worker.on('exit', (code) => {
-        if (code !== 0) finish(new Error(`worker stopped with exit code ${code}`));
-      });
+      // A worker only stops once `finish` ends it: any earlier exit, clean or not, lost its task.
+      worker.on('exit', (code) => finish(new Error(`worker stopped with exit code ${code}`)));
       feed(worker);
     }
   });

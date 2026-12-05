@@ -17,6 +17,9 @@
    ]
   },
   "Ace Trainer#14hjcoi": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "draw",
@@ -25,6 +28,9 @@
    ]
   },
   "Acerola’s Mischief#pkx1je": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentPrizes<=2",
    "steps": [
     "shieldOwnPokemon"
@@ -46,6 +52,9 @@
    ]
   },
   "Adaman#zw3xno": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "discardCost",
     "searchDeck"
@@ -333,6 +342,9 @@
    ]
   },
   "Archie’s Ace in the Hole#psp7uf": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw"
@@ -398,6 +410,9 @@
    ]
   },
   "Atticus#1aunr45": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentActivePoisoned",
    "steps": [
     "shuffleHandThenDraw"
@@ -508,6 +523,9 @@
    ]
   },
   "Battle VIP Pass#1w2ooiq": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "firstTurnOnly",
    "steps": [
     "searchDeck"
@@ -537,6 +555,9 @@
    ]
   },
   "Beast Ring#ehmip7": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentPrizes==3|4",
    "steps": [
     "searchDeck"
@@ -732,7 +753,8 @@
   },
   "Black Belt#orjs0e": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
@@ -758,12 +780,18 @@
    ]
   },
   "Blaine’s Last Resort#23arq": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "onlyCopiesInHand",
    "steps": [
     "draw"
    ]
   },
   "Blaine’s Last Stand#zfovom": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw"
@@ -840,6 +868,9 @@
    ]
   },
   "Bonnie#1k1dl98": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "stadiumInPlay",
    "steps": [
     "discardStadium"
@@ -879,6 +910,9 @@
    ]
   },
   "Brandon#1k3p57r": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "variableDraw"
@@ -911,6 +945,9 @@
    ]
   },
   "Briar#u16s61": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentPrizes==2",
    "steps": [
     "turnKoPrizeBonus"
@@ -937,6 +974,9 @@
    ]
   },
   "Brock’s Protection#hde4lb": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "attachLegacyTrainer"
    ]
@@ -1090,6 +1130,9 @@
    ]
   },
   "Call Bell#1jmjjvr": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "secondPlayerFirstTurn",
    "steps": [
     "searchDeck"
@@ -1178,6 +1221,9 @@
    ]
   },
   "Cassiopeia#ifvgif": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "searchDeck"
@@ -1320,6 +1366,9 @@
    ]
   },
   "Chill Teaser Toy#mk8ush": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "secondPlayerFirstTurn",
    "steps": [
     "discardEnergyFromOpponent"
@@ -1545,12 +1594,18 @@
    ]
   },
   "Counter Catcher#1ii8doq": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "switchOpponent"
    ]
   },
   "Counter Catcher#71esv7": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "switchOpponent"
@@ -1592,6 +1647,9 @@
    ]
   },
   "Crasher Wake#o4fz1l": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "discardCost",
     "searchDeck"
@@ -1603,6 +1661,9 @@
    ]
   },
   "Cross Switcher#1p2gyb4": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "copiesInHand>=2",
    "steps": [
     "playCopies",
@@ -1611,6 +1672,9 @@
    ]
   },
   "Crossceiver#djznrq": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "copiesInHand>=2",
    "steps": [
     "playCopies",
@@ -1809,6 +1873,9 @@
    ]
   },
   "Dana#1nzyafr": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentActiveStage=Stage 2",
    "steps": [
     "searchDeck"
@@ -1981,6 +2048,9 @@
    ]
   },
   "Diantha#28mlre": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn:type=y",
    "steps": [
     "recursion"
@@ -2089,6 +2159,9 @@
    ]
   },
   "Dream Ball#10pzmrl": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "fromPrizeOnly",
    "steps": [
     "searchDeck"
@@ -2515,6 +2588,9 @@
    ]
   },
   "Erika’s Hospitality#wyh0sv": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "handCount<=5",
    "steps": [
     "variableDraw"
@@ -2588,6 +2664,9 @@
    ]
   },
   "Evelyn#uuelvl": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentActiveStage=Stage 1",
    "steps": [
     "draw"
@@ -2764,6 +2843,9 @@
    ]
   },
   "Fantina#1bsbek2": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lostZone>=10",
    "steps": [
     "teamDamageReduction"
@@ -2827,6 +2909,9 @@
    ]
   },
   "Fighting Au Lait#ny3r3m": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "healAmount"
@@ -3299,7 +3384,8 @@
   },
   "Gladion’s Final Battle#18itm5u": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "playCondition": "lastCardInHand",
    "steps": [
@@ -3450,6 +3536,9 @@
    ]
   },
   "Greedy Dice#b6niy4": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "fromPrizeOnly",
    "steps": [
     "coinFlip",
@@ -3583,6 +3672,9 @@
    ]
   },
   "Hassel#kikpu6": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "lookAtTop"
@@ -3595,7 +3687,8 @@
   },
   "Head Ringer Team Flare Hyper Gear#1hyaq2p": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "steps": [
     "passive"
@@ -3996,7 +4089,8 @@
   },
   "Jamming Net Team Flare Hyper Gear#5h9grs": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "steps": [
     "passive"
@@ -4160,6 +4254,9 @@
    ]
   },
   "Koga’s Ninja Trick#qtp720": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "attachLegacyTrainer"
    ]
@@ -4233,6 +4330,9 @@
    ]
   },
   "Lance Prism Star#1v5uqjj": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeck"
@@ -4328,6 +4428,9 @@
    ]
   },
   "Letter of Encouragement#w2h92o": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeck"
@@ -4513,7 +4616,8 @@
   },
   "Lt. Surge’s Strategy#gpy1qj": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
@@ -4636,7 +4740,8 @@
   },
   "Lusamine Prism Star#tg0f91": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "playCondition": "opponentPrizes==3",
    "steps": [
@@ -4710,6 +4815,9 @@
    ]
   },
   "Mail from Bill#3o244v": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "handCount<=4",
    "steps": [
     "drawUntil"
@@ -4853,6 +4961,9 @@
    ]
   },
   "Max Revive#1gno7p7": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "discardCost",
     "reviveFromDiscard"
@@ -4864,6 +4975,9 @@
    ]
   },
   "Maxie’s Hidden Ball Trick#15n20dk": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw"
@@ -4908,6 +5022,9 @@
    ]
   },
   "Mela#2zi32r": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "attachFromDiscard",
@@ -5058,6 +5175,9 @@
    ]
   },
   "Mirage Gate#1lt5z3c": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lostZone>=7",
    "steps": [
     "searchDeck"
@@ -5154,6 +5274,9 @@
    ]
   },
   "Molayne#8oqu7n": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "discardCost",
     "shuffleFromDiscard"
@@ -5214,6 +5337,9 @@
    ]
   },
   "Morty#10f9yey": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn:type=p",
    "steps": [
     "opponentHandShuffleDeck"
@@ -5938,6 +6064,9 @@
    ]
   },
   "Pokémon Breeder#1klnf2e": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "evolveStage2"
    ]
@@ -5949,6 +6078,9 @@
    ]
   },
   "Pokémon Breeder#igh3ne": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "evolveStage2"
    ]
@@ -6200,6 +6332,9 @@
    ]
   },
   "Pow! Hand Extension#jb5rqm": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "switchOpponent"
@@ -6494,6 +6629,9 @@
    ]
   },
   "Raihan#oi00wj": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeck"
@@ -6534,40 +6672,61 @@
    ]
   },
   "Rapid Strike Style Mustard#1yvd6f0": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw"
    ]
   },
   "Rare Candy#127i8vc": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "notFirstTurn",
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#15uijpd": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#16yzztp": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "notFirstTurn",
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#1votw7v": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "notFirstTurn",
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#7q4mgo": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#m20299": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "notFirstTurn",
    "steps": [
     "evolveStage2"
@@ -6910,12 +7069,18 @@
    ]
   },
   "Rosa’s Encouragement#1ym480p": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "attachMultipleFromDiscard"
    ]
   },
   "Rosa#eav4ji": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeckSequence"
@@ -6972,6 +7137,9 @@
    ]
   },
   "Roxanne#7axcvn": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentPrizes<=3",
    "steps": [
     "draw",
@@ -7021,6 +7189,9 @@
    ]
   },
   "Rust Syndicate Grunt#n5h9te": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "discardEnergyFromOpponent"
@@ -7055,6 +7226,9 @@
    ]
   },
   "Sabrina’s ESP#df7o5q": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "attachLegacyTrainer"
    ]
@@ -7356,6 +7530,9 @@
    ]
   },
   "Single Strike Style Mustard#1wzqbl6": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw",
@@ -7515,6 +7692,9 @@
    ]
   },
   "Special Red Card#1443nxd": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentPrizes<=3",
    "steps": [
     "opponentShuffleHandDraw"
@@ -8091,6 +8271,9 @@
    ]
   },
   "Team Rocket’s Archer#1y57ma1": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn:name=team rocket's",
    "steps": [
     "draw",
@@ -8200,6 +8383,9 @@
    ]
   },
   "Teammates#16p71yj": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeck"
@@ -8447,6 +8633,9 @@
    ]
   },
   "Transformation Tome#11yfc3r": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "copiesInHand>=2",
    "steps": [
     "playCopies",
@@ -8560,6 +8749,9 @@
    ]
   },
   "Twins#fnzia4": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "searchDeck"
@@ -8661,6 +8853,9 @@
    ]
   },
   "Unfair Stamp#1q43ljv": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "draw",
@@ -8792,12 +8987,18 @@
    ]
   },
   "Wait and See Hammer#ys5msk": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "secondPlayerFirstTurn",
    "steps": [
     "discardEnergyFromOpponent"
    ]
   },
   "Wait and See Turbo#1dnzm1q": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "secondPlayerFirstTurn",
    "steps": [
     "searchDeck"
@@ -8998,6 +9199,9 @@
    ]
   },
   "Zinnia#13he4d": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "attachFromHand"

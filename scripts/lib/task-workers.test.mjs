@@ -36,3 +36,7 @@ test('mapOnWorkers rejects when a task throws or the export is missing', async (
   await assert.rejects(mapOnWorkers({ moduleUrl, exportName: 'scaled', tasks: [1, 'boom', 2], workers: 2 }), /boom/);
   await assert.rejects(mapOnWorkers({ moduleUrl, exportName: 'missing', tasks: [1, 2], workers: 2 }), /no function export/);
 });
+
+test('mapOnWorkers rejects when a worker stops before its task is done, even with a clean exit', async () => {
+  await assert.rejects(mapOnWorkers({ moduleUrl, exportName: 'scaled', tasks: [1, 'quit', 2], workers: 2 }), /worker stopped/);
+});

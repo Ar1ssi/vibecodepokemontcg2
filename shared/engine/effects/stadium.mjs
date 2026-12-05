@@ -12,7 +12,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import { executeSteps, matchesEnergyTypeFilter, attachToRoot, createPendingChoice } from './executor.mjs';
 import { benchLimitFor } from '../rules/ability-combat.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { shownName, topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { isEnergy as isEnergyCard } from '../cards.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
@@ -78,12 +78,6 @@ function typedRoots(player, type) {
       return (top.types || []).some((t) => String(t).toLowerCase() === type);
     });
   });
-}
-
-/** The name a player sees on an in-play Pokémon: its top card's, not the Basic's under it. */
-function shownName(player, root) {
-  const zone = ['active', 'bench'].map((zoneId) => player.zones?.[zoneId] || []).find((cards) => cards.includes(root));
-  return (topPokemonCard(zone || [], root) || root).name;
 }
 
 function energiesOn(player, root) {
@@ -158,7 +152,7 @@ function runTypedEnergyMove(draft, { playerId, player, stadium, opt, memo = { ph
     return askTypedMove(draft, {
       playerId,
       stadium,
-      prompt: `Choose an Energy on ${shownName(player, source)} to move`,
+      prompt: `Choose an Energy on ${shownName(draft, source)} to move`,
       options: energies,
       memo: { ...opt, phase: 'energy' },
     });

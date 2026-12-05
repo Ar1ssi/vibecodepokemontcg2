@@ -21,6 +21,7 @@ import {
   gapTally,
   checkTrainerGate,
 } from './lib/trainer-behaviour.mjs';
+import { FLAG_UNPLAYED } from './lib/evolved-twin.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CORPUS = path.join(ROOT, 'out/pkmn-trainer-cards.json');
@@ -37,7 +38,8 @@ function readJson(file) {
 
 function printTwinDetail(classified, unplayed) {
   for (const c of classified) {
-    for (const finding of c.twin) console.log(`  ${c.key}: ${finding.flag} — ${finding.detail}`);
+    // The unplayed cards are summed by refusal below.
+    for (const finding of c.twin.filter((f) => f.flag !== FLAG_UNPLAYED)) console.log(`  ${c.key}: ${finding.flag} — ${finding.detail}`);
   }
   const reasons = {};
   for (const c of unplayed) reasons[c.unplayed] = (reasons[c.unplayed] || 0) + 1;

@@ -9,6 +9,7 @@ import { createCard, isPokemon } from '../../shared/engine/cards.mjs';
 import { createRng } from '../../shared/engine/rng.mjs';
 import { applyCommand } from '../../shared/engine/reduce.mjs';
 import { topPokemonCard } from '../../shared/engine/rules/evolved-pokemon.mjs';
+import { listConditions } from '../../shared/engine/rules/special-conditions.mjs';
 import { withShownPokemonOptions } from '../../shared/engine/rules/shown-pokemon.mjs';
 import { pickSelection } from './oracle-harness.mjs';
 
@@ -18,6 +19,8 @@ export const DECOY_NAME = 'Decoy Basic';
 export const TWIN_SEEDS = [1, 2];
 
 export const FLAG_OUTCOME = 'evolved:outcome';
+/** The lone board refused the effect, so the twin compared nothing: a hole in the probe. */
+export const FLAG_UNPLAYED = 'twin:unplayed';
 export const FLAG_SHOWN = 'evolved:shown';
 export const FLAG_ERROR = 'evolved:error';
 
@@ -73,8 +76,7 @@ function stackOnDecoy(zone, root, topId) {
     specialCondition: null,
     abilityUsed: false,
   });
-  delete top.enteredPlayTurn;
-  delete top.playedToBenchTurn;
+  // The turn stamps stay on both cards: the engine stamps an Evolution card with the turn it came in.
   const print = decoyPrint(root);
   for (const key of Object.keys(root)) if (!STATE_KEYS.has(key)) delete root[key];
   Object.assign(root, print);
@@ -107,7 +109,8 @@ function stackTokens(where, zone, root) {
   const pokemon = `${where} ${top.name || '?'}`;
   return [
     `${pokemon}: ${root.damage || 0} damage`,
-    ...(root.specialCondition ? [`${pokemon}: ${root.specialCondition}`] : []),
+    ...listConditions(root).map((condition) => `${pokemon}: ${condition}`),
+    ...(root.attackMarkers || []).map((marker) => `${pokemon}: marker ${marker.kind}`),
     ...zone
       .filter((c) => c.attachedTo === root.instanceId && c !== top && !isDecoy(c))
       .map((c) => `${pokemon} + ${c.name || '?'}`),
@@ -116,7 +119,8 @@ function stackTokens(where, zone, root) {
 
 /**
  * What a board came to, in terms both boards share, one fact per line: each in-play Pokémon by
- * the name on top of its stack with its damage, Special Condition and attached cards; each card
+ * the name on top of its stack with its damage, Special Conditions, timed attack effects and
+ * attached cards; each card
  * in each pile by name; the turn, the winner and the Stadium. Decoy cards are left out, so a
  * lone-card board and its twin print the same when the effect did the same.
  * @param {object} state
@@ -325,17 +329,21 @@ export function scenarioTwin(text, { build, commands = [], seeds = TWIN_SEEDS })
   return { findings, unplayed: refusals.length === seeds.length ? refusals[0] : null };
 }
 
-/** The findings of `scenarioTwin`: `[{ flag, detail }]`. */
-export function scenarioTwinFindings(text, scenario) {
-  return scenarioTwin(text, scenario).findings;
-}
+/** `unplayed` (a refusal, or null) as a finding list, so a gate can ratchet it by name. */
+export const unplayedFindings = (unplayed) => (unplayed ? [{ flag: FLAG_UNPLAYED, detail: unplayed }] : []);
 
 // Wordings whose effect depends on what is under a Pokémon: on the twin every Pokémon is evolved.
-const STACK_WORDING = /evol|\bbasic pok[ée]mon\b|\bstage [12]\b|\bbasic\b(?! energy)/i;
+// "Basic {L} Energy", "basic Fire Energy" and the older "a basic {F} card" / "any basic {R} attached"
+// name a kind of Energy card, not a Pokémon's stage.
+const STACK_WORDING =
+  /evol|\bbasic pok[ée]mon\b|\bstage [12]\b|\bbasic\b(?!(?: \{[a-z]\}| [a-z]+)?(?: and basic \{[a-z]\})? (?:energy|attached|card\b))/i;
+// When an Ability may be used, not what it does: the effect after it is compared like any other.
+const EVOLVE_TRIGGER =
+  /when you play (?:this pok[eé]mon|[a-z0-9é' -]+?) from your hand to evolve 1 of your pok[eé]mon(?: during your turn)?/gi;
 
-/** Whether `text` reads the stack itself, so its outcome may differ on the twin by design. */
+/** Whether the effect in `text` reads the stack itself, so its outcome may differ on the twin by design. */
 export function readsTheStack(text) {
-  return STACK_WORDING.test(String(text || ''));
+  return STACK_WORDING.test(String(text || '').replace(EVOLVE_TRIGGER, ''));
 }
 
 /**

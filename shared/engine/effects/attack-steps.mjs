@@ -54,7 +54,7 @@ import { eachFilterMatches } from '../rules/each-filter.mjs';
 import { energyRemovalGuarded } from '../rules/legacy-attached-trainer.mjs';
 import { hybridsPaidByType } from '../rules/hybrid-cost.mjs';
 import { abilityPreventsAttackEffects, abilityGuardsActiveEnergy, healBlockedByAbility, sideContextFor, benchLimitOfSide, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
-import { evolvedView, rareCandyOptions, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { evolvedView, rareCandyOptions, ownedCards, shownName } from '../rules/evolved-pokemon.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
 import {
   BENCH_LIMIT,
@@ -117,8 +117,8 @@ function attackingView(ctx, root) {
 }
 
 /** The attacking Pokémon while it is still in play, with its owner and zone. */
-/** The name a prompt shows for an in-play Pokémon: its top card's, not the Basic it is stored under. */
-const shownName = (owner, root) => (topPokemonCard(owner, root) || root)?.name || 'that Pokémon';
+/** The name a player sees on an in-play Pokémon: its top card's, not the Basic's under it. */
+const shownPokemon = (ctx, root) => shownName(ctx.draft, root) || 'that Pokémon';
 
 function attackerRef(ctx) {
   const id = ctx.sourceCard?.instanceId;
@@ -390,7 +390,7 @@ function atkSwitchSelf(ctx) {
     return null;
   }
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose a Benched Pokémon to switch with ${shownName(player, ref.card)}`,
+    prompt: `${attackName(ctx)}: Choose a Benched Pokémon to switch with ${shownPokemon(ctx, ref.card)}`,
     options: bench,
     min: 1,
     max: 1,
@@ -891,7 +891,7 @@ function atkDiscardOppEnergy(ctx) {
       const energies = attachedCards(opponent, current).filter(matches);
       if (energies.length > 1) {
         return ctx.ask({
-          prompt: `${attackName(ctx)}: Choose an Energy to discard from ${shownName(opponent, findCard(ctx.draft, current)?.card)}`,
+          prompt: `${attackName(ctx)}: Choose an Energy to discard from ${shownPokemon(ctx, findCard(ctx.draft, current)?.card)}`,
           options: energies,
           min: 1,
           max: 1,
@@ -1050,7 +1050,7 @@ function discardCountFromBothActives(ctx, matches) {
       continue;
     }
     return ctx.ask({
-      prompt: `${attackName(ctx)}: Choose ${step.count} Energy to discard from ${shownName(sides[index].owner, sides[index].root)}`,
+      prompt: `${attackName(ctx)}: Choose ${step.count} Energy to discard from ${shownPokemon(ctx, sides[index].root)}`,
       options: energies,
       min: step.count,
       max: step.count,
@@ -2625,7 +2625,7 @@ function atkOpponentAttacksOwn(ctx) {
   const others = (root) => rootsOf(opponent).filter((c) => c.instanceId !== root.instanceId);
   const askTarget = (user, attackIndex) =>
     ctx.ask({
-      prompt: `${attackName(ctx)}: Choose the Pokémon ${user.name} attacks`,
+      prompt: `${attackName(ctx)}: Choose the Pokémon ${shownPokemon(ctx, user)} attacks`,
       options: others(user),
       min: 1,
       max: 1,
@@ -2652,7 +2652,7 @@ function atkOpponentAttacksOwn(ctx) {
   const attacks = damaging(user);
   if (attacks.length === 1) return askTarget(user, 0);
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose the attack ${user.name} uses`,
+    prompt: `${attackName(ctx)}: Choose the attack ${shownPokemon(ctx, user)} uses`,
     options: attacks.map((a, i) => ({ instanceId: i + 1, name: `${a.name} (${a.damage})`, type: 'option' })),
     min: 1,
     max: 1,
@@ -2728,7 +2728,7 @@ function atkSnipeMoveEnergy(ctx) {
   const survives = !maxHp(ctx, opponent, target) || remainingHp(ctx, opponent, target) > step.amount;
   if (energy.length === 0 || hosts.length === 0 || !survives) return queueDamage(target.instanceId);
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose an Energy to move from ${shownName(opponent, target)}`,
+    prompt: `${attackName(ctx)}: Choose an Energy to move from ${shownPokemon(ctx, target)}`,
     options: energy,
     min: 1,
     max: 1,
@@ -3814,7 +3814,7 @@ function atkMoveOppCountersAnyWay(ctx) {
     const from = roots.find((c) => c.instanceId === ctx.selection[0]);
     if (!from) return null;
     return ctx.ask({
-      prompt: `${attackName(ctx)}: Move a damage counter from ${from.name} to which Pokémon?`,
+      prompt: `${attackName(ctx)}: Move a damage counter from ${shownPokemon(ctx, from)} to which Pokémon?`,
       options: roots.filter((c) => c !== from),
       min: 1,
       max: 1,
@@ -4389,7 +4389,7 @@ function atkDiscardSelfTool(ctx) {
   if (tools.length === 0) return skip(ctx, 'no_matching_tool');
   if (step.optional && !ctx.selection) {
     return ctx.ask({
-      prompt: `${attackName(ctx)}: Discard ${tools.map((c) => c.name).join(', ')} from ${shownName(ref.player, ref.card)}?`,
+      prompt: `${attackName(ctx)}: Discard ${tools.map((c) => c.name).join(', ')} from ${shownPokemon(ctx, ref.card)}?`,
       options: yesNoOptions(),
       min: 1,
       max: 1,
@@ -4446,7 +4446,7 @@ function atkLockAttack(ctx) {
   if (attacks.length === 0) return skip(ctx, 'no_attacks');
   if (attacks.length === 1) return lock(attacks[0]);
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose 1 of ${shownName(opponent, defender)}'s attacks`,
+    prompt: `${attackName(ctx)}: Choose 1 of ${shownPokemon(ctx, defender)}'s attacks`,
     options: attacks.map((a, i) => ({ instanceId: i + 1, name: a.name, type: 'option' })),
     min: 1,
     max: 1,

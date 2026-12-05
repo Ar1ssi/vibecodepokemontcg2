@@ -8,6 +8,7 @@ import {
   FLAG_ERROR,
   FLAG_OUTCOME,
   FLAG_SHOWN,
+  FLAG_UNPLAYED,
   flagsOf,
   outcomePrint,
   readsTheStack,
@@ -16,7 +17,10 @@ import {
   shownDecoys,
   stackOnDecoys,
   twinFindings,
+  unplayedFindings,
 } from './evolved-twin.mjs';
+import { addCondition } from '../../shared/engine/rules/special-conditions.mjs';
+import { addAttackMarker } from '../../shared/engine/rules/attack-markers.mjs';
 
 const DRAW_TWO = { name: 'Refinement', type: 'Ability', text: 'Once during your turn, you may draw 2 cards.' };
 const holder = () => mon('Holder', { hp: 200, abilities: [DRAW_TWO] });
@@ -114,4 +118,42 @@ test('readsTheStack: evolution and stage wordings, not Basic Energy', () => {
   assert.equal(readsTheStack('Search your deck for a card that evolves from this Pokémon.'), true);
   assert.equal(readsTheStack("Switch 1 of your opponent's Benched Basic Pokémon with their Active."), true);
   assert.equal(readsTheStack('Attach a Basic Energy card from your hand to this Pokémon.'), false);
+  // Zapdos Flash-Pop Flapping (30th Celebration 133) and Magnezone Magnetic Draw-era wordings.
+  assert.equal(readsTheStack('Attach a Basic {L} Energy card from your hand to this Pokémon.'), false);
+  assert.equal(readsTheStack('Search your deck for up to 2 basic Fire Energy cards.'), false);
+  assert.equal(readsTheStack('Attach a Basic {W} Energy card to 1 of your Basic {W} Pokémon.'), true);
+  assert.equal(readsTheStack('If this Pokémon has any basic {R} attached to it, you may heal 50 damage from it.'), false);
+  // Only the trigger names evolution (Kirlia-style on-evolve Abilities); the effect does not.
+  assert.equal(
+    readsTheStack('When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may draw 2 cards.'),
+    false
+  );
+  assert.equal(
+    readsTheStack('When you play this Pokémon from your hand to evolve 1 of your Pokémon, you may devolve 1 of your opponent\'s evolved Pokémon.'),
+    true
+  );
+});
+
+test('outcomePrint tells a Poisoned or Burned Pokémon, and one under a timed attack effect, apart', () => {
+  const plain = outcomePrint(build());
+  for (const mark of [
+    (root) => addCondition(root, 'Poisoned'),
+    (root) => addCondition(root, 'Burned'),
+    (root) => addAttackMarker(root, { kind: 'noWeakness', untilTurn: 3 }),
+  ]) {
+    const state = build();
+    mark(bottomCard(activeOf(state)));
+    assert.notEqual(outcomePrint(state), plain);
+  }
+});
+
+test('a scenario the lone board refuses on every seed is unplayed, and that is a named finding', () => {
+  const refused = scenarioTwin(DRAW_TWO.text, {
+    build,
+    commands: [() => ({ type: 'useAbility', playerId: 'p1', payload: { instanceId: -1, abilityIndex: 0 } })],
+  });
+  assert.deepEqual(refused.findings, []);
+  assert.ok(refused.unplayed);
+  assert.deepEqual(flagsOf(unplayedFindings(refused.unplayed)), [FLAG_UNPLAYED]);
+  assert.deepEqual(unplayedFindings(null), []);
 });

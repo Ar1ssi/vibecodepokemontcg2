@@ -860,6 +860,36 @@ test('Faba: a Tool/Special Energy goes to the Lost Zone, not the discard pile', 
   assert.ok(res3.state.players.p2.zones.active.some((c) => c.instanceId === 60), 'the Tool stays');
 });
 
+// Faba, Lost Thunder 208 (out/pkmn-trainer-cards.json)
+test('Faba: the card prompt names the evolved Pokémon, not the Basic under it', () => {
+  const { state, rng } = setupGame();
+  const defender = state.players.p2.zones.active[0];
+  state.players.p2.zones.active.push(
+    createCard({ instanceId: 59, name: 'Evolved Defender', supertype: 'Pokémon', stage: 'Stage 1', hp: 120, attachedTo: defender.instanceId }),
+    createCard({ instanceId: 60, name: 'Choice Band', supertype: 'Trainer', trainerType: 'Tool', attachedTo: defender.instanceId }),
+    createCard({ instanceId: 61, name: 'Double Turbo Energy', supertype: 'Energy', subtypes: ['Special'], attachedTo: defender.instanceId })
+  );
+  state.players.p1.zones.hand.push(
+    createCard({
+      instanceId: 62,
+      name: 'Faba',
+      supertype: 'Trainer',
+      trainerType: 'Supporter',
+      text: "Choose a Pokémon Tool or Special Energy card attached to 1 of your opponent's Pokémon, or any Stadium card in play, and put it in the Lost Zone.",
+    })
+  );
+
+  const played = applyCommand(state, { type: 'playTrainer', payload: { instanceId: 62 }, playerId: 'p1' }, rng);
+  const picked = applyCommand(
+    played.state,
+    { type: 'resolveChoice', payload: { choiceId: played.pendingChoice.choiceId, selection: [defender.instanceId] }, playerId: 'p1' },
+    rng
+  );
+
+  assert.equal(picked.error, null);
+  assert.match(picked.pendingChoice.prompt, / on Evolved Defender /);
+});
+
 test('Faba: a Pokémon with one Special Energy sends it without a second pick', () => {
   const { state, rng } = setupGame();
   const defender = state.players.p2.zones.active[0];

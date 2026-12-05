@@ -15,7 +15,7 @@ import { parseHpBonus } from '../../shared/engine/rules/ability-executors.mjs';
 import { parseToolCondition } from '../../shared/engine/rules/tool-conditions.mjs';
 import { createCard } from '../../shared/engine/cards.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
-import { TWIN_SEEDS, flagsOf, scenarioTwin } from './evolved-twin.mjs';
+import { TWIN_SEEDS, flagsOf, scenarioTwin, unplayedFindings } from './evolved-twin.mjs';
 
 // Parsed steps with no server handler of their own: `passive` is announced (Tool modifiers are
 // read by tool-combat / tool-conditions), `discardCost` is paid by the playTrainer case.
@@ -241,8 +241,8 @@ export function trainerTwin(row) {
 
 /**
  * Dedupes reprints and classifies every unique card, sorted by key. With `play`, each card is also
- * played on the evolved twin (`trainerTwin`): its `evolved:*` flags join its gaps, and `unplayed`
- * says why a card was never played.
+ * played on the evolved twin (`trainerTwin`): its `evolved:*` flags join its gaps, and a card the
+ * board could not play carries the gap `twin:unplayed`, with `unplayed` saying why.
  */
 export function classifyCorpus(rows, { play = false } = {}) {
   const byKey = new Map();
@@ -251,7 +251,8 @@ export function classifyCorpus(rows, { play = false } = {}) {
     if (byKey.has(key)) continue;
     const classed = classifyTrainer(row);
     const { findings, unplayed } = play ? trainerTwin(row) : { findings: [], unplayed: null };
-    byKey.set(key, { ...classed, gaps: [...classed.gaps, ...flagsOf(findings)], twin: findings, unplayed });
+    const twin = [...findings, ...unplayedFindings(unplayed)];
+    byKey.set(key, { ...classed, gaps: [...classed.gaps, ...flagsOf(twin)], twin, unplayed });
   }
   return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
 }

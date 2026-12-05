@@ -88,6 +88,36 @@ test("the chosen Pokémon's own Tool boosts the hit and the target's Weakness ap
   assert.equal(damageOf(state, 'Target'), (60 + 30) * 2);
 });
 
+test('the prompts name the chosen evolved Pokémon, not the Basic under it', () => {
+  const basic = mon('Striker Basic');
+  const striker = mon('Striker', {
+    stage: 'Stage 1',
+    attachedTo: basic.instanceId,
+    attacks: [
+      { name: 'Zap', cost: [], damage: '60', text: '' },
+      { name: 'Bolt', cost: [], damage: '90', text: '' },
+    ],
+  });
+  let result = applyCommand(
+    game({ p1: [giratina()], p2: [mon('Target')], p2Bench: [basic, striker] }),
+    { type: 'attack', playerId: 'p1', payload: { attackIndex: 0 } },
+    createRng(3)
+  );
+  const prompts = [];
+  for (let guard = 0; result.state.pendingChoice && guard < 3; guard++) {
+    const pc = result.state.pendingChoice;
+    prompts.push(pc.prompt);
+    const option = pc.options.find((o) => o.instanceId === basic.instanceId) || pc.options[0];
+    result = applyCommand(
+      result.state,
+      { type: 'resolveChoice', playerId: pc.player, payload: { choiceId: pc.choiceId, selection: [option.instanceId] } },
+      createRng(4)
+    );
+  }
+  assert.ok(prompts.some((prompt) => /Choose the attack Striker uses/.test(prompt)), prompts.join(' | '));
+  assert.ok(prompts.some((prompt) => /Choose the Pokémon Striker attacks/.test(prompt)), prompts.join(' | '));
+});
+
 test("the target's Tool reduces the hit (HB 338 Pot Helmet)", () => {
   const striker = mon('Striker', { attacks: [{ name: 'Zap', cost: [], damage: '90', text: '' }] });
   const target = mon('Target');
