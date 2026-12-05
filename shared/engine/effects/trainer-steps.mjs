@@ -45,6 +45,7 @@ import {
   rootsOf,
   shownName,
   topCardOf,
+  watchStacks,
 } from '../pokemon-in-play.mjs';
 import {
   hasSpecialEnergyAbilityShield,
@@ -192,7 +193,7 @@ export function cardEffectSource(effectType, sourceCard) {
 function freezeShields(draft, owner, root, source) {
   if (!owner || !root || !['Item', 'Supporter', 'Stadium', 'Ability'].includes(source)) return false;
   const active = owner.zones?.active || [];
-  if (!active.includes(root) || root.attachedTo) return false;
+  if (!active.includes(root) || isAttached(root)) return false;
   const turnNumber = draft?.turn?.number || 1;
   if (owner.effectFreezeUntilTurn >= turnNumber) return true;
   return liveAttackMarkers(root, { turnNumber, zoneCards: active }).some((m) => m.kind === 'cardEffectImmunity');
@@ -1130,6 +1131,7 @@ function evolveInPlay(ctx, evolution, base) {
   // matching Spirit Link, read before the evolution joins the stack, exempts it.
   const endsTurn = requiresTurnEndOnEvolve(evolution, { attachedCards: attachedCards(player, base.instanceId) });
   attachTo(player, evolution, base, ctx.events);
+  watchStacks(ctx.draft);
   const turnNumber = ctx.draft?.turn?.number;
   if (turnNumber != null) {
     evolution.enteredPlayTurn = turnNumber;
@@ -6345,7 +6347,7 @@ function playableFromHand(ctx, card) {
     benchCount: benchRootsOf(player).length,
     benchLimit: benchLimitIn(ctx, player),
     opponentBenchCount: benchRootsOf(opponent).length,
-    ownAttachedEnergyCount: inPlay.filter((c) => c.attachedTo && isEnergy(c)).length,
+    ownAttachedEnergyCount: inPlay.filter((c) => isAttached(c) && isEnergy(c)).length,
     handEnergyCount: (player.zones.hand || []).filter(isEnergy).length,
     handPokemonCount: (player.zones.hand || []).filter(isPokemon).length,
     evolutionCardsLocked: abilityEvolutionCardLock(sideContextFor(ctx.draft, player.playerId)),

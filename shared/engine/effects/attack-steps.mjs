@@ -64,6 +64,7 @@ import {
   rootsOf,
   shownName,
   topCardOf,
+  watchStacks,
 } from '../pokemon-in-play.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
 import {
@@ -132,7 +133,7 @@ function attackerRef(ctx) {
   let ref = findCard(ctx.draft, id);
   // An Ability's source can be the evolution card on top; the Pokémon in play is its root.
   if (isAttached(ref?.card) && isPokemon(ref.card)) ref = findCard(ctx.draft, ref.card.attachedTo);
-  if (!ref || (ref.zoneId !== 'active' && ref.zoneId !== 'bench') || ref.card.attachedTo) return null;
+  if (!ref || (ref.zoneId !== 'active' && ref.zoneId !== 'bench') || isAttached(ref.card)) return null;
   return ref;
 }
 
@@ -3967,6 +3968,7 @@ function atkReturnSelfToHand(ctx) {
 function evolveFromHand(ctx, card, root) {
   const { player } = ctx;
   attachTo(player, card, root, ctx.events);
+  watchStacks(ctx.draft);
   const turnNumber = ctx.draft?.turn?.number;
   if (turnNumber != null) {
     card.enteredPlayTurn = turnNumber;

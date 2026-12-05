@@ -56,6 +56,7 @@ client/src/actions/chat-buttons/chat-buttons.js — 5440 lines; attack/pass/retr
 
 ## State / zones
 shared/engine/cards.mjs — pure `Card` model, `mintInstanceId`, DOM-free (replaces DOM-based Card identity); `isBasicPokemon` treats LEGEND/V-UNION/Restored/BREAK as non-Basic (30c 5.4)
+shared/engine/pokemon-in-play.mjs — the one accessor for a Pokémon in play (093, D264): roots (`isRoot`, `rootsIn`, `activeOf`, `rootsOf`), top card, `evolvedView`, `pokemonOf` entries, `cardItself`, `shownName`, `isCoveredInPlay`; stack-guard.mjs beside it: `STACK_GUARD=off|throw|record`, a printed field read off an evolved root inside `applyCommand` throws (default under `node --test` and in the twin audits)
 shared/engine/state.mjs — pure `GameState` model (8 zones/player, neutral stadium), zone accessors, `hashState`; per-player `oncePerGame: { vstarUsed, gxUsed }` survives `advanceTurn` (rulebook 30c 1.2); `discardCardToPlayerZone` routes Prism Star discards to the Lost Zone (30c 3.5)
 shared/engine/rng.mjs — seeded `mulberry32` PRNG, deterministic replay source (Invariant 6)
 shared/engine/formats.mjs — deck formats ('tcg' 6 Prizes | 'build-battle' 4), `prizeCountForFormat`, `formatMismatchMessage`; `player.deckFormat` set by reduce `loadDeck` (any format; mixed formats are refused at the deal, D190), read by setup.mjs, room.mjs rematch, client setup-deal.mjs; wire arg order in deck-constructor/deck-format-args.mjs (design 051)

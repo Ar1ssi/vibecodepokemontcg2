@@ -6,8 +6,9 @@
 # Pruned, folded or shortened lines, verbatim: .agent/archive/DECISIONS-pruned-2026-11-13.md, DECISIONS-pruned-2026-10-15.md (grep the D-number).
 # Full pre-2026-09-24 wording of every line: .agent/archive/DECISIONS-full-2026-09-24.md (grep it).
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
-#   Next id = highest D number in this file and the archives + 1 (next: D264).
+#   Next id = highest D number in this file and the archives + 1 (next: D265).
 
+- D264 2026-12-05 [rules] A Pokémon in play is read through pokemon-in-play.mjs: state off the root, what it is off its view; in test runs a printed field read off an evolved root throws (stack-guard.mjs, 093).
 - D263 2026-12-05 [tooling] audit:attacks/abilities/trainers replay each card on an evolved twin (decoy Basic under every Pokémon, lib/evolved-twin.mjs); a different outcome or a prompt naming the decoy fails. In CI.
 - D262 2026-12-03 [custom-sets] An attack cost may print a hybrid symbol "A|B" (two types, not Colorless) paid by one Energy of either; schema exports HYBRID_COST_SEPARATOR for cardback's guard (hybrid-cost.mjs).
 - D261 2026-11-27 [mat-fx] A VMAX's "Max …" attack plays its species type's Max Move, a "G-Max …" one its species' G-Max Move (design 092), before signatures; tier S, so queue, sound and family rules hold.

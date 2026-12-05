@@ -223,10 +223,13 @@ test('Beldum (Celestial Storm 92) Conductive Body counts the Beldum on the Bench
   const beldum = () => pokemon('Beldum', { retreatCost: 3, abilities: [conductiveBody] });
   const active = beldum();
   g.p1.active.push(active);
-  g.p1.bench.push(beldum());
+  const benched = beldum();
+  g.p1.bench.push(benched);
   stack(g.p1.bench, beldum(), pokemon('Metang', { stage: 'Stage 1', retreatCost: 2 }));
 
   assert.equal(guarded(g.state, () => computeEffectiveRetreatCost(g.state, active, 'p1')), 2);
+  // "As long as this Pokémon is your Active Pokémon": a Beldum on the Bench keeps its printed cost.
+  assert.equal(guarded(g.state, () => computeEffectiveRetreatCost(g.state, benched, 'p1', { zoneId: 'bench' })), 3);
 });
 
 // Luxio (Perfect Order 027) on Shinx, evolved into this turn.

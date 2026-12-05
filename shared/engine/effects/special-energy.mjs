@@ -23,7 +23,7 @@ import {
   getSpecialEnergyStatusImmunity,
 } from '../rules/special-energy-parse.mjs';
 import { clearConditions, cureConditions, hasCondition, removeCondition } from '../rules/special-conditions.mjs';
-import { evolvedView, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
+import { evolvedView, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { isEnergy } from '../cards.mjs';
@@ -560,7 +560,7 @@ export function runEndOfTurnSpecialEnergies(draft, { events } = {}) {
     for (const zoneId of ['active', 'bench']) {
       const zone = zoneOf(draft, pid, zoneId);
       for (const host of [...zone]) {
-        if (!host || host.attachedTo) continue;
+        if (!host || isAttached(host)) continue;
         runSpecialEnergyTriggers(draft, {
           trigger: 'endTurn',
           host,
@@ -653,7 +653,7 @@ function inPlayHosts(draft, playerIds = Object.keys(draft?.players || {})) {
     for (const zoneId of ['active', 'bench']) {
       const zone = zoneOf(draft, pid, zoneId);
       for (const root of zone) {
-        if (!root || root.attachedTo || isEnergy(root)) continue;
+        if (!root || isAttached(root) || isEnergy(root)) continue;
         hosts.push({ pid, zoneId, zone, root, view: evolvedView(zone, root) });
       }
     }

@@ -93,13 +93,52 @@ test('state on the root, the view, the card itself and a sanctioned read are fre
   });
 });
 
-test('an unevolved Pokémon is not guarded', () => {
+test('an unevolved Pokémon reads freely', () => {
   const state = evolvedGame();
   const benched = state.players.p1.zones.bench[0];
 
-  const seen = throwing(() => guardStacks(state, () => ({ armed: isArmed(benched), name: benched.name, hp: benched.hp })));
+  const seen = throwing(() => guardStacks(state, () => ({ name: benched.name, hp: benched.hp })));
 
-  assert.deepEqual(seen, { armed: false, name: 'Squirtle', hp: 60 });
+  assert.deepEqual(seen, { name: 'Squirtle', hp: 60 });
+});
+
+test('a Pokémon that evolves during the work is guarded from then on', () => {
+  const state = evolvedGame();
+  const zone = state.players.p1.zones.bench;
+  const benched = zone[0];
+
+  assert.throws(
+    () =>
+      throwing(() =>
+        guardStacks(state, () => {
+          const before = benched.name;
+          zone.push(pokemon({ instanceId: 4, name: 'Wartortle', stage: 'Stage 1', attachedTo: benched.instanceId }));
+          return [before, benched.name];
+        })
+      ),
+    (error) => error instanceof StackReadError && error.field === 'name'
+  );
+  assert.equal(benched.name, 'Squirtle');
+});
+
+test('a Pokémon that enters play and evolves during the work is guarded once watched', () => {
+  const state = evolvedGame();
+  const zone = state.players.p1.zones.bench;
+  const arrived = pokemon({ instanceId: 5, name: 'Bulbasaur' });
+
+  assert.throws(
+    () =>
+      throwing(() =>
+        guardStacks(state, () => {
+          zone.push(arrived, pokemon({ instanceId: 6, name: 'Ivysaur', stage: 'Stage 1', attachedTo: 5 }));
+          const unwatched = arrived.name;
+          watchStacks(state);
+          return [unwatched, arrived.name];
+        })
+      ),
+    (error) => error instanceof StackReadError && error.field === 'name'
+  );
+  assert.equal(isArmed(arrived), false);
 });
 
 test('sessions nest', () => {
@@ -203,16 +242,54 @@ test('a write to an armed field is kept', () => {
   const root = activeRoot(state);
   delete root.weakness;
 
-  throwing(() =>
+  const during = throwing(() =>
     guardStacks(state, () => {
       root.hp = 80;
       root.weakness = { type: 'Water', value: 2 };
+      return { keys: Object.keys(root) };
     })
   );
 
+  assert.ok(during.keys.includes('weakness'), 'a field written while armed is listed at once');
   assert.equal(root.hp, 80);
   assert.deepEqual(root.weakness, { type: 'Water', value: 2 });
   assert.ok(Object.keys(root).includes('weakness'), 'a field written while armed is the card’s own afterwards');
+});
+
+test('a field deleted while armed stays as the work left it', () => {
+  const state = evolvedGame();
+  const root = activeRoot(state);
+
+  throwing(() =>
+    guardStacks(state, () => {
+      delete root.rarity;
+      delete root.stage;
+      root.stage = 'Restored';
+    })
+  );
+
+  assert.equal('rarity' in root, false);
+  assert.equal(root.stage, 'Restored');
+});
+
+test('a read swallowed inside a nested session is thrown by the outer one', () => {
+  const outer = evolvedGame();
+  const inner = evolvedGame();
+
+  assert.throws(
+    () =>
+      throwing(() =>
+        guardStacks(outer, () => {
+          try {
+            guardStacks(inner, () => activeRoot(inner).hp);
+          } catch {
+            // The caller of the inner command swallows its error.
+          }
+          return 'done';
+        })
+      ),
+    (error) => error instanceof StackReadError && error.field === 'hp'
+  );
 });
 
 test('restore leaves the card as it was', () => {

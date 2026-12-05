@@ -1637,7 +1637,7 @@ export function validateLegality(state, command) {
           koedLastOppTurn: Boolean(player.flags?.koedLastOppTurn),
           koedLastOppTurnVictims: player.flags?.koedLastOppTurnVictims || [],
           ownAttachedEnergyCount: [...(player.zones?.active || []), ...(player.zones?.bench || [])].filter(
-            (c) => c.attachedTo && isEnergy(c)
+            (c) => isAttached(c) && isEnergy(c)
           ).length,
           handEnergyCount: (player.zones?.hand || []).filter((c) => isEnergy(c)).length,
           handPokemonCount: (player.zones?.hand || []).filter((c) => isPokemon(c)).length,

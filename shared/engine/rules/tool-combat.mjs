@@ -38,7 +38,7 @@ import {
   toolHpBonusFor,
   toolRetreatDeltaFor,
 } from './tool-conditions.mjs';
-import { isRoot } from '../pokemon-in-play.mjs';
+import { isAttached, isRoot } from '../pokemon-in-play.mjs';
 
 const lower = (v) =>
   String(v ?? '')
@@ -368,7 +368,7 @@ export function applyToolDamageReduction(
 
     // 2. Team-wide bench/in-play passive ability reductions (e.g. Radiant Gardevoir)
     for (const card of inPlayCards) {
-      if (card === defender || card.attachedTo) continue;
+      if (card === defender || isAttached(card)) continue;
       const t = cardAbilityText(card);
       if (/your pokémon take|your pokemon take/i.test(t)) {
         const red = reductionForCard(card, defender, attacker, {
@@ -494,7 +494,15 @@ export function combinedToolRetreatCost(
   baseRetreat,
   pokemon,
   zoneCards,
-  { blockTools = false, stadium = null, benchCards = null, sideCards = null, opponentSideCards = null, turnNumber = null } = {}
+  {
+    blockTools = false,
+    stadium = null,
+    benchCards = null,
+    sideCards = null,
+    opponentSideCards = null,
+    turnNumber = null,
+    isActive = true,
+  } = {}
 ) {
   let cost = baseRetreat || 0;
   const holder = holderView(pokemon, zoneCards);
@@ -506,6 +514,8 @@ export function combinedToolRetreatCost(
     opponentSideCards,
     // Wimpod Wimp Out (sm3-16): "During your first turn, this Pokémon has no Retreat Cost."
     turnNumber,
+    // "As long as this Pokémon is in the Active Spot" (Magnemite Sparkling Induction).
+    isActive,
   });
   cost = applyRetreatCostModifier(cost, mod?.delta || 0);
   if (toolBlocked(blockTools, stadium)) return cost;

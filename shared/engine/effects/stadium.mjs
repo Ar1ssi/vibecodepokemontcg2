@@ -12,7 +12,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import { executeSteps, matchesEnergyTypeFilter, attachToRoot, createPendingChoice } from './executor.mjs';
 import { benchLimitFor } from '../rules/ability-combat.mjs';
-import { isRoot, shownName, topPokemonCard } from '../pokemon-in-play.mjs';
+import { isAttached, isRoot, shownName, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isEnergy as isEnergyCard } from '../cards.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
@@ -73,7 +73,7 @@ function typedRoots(player, type) {
   return ['active', 'bench'].flatMap((zoneId) => {
     const zone = player.zones?.[zoneId] || [];
     return zone.filter((root) => {
-      if (root.attachedTo) return false;
+      if (isAttached(root)) return false;
       const top = topPokemonCard(zone, root) || root;
       return (top.types || []).some((t) => String(t).toLowerCase() === type);
     });

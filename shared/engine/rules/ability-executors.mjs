@@ -8,7 +8,7 @@
 
 import { isBasicPokemon, isPokemon, isEnergy, isAttachedAsTool } from '../cards.mjs';
 import { unguarded } from '../stack-guard.mjs';
-import { evolvedView, rootsIn } from '../pokemon-in-play.mjs';
+import { evolvedView, isAttached, rootsIn } from '../pokemon-in-play.mjs';
 import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard } from './card-classify.mjs';
 import { prizesTakenFor } from '../formats.mjs';
 import { rewriteLegacyPowerWording, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
@@ -992,7 +992,7 @@ export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCar
   const activeEnergy = holderEnergy(activeCard, activeZoneCards);
   // The Active's own team wording ("Your Basic Pokémon in play have no Retreat Cost") counts too.
   for (const card of [activeCard, ...(Array.isArray(benchCards) ? benchCards : [])]) {
-    if (!card || card.attachedTo || card.image?.attached) continue;
+    if (!card || isAttached(card) || card.image?.attached) continue;
     const t = textOf(card);
     if (!/no retreat cost|retreat cost is 0/.test(t)) continue;
     // "All of your Pokémon that have {M} Energy attached have no Retreat Cost."

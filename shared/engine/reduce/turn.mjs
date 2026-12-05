@@ -77,7 +77,7 @@ export function applyAbilityStatusImmunity(draft, { events }) {
     const ctx = sideContextFor(draft, playerId);
     for (const zoneId of ['active', 'bench']) {
       for (const root of zones[zoneId] || []) {
-        if (root.attachedTo) continue;
+        if (isAttached(root)) continue;
         if (Array.isArray(root.bouncedConditions)) {
           const bounced = root.bouncedConditions;
           delete root.bouncedConditions;
@@ -113,7 +113,7 @@ export function applyStadiumStatusImmunity(draft, { events }) {
     for (const zoneId of ['active', 'bench']) {
       const zone = zones[zoneId] || [];
       for (const root of zone) {
-        if (root.attachedTo || !hasAnyCondition(root)) continue;
+        if (isAttached(root) || !hasAnyCondition(root)) continue;
         if (
           !stadiumEnergyStatusImmunity(stadium, root, zone) &&
           !stadiumTypeStatusImmunity(stadium, inPlayView(draft, root))
@@ -150,7 +150,7 @@ function applyBetweenTurnsStadiumDamage(draft, { events }) {
     for (const zone of [player.zones?.active, player.zones?.bench]) {
       if (!Array.isArray(zone)) continue;
       for (const mon of [...zone]) {
-        if (mon.attachedTo) continue;
+        if (isAttached(mon)) continue;
         // An ex/GX Evolution stacked on a plain Basic is still an ex/GX: judge the top card.
         const dmg = stadiumBetweenTurnsDamageFor(topPokemonCard(sideCards, mon) || mon, card, {
           affected: hasAnyCondition(mon),
@@ -177,7 +177,7 @@ function applyBetweenTurnsStadiumDamage(draft, { events }) {
     for (const zone of [player.zones?.active, player.zones?.bench]) {
       if (!Array.isArray(zone)) continue;
       for (const mon of [...zone]) {
-        if (mon.attachedTo) continue;
+        if (isAttached(mon)) continue;
         const hp = cardEffectiveHp(draft, mon, pid);
         if (hp && (mon.damage || 0) >= hp) {
           handleKnockout(draft, {
@@ -484,7 +484,7 @@ function applyToolCheckupEffects(draft, { events, affected }) {
     if (stadiumBlocksToolEffects(shown?.card || shown)) continue;
     const sideCards = [...(player.zones?.active || []), ...(player.zones?.bench || [])];
     for (const root of sideCards) {
-      if (root.attachedTo) continue;
+      if (isAttached(root)) continue;
       const top = topPokemonCard(sideCards, root) || root;
       for (const tool of sideCards.filter((c) => c.attachedTo === root.instanceId)) {
         const effect = toolCheckupEffect(tool);
@@ -1037,7 +1037,7 @@ function applyEnergyDiscardedDraws(draft, { nextPlayerId, events }) {
   const ctx = sideContextFor(draft, nextPlayerId);
   for (const zoneId of ['active', 'bench']) {
     for (const root of player.zones[zoneId] || []) {
-      if (root.attachedTo || root.energyDiscardedTurn !== draft.turn.number - 2) continue;
+      if (isAttached(root) || root.energyDiscardedTurn !== draft.turn.number - 2) continue;
       const view = inPlayView(draft, root);
       if (!DRAGONS_AMBITION.test(cardAbilityText(view)) || isAbilitySuppressed(view, ctx)) continue;
       if (player.zones.deck.length === 0) continue;
@@ -1060,7 +1060,7 @@ export function trackEnergyDiscards(draft) {
     for (const zoneId of ['active', 'bench']) {
       const zone = player.zones[zoneId] || [];
       for (const root of zone) {
-        if (root.attachedTo || !DRAGONS_AMBITION.test(cardAbilityText(inPlayView(draft, root)))) continue;
+        if (isAttached(root) || !DRAGONS_AMBITION.test(cardAbilityText(inPlayView(draft, root)))) continue;
         const now = zone.filter((c) => c.attachedTo === root.instanceId && isEnergy(c)).map((c) => c.instanceId);
         if ((root.energyIdsSeen || []).some((id) => discardIds.has(id))) {
           const turn = Number(draft.turn?.number) || 1;

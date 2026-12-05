@@ -103,39 +103,49 @@ function report(card, field) {
     return;
   }
   const error = new StackReadError(field, card, site);
-  sessions.at(-1)?.violations.push(error);
+  // Every open session hears of it: an outer one must not lose a read an inner one's caller swallowed.
+  for (const session of sessions) session.violations.push(error);
   throw error;
 }
 
 /**
  * Replaces each printed field of `card` with an accessor that reports a read while `isLive()`
- * holds, and returns the function that puts the plain values back.
+ * holds, and returns the function that puts the plain values back. Writes and deletes made while
+ * armed are kept.
  */
 function arm(card, isLive) {
   const values = {};
   const present = new Set();
-  for (const field of PRINTED_FIELDS) {
-    const own = Object.prototype.hasOwnProperty.call(card, field);
-    if (own) present.add(field);
-    values[field] = card[field];
+  const getters = {};
+  const install = (field, enumerable) =>
     Object.defineProperty(card, field, {
       configurable: true,
       // A field the card does not carry stays out of copies and key lists.
-      enumerable: own,
-      get() {
-        if (sanctionDepth === 0 && mode !== GUARD_OFF && isLive()) report(card, field);
-        return values[field];
-      },
+      enumerable,
+      get: getters[field],
       set(value) {
-        present.add(field);
         values[field] = value;
+        if (present.has(field)) return;
+        // Written while armed: the card carries the field from now on.
+        present.add(field);
+        install(field, true);
       },
     });
+  for (const field of PRINTED_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(card, field)) present.add(field);
+    values[field] = card[field];
+    getters[field] = () => {
+      if (sanctionDepth === 0 && mode !== GUARD_OFF && isLive()) report(card, field);
+      return values[field];
+    };
+    install(field, present.has(field));
   }
   armedCards.add(card);
   // Redefined in place, so the card's key order is what it was.
   return () => {
     for (const field of PRINTED_FIELDS) {
+      // Deleted while armed (and perhaps written again): the card is already as the work left it.
+      if (Object.getOwnPropertyDescriptor(card, field)?.get !== getters[field]) continue;
       if (present.has(field)) {
         Object.defineProperty(card, field, { value: values[field], writable: true, enumerable: true, configurable: true });
       } else {
@@ -149,7 +159,7 @@ function arm(card, isLive) {
 /**
  * Arms cards into the innermost open session; does nothing when none is open or the guard is off.
  * @param {(armRoot: (card: object, isLive: () => boolean) => void) => void} pick calls `armRoot`
- *   for each root to guard; `isLive` says, at each read, whether the card is still an evolved root
+ *   for each root to guard; `isLive` says, at each read, whether the card is an evolved root now
  */
 export function armInOpenSession(pick) {
   const session = sessions.at(-1);

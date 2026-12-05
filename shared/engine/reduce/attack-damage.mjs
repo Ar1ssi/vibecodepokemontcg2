@@ -15,7 +15,7 @@ import { countUnit, normalizeUnit } from '../rules/scaling-count.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { evaluateToolKoPrevention, isExCard, isTeraCard, attackerTypes, TYPE_LETTER } from '../rules/tool-combat.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
-import { isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import {
   abilityDamageBonus, abilityDamageReduction, abilityDamagePrevention, abilityLegacyDamageModifiers, isTeamWideDamageShield,
   abilityPreventsAttackEffects, sideContextFor, powersOffActive, abilityWeaknessOverride,
@@ -207,7 +207,7 @@ export function damageBenchedPokemon(
   const victimTypes = attackerTypes(inPlayView(draft, victim) || victim);
   // Each stack is read through its top card: the Ability lives on the Evolution, which is attached to the Basic.
   const benchProtected = !ownAttack && [victimActive, victimBench].some((zone) => zone.some((root) => {
-    if (root.attachedTo) return false;
+    if (isAttached(root)) return false;
     const c = topPokemonCard(zone, root);
     const letters = benchShieldTypeLetters(
       cardAbilityText(c) || String(c?.ability?.text ?? c?.abilityText ?? c?.text ?? c?.effect ?? '')

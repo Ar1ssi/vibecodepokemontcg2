@@ -1,5 +1,5 @@
 # 093: One accessor for the Pokémon in play, and a guard on the Basic under it
-Status: approved (self — user unreachable; the user asked for this step by name: "do step 1 and the Round fix, then step 2")
+Status: shipped (self-approved — user unreachable; the user asked for this step by name: "do step 1 and the Round fix, then step 2")
 Date: 2026-12-05 · Session: S-cloud (branch claude/zen-babbage-l1ez5k, PR 343)
 
 ## Problem
@@ -90,9 +90,9 @@ itself an error in test runs, and gives the engine one module that knows how a P
   `printed` is `evolvedView` (read-only; `=== root` when unevolved).
 - `cardItself(card) → object`: an unguarded plain copy of one stored card, for code whose text means
   that card (devolve, "the Basic under it", an evolution line, a card leaving the stack).
-- `guardStacks(state, work) → T` and `watchStacks(state)`: sessions over `guardSession`; a root is
-  armed when a Pokémon card is attached to it (`isPokemon`, so not a card attached as an Energy or
-  Tool); `isLive` re-checks that against the zones at each read.
+- `guardStacks(state, work) → T` and `watchStacks(state)`: sessions over `guardSession`; every
+  Pokémon root in play is armed, and `isLive` asks at each read whether a Pokémon card is attached
+  to it now (`isPokemon`, so not a card attached as an Energy or Tool).
 - Everything this module reads off a root runs inside `unguarded`.
 
 **Wiring.** `reduce.mjs` `applyCommand` = `guardStacks(state, () => applyCommandToState(...))`, and
@@ -115,14 +115,14 @@ the code asks a card's kind → the sanctioned predicate. No site is silenced by
 | # | Case | Expected behavior | Covered by |
 |---|---|---|---|
 | 1 | no players / empty zones / null player | accessors return `[]` / `null`; `guardStacks` runs `work` | [x] pokemon-in-play.test: "empty and missing boards" |
-| 2 | root without instanceId | has no stack: `topPokemonCard` is the root, never armed | [x] pokemon-in-play.test: "a root without an id has no stack" |
-| 3 | unevolved Pokémon | `printed === root`; never armed; reads are free | [x] stack-guard.test: "an unevolved Pokémon is not guarded" |
+| 2 | root without instanceId | has no stack: `topPokemonCard` is the root, never reported | [x] pokemon-in-play.test: "a root without an id has no stack" |
+| 3 | unevolved Pokémon | `printed === root`; reads are free until it evolves, also mid-command | [x] stack-guard.test: "an unevolved Pokémon reads freely", "a Pokémon that evolves during the work is guarded from then on" |
 | 4 | nested commands / a guard session inside a session | inner session restores only what it armed | [x] stack-guard.test: "sessions nest" |
 | 5 | `work` throws | cards restored, error rethrown | [x] stack-guard.test: "restores the cards when the work throws" |
-| 6 | a guarded read caught and swallowed by `work` | rethrown when the session closes | [x] stack-guard.test: "a swallowed read is thrown at the end" |
+| 6 | a guarded read caught and swallowed by `work` | rethrown when the session closes, by every open session | [x] stack-guard.test: "a swallowed read is thrown at the end", "a read swallowed inside a nested session is thrown by the outer one" |
 | 7 | the Pokémon devolves or leaves play mid-command | the root is itself again: reads are free | [x] stack-guard.test: "a root that is no longer evolved reads freely" |
-| 8 | a Pokémon card attached as Energy/Tool (Electrode, Shedinja) | not an Evolution: host not armed, `top` is the host | [x] pokemon-in-play.test: "a Pokémon attached as an Energy is not on top" |
-| 9 | write to a printed field of an armed root (card stats land mid-game) | stored; survives restore | [x] stack-guard.test: "a write to an armed field is kept" |
+| 8 | a Pokémon card attached as Energy/Tool (Electrode, Shedinja) | not an Evolution: host reads freely, `top` is the host | [x] pokemon-in-play.test: "a Pokémon attached as an Energy is not on top" |
+| 9 | write to / delete of a printed field of an armed root (card stats land mid-game) | kept; the card is as the work left it | [x] stack-guard.test: "a write to an armed field is kept", "a field deleted while armed stays as the work left it" |
 | 10 | armed card's key order and JSON after restore | identical to before the session | [x] stack-guard.test: "restore leaves the card as it was" |
 | 11 | guard off (production) | `guardStacks` only calls `work`; no property is redefined | [x] stack-guard.test: "off: nothing is armed" |
 | 12 | top card with stats not landed (`hp == null`) | overrides only fields it has (legacy rule) | [x] pokemon-in-play.test: "an unloaded top card keeps the root's stats" |
@@ -168,6 +168,16 @@ restores the inline filters (pure rename, no behaviour).
   rather than rewritten to `activeOf(player)`, which returns null where `find` returns undefined.
 - Slice 3: ability-combat's list filter `rootsOf(cards)` also drops legacy `.attached` cards, so it
   stays local, renamed `standingIn`. The ESLint rule exempts cards.mjs and test files only.
+- Slice 4 (review): every Pokémon root is armed, not only the evolved ones, and liveness is asked
+  at the read — a Pokémon that evolves mid-command was never guarded before (found at once: the
+  Special Energy on-evolve trigger, now `cardItself`). Costs ~10% on the engine tests. The four
+  evolve paths call `watchStacks` again, for a Pokémon that entered play during the same command.
+- Slice 4 (review): `combinedToolRetreatCost` takes `isActive` (default true), so a Benched
+  Magnemite / Beldum keeps its printed cost. Writes and deletes on an armed card are kept as made;
+  a violation is recorded in every open session. The lint rule also covers `attachedTo` used as a
+  yes/no (`if (c.attachedTo)`, `||`, `&&`, `? :`, arrow body) and `null == c.attachedTo`.
+- A server a test spawns inherits `NODE_TEST_CONTEXT`, so it runs with the guard throwing: a
+  guarded read there fails the command (`applyCommand` throws). Set `STACK_GUARD=off` to opt out.
 
 ---
 Self-approval checklist (only when the user is unreachable):

@@ -2015,7 +2015,7 @@ export function executeSteps(draft, {
           );
         let moved = null;
         for (const zone of [player.zones.active || [], player.zones.bench || []]) {
-          const idx = zone.findIndex((c) => c.attachedTo && isTool(c));
+          const idx = zone.findIndex((c) => isAttached(c) && isTool(c));
           if (idx >= 0) {
             moved = zone.splice(idx, 1)[0];
             break;

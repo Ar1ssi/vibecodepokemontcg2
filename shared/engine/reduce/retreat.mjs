@@ -71,6 +71,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
     sideCards,
     opponentSideCards,
     turnNumber: state.turn?.number ?? null,
+    isActive,
   });
 
   // 2. In-play ability retreat modifiers: the own-bench "your Active's Retreat

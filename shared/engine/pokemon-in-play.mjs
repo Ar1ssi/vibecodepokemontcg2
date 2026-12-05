@@ -269,12 +269,24 @@ const inPlayZonesOf = (state) =>
 
 const isEvolvedRootIn = (zoneCards, card) => isRoot(card) && topPokemonCard(zoneCards, card) !== card;
 
-function armEvolvedRoots(state, armRoot) {
+// Asked at every read of an armed card, so it allocates nothing.
+function isEvolvedRootInPlay(state, card) {
+  for (const player of Object.values(state?.players || {})) {
+    for (const zoneId of IN_PLAY_ZONES) {
+      const zoneCards = player?.zones?.[zoneId];
+      if (Array.isArray(zoneCards) && zoneCards.includes(card)) return isEvolvedRootIn(zoneCards, card);
+    }
+  }
+  return false;
+}
+
+// Every Pokémon in play is armed, evolved or not: whether a read is reported is settled at the
+// read, so a Pokémon that evolves while the command runs is guarded from that moment, and one
+// that devolves or leaves play is itself again.
+function armPokemonRoots(state, armRoot) {
   for (const zoneCards of inPlayZonesOf(state)) {
     for (const card of zoneCards) {
-      if (!isEvolvedRootIn(zoneCards, card)) continue;
-      // Checked again at each read: once it devolves or leaves play the card is itself again.
-      armRoot(card, () => inPlayZonesOf(state).some((zone) => zone.includes(card) && isEvolvedRootIn(zone, card)));
+      if (isRoot(card) && isPokemon(card)) armRoot(card, () => isEvolvedRootInPlay(state, card));
     }
   }
 }
@@ -288,10 +300,10 @@ function armEvolvedRoots(state, armRoot) {
  * @template T
  */
 export function guardStacks(state, work) {
-  return guardSession((armRoot) => armEvolvedRoots(state, armRoot), work);
+  return guardSession((armRoot) => armPokemonRoots(state, armRoot), work);
 }
 
 /** Guards the evolved Pokémon of a state made inside a `guardStacks` call (the command's draft). */
 export function watchStacks(state) {
-  armInOpenSession((armRoot) => armEvolvedRoots(state, armRoot));
+  armInOpenSession((armRoot) => armPokemonRoots(state, armRoot));
 }

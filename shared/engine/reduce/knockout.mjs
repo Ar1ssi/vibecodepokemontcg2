@@ -32,7 +32,7 @@ import {
 } from '../effects/special-energy.mjs';
 import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
-import { isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,
@@ -764,7 +764,7 @@ export function stampHealedPokemon(prev, next) {
   for (const playerId of Object.keys(next.players || {})) {
     const zones = next.players[playerId]?.zones || {};
     for (const card of [...(zones.active || []), ...(zones.bench || [])]) {
-      if (card.attachedTo || !isPokemon(card)) continue;
+      if (isAttached(card) || !isPokemon(card)) continue;
       // Attack effects that move damage counters off a Pokémon (Reaper Pulse, Fury Strikes swap,
       // "move all damage counters …") flag themselves so the drop is never read as a heal.
       const counterMoveOnly = card.__counterMoveOnly;
@@ -811,7 +811,7 @@ export function stampActivePromotions(prev, next) {
     }
     // A statusLock (Dead End GX) also ends when the Pokémon evolves: its top card is no longer the one it marked.
     for (const root of nextActive) {
-      if (root.attachedTo || !root.attackMarkers?.some((m) => m.kind === 'statusLock')) continue;
+      if (isAttached(root) || !root.attackMarkers?.some((m) => m.kind === 'statusLock')) continue;
       const topId = topPokemonCard(nextActive, root)?.instanceId ?? root.instanceId;
       root.attackMarkers = root.attackMarkers.filter((m) => m.kind !== 'statusLock' || m.topId == null || m.topId === topId);
     }
@@ -933,7 +933,7 @@ function toolEnergyBenchTargets(draft, ownerId) {
 /** The Energy `energyId` still on `ownerId`'s Active Pokémon, or null once it has left. */
 function toolEnergyOnActive(draft, ownerId, energyId) {
   const energy = (draft.players?.[ownerId]?.zones?.active || []).find((c) => c.instanceId === energyId);
-  return energy?.attachedTo ? energy : null;
+  return isAttached(energy) ? energy : null;
 }
 
 /** Moves the Attacking Pokémon's Energy onto one of its owner's Benched Pokémon (Handheld Fan). */
@@ -1277,7 +1277,7 @@ export function markStadiumHpLossKnockouts(draft, { events }) {
   for (const player of Object.values(draft.players || {})) {
     for (const zone of [player.zones?.active || [], player.zones?.bench || []]) {
       for (const root of zone) {
-        if (root.attachedTo || !(root.damage > 0)) continue;
+        if (isAttached(root) || !(root.damage > 0)) continue;
         events.push({ type: 'damageCountersPlaced', instanceId: root.instanceId });
       }
     }
@@ -1470,7 +1470,7 @@ export function resumePrizeAttach(draft, { token, selection, events }) {
   const card = player?.zones?.hand?.find((c) => c.instanceId === token.cardId);
   const target = findCard(draft, Number((selection || [])[0]));
   if (!card || !target || target.playerId !== token.initiatorPlayerId) return;
-  if (!['active', 'bench'].includes(target.zoneId) || target.card.attachedTo) return;
+  if (!['active', 'bench'].includes(target.zoneId) || isAttached(target.card)) return;
   player.zones.hand.splice(player.zones.hand.indexOf(card), 1);
   card.attachedTo = target.card.instanceId;
   player.zones[target.zoneId].push(card);
