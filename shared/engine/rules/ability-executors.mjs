@@ -67,8 +67,9 @@ const textOf = cardAbilityText;
 // "You can't use more than 1 Quick Search Ability each turn" (Pidgeot ex, Dudunsparce): every copy
 // shares the limit, where the once-per-turn flag is each Pokémon's own. Meowth ex's wording
 // covers every Ability with "Last-Ditch" in its name. Printed as `each turn` or `during your turn`.
+// Drakloak Recon Directive (customhb-120) words it "You may not use more than one Recon Directive a turn."
 const ABILITY_NAME_LIMIT =
-  /you can't use more than 1 (?:ability that has ["\u201c]([^"\u201c\u201d]+)["\u201d] in its name|([^.]+?) ability) (?:each|during your) turn/;
+  /(?:you can't|you may not) use more than (?:1|one) (?:ability that has ["\u201c]([^"\u201c\u201d]+)["\u201d] in its name|([^.]+?) ability|([^.]+?)) (?:each|during your|a) turn/;
 
 // Homebrew Hydreigon Tri Howl: "You can't use more than one Tri Howl per turn." names the Ability.
 const ABILITY_NAME_PER_TURN = /you can't use more than (?:1|one) ([^.]+?) per turn/;
@@ -77,7 +78,7 @@ const ABILITY_NAME_PER_TURN = /you can't use more than (?:1|one) ([^.]+?) per tu
 export function abilityNameLimitKey(text) {
   const lowered = lower(text);
   const match = ABILITY_NAME_LIMIT.exec(lowered);
-  const name = (match?.[1] ?? match?.[2] ?? ABILITY_NAME_PER_TURN.exec(lowered)?.[1])?.trim();
+  const name = (match?.[1] ?? match?.[2] ?? match?.[3] ?? ABILITY_NAME_PER_TURN.exec(lowered)?.[1])?.trim();
   return name ? `abilityName:${name}` : null;
 }
 
