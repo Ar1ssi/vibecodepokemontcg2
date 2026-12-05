@@ -4,7 +4,7 @@
 // a bug unless the code means that one card. This guard turns such a read into a thrown error
 // while a command is applied in a test run, so the read is found when it is written, not when a
 // player meets it. This file is the mechanism only and imports nothing: pokemon-in-play.mjs knows
-// what a stack is and opens the sessions. Off in production.
+// what a stack is and opens the sessions. Off outside test runs.
 
 /** What a card prints about the Pokémon it is. On an evolved Pokémon these come from the top card. */
 export const PRINTED_FIELDS = Object.freeze([
@@ -37,8 +37,11 @@ const env = typeof process !== 'undefined' && process.env ? process.env : {};
 // Record mode keys a read by this many frames of its stack: 2 names the read and its caller.
 const RECORD_DEPTH = Math.max(1, Number.parseInt(env.STACK_GUARD_DEPTH, 10) || 2);
 
+// STACK_GUARD picks the mode. Unset, the guard throws inside `node --test` (which sets
+// NODE_TEST_CONTEXT for every test file) and is off everywhere else: the server, the bot, a script.
 function initialMode() {
-  return [GUARD_OFF, GUARD_THROW, GUARD_RECORD].includes(env.STACK_GUARD) ? env.STACK_GUARD : GUARD_OFF;
+  if ([GUARD_OFF, GUARD_THROW, GUARD_RECORD].includes(env.STACK_GUARD)) return env.STACK_GUARD;
+  return env.NODE_TEST_CONTEXT ? GUARD_THROW : GUARD_OFF;
 }
 
 let mode = initialMode();

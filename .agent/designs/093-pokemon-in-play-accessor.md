@@ -150,6 +150,18 @@ restores the inline filters (pure rename, no behaviour).
 | 4 | `.agent/DECISIONS.md` (D264), `.agent/MAP.md`, `.agent/STATE.md`, this file | n/a | n/a | n/a | `pnpm test`, `TEST_BASE=origin/main pnpm gates`, three audits, `audit:oracle`, review by a subagent |
 
 ## Deviations (Builder appends here during build)
+- Slice 2 census: 37 guarded-read sites on HEAD, not the prototype's 104 (the prototype counted
+  reads made through its own views). Census run in a scratch worktree with `STACK_GUARD=record`.
+- `STACK_GUARD_DEPTH` (default 2): how many stack frames a record-mode key keeps. Census only.
+- `isCoveredInPlay(state, card)` added to the accessor: `useAbility` naming a card under an
+  Evolution is refused (`stale_view`). A BREAK keeps the Evolution under it uncovered.
+- `addConditionInPlay(state, card, condition)` (special-conditions.mjs): immunity is read off the
+  Pokémon, the condition is written on the root. `addCondition(card, condition, pokemon)` stays
+  for cards that are not in a state (hand previews, tests).
+- Found by the per-site tests and fixed in the slice: Sparkling Induction / Conductive Body was
+  applied twice (parseRetreatCostModifier and abilityRetreatCost); an evolve-permission Ability on
+  an Evolution did not lift the "already evolved this turn" gate (Luxio Fighting Roar); Holon Lake's
+  δ filter did not read the "δ on its card" wording; `attachedEnergy` counted a Tool named "…Energy…".
 
 ---
 Self-approval checklist (only when the user is unreachable):

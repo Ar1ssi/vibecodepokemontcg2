@@ -22,6 +22,7 @@ import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { resolveAbilitySteps } from '../effects/ability.mjs';
 import { isExecutableStepType } from '../effects/executor.mjs';
 import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng, abilitySideContext, rootsIn } from './shared.mjs';
+import { shownName } from '../pokemon-in-play.mjs';
 import { attackViewFor } from './attack.mjs';
 import { resolveDamageCounterKnockouts } from './knockout.mjs';
 import { applyAttackTargets } from './attack-damage.mjs';
@@ -537,7 +538,7 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       if (bench.length === 0) return null;
       return {
         prompt: `${attack.name}: choose Benched Pokémon to discard (${bonus} more damage each, pick none to decline).`,
-        options: bench.map((c) => ({ instanceId: c.instanceId, name: c.name, type: 'card' })),
+        options: bench.map((c) => ({ instanceId: c.instanceId, name: shownName(draft, c), type: 'card' })),
         min: 0,
         max: bench.length,
         allowedIds: bench.map((c) => c.instanceId),

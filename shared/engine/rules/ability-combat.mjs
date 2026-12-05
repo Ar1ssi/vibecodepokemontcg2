@@ -70,7 +70,7 @@ import {
   isBasicEnergy,
   isTeraCard,
 } from './card-classify.mjs';
-import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
+import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isEnergy, isPokemon } from '../cards.mjs';
 import { stadiumBlocksToolEffects, parseStadiumBenchLimit, stadiumAbilityBlockedFor } from './stadium-effects.mjs';
 import { typeForSymbol } from './energy-symbols.mjs';
 import { cardPrintedText } from './trainer-card-text.mjs';
@@ -185,12 +185,11 @@ function attachedEnergy(pokemon, cards = []) {
   if (!pokemon) return [];
   return (cards || []).filter((c) => {
     if (!c || c === pokemon) return false;
-    const supertype = lower(c.supertype || c.type || '');
-    if (!supertype.includes('energy') && !/\benergy\b/i.test(String(c.name || '')))
-      return false;
-    if (pokemon.instanceId != null && c.attachedTo === pokemon.instanceId)
-      return true;
-    return pokemon.image && c.image?.relative === pokemon.image;
+    const attached =
+      (pokemon.instanceId != null && c.attachedTo === pokemon.instanceId) ||
+      Boolean(pokemon.image && c.image?.relative === pokemon.image);
+    // A Tool with "Energy" in its name (Ancient Booster Energy Capsule) is not an Energy card.
+    return attached && isEnergy(c);
   });
 }
 
@@ -1414,17 +1413,9 @@ export function abilityRetreatCost(target, ctx = {}) {
     if (isAbilitySuppressed(card, ctx)) continue;
     if (!holderPositionMet(t, card, ctx)) continue;
     // Magnemite Sparkling Induction: "As long as this Pokémon is your Active Pokémon, its Retreat Cost
-    // is {C} less for each Magnemite on your Bench." Counts the same-named Benched Pokémon.
-    // The printed name is read raw: selfNamedText has already turned it into "this Pokémon".
-    const perBenched = cardAbilityText(card).match(/as long as this pok[eé]mon is your active pok[eé]mon, its retreat cost is (?:(\d+)|((?:\{c\})+)) less for each (.+?) on your bench/);
-    if (perBenched) {
-      if (sameCard(card, target)) {
-        // A Benched Magneton's root card is still named Magnemite: count the Pokémon on top of the stack.
-        const benchedNamed = (ctx.sideBench || []).filter(
-          (c) => !c.attachedTo && lower(evolvedView(ctx.sideBench, c)?.name ?? c.name) === lower(perBenched[3])
-        );
-        delta -= (amount(perBenched[1], perBenched[2]) || 1) * benchedNamed.length;
-      }
+    // is {C} less for each Magnemite on your Bench." The holder's own cost: combinedToolRetreatCost
+    // prices it (parseRetreatCostModifier), so it is not counted again here.
+    if (/as long as this pok[eé]mon is your active pok[eé]mon, its retreat cost is (?:\d+|(?:\{c\})+) less for each .+? on your bench/.test(cardAbilityText(card))) {
       continue;
     }
     // Yveltal Dark Aura (customhb): "your Pokémon have their Retreat Cost reduced by {C} for each
@@ -2488,7 +2479,7 @@ const ACTIVE_EX_RETREAT_LOCK =/neither active pok[eé]mon ex can(?:'?t|not)? ret
  */
 function activeExRetreatLocked(active, ctx) {
   const view = inPlayViews(ctx.sideActive).find((v) => sameCard(v, active));
-  if (!isExCard(active) && !isExCard(view)) return false;
+  if (!isExCard(view || active)) return false;
   const holders = [
     ...inPlayViews(ctx.sideActive).map((holder) => ({ holder, holderCtx: ctx })),
     ...inPlayViews(ctx.opponentActive).map((holder) => ({ holder, holderCtx: opponentHolderCtx(ctx) })),
@@ -2615,7 +2606,7 @@ function stadiumBenchLimitForSide(ctx) {
   // Parallel City caps only the player it faces, and the engine does not track its facing (I302).
   if (/which way this card faces/.test(text)) return null;
   const needsTera = limit > BASE_BENCH_LIMIT && /tera pok[eé]mon/.test(text);
-  if (needsTera && !(ctx.sideCards || []).some((c) => isPokemon(c) && isTeraCard(c))) return null;
+  if (needsTera && !sideInPlay(ctx).some(isTeraCard)) return null;
   return limit;
 }
 

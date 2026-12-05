@@ -751,7 +751,7 @@ function copySourceCards(draft, { copy, playerId, oppId, attacker, deckTopCard }
   const opp = draft.players[oppId]?.zones || {};
   switch (copy.source) {
     case 'ownBench':
-      return rootsIn(own.bench).filter((c) => !copy.group || inCopyGroup(c, copy.group));
+      return rootsIn(own.bench).filter((c) => !copy.group || inCopyGroup(inPlayView(draft, c), copy.group));
     case 'ownDiscard':
       return rootsIn(own.discard).filter((c) => (c.types || []).includes(copy.pokemonType));
     case 'ownInPlay':
@@ -846,7 +846,7 @@ function copyAttackCandidates(draft, { copy, playerId, oppId, attacker, deckTopC
       if (copy.excludeGx && isGxAttack(attack)) continue;
       if (copy.needsEnergy && !attackCostPayable(draft, playerId, attacker, attack)) continue;
       if (!copyCandidateAllowed(draft, { copy, playerId, attacker, attack })) continue;
-      candidates.push({ sourceId: card.instanceId, sourceName: card.name, attack: { ...attack } });
+      candidates.push({ sourceId: card.instanceId, sourceName: view.name, attack: { ...attack } });
     }
   }
   return candidates;

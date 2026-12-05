@@ -33,7 +33,7 @@ import {
 import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { topPokemonCard } from '../pokemon-in-play.mjs';
-import { addCondition, clearConditions, listConditions } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,
   abilitySideContext, tiebreakActive, rootsIn,
@@ -410,8 +410,10 @@ export function handleKnockout(
   // Ability prize modifiers on the victim's side (Mega Gengar ex "that player
   // takes 1 fewer Prize card"), read from the whole side so a Benched holder
   // covers an Active victim.
-  const attackerCard = (draft.players[attackerPlayerId]?.zones?.active || []).find(
-    (c) => !c.attachedTo
+  // The attacker as the card on top of its stack: a Pokémon ex is one because its top card says so.
+  const attackerCard = inPlayView(
+    draft,
+    (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo)
   );
   prizeCount = Math.max(
     0,
@@ -1601,7 +1603,7 @@ function applyKnockoutHolderAbilities(draft, { victim, victimPlayerId, wasActive
   // The printed wording says "if this Pokémon is your Active Pokémon", so the Active check is here.
   if (wasActive && koByOpponentAttack && attackerActive && abilityKoConfusesAttacker(holder, ctx)) {
     for (const condition of ['Confused', 'Poisoned']) {
-      if (!addCondition(attackerActive, condition)) continue;
+      if (!addConditionInPlay(draft, attackerActive, condition)) continue;
       events.push({
         type: 'specialConditionUpdated',
         instanceId: attackerActive.instanceId,

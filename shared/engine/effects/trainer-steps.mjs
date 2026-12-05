@@ -19,7 +19,7 @@ import { becomeFossilPokemon } from '../rules/fossil.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import { normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import {
-  addCondition,
+  addConditionInPlay,
   clearConditions,
   clearConditionsOnEvolve,
   cureConditions,
@@ -1137,7 +1137,7 @@ function evolveInPlay(ctx, evolution, base) {
   const { player } = ctx;
   // Gen 6 Mega Evolution / Primal Reversion ends the turn however the evolution arrives; the
   // matching Spirit Link, read before the evolution joins the stack, exempts it.
-  const endsTurn = requiresTurnEndOnEvolve(evolution, { ...base, attachedCards: attachedCards(player, base.instanceId) });
+  const endsTurn = requiresTurnEndOnEvolve(evolution, { attachedCards: attachedCards(player, base.instanceId) });
   attachTo(player, evolution, base, ctx.events);
   const turnNumber = ctx.draft?.turn?.number;
   if (turnNumber != null) {
@@ -2513,7 +2513,7 @@ function searchAttachEach(ctx) {
     }
     shuffleDeck(player, ctx);
     if (step.poisonActive && attachedToActive) {
-      addCondition(active, 'Poisoned');
+      addConditionInPlay(ctx.draft, active, 'Poisoned');
       ctx.events.push({ type: 'statusApplied', playerId: player.playerId, instanceId: active.instanceId, condition: 'Poisoned' });
     }
     return null;

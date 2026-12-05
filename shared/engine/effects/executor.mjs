@@ -18,7 +18,7 @@ import { BENCH_LIMIT } from './bench-limit.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { shownName, topPokemonCard } from '../pokemon-in-play.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
-import { addCondition, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
 import { poisonCheckupCounters } from '../rules/attack-status.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
@@ -277,11 +277,10 @@ function canAssignDistinctTypes(typeLists, used = new Set()) {
 }
 
 function opponentBenchIsEvolved(player, root) {
-  const stage = normalizeStage(root.stage);
-  if (stage && stage !== 'Basic') return true;
-  return [...(player.zones.active || []), ...(player.zones.bench || [])].some(
-    (c) => c.attachedTo === root.instanceId && isPokemon(c)
-  );
+  const top = inPlayTop(player, root);
+  if (top !== root) return true;
+  const stage = normalizeStage(top.stage);
+  return Boolean(stage) && stage !== 'Basic';
 }
 
 // "Mega Evolution Pokémon ex": printed as "Mega <name> ex" (rootMatchesTarget reads the same name).
@@ -634,7 +633,7 @@ export function executeSteps(draft, {
         activeRng,
         events,
         // Design 059: whether the cards this step takes into the hand may be named in events.
-        revealsPicks: stepRevealsPicks(step, effectTextFor({ effectType, sourceCard, context })),
+        revealsPicks: stepRevealsPicks(step, effectTextFor({ effectType, sourceCard: inPlayView(draft, sourceCard), context })),
         selection: stepSelection,
         memo: context[memoKey],
         // Joltik Jolting Charge: how many cards this effect attached (across resumes).
@@ -1084,7 +1083,7 @@ export function executeSteps(draft, {
           // Design 059: a card searched into the hand is named only when the text reveals it
           // (Quick Search and Computer Search keep it hidden); a benched card is public anyway.
           // A search that discards its picks (Brilliant Blender) shows them in the discard pile.
-          const revealsPicks = stepRevealsPicks(step, effectTextFor({ effectType, sourceCard, context }));
+          const revealsPicks = stepRevealsPicks(step, effectTextFor({ effectType, sourceCard: inPlayView(draft, sourceCard), context }));
           const shown = dest !== 'discard' && (dest !== 'hand' || revealsPicks) ? pickedCards : [];
           if (shown.length > 0) {
             events.push({
@@ -1589,7 +1588,7 @@ export function executeSteps(draft, {
           });
           // Pecharunt ex: "If you do, the new Active Pokémon is now Poisoned."
           if (step.poisonNewActive) {
-            addCondition(benchCard, 'Poisoned');
+            addConditionInPlay(draft, benchCard, 'Poisoned');
             events.push({ type: 'specialConditionUpdated', instanceId: benchCard.instanceId, condition: 'Poisoned' });
           }
         }
@@ -1686,7 +1685,7 @@ export function executeSteps(draft, {
             benchId: oppBenchCard.instanceId,
           });
           if (step.thenCondition) {
-            addCondition(oppBenchCard, step.thenCondition);
+            addConditionInPlay(draft, oppBenchCard, step.thenCondition);
             events.push({
               type: 'statusApplied',
               playerId: opponent.playerId,
@@ -2361,10 +2360,10 @@ export function executeSteps(draft, {
             continue;
           }
           for (const condition of conditions) {
-            if (!addCondition(targetActive, condition)) continue;
+            if (!addConditionInPlay(draft, targetActive, condition)) continue;
             // Hazard Star / Tri-Poison: "put 3 damage counters on that Pokémon instead of 1".
             if (condition === 'Poisoned') {
-              setPoisonCounters(targetActive, poisonCheckupCounters(effectTextFor({ effectType, sourceCard, context })));
+              setPoisonCounters(targetActive, poisonCheckupCounters(effectTextFor({ effectType, sourceCard: inPlayView(draft, sourceCard), context })));
             }
             events.push({
               type: 'statusApplied',

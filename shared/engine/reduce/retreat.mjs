@@ -20,7 +20,7 @@ import {
 } from '../rules/special-energy-parse.mjs';
 import { getStadiumRetreatCost, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
-import { addCondition, clearConditions } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, clearConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, energyProvisionContext, markerCount, abilitySideContext, conditionsUpdatedEvent,
 } from './shared.mjs';
@@ -83,7 +83,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
   });
 
   // 3. Stadium retreat modifier (e.g. Beach Court)
-  cost = getStadiumRetreatCost(cost, card, playerId, stadium, activeZone);
+  cost = getStadiumRetreatCost(cost, inPlayView(state, card), playerId, stadium, activeZone);
 
   // 4. "Its Retreat Cost is {C} more" attack markers (Mawile, Grimer).
   cost += markerCount(activeAttackMarkers(state, playerId, card), 'retreatDelta', 'amount');
@@ -284,7 +284,7 @@ export function applyRetreatSwap(
       playerId,
     });
     for (const { condition } of opponentRetreatConditions(abilitySideContext(draft, playerId))) {
-      if (addCondition(benchPokemon, condition)) events.push(conditionsUpdatedEvent(benchPokemon, condition));
+      if (addConditionInPlay(draft, benchPokemon, condition)) events.push(conditionsUpdatedEvent(benchPokemon, condition));
     }
   }
 }

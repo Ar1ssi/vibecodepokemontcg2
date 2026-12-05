@@ -44,7 +44,7 @@ import {
   stadiumEffectsPrevented, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import {
-  removeCondition, hasCondition, hasAnyCondition, addCondition, listConditions, poisonCheckupDamage, burnCheckupDamage,
+  removeCondition, hasCondition, hasAnyCondition, addConditionInPlay, listConditions, poisonCheckupDamage, burnCheckupDamage,
 } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, cardEffectiveHp, setGameEnded, isGameConcluded, abilitySideContext, inPlayView,
@@ -84,7 +84,7 @@ export function applyAbilityStatusImmunity(draft, { events }) {
           const oppId = Object.keys(draft.players).find((id) => id !== playerId);
           const target = (draft.players[oppId]?.zones?.active || []).find((c) => !c.attachedTo);
           for (const condition of target ? bounced : []) {
-            if (addCondition(target, condition)) {
+            if (addConditionInPlay(draft, target, condition)) {
               events.push({ type: 'specialConditionUpdated', instanceId: target.instanceId, condition, reason: 'magicBounce' });
             }
           }
@@ -660,7 +660,7 @@ function applyAttackedLastTurnBurns(draft, { rng, events, endingPlayerId, ctx })
       instanceId: burn.holder.instanceId,
     });
     if (face !== 'heads' || !target) continue;
-    if (!addCondition(target, 'Burned')) continue;
+    if (!addConditionInPlay(draft, target, 'Burned')) continue;
     events.push({
       type: 'specialConditionUpdated',
       instanceId: target.instanceId,

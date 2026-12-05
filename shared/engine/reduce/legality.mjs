@@ -47,7 +47,7 @@ import {
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
-import { topPokemonCard } from '../pokemon-in-play.mjs';
+import { isCoveredInPlay, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isNextStage, isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
@@ -278,7 +278,7 @@ export function validateReferences(state, command) {
         cardRef.playerId === playerId &&
         targetRef.playerId !== playerId &&
         isTeamFlareHyperGearCard(cardRef.card) &&
-        isExCard(targetRef.card);
+        isExCard(inPlayView(state, targetRef.card));
       if (
         cardRef.playerId !== playerId ||
         (targetRef.playerId !== playerId && !teamFlareToOpponent)
@@ -441,6 +441,8 @@ export function validateReferences(state, command) {
 
     case 'useAbility': {
       const cardRef = findCard(state, payload?.instanceId);
+      // A card under an Evolution is not the Pokémon any more: its Ability is not in play.
+      if (cardRef && isCoveredInPlay(state, cardRef.card)) return { valid: false, error: 'stale_view' };
       // Luxray Swelling Flash / Charjabug Battery are activated from the hand.
       const legalZones = isHandActivatedAbility(cardRef?.card)
         ? ['hand']
@@ -1099,7 +1101,7 @@ export function validateLegality(state, command) {
         // Team Flare Hyper Gear is the exception that attaches to the
         // opponent's Pokémon-EX (App. 24) — enforce both halves here.
         if (isTeamFlareHyperGearCard(cardRef.card)) {
-          if (targetRef.playerId === playerId || !isExCard(targetRef.card)) {
+          if (targetRef.playerId === playerId || !isExCard(inPlayView(state, targetRef.card))) {
             return {
               allowed: false,
               reason:
@@ -1136,9 +1138,12 @@ export function validateLegality(state, command) {
           isActive: targetRef.zoneId === 'active',
           turnNumber: state.turn?.number,
           opponentActiveIsEx: isExCard(
-            Object.values(state.players || {})
-              .find((p) => p.playerId !== playerId)
-              ?.zones?.active?.find((c) => !c.attachedTo)
+            inPlayView(
+              state,
+              Object.values(state.players || {})
+                .find((p) => p.playerId !== playerId)
+                ?.zones?.active?.find((c) => !c.attachedTo)
+            )
           ),
         };
         // Primal Law-class locks ("your opponent can't play any Pokémon from
@@ -1157,7 +1162,9 @@ export function validateLegality(state, command) {
         const freeEvolve = (player.flags?.freeEvolveRoots || []).includes(
           attachmentHostId(state, payload.targetInstanceId)
         );
-        const evolvePermission = freeEvolve || abilityEvolvePermission(targetRef.card, evolveCtx);
+        // The Ability is the Pokémon's as it stands: read off the card on top of the stack.
+        const targetRoot = findCard(state, attachmentHostId(state, payload.targetInstanceId))?.card || targetRef.card;
+        const evolvePermission = freeEvolve || abilityEvolvePermission(inPlayView(state, targetRoot), evolveCtx);
         if (!evolvePermission && (state.turn?.number || 1) <= 2) {
           return { allowed: false, reason: "Can't evolve on the first turn." };
         }
@@ -1182,7 +1189,9 @@ export function validateLegality(state, command) {
               "That Pokémon was just played this turn — it can't evolve yet.",
           };
         }
-        if (!stadiumRelaxes && !freeEvolve && player.flags?.evolved?.[payload.targetInstanceId]) {
+        // An Evolution that says it can evolve the turn you play it (Luxio Fighting Roar) was played
+        // this turn by evolving into it, so its permission lifts this gate too.
+        if (!evolvePermission && !stadiumRelaxes && !freeEvolve && player.flags?.evolved?.[payload.targetInstanceId]) {
           return {
             allowed: false,
             reason: 'Already evolved that Pokémon this turn.',

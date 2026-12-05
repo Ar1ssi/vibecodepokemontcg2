@@ -17,7 +17,7 @@ import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { parseTrainerEffect } from '../rules/trainer-effects.mjs';
 import { textRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
-  addCondition,
+  addConditionInPlay,
   clearConditions,
   clearConditionsOnEvolve,
   cureConditions,
@@ -3177,7 +3177,7 @@ function applyConditionToActive(ctx, target, condition) {
     zoneCards: ctx.opponent.zones?.active || [],
   });
   if (markersBlockCondition(markers, condition)) return skip(ctx, 'status_immune');
-  addCondition(target, condition);
+  addConditionInPlay(ctx.draft, target, condition);
   ctx.events.push({
     type: 'specialConditionUpdated',
     instanceId: target.instanceId,

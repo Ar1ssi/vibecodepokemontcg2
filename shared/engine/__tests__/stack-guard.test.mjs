@@ -13,6 +13,7 @@ import {
   StackReadError,
   recordedStackReads,
   setStackGuardMode,
+  stackGuardMode,
   unguarded,
 } from '../stack-guard.mjs';
 
@@ -46,6 +47,10 @@ function inMode(mode, run) {
 }
 
 const throwing = (run) => inMode(GUARD_THROW, run);
+
+test('inside a test run the guard throws unless STACK_GUARD says otherwise', () => {
+  assert.equal(stackGuardMode(), process.env.STACK_GUARD || GUARD_THROW);
+});
 
 test('a printed field read off the Basic under an evolved Pokémon throws', () => {
   const state = evolvedGame();

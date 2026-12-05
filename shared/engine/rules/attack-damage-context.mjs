@@ -111,23 +111,23 @@ const isStage2 = (card) => normalizeStage(card?.stage) === 'Stage 2';
 
 // What a Pokémon is — its name, attacks and types — is its top card's (`view`); `card` is the
 // root an evolved Pokémon is stored under, and holds its damage.
-const hasRoundAttack = ({ card, view }) =>
-  ((view || card)?.attacks || []).some(
+const hasRoundAttack = ({ view }) =>
+  (view.attacks || []).some(
     (a) => String(a?.name || '').trim().toLowerCase() === 'round'
   );
 
-const isTeamRocketPokemon = ({ card, view }) =>
-  /team rocket/i.test(`${(view || card)?.name || ''} ${(view || card)?.subtypes || ''}`);
+const isTeamRocketPokemon = ({ view }) =>
+  /team rocket/i.test(`${view.name || ''} ${view.subtypes || ''}`);
 
-const isAncientPokemon = ({ card, view }) => isAncientCard(view || card);
+const isAncientPokemon = ({ view }) => isAncientCard(view);
 
-const isBeedrillPokemon = ({ card, view }) => /beedrill/i.test((view || card)?.name || '');
+const isBeedrillPokemon = ({ view }) => /beedrill/i.test(view.name || '');
 
-const isGrassPokemon = ({ card, view }) =>
-  ((view || card)?.types || []).some((t) => /grass|^g$/i.test(String(t || '')));
+const isGrassPokemon = ({ view }) =>
+  (view.types || []).some((t) => /grass|^g$/i.test(String(t || '')));
 
 const isDamagedTauros = ({ card, view }) =>
-  /tauros/i.test((view || card)?.name || '') && (card?.damage || 0) > 0;
+  /tauros/i.test(view.name || '') && (card?.damage || 0) > 0;
 
 const isTool = (card) => {
   const subtypes = Array.isArray(card?.subtypes) ? card.subtypes.join(' ') : card?.subtypes || '';
@@ -218,13 +218,13 @@ function discardEntry(card) {
 
 /** One in-play Pokémon as the in-play "for each …" counts read it. */
 const pokemonEntry = (bench) => ({ card, view }) => ({
-  name: view?.name || card?.name || '',
+  name: view.name || '',
   bench,
   kinds: ruleBoxKinds(view),
-  types: [...(view?.types || card?.types || [])],
+  types: [...(view.types || [])],
   hasAbility: abilityKinds(view).length > 0,
   counters: Math.floor((card?.damage || 0) / 10),
-  delta: /δ|delta species/i.test(`${view?.name || ''} ${view?.subtypes || ''} ${card?.subtypes || ''}`),
+  delta: /δ|delta species/i.test(`${view.name || ''} ${view.subtypes || ''}`),
 });
 
 /**
@@ -384,10 +384,10 @@ export function buildServerAttackContext(
     attackerConditions: listConditions(attacker),
     attackerEnergyTypes: [...new Set(energyOn(own, attacker, { stadiumCard, opponent }))],
     attackerEnergyNames: attachedEnergyCards(own, attacker).map((card) => card.name || ''),
-    benchNames: ownBench.map(({ card, view }) => view?.name || card?.name || ''),
+    benchNames: ownBench.map(({ view }) => view.name || ''),
     benchStages: ownBench.map(({ view }) => normalizeStage(view?.stage)),
-    benchTypes: ownBench.map(({ card, view }) => [...(view?.types || card?.types || [])]),
-    ownInPlayNames: ownInPlay.map(({ card, view }) => view?.name || card?.name || ''),
+    benchTypes: ownBench.map(({ view }) => [...(view.types || [])]),
+    ownInPlayNames: ownInPlay.map(({ view }) => view.name || ''),
     attackerName: attackerCard.name || '',
     ownDiscardEnergy: zoneOf(own, 'discard')
       .filter(isEnergy)
@@ -417,7 +417,7 @@ export function buildServerAttackContext(
       [attacker.healedTurn, attacker.healedPreviousTurn].some((turn) => turn != null && Number(turn) === turnNumber - 2),
     ownHealedTypesThisTurn: ownInPlay
       .filter(({ card }) => Number(card.healedTurn) === turnNumber)
-      .map(({ card, view }) => [...(view?.types || card?.types || [])]),
+      .map(({ view }) => [...(view.types || [])]),
     attackerDamageTakenLastTurn:
       attacker?.attackDamageTaken && Number(attacker.attackDamageTaken.turn) === turnNumber - 1
         ? Number(attacker.attackDamageTaken.amount) || 0
@@ -463,7 +463,7 @@ export function buildServerAttackContext(
     opponentInPlayKinds: inPlayPokemon(opponent).map(({ view }) => ruleBoxKinds(view)),
     stadiumOwner: stadiumOwnerOf(stadiumCard, attackerPlayerId, defenderPlayerId),
     stadiumName: stadiumCard?.name || '',
-    allInPlayNames: [...ownInPlay, ...inPlayPokemon(opponent)].map(({ card, view }) => view?.name || card?.name || ''),
+    allInPlayNames: [...ownInPlay, ...inPlayPokemon(opponent)].map(({ view }) => view.name || ''),
     // "for each …" scaling and coin-count reads (scaling-count.mjs).
     ownDiscardCards: zoneOf(own, 'discard').map(discardEntry),
     opponentDiscardCards: zoneOf(opponent, 'discard').map(discardEntry),
@@ -556,7 +556,7 @@ export function buildServerAttackContext(
     ctx.opponentInPlayEnergyUnits = inPlayPokemon(opponent).flatMap(({ card }) =>
       energyOn(opponent, card, { stadiumCard, opponent: own })
     );
-    ctx.opponentInPlayNames = inPlayPokemon(opponent).map(({ card, view }) => view?.name || card?.name || '');
+    ctx.opponentInPlayNames = inPlayPokemon(opponent).map(({ view }) => view.name || '');
     ctx.opponentGxUsed = Boolean(opponent.oncePerGame?.gxUsed);
     ctx.opponentHandPokemonCount = zoneOf(opponent, 'hand').filter(isPokemon).length;
     ctx.opponentAllEnergyCount = inPlayPokemon(opponent).reduce(

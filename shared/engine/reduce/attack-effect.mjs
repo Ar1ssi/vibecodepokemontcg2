@@ -48,7 +48,7 @@ import { hasSpecialEnergyEffectShield, isSpecialEnergyCard } from '../rules/spec
 import { resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import { runSpecialEnergyTriggers, resolveAttackEnergyDiscard } from '../effects/special-energy.mjs';
 import { stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
-import { addCondition, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock, parseAttackEnergyDiscard } from '../rules/attack-effects.mjs';
 import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupClause, burnCheckupCounters } from '../rules/attack-status.mjs';
 import { stepExtraEnergySatisfied } from '../effects/attack-steps.mjs';
@@ -1073,7 +1073,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
           const attackerName = String(attackerView?.name || '').toLowerCase();
           for (const rider of draft.players[playerId]?.flags?.turnAttackRiders || []) {
             if (!attackerName.includes(rider.nameTag)) continue;
-            if (addCondition(defender, rider.condition)) events.push(conditionsUpdatedEvent(defender, rider.condition));
+            if (addConditionInPlay(draft, defender, rider.condition)) events.push(conditionsUpdatedEvent(defender, rider.condition));
           }
         }
 
@@ -1125,7 +1125,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
             }
             // Team Rocket's Hypnotizer: the Attacking Pokémon is now Asleep.
             if (eff.statusAttacker && attacker) {
-              addCondition(attacker, eff.statusAttacker);
+              addConditionInPlay(draft, attacker, eff.statusAttacker);
               events.push({
                 type: 'statusApplied',
                 playerId,
@@ -1246,7 +1246,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
               lands = face === (onDamageStatus.landsOn || 'heads');
             }
             for (const cond of lands ? onDamageStatus.conditions : []) {
-              if (addCondition(atkRef.card, cond)) events.push(conditionsUpdatedEvent(atkRef.card, cond));
+              if (addConditionInPlay(draft, atkRef.card, cond)) events.push(conditionsUpdatedEvent(atkRef.card, cond));
             }
           }
 
@@ -1364,7 +1364,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
         if (defRef && defRef.zoneId === 'active' && !shielded) {
           for (const cond of defenderConditions) {
             if (markersBlockCondition(defMarkers, cond)) continue;
-            addCondition(defRef.card, cond);
+            addConditionInPlay(draft, defRef.card, cond);
             if (cond === 'Poisoned') setPoisonCounters(defRef.card, attackPoisonCounters(draft, attackerPlayer, attacker, attack));
             if (cond === 'Burned') setBurnCounters(defRef.card, burnCheckupCounters(attack.text));
             events.push(conditionsUpdatedEvent(defRef.card, cond));
@@ -1378,7 +1378,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
           const atkMarkers = activeAttackMarkers(draft, atkRef.playerId, atkRef.card);
           for (const cond of attackerConditions) {
             if (markersBlockCondition(atkMarkers, cond)) continue;
-            addCondition(atkRef.card, cond);
+            addConditionInPlay(draft, atkRef.card, cond);
             events.push(conditionsUpdatedEvent(atkRef.card, cond));
           }
         }

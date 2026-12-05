@@ -254,6 +254,21 @@ export function pokemonOf(state, cardOrId) {
   return null;
 }
 
+/**
+ * Whether a Pokémon card in play lies under an Evolution that replaces what it prints: its attacks
+ * and Abilities are no longer the Pokémon's. A BREAK card keeps the card it went onto in use.
+ * @param {object} state Game state
+ * @param {object|null} card a card of a stack: its root, or an Evolution card on it
+ * @returns {boolean} false for the top card, a card not in play, and a card attached as an Energy or Tool
+ */
+export function isCoveredInPlay(state, card) {
+  if (!card || !isPokemon(card)) return false;
+  const entry = pokemonOf(state, card);
+  if (!entry || entry.top === card) return false;
+  if (normalizeStage(entry.top.stage) !== 'BREAK') return true;
+  return unguarded(() => previousTopPokemonCard(entry.zoneCards, entry.root, entry.top)) !== card;
+}
+
 const inPlayZonesOf = (state) =>
   Object.values(state?.players || {}).flatMap((player) =>
     IN_PLAY_ZONES.map((zoneId) => player?.zones?.[zoneId]).filter(Array.isArray)

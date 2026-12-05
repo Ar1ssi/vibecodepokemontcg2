@@ -12,6 +12,11 @@ import { topPokemonCard } from '../../shared/engine/pokemon-in-play.mjs';
 import { listConditions } from '../../shared/engine/rules/special-conditions.mjs';
 import { withShownPokemonOptions } from '../../shared/engine/rules/shown-pokemon.mjs';
 import { pickSelection } from './oracle-harness.mjs';
+import { GUARD_THROW, setStackGuardMode } from '../../shared/engine/stack-guard.mjs';
+
+// The gates run outside `node --test`, where the stack guard is off: turn it on, so a printed
+// field read off a decoy throws while the command runs and the twin reports it (evolved:error).
+if (!process.env.STACK_GUARD) setStackGuardMode(GUARD_THROW);
 
 export const DECOY_NAME = 'Decoy Basic';
 

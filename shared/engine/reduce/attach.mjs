@@ -31,7 +31,7 @@ import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { topPokemonCard } from '../pokemon-in-play.mjs';
 import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import { shuffleInPlace } from '../rng.mjs';
-import { addCondition, removeCondition, clearConditions, clearConditionsOnEvolve, listConditions } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, removeCondition, clearConditions, clearConditionsOnEvolve, listConditions } from '../rules/special-conditions.mjs';
 import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext, conditionsUpdatedEvent, rootsIn } from './shared.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { resolveCheckup, advanceTurn } from './turn.mjs';
@@ -175,7 +175,7 @@ function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, eve
   const top = hostTop || host;
   const player = draft.players[playerId];
   if ((player?.zones?.active || []).includes(host) && abilityAttachMakesSelfAsleep(top, side)) {
-    if (addCondition(host, 'Asleep')) events.push(conditionsUpdatedEvent(host, 'Asleep'));
+    if (addConditionInPlay(draft, host, 'Asleep')) events.push(conditionsUpdatedEvent(host, 'Asleep'));
   }
   if (isBasicEnergy(energy) && abilityEnergyEvolution(top, side) && offerEnergyEvolution(draft, { host, top, energy, playerId })) return;
   if (offerAttachBenchSearch(draft, { top, energy, playerId, side })) return;
@@ -302,7 +302,6 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
   let endsTurn = false;
   if (picked) {
     endsTurn = requiresTurnEndOnEvolve(picked, {
-      ...host,
       attachedCards: [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => c.attachedTo === host.instanceId),
     });
     attachToRoot(player, picked, host, events);
@@ -596,10 +595,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         (c) => c.attachedTo === hostRef.card.instanceId
       );
       if (
-        requiresTurnEndOnEvolve(cardRef.card, {
-          ...hostRef.card,
-          attachedCards,
-        })
+        requiresTurnEndOnEvolve(cardRef.card, { attachedCards })
       ) {
         if (forestOffered && draft.pendingChoice?.resumeToken?.effectType === STADIUM_EVOLVE_SEARCH_EFFECT) {
           draft.pendingChoice.resumeToken.endTurnInstanceId = payload.instanceId;
@@ -621,7 +617,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
       const opponentActive = charm && String(cardRef.card.name || '').toLowerCase().includes(charm.toolName)
         ? (Object.values(draft.players).find((p) => p.playerId !== playerId)?.zones?.active || []).find((c) => !c.attachedTo)
         : null;
-      if (opponentActive && addCondition(opponentActive, charm.condition)) {
+      if (opponentActive && addConditionInPlay(draft, opponentActive, charm.condition)) {
         events.push(conditionsUpdatedEvent(opponentActive, charm.condition));
       }
     }
