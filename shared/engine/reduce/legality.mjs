@@ -46,14 +46,15 @@ import {
   trainerPlayBlockReason, isToolOrMachineTrainer,
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
-import { trainerTargetCounts, ownedCards, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isNextStage, isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { hasCondition, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, energyProvisionContext, cardText, cardEffectiveHp, markerCount,
-  isGameFrozen, abilitySideContext, effectiveOncePerGameKind, tiebreakActive, rootsIn,
+  isGameFrozen, abilitySideContext, effectiveOncePerGameKind, tiebreakActive, 
 } from './shared.mjs';
 import { attackViewFor } from './attack.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
@@ -141,7 +142,7 @@ function attackAbilityLockReason(state, cardRef, player, abilityIndex) {
   // Goop Gas Attack base5-78 locks both players' Pokémon Powers and names itself.
   if (playerLock?.source) return `${playerLock.source} stops Pokémon Powers from working.`;
   if (playerLock) return "Your opponent's attack stops you using that Ability this turn.";
-  const root = cardRef.card.attachedTo != null ? findCard(state, cardRef.card.attachedTo)?.card : cardRef.card;
+  const root = isAttached(cardRef.card) ? findCard(state, cardRef.card.attachedTo)?.card : cardRef.card;
   const markers = root ? activeAttackMarkers(state, cardRef.playerId, root) : [];
   const cardLocked = markers.some((m) => m.kind === 'abilityLock' && (m.abilityKinds || []).includes(kind));
   return cardLocked ? "An attack stops this Pokémon using that Ability this turn." : null;
@@ -209,7 +210,7 @@ function tmAttachBlockReason(state, tool, targetInstanceId) {
 // carries the stage/types; Special Conditions live on the root card.
 function opponentActiveTop(opponent) {
   const active = opponent?.zones?.active || [];
-  const root = active.find((c) => !c.attachedTo);
+  const root = active.find(isRoot);
   if (!root) return null;
   const top = topPokemonCard(active, root) || root;
   return top === root ? root : { ...top, specialCondition: root.specialCondition, poisoned: root.poisoned, burned: root.burned };
@@ -277,7 +278,7 @@ export function validateReferences(state, command) {
         cardRef.playerId === playerId &&
         targetRef.playerId !== playerId &&
         isTeamFlareHyperGearCard(cardRef.card) &&
-        isExCard(targetRef.card);
+        isExCard(inPlayView(state, targetRef.card));
       if (
         cardRef.playerId !== playerId ||
         (targetRef.playerId !== playerId && !teamFlareToOpponent)
@@ -350,14 +351,14 @@ export function validateReferences(state, command) {
 
     case 'retreat': {
       const active = state.players?.[playerId]?.zones?.active?.find(
-        (c) => !c.attachedTo
+        (c) => isRoot(c)
       );
       if (!active) {
         return { valid: false, error: 'stale_view' };
       }
       if (payload?.benchInstanceId != null) {
         const benchCard = state.players?.[playerId]?.zones?.bench?.find(
-          (c) => c.instanceId === payload.benchInstanceId && !c.attachedTo
+          (c) => c.instanceId === payload.benchInstanceId && isRoot(c)
         );
         if (!benchCard) {
           return { valid: false, error: 'stale_view' };
@@ -379,7 +380,7 @@ export function validateReferences(state, command) {
 
     case 'promote': {
       const benchCard = state.players?.[playerId]?.zones?.bench?.find(
-        (c) => c.instanceId === payload?.instanceId && !c.attachedTo
+        (c) => c.instanceId === payload?.instanceId && isRoot(c)
       );
       if (!benchCard) {
         return { valid: false, error: 'stale_view' };
@@ -440,6 +441,8 @@ export function validateReferences(state, command) {
 
     case 'useAbility': {
       const cardRef = findCard(state, payload?.instanceId);
+      // A card under an Evolution is not the Pokémon any more: its Ability is not in play.
+      if (cardRef && isCoveredInPlay(state, cardRef.card)) return { valid: false, error: 'stale_view' };
       // Luxray Swelling Flash / Charjabug Battery are activated from the hand.
       const legalZones = isHandActivatedAbility(cardRef?.card)
         ? ['hand']
@@ -540,10 +543,10 @@ const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on (?:the|y
 // anything else returns null.
 export function resolveAttacker(state, playerId, payload) {
   const zones = state.players?.[playerId]?.zones;
-  const active = zones?.active?.find((c) => !c.attachedTo) || null;
+  const active = zones?.active?.find(isRoot) || null;
   const requestedId = payload?.attackerInstanceId;
   if (requestedId == null || requestedId === active?.instanceId) return active;
-  const benched = zones?.bench?.find((c) => c.instanceId === requestedId && !c.attachedTo);
+  const benched = zones?.bench?.find((c) => c.instanceId === requestedId && isRoot(c));
   if (!benched) return null;
   const attack = attackViewFor(state, benched)?.attacks?.[payload?.attackIndex ?? 0];
   return BENCH_ATTACK_CLAUSE.test(String(attack?.text || '')) ? benched : null;
@@ -595,7 +598,7 @@ const FREE_BY_RETREAT_COST =
  */
 function attackTextFreeReads(state, playerId, active) {
   const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
-  const defender = state.players?.[opponentId]?.zones?.active?.find((c) => !c.attachedTo);
+  const defender = state.players?.[opponentId]?.zones?.active?.find(isRoot);
   const reads = [];
   for (const attack of inPlayView(state, active)?.attacks || []) {
     const text = String(attack?.text || '').replace(/[‘’]/g, "'").trim();
@@ -895,7 +898,7 @@ export function validateLegality(state, command) {
       // Bench limit validation (Edge Case 9: bench full)
       if (payload.to === 'bench' && payload.from !== 'bench') {
         const bench = player.zones?.bench || [];
-        const benchPokemonCount = bench.filter((c) => !c.attachedTo).length;
+        const benchPokemonCount = bench.filter(isRoot).length;
         // Stadiums and Abilities move the limit off 5 (benchLimitOfSide).
         if (benchPokemonCount >= benchLimitOfSide(sideContextFor(state, playerId))) {
           return { allowed: false, reason: 'bench_full' };
@@ -905,7 +908,7 @@ export function validateLegality(state, command) {
       // Active zone validation
       if (payload.to === 'active' && payload.from !== 'active') {
         const active = player.zones?.active || [];
-        const activePokemonCount = active.filter((c) => !c.attachedTo).length;
+        const activePokemonCount = active.filter(isRoot).length;
         if (activePokemonCount >= 1) {
           return { allowed: false, reason: 'active_occupied' };
         }
@@ -1035,7 +1038,7 @@ export function validateLegality(state, command) {
           const inPlayPokemon = [
             ...(player.zones?.active || []),
             ...(player.zones?.bench || []),
-          ].filter((c) => !c.attachedTo && isPokemon(c));
+          ].filter((c) => isRoot(c) && isPokemon(c));
 
           let acceleratorAllowed = false;
           const targetRef = findCard(state, payload.targetInstanceId);
@@ -1099,7 +1102,7 @@ export function validateLegality(state, command) {
         // Team Flare Hyper Gear is the exception that attaches to the
         // opponent's Pokémon-EX (App. 24) — enforce both halves here.
         if (isTeamFlareHyperGearCard(cardRef.card)) {
-          if (targetRef.playerId === playerId || !isExCard(targetRef.card)) {
+          if (targetRef.playerId === playerId || !isExCard(inPlayView(state, targetRef.card))) {
             return {
               allowed: false,
               reason:
@@ -1136,9 +1139,12 @@ export function validateLegality(state, command) {
           isActive: targetRef.zoneId === 'active',
           turnNumber: state.turn?.number,
           opponentActiveIsEx: isExCard(
-            Object.values(state.players || {})
-              .find((p) => p.playerId !== playerId)
-              ?.zones?.active?.find((c) => !c.attachedTo)
+            inPlayView(
+              state,
+              Object.values(state.players || {})
+                .find((p) => p.playerId !== playerId)
+                ?.zones?.active?.find(isRoot)
+            )
           ),
         };
         // Primal Law-class locks ("your opponent can't play any Pokémon from
@@ -1157,7 +1163,9 @@ export function validateLegality(state, command) {
         const freeEvolve = (player.flags?.freeEvolveRoots || []).includes(
           attachmentHostId(state, payload.targetInstanceId)
         );
-        const evolvePermission = freeEvolve || abilityEvolvePermission(targetRef.card, evolveCtx);
+        // The Ability is the Pokémon's as it stands: read off the card on top of the stack.
+        const targetRoot = findCard(state, attachmentHostId(state, payload.targetInstanceId))?.card || targetRef.card;
+        const evolvePermission = freeEvolve || abilityEvolvePermission(inPlayView(state, targetRoot), evolveCtx);
         if (!evolvePermission && (state.turn?.number || 1) <= 2) {
           return { allowed: false, reason: "Can't evolve on the first turn." };
         }
@@ -1182,7 +1190,9 @@ export function validateLegality(state, command) {
               "That Pokémon was just played this turn — it can't evolve yet.",
           };
         }
-        if (!stadiumRelaxes && !freeEvolve && player.flags?.evolved?.[payload.targetInstanceId]) {
+        // An Evolution that says it can evolve the turn you play it (Luxio Fighting Roar) was played
+        // this turn by evolving into it, so its permission lifts this gate too.
+        if (!evolvePermission && !stadiumRelaxes && !freeEvolve && player.flags?.evolved?.[payload.targetInstanceId]) {
           return {
             allowed: false,
             reason: 'Already evolved that Pokémon this turn.',
@@ -1270,7 +1280,7 @@ export function validateLegality(state, command) {
         // An extra-attack Ability (Dipplin Festival Lead, Ω Barrage) allows a
         // second attack in the same turn while its condition holds.
         const extra = active
-          ? extraAttackAvailable(active, {
+          ? extraAttackAvailable(inPlayView(state, active), {
               stadium: state.stadium,
               attacksThisTurn: player.flags?.attacksThisTurn || 1,
             })
@@ -1424,7 +1434,7 @@ export function validateLegality(state, command) {
       if (player.retreatLockUntilTurn && player.retreatLockUntilTurn >= (state.turn?.number || 1)) {
         return { allowed: false, reason: "Temporal Freeze — neither player can retreat." };
       }
-      const active = player.zones?.active?.find((c) => !c.attachedTo);
+      const active = player.zones?.active?.find(isRoot);
       if (!active) {
         return { allowed: false, reason: 'No active Pokémon to retreat.' };
       }
@@ -1488,7 +1498,7 @@ export function validateLegality(state, command) {
         }
       }
       const benchPokemon = (player.zones?.bench || []).filter(
-        (c) => !c.attachedTo
+        (c) => isRoot(c)
       );
       if (benchPokemon.length === 0) {
         return { allowed: false, reason: 'No bench Pokémon to retreat to.' };
@@ -1542,7 +1552,7 @@ export function validateLegality(state, command) {
 
     case 'promote': {
       const activePokemon = (player.zones?.active || []).filter(
-        (c) => !c.attachedTo
+        (c) => isRoot(c)
       );
       if (activePokemon.length > 0) {
         return {
@@ -1617,11 +1627,11 @@ export function validateLegality(state, command) {
           stadiumPlayedThisTurn: Boolean(player.flags?.stadiumPlayedThisTurn),
           handCount: (player.zones?.hand || []).length,
           handNames: (player.zones?.hand || []).map((c) => c?.name || ''),
-          benchCount: (player.zones?.bench || []).filter((c) => !c.attachedTo)
+          benchCount: (player.zones?.bench || []).filter(isRoot)
             .length,
           benchLimit: benchLimitOfSide(sideContextFor(state, playerId)),
           opponentBenchCount: (opponent?.zones?.bench || []).filter(
-            (c) => !c.attachedTo
+            (c) => isRoot(c)
           ).length,
           lostZoneCount: (player.zones?.lostZone || []).length,
           opponentActive: opponentActiveTop(opponent),
@@ -1629,7 +1639,7 @@ export function validateLegality(state, command) {
           koedLastOppTurn: Boolean(player.flags?.koedLastOppTurn),
           koedLastOppTurnVictims: player.flags?.koedLastOppTurnVictims || [],
           ownAttachedEnergyCount: [...(player.zones?.active || []), ...(player.zones?.bench || [])].filter(
-            (c) => c.attachedTo && isEnergy(c)
+            (c) => isAttached(c) && isEnergy(c)
           ).length,
           handEnergyCount: (player.zones?.hand || []).filter((c) => isEnergy(c)).length,
           handPokemonCount: (player.zones?.hand || []).filter((c) => isPokemon(c)).length,
@@ -1708,7 +1718,7 @@ export function validateLegality(state, command) {
           movedToActiveTurn: cardRef.card.movedToActiveTurn ?? null,
           // Conditions live on the root; the clicked card may be its evolution.
           holderConditions: listConditions(
-            cardRef.card.attachedTo != null
+            isAttached(cardRef.card)
               ? findCard(state, cardRef.card.attachedTo)?.card
               : cardRef.card
           ),
@@ -1763,7 +1773,7 @@ export function validateLegality(state, command) {
         const opt = parseStadiumOncePerTurn(state.stadium);
         if (opt?.kind === 'search-bench') {
           const bench = player.zones?.bench || [];
-          const benchPokemonCount = bench.filter((c) => !c.attachedTo).length;
+          const benchPokemonCount = bench.filter(isRoot).length;
           if (benchPokemonCount >= benchLimitOfSide(sideContextFor(state, playerId))) {
             return { allowed: false, reason: 'bench_full' };
           }

@@ -5,7 +5,7 @@
  * prizes). Spectators see both hands (design 069) but never decks or unrevealed prizes.
  */
 
-import { cloneCard } from './cards.mjs';
+import { cloneCard, isAttached } from './cards.mjs';
 import { choiceForChooser } from './choice-zone-view.mjs';
 
 /**
@@ -101,7 +101,7 @@ function openingSetupHidden(state) {
 
 // A face-down Starting Active keeps `attachedTo` so a rules-off game's attachments still lay out.
 const faceDownInPlay = (card) =>
-  card?.attachedTo != null ? { ...redactCard(card), attachedTo: card.attachedTo } : redactCard(card);
+  isAttached(card) ? { ...redactCard(card), attachedTo: card.attachedTo } : redactCard(card);
 
 /**
  * Redacts a player's zones for the opponent ('them').
@@ -163,7 +163,7 @@ function ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor) {
   const discounts = {};
   for (const zoneId of ['active', 'bench']) {
     for (const card of owner?.zones?.[zoneId] || []) {
-      if (card?.attachedTo != null || card?.instanceId == null) continue;
+      if (isAttached(card) || card?.instanceId == null) continue;
       if (typeof attackExtrasFor === 'function') {
         const attacks = attackExtrasFor(state, card);
         if (attacks.length > 0) extras[card.instanceId] = JSON.parse(JSON.stringify(attacks));

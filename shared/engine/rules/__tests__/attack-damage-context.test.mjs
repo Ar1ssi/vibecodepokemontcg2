@@ -195,3 +195,44 @@ test('missing player entries degrade to zeros instead of throwing', () => {
   assert.equal(ctx.opponentHandCount, 0);
   assert.equal(ctx.opponentPrizes, 0);
 });
+
+// An evolved Pokémon is stored under its Basic: what it is comes from the card on top.
+// Texts: Meloetta-EX (Legendary Treasures RC25) Round, Beedrill ex (Chaos Rising 098), Torterra ex
+// (Temporal Forces 185), Team Rocket's Spidops (Ascended Heroes 019) — out/pkmn-pokemon-cards.json.
+test('per-Pokémon counts read the top card of an evolved stack, not the Basic under it', () => {
+  const state = createGameState({ players: { p1: { username: 'Ash' }, p2: { username: 'Gary' } }, rulesEnabled: true });
+  state.turn = { player: 'p1', number: 4, phase: 'main' };
+  const attacker = pokemon({ instanceId: 1, name: 'Weedle', stage: 'Basic', hp: 50, types: ['Colorless'], attacks: [] });
+  state.players.p1.zones.active.push(
+    attacker,
+    pokemon({
+      instanceId: 2,
+      name: "Team Rocket's Beedrill",
+      stage: 'Stage 2',
+      hp: 140,
+      types: ['Grass'],
+      attacks: [{ name: 'Round', cost: [], damage: '30×', text: '' }],
+      attachedTo: 1,
+    })
+  );
+  // The reverse stack: the Basic under it has what the top card does not.
+  state.players.p1.zones.bench.push(
+    pokemon({
+      instanceId: 3,
+      name: "Team Rocket's Beedrill Cub",
+      stage: 'Basic',
+      hp: 60,
+      types: ['Grass'],
+      attacks: [{ name: 'Round', cost: [], damage: '30×', text: '' }],
+    }),
+    pokemon({ instanceId: 4, name: 'Persian', stage: 'Stage 1', hp: 100, types: ['Colorless'], attacks: [], attachedTo: 3 })
+  );
+  state.players.p2.zones.active.push(pokemon({ instanceId: 20, name: 'Lunatone', hp: 90 }));
+
+  const ctx = buildServerAttackContext(state, { attackerPlayerId: 'p1', defenderPlayerId: 'p2', attacker });
+
+  assert.equal(ctx.roundAttackCount, 1);
+  assert.equal(ctx.speciesCount, 1);
+  assert.equal(ctx.grassPokemonCount, 1);
+  assert.equal(ctx.teamRocketCount, 1);
+});

@@ -7,6 +7,8 @@
 // printed ability text.
 
 import { isBasicPokemon, isPokemon, isEnergy, isAttachedAsTool } from '../cards.mjs';
+import { unguarded } from '../stack-guard.mjs';
+import { cardItself, evolvedView, isAttached, rootsIn } from '../pokemon-in-play.mjs';
 import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard } from './card-classify.mjs';
 import { prizesTakenFor } from '../formats.mjs';
 import { rewriteLegacyPowerWording, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
@@ -260,7 +262,8 @@ const COST_SYMBOL_TYPE = {
   f: 'Fighting', d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon',
 };
 
-const rootsIn = (cards = []) => (cards || []).filter((c) => c && !c.attachedTo && isPokemon(c));
+// Each Pokémon of a list of in-play cards as what it is: its root read as the card on top.
+const viewsIn = (cards = []) => rootsIn(cards).map((root) => evolvedView(cards, root));
 
 // Whose attacks the discount covers, checked against the attacker (for a Tool, its host).
 function discountCoversAttacker(sentence, attacker) {
@@ -551,14 +554,15 @@ export function mergeDamagePrevention(a, b) {
   return out;
 }
 
-/** Pokémon Tool attached to a host (not Energy / Pokémon). */
+/** Pokémon Tool attached to a host (not Energy / Pokémon). A kind check: reads the stored card. */
 export function isPokemonToolCard(card) {
   if (!card) return false;
   if (isAttachedAsTool(card)) return true;
   const type = String(card.type || '').toLowerCase();
   if (type === 'pokémon' || type === 'pokemon' || type === 'energy')
     return false;
-  const sub = (Array.isArray(card.subtypes) ? card.subtypes : []).map((s) =>
+  const subtypes = unguarded(() => card.subtypes);
+  const sub = (Array.isArray(subtypes) ? subtypes : []).map((s) =>
     String(s).toLowerCase()
   );
   if (sub.includes('tool') || sub.includes('pokémon tool')) return true;
@@ -830,9 +834,7 @@ const SELF_RETREAT_CONDITIONS = [
     if (!m || /your opponent|you have any|this pok[eé]mon/.test(c)) return undefined;
     if (!Array.isArray(b.sideCards) || !Array.isArray(b.opponentSideCards)) return undefined;
     const name = m[1].trim();
-    return [...b.sideCards, ...b.opponentSideCards].some(
-      (x) => !x?.attachedTo && isPokemon(x) && lower(x.name || '').includes(name)
-    );
+    return [...viewsIn(b.sideCards), ...viewsIn(b.opponentSideCards)].some((x) => lower(x.name || '').includes(name));
   },
   // "As long as this Pokémon is your Active Pokémon" — a position gate on the
   // holder's own cost (Magnemite Sparkling Induction). Callers price the Active.
@@ -844,9 +846,7 @@ const SELF_RETREAT_CONDITIONS = [
   (c, _card, b) => {
     if (!/your opponent has any pok[eé]mon-gx or pok[eé]mon-ex in play/.test(c)) return undefined;
     if (!Array.isArray(b.opponentSideCards)) return undefined;
-    return b.opponentSideCards.some(
-      (x) => !x?.attachedTo && isPokemon(x) && (isGxCard(x) || isExCard(x))
-    );
+    return viewsIn(b.opponentSideCards).some((x) => isGxCard(x) || isExCard(x));
   },
   // Alolan Vulpix Secret Alleyway / Wimpod V: a typed Pokémon of your own in play.
   (c, _card, b) => {
@@ -855,12 +855,8 @@ const SELF_RETREAT_CONDITIONS = [
       c.match(/^you have any ([a-z]+) pok[eé]mon in play$/);
     if (!m) return undefined;
     if (!Array.isArray(b.sideCards)) return undefined;
-    return b.sideCards.some(
-      (x) =>
-        !x?.attachedTo &&
-        isPokemon(x) &&
-        (energyIsType({ types: x.types, name: x.name }, m[1]) ||
-          lower(x.name || '').includes(m[1]))
+    return viewsIn(b.sideCards).some(
+      (x) => energyIsType({ types: x.types, name: x.name }, m[1]) || lower(x.name || '').includes(m[1])
     );
   },
 ];
@@ -882,7 +878,7 @@ function retreatPerEachCount(unit, card, board) {
   if (benchMatch) {
     if (!bench) return null;
     const name = lower(card?.name);
-    return bench.filter((b) => lower(b?.name) === name).length;
+    return viewsIn(bench).filter((b) => lower(b.name) === name).length;
   }
   return null;
 }
@@ -997,7 +993,7 @@ export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCar
   const activeEnergy = holderEnergy(activeCard, activeZoneCards);
   // The Active's own team wording ("Your Basic Pokémon in play have no Retreat Cost") counts too.
   for (const card of [activeCard, ...(Array.isArray(benchCards) ? benchCards : [])]) {
-    if (!card || card.attachedTo || card.image?.attached) continue;
+    if (!card || isAttached(card) || card.image?.attached) continue;
     const t = textOf(card);
     if (!/no retreat cost|retreat cost is 0/.test(t)) continue;
     // "All of your Pokémon that have {M} Energy attached have no Retreat Cost."
@@ -1240,8 +1236,10 @@ const TOOL_SLOTS_FOR_EVOLUTIONS = /and all cards that evolve from it/;
 function evolutionToolSlots(host, zoneCards) {
   if (!host || host.instanceId == null) return 0;
   const rootId = host.attachedTo ?? host.instanceId;
+  // Each lower card is read as itself: the Ability belongs to that card, not to the Pokémon on top.
   return (zoneCards || [])
     .filter((c) => c !== host && isPokemon(c) && (c.instanceId === rootId || c.attachedTo === rootId))
+    .map(cardItself)
     .filter((c) => TOOL_SLOTS_FOR_EVOLUTIONS.test(textOf(c)))
     .reduce((best, c) => Math.max(best, parseToolCap(c).extra), 0);
 }

@@ -2,7 +2,7 @@
 // preview sits (the blurred band left of the letterboxed mat art), who may arm it, and which card a
 // hovered in-play stack shows. DOM-free; the clock and timers are injected so tests drive them.
 import { isPokemon } from '../../../../shared/engine/cards.mjs';
-import { topPokemonCard } from '../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../shared/engine/pokemon-in-play.mjs';
 
 export const HOVER_DWELL_MS = 800;
 // After a preview hides, entering another card this soon swaps it in with no dwell (a sweep).

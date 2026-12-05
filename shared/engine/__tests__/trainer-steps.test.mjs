@@ -638,6 +638,19 @@ test('moveEnergy (Energy Switch): different Basic Energy on the source asks whic
   assert.equal(moved.attachedTo, ralts.instanceId);
 });
 
+// Source: out/pkmn-trainer-cards.json "Energy Switch".
+test('moveEnergy (Energy Switch): the Energy prompt names the evolved Pokémon, not the Basic under it', () => {
+  const game = setup();
+  const ralts = pokemon('Ralts');
+  const kirlia = pokemon('Kirlia', { stage: 'Stage 1', attachedTo: ralts.instanceId });
+  const psychic = energy('Basic Psychic Energy', { attachedTo: ralts.instanceId });
+  const fire = energy('Basic Fire Energy', { attachedTo: ralts.instanceId });
+  game.p1.zones.bench.push(ralts, kirlia, psychic, fire);
+  const { res } = play(game, 'Move a basic Energy card attached to 1 of your Pokémon to another of your Pokémon.');
+  const asked = resolve(game, res, [ralts.instanceId]);
+  assert.match(asked.pendingChoice.prompt, /Choose a Basic Energy on Kirlia to move$/);
+});
+
 test('devolve (Strange Timepiece): top Evolution card returns to hand', () => {
   const game = setup();
   const ralts = game.p1.zones.active[0];

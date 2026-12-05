@@ -564,7 +564,7 @@ test('ability: Buzzap Thunder Knocks Out Electrode, gives Prizes, and attaches i
 });
 
 test('ability: an Electrode attached as Energy pays an attack cost and is not the top Pokémon', async () => {
-  const { topPokemonCard } = await import('../rules/evolved-pokemon.mjs');
+  const { topPokemonCard } = await import('../pokemon-in-play.mjs');
   const { serverEnergyDescriptor } = await import('../rules/server-energy.mjs');
   const { expandEnergyEntries } = await import('../rules/attack-engine.mjs');
   const root = mon(72, 'Zapdos', { types: ['Lightning'] });

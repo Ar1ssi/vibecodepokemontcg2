@@ -7,6 +7,7 @@ import {
   resolveAttachedEnergyType,
   rewriteEnergyDescriptor,
 } from './energy-effects.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
 
 /**
  * @param {object|string|null} card An attached Energy card, or a bare type name
@@ -24,7 +25,7 @@ export function serverEnergyDescriptor(card, options = {}) {
   // A Pokémon attached as Special Energy by its own Ability (Buzzap, Battery).
   // Unown I Hidden Power's face-down Energy provides {C} only on the Pokémon it was turned on.
   const faceDownElsewhere = card.faceDownHostId != null && card.attachedTo !== card.faceDownHostId;
-  if (card.asEnergy && card.attachedTo != null && !faceDownElsewhere) {
+  if (card.asEnergy && isAttached(card) && !faceDownElsewhere) {
     const provides = [...(card.asEnergy.provides || [])];
     return rewriteEnergyDescriptor(
       {

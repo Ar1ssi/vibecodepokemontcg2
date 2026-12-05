@@ -12,7 +12,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import { executeSteps, matchesEnergyTypeFilter, attachToRoot, createPendingChoice } from './executor.mjs';
 import { benchLimitFor } from '../rules/ability-combat.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { isAttached, isRoot, shownName, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isEnergy as isEnergyCard } from '../cards.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
@@ -27,16 +27,16 @@ function stadiumServerConditionMet(condition, player, opponent = null, draft = n
   const inPlay = [
     ...(player.zones.active || []),
     ...(player.zones.bench || []),
-  ].filter((c) => !c.attachedTo);
+  ].filter(isRoot);
   if (condition.type === 'active-asleep') {
-    const active = (player.zones.active || []).find((c) => !c.attachedTo);
+    const active = (player.zones.active || []).find(isRoot);
     return !!active && hasCondition(active, 'Asleep');
   }
   if (condition.type === 'six-pokemon-in-play') {
     return inPlay.length >= 6;
   }
   if (condition.type === 'bench-not-full') {
-    const bench = (player.zones.bench || []).filter((c) => !c.attachedTo);
+    const bench = (player.zones.bench || []).filter(isRoot);
     return bench.length < benchLimitFor(draft, player.playerId);
   }
   if (condition.type === 'no-special-energy-in-discard') {
@@ -55,14 +55,14 @@ function stadiumServerConditionMet(condition, player, opponent = null, draft = n
     return (player.zones.hand || []).some((c) => isEvolutionCard(c));
   }
   if (condition.type === 'opponent-lost-zone') {
-    const lost = (opponent?.zones?.lostZone || []).filter((c) => !c.attachedTo);
+    const lost = (opponent?.zones?.lostZone || []).filter(isRoot);
     return lost.length >= (condition.n || 6);
   }
   return true;
 }
 
 function inPlayRootCount(player) {
-  return [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => !c.attachedTo).length;
+  return [...(player.zones.active || []), ...(player.zones.bench || [])].filter(isRoot).length;
 }
 
 // ── Sky Field (customhb-485): move 1 Energy card from 1 of your {C} Pokémon to another ──
@@ -73,7 +73,7 @@ function typedRoots(player, type) {
   return ['active', 'bench'].flatMap((zoneId) => {
     const zone = player.zones?.[zoneId] || [];
     return zone.filter((root) => {
-      if (root.attachedTo) return false;
+      if (isAttached(root)) return false;
       const top = topPokemonCard(zone, root) || root;
       return (top.types || []).some((t) => String(t).toLowerCase() === type);
     });
@@ -152,7 +152,7 @@ function runTypedEnergyMove(draft, { playerId, player, stadium, opt, memo = { ph
     return askTypedMove(draft, {
       playerId,
       stadium,
-      prompt: `Choose an Energy on ${source.name} to move`,
+      prompt: `Choose an Energy on ${shownName(draft, source)} to move`,
       options: energies,
       memo: { ...opt, phase: 'energy' },
     });

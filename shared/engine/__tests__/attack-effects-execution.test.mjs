@@ -529,6 +529,42 @@ describe('Phase 3: Secondary Attack Effects & Costs', () => {
       assert.equal(res2.state.turn.number, 3);
     });
 
+    it('Manectric Attract Current: the search prompt names the evolved attacker, not the Basic under it', () => {
+      const state = createTestGame();
+      const electrike = createCard({ instanceId: 1, id: 'electrike', name: 'Electrike', supertype: 'Pokémon', stage: 'Basic', hp: 50 });
+      const manectric = createCard({
+        instanceId: 2,
+        id: 'manectric',
+        name: 'Manectric',
+        supertype: 'Pokémon',
+        stage: 'Stage 1',
+        hp: 90,
+        attachedTo: 1,
+        attacks: [
+          {
+            name: 'Attract Current',
+            cost: ['Colorless', 'Colorless'],
+            damage: 40,
+            // out/pkmn-pokemon-cards.json, Manectric (Platinum 11)
+            text: 'Search your deck for a {L} Energy card and attach it to 1 of your Pokémon. Shuffle your deck afterward.',
+          },
+        ],
+      });
+      const attached = [11, 12].map((instanceId) =>
+        createCard({ instanceId, id: `ce-${instanceId}`, name: 'Colorless Energy', supertype: 'Energy', energyType: 'Colorless', attachedTo: 1 })
+      );
+      state.players.p1.zones.active = [electrike, manectric, ...attached];
+      state.players.p1.zones.deck.push(
+        createCard({ instanceId: 104, id: 'le', name: 'Lightning Energy', supertype: 'Energy', subtype: 'Basic', energyType: 'Lightning' })
+      );
+      state.players.p2.zones.active = [createCard({ instanceId: 3, id: 'def', name: 'Defender', supertype: 'Pokémon', hp: 100 })];
+
+      const res = applyCommand(state, { type: 'attack', playerId: 'p1', payload: { attackIndex: 0 } });
+
+      assert.equal(res.error, null);
+      assert.match(res.state.pendingChoice?.prompt || '', /^Manectric: /);
+    });
+
     it('Beldum Magnetic Lift: the searched card goes on top of the deck after the shuffle, not into hand', () => {
       const state = createTestGame();
       const beldum = createCard({

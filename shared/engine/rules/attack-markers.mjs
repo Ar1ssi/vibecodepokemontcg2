@@ -10,7 +10,7 @@
  * Pure: no state beyond the card passed in, no randomness.
  */
 
-import { topPokemonCard } from './evolved-pokemon.mjs';
+import { isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isExCard, isGxCard, isRuleBoxPokemon, isTagTeamCard, isVCard, isVmaxCard } from './card-classify.mjs';
 import { attackerTypes, cardHasAbility, isEvolutionCard, TYPE_LETTER } from './tool-combat.mjs';
 
@@ -67,7 +67,7 @@ export function liveAttackMarkers(card, { turnNumber, zoneCards = [], sourceZone
  */
 function sourceStillActive(marker, sourceZoneCards) {
   if (marker.sourceId == null) return true;
-  const source = sourceZoneCards.find((c) => c.instanceId === marker.sourceId && !c.attachedTo);
+  const source = sourceZoneCards.find((c) => c.instanceId === marker.sourceId && isRoot(c));
   if (!source) return false;
   return marker.sourceTopId == null || topPokemonCard(sourceZoneCards, source)?.instanceId === marker.sourceTopId;
 }

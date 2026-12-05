@@ -4,7 +4,9 @@
  * out/pkmn-pokemon-cards.json through the rich-board attack harness and classes it
  * ok / partial / ran-no-effect / engine-error (scripts/lib/attack-behaviour.mjs). Every row is
  * ratcheted against scripts/attack-behaviour-baseline.json, so an attack that stops working (or
- * a new engine error) fails the audit instead of drifting back in silently. Runs in ~2 min.
+ * a new engine error) fails the audit instead of drifting back in silently. Each attack is also
+ * run on the evolved twin of its board (scripts/lib/evolved-twin.mjs): a new `evolved:*` flag fails
+ * the gate. The attacks are spread over one worker per core (AUDIT_WORKERS overrides).
  *
  * Run: pnpm audit:attacks [--update-baseline] [--rows]
  *   --update-baseline  rewrite the baseline from this run (after a legit change), exit 0
@@ -14,9 +16,10 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { DEFAULT_SEEDS } from './lib/oracle-harness.mjs';
+import { mapOnWorkers } from './lib/task-workers.mjs';
 import {
   ATTACK_CLASSES,
-  scanCorpus,
+  attackTasks,
   classCounts,
   totalCounts,
   baselineOf,
@@ -49,7 +52,7 @@ function printTable(counts) {
   line('TOTAL', totalCounts(counts));
 }
 
-function main() {
+async function main() {
   const update = process.argv.includes('--update-baseline');
   const corpus = readJson(CORPUS);
   if (corpus.error) {
@@ -57,10 +60,14 @@ function main() {
     return 1;
   }
   const started = Date.now();
-  const rows = scanCorpus(corpus.value, {
-    seeds: DEFAULT_SEEDS,
-    onProgress: (scanned, total, unique) =>
-      process.stderr.write(`  ${scanned}/${total} printings, ${unique} unique attacks\n`),
+  const rows = await mapOnWorkers({
+    moduleUrl: new URL('./lib/attack-behaviour.mjs', import.meta.url).href,
+    exportName: 'classifyAttackTask',
+    tasks: attackTasks(corpus.value),
+    options: { seeds: DEFAULT_SEEDS },
+    onProgress: (done, total) => {
+      if (done % 500 === 0) process.stderr.write(`  ${done}/${total} unique attacks\n`);
+    },
   });
   const counts = classCounts(rows);
   console.log(
@@ -147,4 +154,4 @@ findings by mechanic: ${JSON.stringify(mechs)}`);
   return 0;
 }
 
-process.exitCode = main();
+process.exitCode = await main();

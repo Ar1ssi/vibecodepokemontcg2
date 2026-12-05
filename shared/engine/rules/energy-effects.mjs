@@ -19,6 +19,7 @@ import { describeTypedSpecialEnergy } from './special-energy-effects.mjs';
 import { specialEnergyProvision } from './special-energy-parse.mjs';
 import { parseEnergyTypeConversion } from './ability-executors.mjs';
 import { SYMBOL_TO_TYPE, titleTypeForSymbol } from './energy-symbols.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 
@@ -65,7 +66,7 @@ const providesTypedEnergy = (card) => {
 
 const isEnergyCard = (card) => {
   if (!card) return false;
-  if (card.asEnergy && card.attachedTo != null) return true;
+  if (card.asEnergy && isAttached(card)) return true;
   // Trainers named "…Energy…" (Booster Energy Capsules, Energy Retrieval) are never Energy.
   if (card.trainerType || /^(?:trainer|item|supporter|stadium|tool|pokémon tool)$/.test(lower(card.supertype || card.type))) {
     return false;

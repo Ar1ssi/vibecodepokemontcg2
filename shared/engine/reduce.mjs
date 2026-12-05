@@ -12,6 +12,7 @@ import {
   returnOffBoardCardsToOwners,
 } from './state.mjs';
 import { validateCommandShape } from './commands.mjs';
+import { guardStacks, watchStacks } from './pokemon-in-play.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
 import { abilityForcesOpponentTails, syncStadiumNegation } from './rules/ability-combat.mjs';
 import { settleFossilCards } from './rules/fossil.mjs';
@@ -150,6 +151,11 @@ function clearRetreatCostStamps(draft) {
 }
 
 export function applyCommand(state, command, rng = null) {
+  // In a test run a printed field read off the Basic under an evolved Pokémon throws (design 093).
+  return guardStacks(state, () => applyCommandToState(state, command, rng));
+}
+
+function applyCommandToState(state, command, rng) {
   if (!state || typeof state !== 'object') {
     return {
       state: null,
@@ -287,6 +293,7 @@ export function applyCommand(state, command, rng = null) {
 
   // Step 5: Apply to cloned draft
   const draft = cloneGameState(state);
+  watchStacks(draft);
   let activeRng = rng || createRng(state.seed || 0);
   if (state.rngCursor && !rng) {
     while (activeRng.cursor < state.rngCursor) {

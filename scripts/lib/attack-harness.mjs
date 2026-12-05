@@ -6,12 +6,12 @@ import {
   buildState,
   snapshot,
   diffTags,
-  pickSelection,
   DEFAULT_SEEDS,
 } from './oracle-harness.mjs';
 import { createCard } from '../../shared/engine/cards.mjs';
 import { createRng } from '../../shared/engine/rng.mjs';
 import { applyCommand } from '../../shared/engine/reduce.mjs';
+import { outcomePrint, pickShown, shownDecoys } from './evolved-twin.mjs';
 
 const MAX_CHOICES = 80;
 const TYPES = [
@@ -186,6 +186,7 @@ export function runAttackOnce(holder, attackIndex, seed, costPool, mutate) {
   const before = snapshot(state);
   const events = [];
   const choices = [];
+  const shown = [];
   let res;
   try {
     res = applyCommand(
@@ -200,6 +201,7 @@ export function runAttackOnce(holder, attackIndex, seed, costPool, mutate) {
     ) {
       events.push(...(res.events || []));
       const pc = res.state.pendingChoice;
+      shown.push(...shownDecoys(res.state));
       choices.push({
         prompt: String(pc.prompt || '').slice(0, 120),
         min: pc.min,
@@ -211,7 +213,7 @@ export function runAttackOnce(holder, attackIndex, seed, costPool, mutate) {
         {
           type: 'resolveChoice',
           playerId: pc.player,
-          payload: { choiceId: pc.choiceId, selection: pickSelection(pc) },
+          payload: { choiceId: pc.choiceId, selection: pickShown(res.state) },
         },
         createRng(seed + 100)
       );
@@ -253,6 +255,9 @@ export function runAttackOnce(holder, attackIndex, seed, costPool, mutate) {
     executedName: executed?.attackName || null,
     choices,
     finalState: res.state,
+    // For the evolved-twin comparison (evolved-twin.mjs).
+    print: outcomePrint(res.state),
+    shown,
     skipped: events.filter((e) => e.type === 'effectStepSkipped').map((e) => e.reason),
     scaled: scaled.map((e) => ({ base: e.base, total: e.total, notes: e.notes })),
     prizeEvents,
@@ -270,8 +275,10 @@ export function runAttackRich(holder, attackIndex, { seeds = DEFAULT_SEEDS, cost
   const scaled = [];
   let oppDrew = false;
   const prizeEvents = [];
+  const bySeed = {};
   for (const seed of seeds) {
     const r = runAttackOnce(holder, attackIndex, seed, costPool, mutate);
+    bySeed[seed] = r.error ? { error: r.error } : { print: r.print, shown: r.shown };
     if (r.error) {
       errors.add(r.error);
       continue;
@@ -288,6 +295,7 @@ export function runAttackRich(holder, attackIndex, { seeds = DEFAULT_SEEDS, cost
   }
   return {
     prizeEvents,
+    bySeed,
     tags: [...tags].sort(),
     errors: [...errors],
     eventTypes: [...eventTypes].sort(),

@@ -11,7 +11,7 @@
 import { isEnergy } from '../cards.mjs';
 import { isExCard, isGxCard, isVCard } from './card-classify.mjs';
 import { isPokemonToolCard } from './ability-executors.mjs';
-import { topPokemonCard } from './evolved-pokemon.mjs';
+import { topPokemonCard } from '../pokemon-in-play.mjs';
 import { normalizeStage } from './evolution.mjs';
 import { cardHasAbility } from './tool-combat.mjs';
 

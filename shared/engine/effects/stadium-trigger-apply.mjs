@@ -6,7 +6,7 @@
  */
 
 import {
-  addCondition,
+  addConditionInPlay,
   cureConditions,
   hasAnyCondition,
   hasCondition,
@@ -92,7 +92,7 @@ export function applyStadiumSwitchTriggers(
   })) {
     if (effect.kind === 'copyConditions') {
       if (!switchedIn || !hasCondition(switchedOut, effect.condition)) continue;
-      addCondition(switchedIn, effect.condition);
+      addConditionInPlay(draft, switchedIn, effect.condition);
       events.push({
         type: 'specialConditionUpdated',
         instanceId: switchedIn.instanceId,

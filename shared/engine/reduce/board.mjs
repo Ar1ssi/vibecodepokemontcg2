@@ -14,10 +14,11 @@ import { discardCurrentStadium } from '../effects/trainer.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
 import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
 import { resolveSpecialEnergyDiscard } from '../effects/special-energy.mjs';
-import { addCondition, removeCondition, clearConditions } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, removeCondition, clearConditions } from '../rules/special-conditions.mjs';
 import { inPlayView, conditionsUpdatedEvent } from './shared.mjs';
 import { attachedCards, discardCard } from '../effects/trainer-steps.mjs';
 import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
 
 const IN_PLAY_ZONES = ['active', 'bench'];
 
@@ -64,7 +65,7 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
       ['active', 'bench'].includes(payload.from) &&
       isEnergy(card) &&
       isSpecialEnergyCard(card) &&
-      card.attachedTo != null
+      isAttached(card)
     ) {
       const host = findCard(draft, card.attachedTo)?.card;
       const hostRef = host ? findCard(draft, host.instanceId) : null;
@@ -257,7 +258,7 @@ export function removeDamageCounterCommand({ draft, payload, events }) {
 export function addSpecialConditionCommand({ draft, payload, events }) {
   const cardRef = findCard(draft, payload.instanceId);
   if (cardRef) {
-    addCondition(cardRef.card, payload.condition);
+    addConditionInPlay(draft, cardRef.card, payload.condition);
     events.push(conditionsUpdatedEvent(cardRef.card, payload.condition));
   }
 }
@@ -266,7 +267,7 @@ export function updateSpecialConditionCommand({ draft, payload, events }) {
   const cardRef = findCard(draft, payload.instanceId);
   if (cardRef) {
     if (payload.condition == null) clearConditions(cardRef.card);
-    else addCondition(cardRef.card, payload.condition);
+    else addConditionInPlay(draft, cardRef.card, payload.condition);
     events.push(
       conditionsUpdatedEvent(cardRef.card, payload.condition ?? null)
     );

@@ -9,6 +9,7 @@
  */
 
 import { isTrainer, normalizedText } from './legacy-trainer-type.mjs';
+import { isRoot } from '../pokemon-in-play.mjs';
 
 // "Attach PlusPower to your Active Pokémon." / "… to 1 of your Pokémon with Sabrina in its name."
 // The Tool wording ("… that doesn't have a Pokémon Tool attached to it") never reaches the period.
@@ -137,7 +138,7 @@ export function attachedTrainerDamageReduction(zoneCards, root) {
  * Active and Bench) guarded from the opponent's attacks and Trainer cards removing its Energy.
  */
 export function energyRemovalGuarded(zoneCards, energy) {
-  if (!energy || energy.attachedTo == null) return false;
+  if (!energy || isRoot(energy)) return false;
   const root = (zoneCards || []).find((c) => c.instanceId === energy.attachedTo);
   return Boolean(root) && hasAttachedTrainerEffect(zoneCards, root, 'energyRemovalGuard');
 }

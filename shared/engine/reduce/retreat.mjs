@@ -20,10 +20,11 @@ import {
 } from '../rules/special-energy-parse.mjs';
 import { getStadiumRetreatCost, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
-import { addCondition, clearConditions } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, clearConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, energyProvisionContext, markerCount, abilitySideContext, conditionsUpdatedEvent,
 } from './shared.mjs';
+import { isRoot } from '../pokemon-in-play.mjs';
 
 // Effective retreat cost including printed base stats, top evolution, attached Tools, Bench abilities, and Stadium modifiers.
 // `zoneId` 'bench' prices a Benched Pokémon: its own zone's Tools/Energy, and none of the
@@ -77,6 +78,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
     sideCards,
     opponentSideCards,
     turnNumber: state.turn?.number ?? null,
+    isActive,
   });
 
   // 2. In-play ability retreat modifiers: the own-bench "your Active's Retreat
@@ -90,7 +92,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
   });
 
   // 3. Stadium retreat modifier (e.g. Beach Court)
-  cost = getStadiumRetreatCost(cost, card, playerId, stadium, activeZone);
+  cost = getStadiumRetreatCost(cost, inPlayView(state, card), playerId, stadium, activeZone);
 
   // 4. "Its Retreat Cost is {C} more" attack markers (Mawile, Grimer).
   cost += markerCount(activeAttackMarkers(state, playerId, card), 'retreatDelta', 'amount');
@@ -105,7 +107,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
 // one to switch in (server mat picker, D19). Legality has already guaranteed at
 // least one valid bench target.
 export function continueRetreat(draft, { playerId, benchInstanceId, discardEnergyIds, events }) {
-  const benchRoots = (draft.players[playerId]?.zones?.bench || []).filter((c) => !c.attachedTo);
+  const benchRoots = (draft.players[playerId]?.zones?.bench || []).filter(isRoot);
   if (benchInstanceId == null && benchRoots.length > 1) {
     draft.pendingChoice = createPendingChoice({
       player: playerId,
@@ -124,7 +126,7 @@ export function continueRetreat(draft, { playerId, benchInstanceId, discardEnerg
 
 function retreatEnergyUnits(draft, playerId) {
   const player = draft.players[playerId];
-  const active = player?.zones?.active?.find((c) => !c.attachedTo);
+  const active = player?.zones?.active?.find(isRoot);
   if (!active) return { active: null, costN: 0, units: [] };
   const context = {
     stadiumCard: draft.stadium?.card || draft.stadium || null,
@@ -190,7 +192,7 @@ export function applyRetreatSwap(
   { playerId, benchInstanceId = null, discardEnergyIds = [], events }
 ) {
   const player = draft.players[playerId];
-  const active = player?.zones?.active?.find((c) => !c.attachedTo);
+  const active = player?.zones?.active?.find(isRoot);
   if (!player || !active) return;
   const costN = computeEffectiveRetreatCost(draft, active, playerId);
   const shownStadium = stadiumFor(draft, playerId);
@@ -252,7 +254,7 @@ export function applyRetreatSwap(
       (c) => c.instanceId === benchInstanceId
     );
   } else {
-    benchPokemon = player.zones.bench.find((c) => !c.attachedTo);
+    benchPokemon = player.zones.bench.find(isRoot);
   }
 
   if (active && benchPokemon) {
@@ -291,7 +293,7 @@ export function applyRetreatSwap(
       playerId,
     });
     for (const { condition } of opponentRetreatConditions(abilitySideContext(draft, playerId))) {
-      if (addCondition(benchPokemon, condition)) events.push(conditionsUpdatedEvent(benchPokemon, condition));
+      if (addConditionInPlay(draft, benchPokemon, condition)) events.push(conditionsUpdatedEvent(benchPokemon, condition));
     }
   }
 }
@@ -303,7 +305,7 @@ export function retreatCommand({ draft, playerId, payload, events, activeRng }) 
   // unable to retreat this turn and no Energy is discarded.
   const mirage = stadiumRetreatCoin(draft.stadium?.card || draft.stadium);
   if (mirage) {
-    const activeMon = (player?.zones?.active || []).find((c) => !c.attachedTo);
+    const activeMon = (player?.zones?.active || []).find(isRoot);
     const face = flipCoin(activeRng);
     events.push({ type: 'coinFlipped', playerId, face, source: mirage.source });
     if (face === 'tails') {

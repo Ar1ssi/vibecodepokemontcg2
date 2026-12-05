@@ -20,6 +20,8 @@ client/src/assets/playmats/upscaled/
 # design 004 slice 6: scripts/e2e/playtest-bot.mjs failure dumps (replayable traces, not source)
 out/playtest/
 out/logs/
+# `pnpm audit:abilities --rows` dump (2 MB, regenerated on demand)
+out/ability-behaviour-rows.json
 .superdesign/tmp/
 
 # Logs, editor backups and recorder output (design 073 A, I249)

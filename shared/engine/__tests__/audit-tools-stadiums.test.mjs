@@ -243,6 +243,21 @@ test('Sky Field (customhb-485): moves an Energy between two {C} Pokémon only', 
   assert.equal(moved?.attachedTo, pidgey.instanceId);
 });
 
+test('Sky Field (customhb-485): the Energy prompt names the evolved Pokémon, not the Basic under it', () => {
+  const munchlax = mon('Munchlax', 'Colorless');
+  const snorlax = mon('Snorlax', 'Colorless', { stage: 'Stage 1', attachedTo: munchlax.instanceId });
+  const res = choose(
+    useStadium(
+      board({
+        p1: { active: [munchlax, snorlax, ...attach(munchlax, energy('Fire'), energy('Water'))], bench: [mon('Pidgey', 'Colorless')] },
+        stadium: trainer('Sky Field', 'Stadium', SKY_FIELD),
+      })
+    ),
+    munchlax.instanceId
+  );
+  assert.equal(res.pendingChoice.prompt, 'Sky Field: Choose an Energy on Snorlax to move');
+});
+
 test('Sky Field (customhb-485): with no Energy on a {C} Pokémon the activation does nothing', () => {
   const res = useStadium(
     board({ p1: { active: [mon('Snorlax', 'Colorless')], bench: [mon('Pidgey', 'Colorless')] }, stadium: trainer('Sky Field', 'Stadium', SKY_FIELD) })

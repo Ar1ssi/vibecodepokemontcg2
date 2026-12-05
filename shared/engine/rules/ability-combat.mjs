@@ -70,14 +70,14 @@ import {
   isBasicEnergy,
   isTeraCard,
 } from './card-classify.mjs';
-import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
+import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isEnergy, isPokemon } from '../cards.mjs';
 import { stadiumBlocksToolEffects, parseStadiumBenchLimit, stadiumAbilityBlockedFor } from './stadium-effects.mjs';
 import { typeForSymbol } from './energy-symbols.mjs';
 import { cardPrintedText } from './trainer-card-text.mjs';
 import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
 import { isAbilityCard } from './ability-effects.mjs';
-import { evolvedView, topPokemonCard } from './evolved-pokemon.mjs';
+import { evolvedView, isAttached, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { legacyPowerStopCondition, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
 import { normalizeStage } from './evolution.mjs';
@@ -87,8 +87,7 @@ import { prizesTakenFor } from '../formats.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 
-const rootsOf = (cards) =>
-  (cards || []).filter((c) => c && !c.attachedTo && !c.attached);
+const standingIn = (cards) => unattachedIn(cards).filter((c) => !c.attached);
 
 /** Unique cards, deduped by instanceId when present, else by identity. */
 function dedupe(cards) {
@@ -133,10 +132,10 @@ function sameCard(a, b) {
 const containsCard = (cards, card) => (cards || []).some((c) => sameCard(c, card));
 
 // Each in-play Pokémon as its evolved view: an evolution's printed Ability sits on the top
-// card, not on the root Basic (evolved-pokemon.mjs).
+// card, not on the root Basic (pokemon-in-play.mjs).
 function inPlayViews(zoneCards) {
   const cards = zoneCards || [];
-  return rootsOf(cards)
+  return standingIn(cards)
     .filter(isPokemon)
     .map((root) => evolvedView(cards, root));
 }
@@ -185,12 +184,11 @@ function attachedEnergy(pokemon, cards = []) {
   if (!pokemon) return [];
   return (cards || []).filter((c) => {
     if (!c || c === pokemon) return false;
-    const supertype = lower(c.supertype || c.type || '');
-    if (!supertype.includes('energy') && !/\benergy\b/i.test(String(c.name || '')))
-      return false;
-    if (pokemon.instanceId != null && c.attachedTo === pokemon.instanceId)
-      return true;
-    return pokemon.image && c.image?.relative === pokemon.image;
+    const attached =
+      (pokemon.instanceId != null && c.attachedTo === pokemon.instanceId) ||
+      Boolean(pokemon.image && c.image?.relative === pokemon.image);
+    // A Tool with "Energy" in its name (Ancient Booster Energy Capsule) is not an Energy card.
+    return attached && isEnergy(c);
   });
 }
 
@@ -1396,17 +1394,9 @@ export function abilityRetreatCost(target, ctx = {}) {
     if (isAbilitySuppressed(card, ctx)) continue;
     if (!holderPositionMet(t, card, ctx)) continue;
     // Magnemite Sparkling Induction: "As long as this Pokémon is your Active Pokémon, its Retreat Cost
-    // is {C} less for each Magnemite on your Bench." Counts the same-named Benched Pokémon.
-    // The printed name is read raw: selfNamedText has already turned it into "this Pokémon".
-    const perBenched = cardAbilityText(card).match(/as long as this pok[eé]mon is your active pok[eé]mon, its retreat cost is (?:(\d+)|((?:\{c\})+)) less for each (.+?) on your bench/);
-    if (perBenched) {
-      if (sameCard(card, target)) {
-        // A Benched Magneton's root card is still named Magnemite: count the Pokémon on top of the stack.
-        const benchedNamed = (ctx.sideBench || []).filter(
-          (c) => !c.attachedTo && lower(evolvedView(ctx.sideBench, c)?.name ?? c.name) === lower(perBenched[3])
-        );
-        delta -= (amount(perBenched[1], perBenched[2]) || 1) * benchedNamed.length;
-      }
+    // is {C} less for each Magnemite on your Bench." The holder's own cost: combinedToolRetreatCost
+    // prices it (parseRetreatCostModifier), so it is not counted again here.
+    if (/as long as this pok[eé]mon is your active pok[eé]mon, its retreat cost is (?:\d+|(?:\{c\})+) less for each .+? on your bench/.test(cardAbilityText(card))) {
       continue;
     }
     // Yveltal Dark Aura (customhb): "your Pokémon have their Retreat Cost reduced by {C} for each
@@ -1660,7 +1650,7 @@ export function stadiumEffectsNegated(state) {
     const zone = player?.zones?.active || [];
     const ctx = sideContextFor(state, playerId);
     for (const root of zone) {
-      if (root.attachedTo != null) continue;
+      if (isAttached(root)) continue;
       const view = evolvedView(zone, root);
       const printed = selfNamedText(view).replace(/[’‘]/g, "'");
       const negates = printed.split(/(?<=\.)\s+/).some((sentence) => STADIUM_NEGATION.test(sentence.trim()));
@@ -2472,7 +2462,7 @@ const ACTIVE_EX_RETREAT_LOCK =/neither active pok[eé]mon ex can(?:'?t|not)? ret
  */
 function activeExRetreatLocked(active, ctx) {
   const view = inPlayViews(ctx.sideActive).find((v) => sameCard(v, active));
-  if (!isExCard(active) && !isExCard(view)) return false;
+  if (!isExCard(view || active)) return false;
   const holders = [
     ...inPlayViews(ctx.sideActive).map((holder) => ({ holder, holderCtx: ctx })),
     ...inPlayViews(ctx.opponentActive).map((holder) => ({ holder, holderCtx: opponentHolderCtx(ctx) })),
@@ -2599,7 +2589,7 @@ function stadiumBenchLimitForSide(ctx) {
   // Parallel City caps only the player it faces, and the engine does not track its facing (I302).
   if (/which way this card faces/.test(text)) return null;
   const needsTera = limit > BASE_BENCH_LIMIT && /tera pok[eé]mon/.test(text);
-  if (needsTera && !(ctx.sideCards || []).some((c) => isPokemon(c) && isTeraCard(c))) return null;
+  if (needsTera && !sideInPlay(ctx).some(isTeraCard)) return null;
   return limit;
 }
 
@@ -2705,7 +2695,7 @@ export function abilityCounterMoveLock(ctx = {}) {
 
 /** The top card of each of the player's in-play stacks (the card whose Ability is printed). */
 function sideTops(cards) {
-  return rootsOf(cards).filter(isPokemon).map((root) => topPokemonCard(cards, root));
+  return standingIn(cards).filter(isPokemon).map((root) => topPokemonCard(cards, root));
 }
 
 /**
@@ -2849,8 +2839,8 @@ export function abilitySupporterLimit(ctx = {}) {
 export function abilityTurnNotEnd(trainer, ctx = {}) {
   const name = lower(trainer?.name).replace(/[\u2018\u2019]/g, "'");
   if (!name) return false;
-  const activeIds = new Set(rootsOf(ctx.sideActive).map((c) => c.instanceId));
-  return rootsOf(ctx.sideCards)
+  const activeIds = new Set(standingIn(ctx.sideActive).map((c) => c.instanceId));
+  return standingIn(ctx.sideCards)
     .filter(isPokemon)
     .some((root) => {
       const top = topPokemonCard(ctx.sideCards, root);
@@ -2867,7 +2857,7 @@ export function abilityTurnNotEnd(trainer, ctx = {}) {
 
 /** The top card of the player's Active Pokémon, from their in-play zone cards. */
 function activeTop(ctx) {
-  const root = rootsOf(ctx.sideActive).find(isPokemon);
+  const root = standingIn(ctx.sideActive).find(isPokemon);
   return root ? topPokemonCard(ctx.sideActive, root) : null;
 }
 

@@ -93,7 +93,7 @@ import {
 } from '../../shared/engine/rules/ability-executors.mjs';
 import { parseAttackBorrowAbility } from '../../shared/engine/rules/attack-copy.mjs';
 import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/engine/rules/tool-combat.mjs';
-import { evolvedView } from '../../shared/engine/rules/evolved-pokemon.mjs';
+import { evolvedView } from '../../shared/engine/pokemon-in-play.mjs';
 import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
 
@@ -461,8 +461,11 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`energyAttachCounters:${card.name}`, () => abilityEnergyAttachCounters(card, ctx));
       ask(`ignoresAttackerBoosts:${card.name}`, () => abilityIgnoresAttackerBoosts(card, ctx));
       // Magnemite Sparkling Induction: same-named Pokémon on the Bench.
+      // The holder prices its own cost (combinedToolRetreatCost), never abilityRetreatCost.
       const twins = ctx.sideBench.filter((c) => !c.attachedTo).map((c) => ({ ...c, name: card.name }));
-      ask(`retreat:twinBench:${card.name}`, () => abilityRetreatCost(card, { ...ctx, sideBench: twins }));
+      ask(`ownRetreat:twinBench:${card.name}`, () =>
+        combinedToolRetreatCost(2, card, ctx.isActive ? p1.sideActive : p1.sideBench, { benchCards: twins, isActive: ctx.isActive })
+      );
       // Bastiodon Ancient Bulwark: an attacker with 2 or less Energy (the probe Active has 8).
       const lowEnergyCtx = { ...ctx, opponentSideCards: p2.sideCards.filter((c) => c.attachedTo !== p2Active.instanceId) };
       ask(`damagePrevention:lowEnergyAttacker:${card.name}`, () => abilityDamagePrevention(card, p2Active, lowEnergyCtx));

@@ -10,6 +10,7 @@ import { createCardMeshPool } from './card-mesh.js';
 import { createCardFrameDemand } from './card-frame-demand.mjs';
 import { handGroupsOf, posesFor } from './card-poses.mjs';
 import { createCountLabels, createStackBadges } from './count-labels.js';
+import { createDropLights } from './drop-light.js';
 import { createFramePacer } from './frame-pacer.mjs';
 import { createFxLayer } from './fx/fx-layer.js';
 import { FX_LAYER } from './fx/fx-layers.mjs';
@@ -53,8 +54,11 @@ const ZONE_PLANE_Z = 0.3;
 const IMPACT_FACE_Z = CARD_LIFT_PX + 1;
 /** Drop-target light: index.css `.has-glow`'s default colour, as the mirror reads it. */
 const DROP_GLOW_RGB = '120, 200, 255';
-const DROP_GLOW_HEX = 0x78c8ff;
-const ZONE_LIT_OPACITY = 0.28;
+/**
+ * The drop well (drop-light.js) lies under the resting cards (CARD_LIFT_PX) but a full px over the
+ * cloth: nearer, the depth buffer's precision at the camera's distance hides it under the cloth.
+ */
+const DROP_LIGHT_Z = 1;
 /** Foil programs compiled per idle slice by the shader warm-up: each is a large program. */
 const FOIL_WARM_BATCH = 3;
 const PLANE_ZONES = ['active', 'bench', 'prizes', 'board', 'hand', 'deck', 'discard', 'lostZone'];
@@ -158,7 +162,7 @@ function offsetAt(keys, elapsed) {
  *   liftCard: (id: number, o: { z?: number, clientX: number, clientY: number }) => boolean,
  *   moveLifted: (clientX: number, clientY: number) => void,
  *   dropCard: (id: number, o?: { holdMs?: number }) => void,
- *   setZoneHighlight: (side: 'self'|'opp'|null, zone: string, on: boolean) => void,
+ *   setZoneHighlight: (side: 'self'|'opp'|null, zone: string, on: boolean, level?: 'ready'|'hover') => void,
  *   setCardHighlight: (id: number|null) => void,
  *   shake: (offsets: { x: number, y: number, ms: number }[]) => Promise<void>,
  *   tween: (instanceId: number, poseFn: (t: number) => object, ms: number,
@@ -250,6 +254,7 @@ export function createBoardScene({
   zonePlanesGroup.name = 'board3d-zone-planes';
   tableFrame.add(zonePlanesGroup);
   const zonePlanes = new Map();
+  const dropLights = createDropLights({ three, group: zonePlanesGroup, z: DROP_LIGHT_Z, motionReduced });
 
   const camera = new three.PerspectiveCamera(30, 1, 1, 10000);
   let cameraDesc = null;
@@ -282,9 +287,9 @@ export function createBoardScene({
   /** The card being dragged (liftCard → dropCard) and one dropped with a hold, awaiting its view. */
   let lifted = null;
   let held = null;
-  /** The drop target's light: one card (a glow ring) and any lit zone planes, by `side:zone`. */
+  /** The drop target's light: one card (a glow ring) and the lit zones' levels ('ready'|'hover'), by `side:zone`. */
   let litCard = null;
-  const litZones = new Set();
+  const litZones = new Map();
   const uiState = new Map();
   let shakeOffset = { x: 0, y: 0 };
   let stopShake = null;
@@ -328,6 +333,7 @@ export function createBoardScene({
     const cardsMoving = cardDemand.drawn(pool.moving());
     const pilesMoving = piles.update(now);
     const overlaysAnimating = overlays.update(now);
+    const lightsAnimating = dropLights.update(now);
     const environmentAnimating = environment.update(now, camera);
     const sunMoved = syncGroundShadows(environment.active() ? environment.lighting() : null);
     const shadowPass = kind === 'change' || cardsMoving || pilesMoving || sunMoved;
@@ -340,7 +346,7 @@ export function createBoardScene({
     const fxRunning = fxLayer.active() && fxLayer.render();
     if (!warmQueued) warmBoardShaders();
     if (cardsMoving || pilesMoving || fxRunning) invalidate();
-    else if (cardsAnimating || overlaysAnimating || environmentAnimating) pacer.invalidateAmbient();
+    else if (cardsAnimating || overlaysAnimating || lightsAnimating || environmentAnimating) pacer.invalidateAmbient();
     onRender?.({
       cardsMoving: cardsMoving || posedSinceRender,
       kind: cardsMoving || pilesMoving || fxRunning ? 'motion' : kind,
@@ -1108,8 +1114,6 @@ export function createBoardScene({
 
   const planeKey = (side, zone) => `${side ?? 'shared'}:${zone}`;
 
-  const planeOpacity = (key) => (litZones.has(key) ? ZONE_LIT_OPACITY : 0);
-
   /** Rebuilds the zone pick planes for the current layout (they keep their lit state). */
   function syncZonePlanes() {
     for (const entry of zonePlanes.values()) {
@@ -1120,12 +1124,8 @@ export function createBoardScene({
     zonePlanes.clear();
     for (const { side, zone, rect } of zonePlaneRects(layout)) {
       const key = planeKey(side, zone);
-      const material = new three.MeshBasicMaterial({
-        color: DROP_GLOW_HEX,
-        transparent: true,
-        opacity: planeOpacity(key),
-        depthWrite: false,
-      });
+      // Never drawn (opacity 0): a pick target only; the light is drop-light.js's.
+      const material = new three.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
       const mesh = new three.Mesh(new three.PlaneGeometry(rect.w, rect.h), material);
       mesh.name = `board3d-zone-${key}`;
       mesh.position.set(rect.x + rect.w / 2, rect.y + rect.h / 2, ZONE_PLANE_Z);
@@ -1133,16 +1133,24 @@ export function createBoardScene({
       zonePlanesGroup.add(mesh);
       zonePlanes.set(key, { mesh, rect, side, zone });
     }
+    dropLights.clear();
+    for (const [key, level] of litZones) {
+      const entry = zonePlanes.get(key);
+      if (entry) dropLights.set(key, entry.rect, entry.side, level);
+    }
   }
 
-  /** Lights (or clears) a zone's footprint as the drop target; `side` null is the Stadium slot. */
-  const setZoneHighlight = (side, zone, on) => {
+  /**
+   * Lights (or clears) a zone's footprint as the drop target; `side` null is the Stadium slot.
+   * `level` 'ready' is the quiet light of the Trainer board while an Item/Supporter is held.
+   */
+  const setZoneHighlight = (side, zone, on, level = 'hover') => {
     if (disposed) return;
     const key = planeKey(side, zone);
-    if (on) litZones.add(key);
+    if (on) litZones.set(key, level === 'ready' ? 'ready' : 'hover');
     else litZones.delete(key);
     const entry = zonePlanes.get(key);
-    if (entry) entry.mesh.material.opacity = planeOpacity(key);
+    dropLights.set(key, entry?.rect ?? null, entry?.side ?? side, on ? litZones.get(key) : null);
     invalidate();
   };
 
@@ -1429,7 +1437,8 @@ export function createBoardScene({
     focusLifted: pool.liftedId(),
     held: held?.id ?? null,
     litCard,
-    litZones: [...litZones],
+    litZones: [...litZones.keys()],
+    litZoneLevels: Object.fromEntries(litZones),
   });
 
   const dispose = () => {
@@ -1454,6 +1463,7 @@ export function createBoardScene({
     badges.dispose();
     tableFrame.remove(pilesGroup);
     tableFrame.remove(labelsGroup);
+    dropLights.dispose();
     for (const entry of zonePlanes.values()) {
       entry.mesh.geometry.dispose();
       entry.mesh.material.dispose();

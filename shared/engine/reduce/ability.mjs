@@ -13,11 +13,12 @@ import { benchLimitFor, pokemonBarredFromPlay } from '../rules/ability-combat.mj
 import { createPendingChoice } from '../effects/executor.mjs';
 import { isSpecialEnergyCard, parseSpecialEnergyEffects } from '../rules/special-energy-parse.mjs';
 import {
-  setGameEnded, ensureOncePerGame, isGameConcluded, effectiveOncePerGameKind, rootsIn,
+  setGameEnded, ensureOncePerGame, isGameConcluded, effectiveOncePerGameKind, 
 } from './shared.mjs';
 import { settleVacatedActive } from './attack-steps.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { endTurnFromEffect } from './turn.mjs';
+import { isRoot, rootsIn } from '../pokemon-in-play.mjs';
 
 export const CALL_ENERGY_EFFECT = 'callEnergy';
 
@@ -34,7 +35,7 @@ export function callEnergyBlockReason(state, cardRef, playerId) {
   const step = callEnergyStep(cardRef.card);
   const player = state.players?.[playerId];
   if (state.turn?.player !== playerId) return "It isn't your turn.";
-  if (cardRef.playerId !== playerId || cardRef.card.attachedTo == null) return 'This Energy is not attached to your Pokémon.';
+  if (cardRef.playerId !== playerId || isRoot(cardRef.card)) return 'This Energy is not attached to your Pokémon.';
   if (step.requiresActive && cardRef.zoneId !== 'active') return 'The Pokémon it is attached to must be your Active Pokémon.';
   if (step.oncePerTurn && player?.flags?.abilitiesUsed?.[cardRef.card.instanceId]) return 'Already used this turn.';
   if (rootsIn(player?.zones?.bench || []).length >= benchLimitFor(state, playerId)) return 'Your Bench is full.';

@@ -7,9 +7,6 @@
    ]
   },
   "Academy at Night#1ay2btx": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -20,6 +17,9 @@
    ]
   },
   "Ace Trainer#14hjcoi": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "draw",
@@ -29,11 +29,11 @@
   },
   "Acerola’s Mischief#pkx1je": {
    "gaps": [
-    "passive-only"
+    "twin:unplayed"
    ],
    "playCondition": "opponentPrizes<=2",
    "steps": [
-    "passive"
+    "shieldOwnPokemon"
    ]
   },
   "Acerola’s Premonition#d727sr": {
@@ -52,6 +52,9 @@
    ]
   },
   "Adaman#zw3xno": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "discardCost",
     "searchDeck"
@@ -89,9 +92,6 @@
    ]
   },
   "Aether Paradise Conservation Area#bq88k1": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -126,9 +126,6 @@
    ]
   },
   "All-Night Party#1tjkpdw": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -159,16 +156,13 @@
    ]
   },
   "Altar of the Moone#hhj98w": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Altar of the Sunne#ou7rh3": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Altaria Spirit Link#1ab1vzc": {
@@ -222,9 +216,6 @@
    ]
   },
   "Ancient Ruins#4inuqj": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -253,9 +244,6 @@
    ]
   },
   "Ange Floette#pscpqc": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -319,9 +307,6 @@
    ]
   },
   "Apricorn Forest#hxhv00": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -357,6 +342,9 @@
    ]
   },
   "Archie’s Ace in the Hole#psp7uf": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw"
@@ -368,8 +356,8 @@
    ]
   },
   "Area Zero Underdepths#1g5aqek": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Arezu#1cvku5a": {
@@ -394,9 +382,6 @@
    ]
   },
   "Artazon#mmtg2j": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -412,9 +397,6 @@
    ]
   },
   "Aspertia City Gym#13sqxwb": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -428,6 +410,9 @@
    ]
   },
   "Atticus#1aunr45": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentActivePoisoned",
    "steps": [
     "shuffleHandThenDraw"
@@ -453,6 +438,7 @@
   },
   "AZ’s Tranquility#tx4hh4": {
    "steps": [
+    "healAmount",
     "switchOwn"
    ]
   },
@@ -504,17 +490,11 @@
    ]
   },
   "Battle Cage#1tqhsk4": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Battle City#7lsm8v": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -525,9 +505,6 @@
    ]
   },
   "Battle Frontier#hflh56": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -546,6 +523,9 @@
    ]
   },
   "Battle VIP Pass#1w2ooiq": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "firstTurnOnly",
    "steps": [
     "searchDeck"
@@ -557,9 +537,6 @@
    ]
   },
   "Beach Court#1wtvb5m": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -578,6 +555,9 @@
    ]
   },
   "Beast Ring#ehmip7": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentPrizes==3|4",
    "steps": [
     "searchDeck"
@@ -773,7 +753,8 @@
   },
   "Black Belt#orjs0e": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
@@ -799,12 +780,18 @@
    ]
   },
   "Blaine’s Last Resort#23arq": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "onlyCopiesInHand",
    "steps": [
     "draw"
    ]
   },
   "Blaine’s Last Stand#zfovom": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw"
@@ -850,8 +837,8 @@
    ]
   },
   "Blizzard Town#15nc0o7": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Blowtorch#1477t3c": {
@@ -881,6 +868,9 @@
    ]
   },
   "Bonnie#1k1dl98": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "stadiumInPlay",
    "steps": [
     "discardStadium"
@@ -920,6 +910,9 @@
    ]
   },
   "Brandon#1k3p57r": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "variableDraw"
@@ -953,11 +946,11 @@
   },
   "Briar#u16s61": {
    "gaps": [
-    "passive-only"
+    "twin:unplayed"
    ],
    "playCondition": "opponentPrizes==2",
    "steps": [
-    "passive"
+    "turnKoPrizeBonus"
    ]
   },
   "Brigette#2uhsge": {
@@ -976,14 +969,14 @@
    ]
   },
   "Brock’s Pewter City Gym#hixzfj": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Brock’s Protection#hde4lb": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "attachLegacyTrainer"
    ]
@@ -1009,19 +1002,16 @@
    ]
   },
   "Broken Ground Gym#38etc5": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Broken Time-Space#1hiujz9": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Brooklet Hill#67thb6": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1091,9 +1081,6 @@
    ]
   },
   "Burned Tower#1nz999w": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1138,14 +1125,14 @@
    ]
   },
   "Calamitous Wasteland#1ortb0w": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Call Bell#1jmjjvr": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "secondPlayerFirstTurn",
    "steps": [
     "searchDeck"
@@ -1234,6 +1221,9 @@
    ]
   },
   "Cassiopeia#ifvgif": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "searchDeck"
@@ -1260,9 +1250,6 @@
    ]
   },
   "Celebratory Fanfare#vl24vd": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1273,8 +1260,8 @@
    ]
   },
   "Cerulean City Gym#17j8h8g": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Cessation Crystal#1j3g599": {
@@ -1291,32 +1278,23 @@
    ]
   },
   "Champion’s Room#1yk06xm": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Champions Festival#1wstow0": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Champions Festival#wl7o98": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Championship Arena#196tzih": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Channeler#18pmt8c": {
@@ -1330,8 +1308,8 @@
    ]
   },
   "Chaos Tower#1r1ii7q": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Chaotic Swell#wwg7yt": {
@@ -1388,6 +1366,9 @@
    ]
   },
   "Chill Teaser Toy#mk8ush": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "secondPlayerFirstTurn",
    "steps": [
     "discardEnergyFromOpponent"
@@ -1443,9 +1424,6 @@
    ]
   },
   "Circhester Bath#1msr5ms": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1527,11 +1505,14 @@
    ]
   },
   "Collapsed Stadium#udkr9z": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Colress Machine#v2u6ty": {
+   "gaps": [
+    "evolved:outcome"
+   ],
    "steps": [
     "searchDeck"
    ]
@@ -1552,9 +1533,6 @@
    ]
   },
   "Community Center#xjm31a": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1583,9 +1561,6 @@
    ]
   },
   "Conductive Quarry#1sylwf8": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1619,12 +1594,18 @@
    ]
   },
   "Counter Catcher#1ii8doq": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "switchOpponent"
    ]
   },
   "Counter Catcher#71esv7": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "switchOpponent"
@@ -1666,6 +1647,9 @@
    ]
   },
   "Crasher Wake#o4fz1l": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "discardCost",
     "searchDeck"
@@ -1677,6 +1661,9 @@
    ]
   },
   "Cross Switcher#1p2gyb4": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "copiesInHand>=2",
    "steps": [
     "playCopies",
@@ -1685,6 +1672,9 @@
    ]
   },
   "Crossceiver#djznrq": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "copiesInHand>=2",
    "steps": [
     "playCopies",
@@ -1712,17 +1702,11 @@
    ]
   },
   "Crystal Beach#phev3v": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Crystal Cave#gg9jek": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1792,9 +1776,6 @@
    ]
   },
   "Cursed Stone#1ijvldb": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1806,9 +1787,6 @@
    ]
   },
   "Cycling Road#170y0cz": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -1895,6 +1873,9 @@
    ]
   },
   "Dana#1nzyafr": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentActiveStage=Stage 2",
    "steps": [
     "searchDeck"
@@ -1922,9 +1903,6 @@
    ]
   },
   "Dark City#b39ht2": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2035,9 +2013,6 @@
    ]
   },
   "Desert Ruins#tnvp5u": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2068,14 +2043,14 @@
    ]
   },
   "Devoured Field#6qc19c": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Diantha#28mlre": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn:type=y",
    "steps": [
     "recursion"
@@ -2100,9 +2075,6 @@
    ]
   },
   "Dimension Valley#1tiqsxb": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2113,9 +2085,6 @@
    ]
   },
   "Dizzying Valley#1kpciz5": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2174,9 +2143,6 @@
    ]
   },
   "Drake’s Stadium#1xj9v0g": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2193,6 +2159,9 @@
    ]
   },
   "Dream Ball#10pzmrl": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "fromPrizeOnly",
    "steps": [
     "searchDeck"
@@ -2245,13 +2214,13 @@
    ]
   },
   "Dust Island#y9ctbn": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Dyna Tree Hill#r4r99l": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Ear-Ringing Bell#2quwk5": {
@@ -2287,8 +2256,8 @@
    ]
   },
   "Ecogym#1gz942h": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Egg Incubator#1wfxhbr": {
@@ -2562,9 +2531,6 @@
    ]
   },
   "Energy Stadium#vxkbi5": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2622,6 +2588,9 @@
    ]
   },
   "Erika’s Hospitality#wyh0sv": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "handCount<=5",
    "steps": [
     "variableDraw"
@@ -2695,6 +2664,9 @@
    ]
   },
   "Evelyn#uuelvl": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentActiveStage=Stage 1",
    "steps": [
     "draw"
@@ -2785,9 +2757,6 @@
    ]
   },
   "Faded Town#1n2k35p": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2854,9 +2823,6 @@
    ]
   },
   "Fairy Garden#epliwi": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2878,11 +2844,11 @@
   },
   "Fantina#1bsbek2": {
    "gaps": [
-    "passive-only"
+    "twin:unplayed"
    ],
    "playCondition": "lostZone>=10",
    "steps": [
-    "passive"
+    "teamDamageReduction"
    ]
   },
   "Farewell Bell#4zweeo": {
@@ -2916,9 +2882,6 @@
    ]
   },
   "Festival Grounds#u9iatk": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -2946,6 +2909,9 @@
    ]
   },
   "Fighting Au Lait#ny3r3m": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "healAmount"
@@ -2978,9 +2944,6 @@
    ]
   },
   "Fighting Stadium#10e418w": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3115,14 +3078,11 @@
    ]
   },
   "Forest of Giant Plants#125fmwv": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Forest of Vitality#lyzuof": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3154,9 +3114,6 @@
    ]
   },
   "Fossil Quarry#jw51xf": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3210,9 +3167,6 @@
    ]
   },
   "Fuchsia City Gym#11x3bvw": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3226,8 +3180,8 @@
    ]
   },
   "Full Flame#11ibh6o": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Full Heal#16wqr0t": {
@@ -3246,9 +3200,6 @@
    ]
   },
   "Full Metal Lab#1w36iw1": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3291,9 +3242,6 @@
    ]
   },
   "Galar Mine#1b0lwxx": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3392,16 +3340,13 @@
    ]
   },
   "Giant Hearth#6wt8qf": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Giant Stump#lxyd3o": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Giovanni’s Charisma#17ya5qr": {
@@ -3433,16 +3378,14 @@
    ]
   },
   "Glacia’s Stadium#17el6dl": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Gladion’s Final Battle#18itm5u": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "playCondition": "lastCardInHand",
    "steps": [
@@ -3468,9 +3411,6 @@
    ]
   },
   "Glimwood Tangle#qfkkf8": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3520,17 +3460,11 @@
    ]
   },
   "Grand Tree#1evmrui": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Granite Cave#18ogbxn": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3565,8 +3499,8 @@
    ]
   },
   "Gravity Mountain#l40ec7": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Great Ball#175fcbm": {
@@ -3602,6 +3536,9 @@
    ]
   },
   "Greedy Dice#b6niy4": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "fromPrizeOnly",
    "steps": [
     "coinFlip",
@@ -3735,6 +3672,9 @@
    ]
   },
   "Hassel#kikpu6": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "lookAtTop"
@@ -3747,7 +3687,8 @@
   },
   "Head Ringer Team Flare Hyper Gear#1hyaq2p": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "steps": [
     "passive"
@@ -3769,9 +3710,6 @@
    ]
   },
   "Healing Field#1e2h448": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3782,9 +3720,6 @@
    ]
   },
   "Heat Factory Prism Star#r0m3qf": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3852,8 +3787,8 @@
    ]
   },
   "High Pressure System#l5vzms": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Hiker#1i5m7z7": {
@@ -3882,9 +3817,6 @@
    ]
   },
   "Holon Circle#scliqr": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3913,9 +3845,6 @@
    ]
   },
   "Holon Legacy#1gogy25": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -3936,8 +3865,8 @@
    ]
   },
   "Holon Ruins#56ldr9": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Holon Scientist#1n2nyxz": {
@@ -4071,9 +4000,6 @@
    ]
   },
   "Indigo Plateau#d5970y": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4115,11 +4041,8 @@
    ]
   },
   "Iron Defender#1keqhnk": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "teamDamageReduction"
    ]
   },
   "Iscan#wvf53c": {
@@ -4166,16 +4089,14 @@
   },
   "Jamming Net Team Flare Hyper Gear#5h9grs": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "steps": [
     "passive"
    ]
   },
   "Jamming Tower#ls2x70": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4191,11 +4112,8 @@
    ]
   },
   "Jasmine’s Gaze#2panl7": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "teamDamageReduction"
    ]
   },
   "Jasmine#1cju8e9": {
@@ -4219,9 +4137,6 @@
    ]
   },
   "Jubilife Village#1v3ye01": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4339,6 +4254,9 @@
    ]
   },
   "Koga’s Ninja Trick#qtp720": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "attachLegacyTrainer"
    ]
@@ -4387,16 +4305,13 @@
    ]
   },
   "Lake Acuity#sb9i2h": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Lake Boundary#1jkt4f8": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Lana’s Aid#w3zvqh": {
@@ -4415,6 +4330,9 @@
    ]
   },
   "Lance Prism Star#1v5uqjj": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeck"
@@ -4466,9 +4384,6 @@
    ]
   },
   "Lavender Town#14iwsyr": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4513,6 +4428,9 @@
    ]
   },
   "Letter of Encouragement#w2h92o": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeck"
@@ -4535,9 +4453,6 @@
    ]
   },
   "Levincia#1ylzwpt": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4551,9 +4466,6 @@
    ]
   },
   "Life Forest Prism Star#1p22m6v": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4633,9 +4545,6 @@
    ]
   },
   "Lively Stadium#1blshf": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4662,8 +4571,8 @@
    ]
   },
   "Lost City#cgc7zw": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Lost Remover#2uwa9": {
@@ -4678,9 +4587,6 @@
    ]
   },
   "Lost World#7hufhq": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4691,9 +4597,6 @@
    ]
   },
   "Low Pressure System#1b2d2rf": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4713,7 +4616,8 @@
   },
   "Lt. Surge’s Strategy#gpy1qj": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
@@ -4781,9 +4685,6 @@
    ]
   },
   "Lucky Stadium#bso23t": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4813,9 +4714,6 @@
    ]
   },
   "Lumiose City#1y5e4lk": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4842,7 +4740,8 @@
   },
   "Lusamine Prism Star#tg0f91": {
    "gaps": [
-    "passive-only"
+    "passive-only",
+    "twin:unplayed"
    ],
    "playCondition": "opponentPrizes==3",
    "steps": [
@@ -4868,9 +4767,6 @@
    ]
   },
   "Lysandre Labs#fbu0w": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4891,9 +4787,6 @@
    ]
   },
   "Magma Basin#1ouzs6d": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4907,14 +4800,11 @@
    ]
   },
   "Magnetic Storm#1cjgq4d": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Magnetic Storm#rhd5k6": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -4925,6 +4815,9 @@
    ]
   },
   "Mail from Bill#3o244v": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "handCount<=4",
    "steps": [
     "drawUntil"
@@ -4989,9 +4882,6 @@
    ]
   },
   "Martial Arts Dojo#jm2rtp": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5071,6 +4961,9 @@
    ]
   },
   "Max Revive#1gno7p7": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "discardCost",
     "reviveFromDiscard"
@@ -5082,6 +4975,9 @@
    ]
   },
   "Maxie’s Hidden Ball Trick#15n20dk": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw"
@@ -5126,6 +5022,9 @@
    ]
   },
   "Mela#2zi32r": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "attachFromDiscard",
@@ -5171,9 +5070,6 @@
    ]
   },
   "Mesagoza#16ku4cd": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5213,9 +5109,6 @@
    ]
   },
   "Meteor Falls#5ces1m": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5282,6 +5175,9 @@
    ]
   },
   "Mirage Gate#1lt5z3c": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lostZone>=7",
    "steps": [
     "searchDeck"
@@ -5318,15 +5214,13 @@
    ]
   },
   "Misty’s Cerulean City Gym#163e9bz": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Misty’s Determination#1qkrpxc": {
    "steps": [
+    "discardCost",
     "lookAtTop"
    ]
   },
@@ -5380,6 +5274,9 @@
    ]
   },
   "Molayne#8oqu7n": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "discardCost",
     "shuffleFromDiscard"
@@ -5419,17 +5316,11 @@
    ]
   },
   "Moonlight Stadium#1b7evhw": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Moonlit Hill#qixo2v": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5446,23 +5337,20 @@
    ]
   },
   "Morty#10f9yey": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn:type=p",
    "steps": [
     "opponentHandShuffleDeck"
    ]
   },
   "Mount Lanakila#1wulgji": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Mountain Ring#852uym": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5483,16 +5371,13 @@
    ]
   },
   "Mt. Coronet#55mbbm": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Mt. Moon#eurywd": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Multi Switch#vw9mi": {
@@ -5543,13 +5428,11 @@
   },
   "Mysterious Treasure#11tkiob": {
    "steps": [
+    "discardCost",
     "searchDeck"
    ]
   },
   "Mystery Garden#mmnng9": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5575,17 +5458,11 @@
    ]
   },
   "Mystery Zone#cdcwk4": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "N’s Castle#1vxbb28": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5616,8 +5493,8 @@
    ]
   },
   "Narrow Gym#oum1jz": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Naveen#9vwa9m": {
@@ -5651,9 +5528,6 @@
    ]
   },
   "Neutralization Zone#vjrjp5": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5693,9 +5567,6 @@
    ]
   },
   "Nighttime Mine#99ceoo": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5712,8 +5583,8 @@
    ]
   },
   "No Removal Gym#19ha8q8": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Normalium Z: Tackle#15148y9": {
@@ -5877,17 +5748,11 @@
    ]
   },
   "Paradise Resort#1e4n5xo": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Parallel City#1xjdbi6": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5906,9 +5771,6 @@
    ]
   },
   "Path to the Peak#ur16ds": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5951,9 +5813,6 @@
    ]
   },
   "Perilous Jungle#12qam3y": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -5977,8 +5836,8 @@
    ]
   },
   "Phoebe’s Stadium#1ppv7db": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Phoebe#1mt5ck": {
@@ -6014,9 +5873,6 @@
    ]
   },
   "Plasma Frigate#95whwy": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6060,9 +5916,6 @@
    ]
   },
   "Po Town#dvwezb": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6211,6 +6064,9 @@
    ]
   },
   "Pokémon Breeder#1klnf2e": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "evolveStage2"
    ]
@@ -6222,6 +6078,9 @@
    ]
   },
   "Pokémon Breeder#igh3ne": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "evolveStage2"
    ]
@@ -6257,9 +6116,6 @@
    ]
   },
   "Pokémon Center#bbmas7": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6298,9 +6154,6 @@
    ]
   },
   "Pokémon Contest Hall#yuchun": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6336,9 +6189,6 @@
    ]
   },
   "Pokémon League Headquarters#jnp28u": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6359,14 +6209,11 @@
    ]
   },
   "Pokémon Park#mzisia": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Pokémon Park#uzldqe": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6387,9 +6234,6 @@
    ]
   },
   "Pokémon Research Lab#16dr818": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6424,8 +6268,8 @@
    ]
   },
   "Pokémon Tower#eblhvv": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Pokémon Trader#1u2qxv": {
@@ -6445,9 +6289,6 @@
    ]
   },
   "PokéStop#tx2mgb": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6458,9 +6299,6 @@
    ]
   },
   "Postwick#h96kdx": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6494,6 +6332,9 @@
    ]
   },
   "Pow! Hand Extension#jb5rqm": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "switchOpponent"
@@ -6513,14 +6354,11 @@
    ]
   },
   "Power Plant#1lj8jqz": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Power Plant#jk3on6": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6534,9 +6372,6 @@
    ]
   },
   "Power Tree#1g2bqxr": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6547,9 +6382,6 @@
    ]
   },
   "Practice Studio#9tv845": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6579,17 +6411,11 @@
    ]
   },
   "Primordial Altar#495roi": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Prism Tower#1rijo9h": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6793,9 +6619,6 @@
    ]
   },
   "Radio Tower#gk580q": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -6806,6 +6629,9 @@
    ]
   },
   "Raihan#oi00wj": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeck"
@@ -6846,40 +6672,61 @@
    ]
   },
   "Rapid Strike Style Mustard#1yvd6f0": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw"
    ]
   },
   "Rare Candy#127i8vc": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "notFirstTurn",
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#15uijpd": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#16yzztp": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "notFirstTurn",
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#1votw7v": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "notFirstTurn",
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#7q4mgo": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "evolveStage2"
    ]
   },
   "Rare Candy#m20299": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "notFirstTurn",
    "steps": [
     "evolveStage2"
@@ -7027,9 +6874,6 @@
    ]
   },
   "Reverse Valley#1fijcc8": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7076,9 +6920,6 @@
    ]
   },
   "Risky Ruins#1bk3agn": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7126,17 +6967,11 @@
    ]
   },
   "Rocket’s Hideout#50y9kg": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Rocket’s Hideout#nrerbq": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7168,9 +7003,6 @@
    ]
   },
   "Rocket’s Tricky Gym#1cwaqyw": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7201,6 +7033,7 @@
   },
   "Roller Skater#1geuajh": {
    "steps": [
+    "discardCost",
     "draw"
    ]
   },
@@ -7236,21 +7069,24 @@
    ]
   },
   "Rosa’s Encouragement#1ym480p": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "attachMultipleFromDiscard"
    ]
   },
   "Rosa#eav4ji": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeckSequence"
    ]
   },
   "Rose Tower#1phk07f": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7282,7 +7118,7 @@
   },
   "Rotom Dex Poké Finder Mode#tfycga": {
    "steps": [
-    "lookAtTop"
+    "rearrangeTop"
    ]
   },
   "Rotom Dex#lgb8y5": {
@@ -7296,14 +7132,14 @@
    ]
   },
   "Rough Seas#109up78": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Roxanne#7axcvn": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentPrizes<=3",
    "steps": [
     "draw",
@@ -7312,11 +7148,8 @@
    ]
   },
   "Roxie’s Performance#117d1y4": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "poisonedCannotRetreat"
    ]
   },
   "Roxie#1ls6nao": {
@@ -7351,11 +7184,14 @@
    ]
   },
   "Ruins of Alph#1cjgq4d": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Rust Syndicate Grunt#n5h9te": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "discardEnergyFromOpponent"
@@ -7390,6 +7226,9 @@
    ]
   },
   "Sabrina’s ESP#df7o5q": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "steps": [
     "attachLegacyTrainer"
    ]
@@ -7434,8 +7273,8 @@
    ]
   },
   "Saffron City Gym#cai5f8": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Sage’s Training#glqda5": {
@@ -7518,9 +7357,6 @@
    ]
   },
   "Scorched Earth#195948n": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7550,8 +7386,8 @@
    ]
   },
   "Sea of Nothingness#e1ez5x": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Secret Box#1o6l2u4": {
@@ -7585,9 +7421,6 @@
    ]
   },
   "Shadow Circle#1ew60da": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7617,29 +7450,23 @@
    ]
   },
   "Shopping Center#y95zhu": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Shrine of Memories#13fuwyr": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Shrine of Punishment#lift03": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Sidney’s Stadium#qocokb": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Sidney#c95qi4": {
@@ -7658,9 +7485,6 @@
    ]
   },
   "Silent Lab#ifgffs": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7706,6 +7530,9 @@
    ]
   },
   "Single Strike Style Mustard#1wzqbl6": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "lastCardInHand",
    "steps": [
     "draw",
@@ -7726,8 +7553,8 @@
    ]
   },
   "Skaters’ Park#1t406pb": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Skull Fossil#1687sdy": {
@@ -7736,14 +7563,11 @@
    ]
   },
   "Sky Field#1szbz0m": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Sky Pillar#1cy5pix": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7757,9 +7581,6 @@
    ]
   },
   "Skyarrow Bridge#gk7ibt": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7789,8 +7610,8 @@
    ]
   },
   "Slumbering Forest#1glbwsc": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Snorlax Doll#1is2mug": {
@@ -7810,9 +7631,6 @@
    ]
   },
   "Snowpoint Temple#mq63j7": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7842,9 +7660,6 @@
    ]
   },
   "Space Center#1p19t4n": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7877,15 +7692,15 @@
    ]
   },
   "Special Red Card#1443nxd": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "opponentPrizes<=3",
    "steps": [
     "opponentShuffleHandDraw"
    ]
   },
   "Speed Stadium#9idz2y": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7904,9 +7719,6 @@
    ]
   },
   "Spikemuth Gym#10mau6": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7933,9 +7745,6 @@
    ]
   },
   "Sprout Tower#12wdzdm": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7952,9 +7761,6 @@
    ]
   },
   "Stark Mountain#927xow": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -7973,9 +7779,6 @@
    ]
   },
   "Steel Shelter#gyajq7": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8011,17 +7814,11 @@
    ]
   },
   "Stormy Mountains#u5hw15": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Strange Cave#1clb1ci": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8080,9 +7877,6 @@
    ]
   },
   "Sunyshore City Gym#97it69": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8193,9 +7987,6 @@
    ]
   },
   "Surfing Beach#wh3s6d": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8234,6 +8025,7 @@
    ]
   },
   "Switch Raft#13fmom3": {
+   "playCondition": "activeType=W",
    "steps": [
     "healAmount",
     "switchOwn"
@@ -8328,8 +8120,8 @@
    ]
   },
   "Team Aqua Hideout#19x4wcx": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Team Aqua Schemer#1crj4is": {
@@ -8348,9 +8140,6 @@
    ]
   },
   "Team Aqua’s Secret Base#1laczxg": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8482,6 +8271,9 @@
    ]
   },
   "Team Rocket’s Archer#1y57ma1": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn:name=team rocket's",
    "steps": [
     "draw",
@@ -8505,9 +8297,6 @@
    ]
   },
   "Team Rocket’s Factory#wixmgd": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8564,9 +8353,6 @@
    ]
   },
   "Team Rocket’s Watchtower#tjr8xn": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8597,6 +8383,9 @@
    ]
   },
   "Teammates#16p71yj": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "searchDeck"
@@ -8669,8 +8458,8 @@
    ]
   },
   "Temple of Sinnoh#6y19em": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Tera Orb#aoqbvm": {
@@ -8689,8 +8478,8 @@
    ]
   },
   "The Rocket’s Training Gym#ajh8nm": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "The Rocket’s Trap#m7xkt": {
@@ -8719,9 +8508,6 @@
    ]
   },
   "Thunder Mountain Prism Star#fk9w5m": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8802,17 +8588,11 @@
    ]
   },
   "Tower of Darkness#1i6xqou": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Tower of Waters#1xzhfi3": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8823,9 +8603,6 @@
    ]
   },
   "Town Store#1iwzqxm": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8846,22 +8623,19 @@
    ]
   },
   "Training Center#1qqt4ez": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Training Court#19z2acb": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Transformation Tome#11yfc3r": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "copiesInHand>=2",
    "steps": [
     "playCopies",
@@ -8920,9 +8694,6 @@
    ]
   },
   "Tropical Beach#nfb268": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8963,9 +8734,6 @@
    ]
   },
   "Turffield Stadium#kdq1ka": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -8981,15 +8749,15 @@
    ]
   },
   "Twins#fnzia4": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
     "searchDeck"
    ]
   },
   "Twist Mountain#7lxviw": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -9016,8 +8784,8 @@
    ]
   },
   "Ultimate Zone#n0l0ko": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Ultra Ball#143u6vj": {
@@ -9055,9 +8823,6 @@
    ]
   },
   "Ultra Space#1csa5a4": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -9078,22 +8843,19 @@
    ]
   },
   "Underground Lake#iemal6": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Undersea Ruins#caek7o": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
   },
   "Unfair Stamp#1q43ljv": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "draw",
@@ -9172,9 +8934,6 @@
    ]
   },
   "Virbank City Gym#bvwuzi": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -9185,9 +8944,6 @@
    ]
   },
   "Viridian Forest#t0wrm7": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -9231,12 +8987,18 @@
    ]
   },
   "Wait and See Hammer#ys5msk": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "secondPlayerFirstTurn",
    "steps": [
     "discardEnergyFromOpponent"
    ]
   },
   "Wait and See Turbo#1dnzm1q": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "secondPlayerFirstTurn",
    "steps": [
     "searchDeck"
@@ -9323,8 +9085,8 @@
    ]
   },
   "Wela Volcano Park#1xx6dhs": {
-   "gaps": [
-    "unrecognizable"
+   "steps": [
+    "passive"
    ]
   },
   "Welcoming Lantern#iovyub": {
@@ -9385,9 +9147,6 @@
    ]
   },
   "Wondrous Labyrinth Prism Star#bp9i4q": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
     "passive"
    ]
@@ -9440,6 +9199,9 @@
    ]
   },
   "Zinnia#13he4d": {
+   "gaps": [
+    "twin:unplayed"
+   ],
    "playCondition": "koedLastTurn",
    "steps": [
     "attachFromHand"

@@ -11,7 +11,7 @@ import { toolHpBonusFor } from './tool-conditions.mjs';
 import { abilityHpBonus } from './ability-combat.mjs';
 import { pokemonNamesMatch, normalizeStage } from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
-import { priorEvolutionCards, topPokemonCard } from './evolved-pokemon.mjs';
+import { evolvedView, isAttached, priorEvolutionCards, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isPokemon } from '../cards.mjs';
 import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special-energy-parse.mjs';
 import { isAncientTraitAbility } from './abilities.mjs';
@@ -189,7 +189,8 @@ export function parseStadiumAttackGrant(card) {
   const t = textOf(card);
   if (!/can use attacks on this card instead of its own/.test(t)) return null;
   let filter = 'all';
-  if (/has \{delta species\}/.test(t)) filter = 'delta-species';
+  // TCGdex prints the mark as {Delta Species}; the pkmncards row as δ.
+  if (/has (?:\{delta species\}|δ)/.test(t)) filter = 'delta-species';
   else if (/dark or rocket's in its name/.test(t)) filter = 'dark-or-rockets';
   return { filter };
 }
@@ -281,7 +282,8 @@ export function stadiumExtraAttacks(
     stadiumInheritedAttacks(stadiumCard, { zoneCards, root, isActive }),
     energyInheritedAttacks({ zoneCards, root })
   );
-  const granted = stadiumGrantedAttacks(stadiumCard, root);
+  // Who qualifies (δ Species, Dark or Rocket's) is the card on top of the stack.
+  const granted = stadiumGrantedAttacks(stadiumCard, evolvedView(zoneCards, root));
   return mergeAttacks(inherited, granted);
 }
 
@@ -333,7 +335,7 @@ function stackMembersFor(zoneCards, card) {
   if (!card) return [];
   let root = card;
   const seen = new Set();
-  while (root?.attachedTo != null && !seen.has(root.attachedTo)) {
+  while (isAttached(root) && !seen.has(root.attachedTo)) {
     seen.add(root.attachedTo);
     const parent = list.find((c) => c.instanceId === root.attachedTo);
     if (!parent) break;
