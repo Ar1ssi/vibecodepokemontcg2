@@ -71,7 +71,8 @@ const MECH = [
     'search-to-bench',
     // "if Mew ex is on your Bench" (Holon Phantoms 100) is a position condition, not a placement;
     // "for each Stage 2 Pokémon on your Bench" (Mamoswine ex) counts the Bench.
-    /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis |\bfor each [^.]*)(on|onto|to) your bench(?!ed))/,
+    // "Discard as many {F} Pokémon on your Bench as you like" (Golem ex Dynamic Roll) removes from the Bench.
+    /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis |\bfor each [^.]*|\bdiscard (?:as many|any number of|all) [^.]*)(on|onto|to) your bench(?!ed))/,
     /^own:(deck|discard)->bench$/,
   ],
   // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
@@ -109,7 +110,8 @@ const MECH = [
   ],
   [
     'move-energy',
-    /\bmove (an|a|\d+|all|up to \d+) [^.]*energy[^.]*(from|to)/,
+    // "Move 2 Energy attached to this Pokémon into the Lost Zone" (Bulky Bump) is a Lost Zone move.
+    /\bmove (an|a|\d+|all|up to \d+) (?![^.]*\binto the lost zone)[^.]*energy[^.]*(from|to)/,
     /attached-move|own:(bench|active)->attached|own:attached->attached/,
   ],
   // customhb Krookodile Super Chomp: "discard 1 of those Special Energy from it" is the opponent's
@@ -147,7 +149,7 @@ const MECH = [
   // Dusk Mane / Dawn Wings Necrozma-GX (customhb): both decks, so the opponent's must move too.
   ['mill-both', /discard the top \d+ cards? of both yours and your opponent's deck/, /^opp:deck->discard$/],
   ['lost-zone-both', /put the top \d+ cards? of both yours and your opponent's deck (in|into) the lost zone/, /^opp:deck->lostZone$/],
-  ['lost-zone', /(put|send)[^.]*(in|into) the lost zone/, /->lostZone$/],
+  ['lost-zone', /(put|send|move)[^.]*(in|into) the lost zone/, /->lostZone$/],
   // Alolan Ninetales-GX Moonblast (customhb): the marker lands on the Defending Pokémon.
   ['outgoing-reduce', /(your opponent's active pokémon|the defending pokémon)(?:'s attacks)? (?:does|do) \d+ less damage/, /^opp:lock$/],
   // Dialga-GX Roar of Time (customhb): a play lock on the opponent's evolutions.

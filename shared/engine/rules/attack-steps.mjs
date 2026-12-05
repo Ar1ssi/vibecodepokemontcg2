@@ -971,7 +971,8 @@ const TEMPLATES = [
     }),
   ],
   [
-    new RegExp(String.raw`^put (any number of|any amount of|as many|an?|\d+) ${ENERGY_TYPE}energy(?: cards?)? attached to (this pokémon|your pokémon|your opponent's active pokémon|1 of your opponent's pokémon)(?: as you like)? in the lost zone$`),
+    // "Move 2 Energy attached to this Pokémon into the Lost Zone" (customhb Coalossal Bulky Bump) is the same move.
+    new RegExp(String.raw`^(?:put|move) (any number of|any amount of|as many|an?|\d+) ${ENERGY_TYPE}energy(?: cards?)? attached to (this pokémon|your pokémon|your opponent's active pokémon|1 of your opponent's pokémon)(?: as you like)? (?:in|into) the lost zone$`),
     (m, s) => ({
       type: 'atkLostZoneEnergy',
       from: { 'this pokémon': 'self', 'your pokémon': 'yours', "your opponent's active pokémon": 'opponentActive' }[m[3]] || 'opponentAny',
@@ -2031,6 +2032,12 @@ const BLOCKS = [
   [
     /discard the top card of your deck\. if it(?:'s| is) a basic energy card, attach it to 1 of your pokémon\./g,
     () => ({ type: 'atkMillAttachIfEnergy' }),
+  ],
+  // Excadrill Excavation (customhb-1194): look at the deck bottom; a matching Energy is attached to
+  // one of your Pokémon, any other card goes to the hand. One block so neither sentence is read alone.
+  [
+    /look at the bottom card of your deck\. if it(?:'s| is) an? (?:\{([a-z])\} )?energy(?: card)?, attach it to (?:1|one) of your pokémon\. otherwise, put that card (?:in|into) your hand\./g,
+    (m) => ({ type: 'atkLookBottomAttachElseHand', ...(m[1] ? { energyType: m[1].toUpperCase() } : {}) }),
   ],
   // Xerneas Geomancy (Steam Siege 81): choose exactly 2 Benched Pokémon, and each takes a Fairy
   // Energy from the deck. The block consumes all three sentences so the chosen targets stay

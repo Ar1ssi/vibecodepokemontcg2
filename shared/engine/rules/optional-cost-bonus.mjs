@@ -127,6 +127,13 @@ const LOCK_THEN = "your opponent's active pokémon can't be moved out of the act
 // Cofagrigus Spirit Juggling (sm8-100): "Discard any number of your Benched Pokémon."
 const DISCARD_BENCH = /^(?:(?:you may )?discard any number of your benched pokémon|discard as many of your benched pokémon as you like)\.$/;
 const PER_BENCH = /^this attack does (\d+) more damage for each benched pokémon you discarded in this way\.$/;
+// customhb Golem ex Dynamic Roll (sv03.5-076 reworded): "Discard as many {F} Pokémon on your Bench as
+// you like. This attack does 50 damage and discards a card from the top of your opponent's deck for
+// each Pokémon discarded in that way." The mill rides on the cost (`cost.millOpponent`, one card per
+// Pokémon paid).
+const DISCARD_TYPED_BENCH = /^discard as many \{([a-z])\} pokémon on your bench as you like\.$/;
+const PER_TYPED_BENCH_MILL =
+  /^this attack does (\d+) damage and discards a card from the top of your opponent's deck for each pokémon discarded in (?:that|this) way\.$/;
 
 // Gourgeist Pumpkin Bomb (sm4-45): "Before doing damage, you may discard any number of Pokémon Tool
 // cards from your Pokémon. This attack does 40 more damage for each card you discarded in this way."
@@ -207,6 +214,17 @@ export function optionalCostBonusClause(attackText, selfName = '') {
         extraCondition: null,
         perEach: true,
         consumed: [stripPeriod(sentences[i])],
+      };
+    }
+    const typedBench = DISCARD_TYPED_BENCH.exec(sentences[i]);
+    const typedMill = typedBench && PER_TYPED_BENCH_MILL.exec(sentences[i + 1]);
+    if (typedMill) {
+      return {
+        cost: { kind: 'discardBench', pokemonType: LETTER_TYPES[typedBench[1]], millOpponent: true },
+        bonus: Number(typedMill[1]),
+        extraCondition: null,
+        perEach: true,
+        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
       };
     }
     const perBench = DISCARD_BENCH.test(sentences[i]) && PER_BENCH.exec(sentences[i + 1]);

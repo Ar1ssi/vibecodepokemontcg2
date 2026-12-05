@@ -1574,7 +1574,9 @@ export function abilityIgnoresDefenderEffects(attacker) {
   if (!t) return false;
   return (
     /isn't affected by any effects on your opponent's active pok[eé]mon/.test(t) ||
-    /ignore (?:any )?effects on the defending pok[eé]mon/.test(t) ||
+    /ignore (?:any |all )?effects on the defending pok[eé]mon/.test(t) ||
+    // Homebrew Lycanroc ex No Guard: "This Pokémon's attacks ignore all effects on your opponent's Active Pokémon."
+    /attacks ignore (?:any |all )?effects on your opponent's active pok[eé]mon/.test(t) ||
     /ignore (?:any )?effects of (?:the )?defending pok[eé]mon/.test(t) ||
     BYPASS_IMMUNITY_AND_REDUCTION.test(t)
   );

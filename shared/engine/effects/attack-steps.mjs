@@ -1358,6 +1358,40 @@ function atkDeckBottomAttachIfEnergy(ctx) {
     min: 1,
     max: 1,
     memo: { cardId: lookedAt.instanceId },
+    });
+}
+
+// Excadrill Excavation: look at the bottom card of the deck. A matching Energy is attached to one of
+// your Pokémon; any other card goes to the hand.
+function atkLookBottomAttachElseHand(ctx) {
+  const { player, step } = ctx;
+  const deck = player.zones.deck || [];
+  const card = ctx.memo?.cardId != null ? deck.find((c) => c.instanceId === ctx.memo.cardId) : deck[deck.length - 1];
+  if (!card) return skip(ctx, 'empty_deck');
+  if (ctx.memo?.cardId == null) ctx.events.push({ type: 'cardsLookedAt', playerId: ctx.playerId, count: 1 });
+  const targets = rootsOf(player);
+  if (!energyMatches(card, step) || targets.length === 0) {
+    removeFromZones(player, card);
+    player.zones.hand.push(card);
+    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'hand', playerId: player.playerId });
+    return null;
+  }
+  if (targets.length === 1) {
+    attachTo(player, card, targets[0], ctx.events);
+    return null;
+  }
+  if (ctx.memo?.cardId != null && ctx.selection) {
+    const target = targets.find((c) => c.instanceId === ctx.selection[0]);
+    if (!target) return skip(ctx, 'target_not_found');
+    attachTo(player, card, target, ctx.events);
+    return null;
+  }
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Ability')}: Attach ${card.name} to which Pokémon?`,
+    options: targets,
+    min: 1,
+    max: 1,
+    memo: { cardId: card.instanceId },
   });
 }
 
@@ -5356,6 +5390,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkLostZoneOppActive,
   atkDiscardHandEnergy: optional(atkDiscardHandEnergy, (step) => `Discard ${energyLabel(step)} from your hand`),
   atkMill: optional(atkMill, (step) => `Discard the top ${step.count || 1} card(s) of the deck`),
+  atkLookBottomAttachElseHand,
   atkMillAttachIfEnergy,
   atkDeckBottomAttachIfEnergy,
   atkMillAttachMatching,
