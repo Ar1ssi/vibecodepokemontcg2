@@ -4,6 +4,7 @@
 // `three` is the namespace from `import('three')`; this module never imports it statically.
 import { textureUrlFor } from '../gl/card-art-hosts.mjs';
 import { artQuadFor, clipQuad, matBoxRect, matUvFor, nestRect, tableBounds } from './table-uv.mjs';
+import { withMapMipBias } from './map-mip-bias.mjs';
 
 /** `.mat-half { background: #0a0a0c }` (index.css): what a letterboxed mat shows around its art. */
 const BACKING_COLOR = 0x0a0a0c;
@@ -74,7 +75,11 @@ async function rasterizeSvg(three, url, fetchImpl) {
     canvas.width = SVG_RASTER_WIDTH;
     canvas.height = Math.round(SVG_RASTER_WIDTH / aspect);
     canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return new three.CanvasTexture(canvas);
+    const texture = new three.CanvasTexture(canvas);
+    // Filtered premultiplied, the white outlines blend into their clear surround, not into the
+    // black that a clear pixel holds unpremultiplied (a dark fringe that reads as blur).
+    texture.premultiplyAlpha = true;
+    return texture;
   } finally {
     URL.revokeObjectURL(blobUrl);
   }
@@ -232,6 +237,50 @@ function halvesFromSpec(spec) {
  *   near half's fit/aspects for the far half; `scale` is `--mat-scale`. `onChange` fires when a
  *   texture lands.
  */
+/** A material's own compile hook and program key (null for three's defaults). */
+export function ownCompileHooks(material) {
+  const hasOwn = Object.hasOwn(material, 'onBeforeCompile');
+  return {
+    compile: hasOwn ? material.onBeforeCompile : null,
+    key: hasOwn && Object.hasOwn(material, 'customProgramCacheKey') ? material.customProgramCacheKey : null,
+  };
+}
+
+/**
+ * Puts the Stadium cutout (design 077) on a table material, or takes it off (`cutout` null), keeping
+ * the material's `own` hooks (ownCompileHooks, read before the first cutout): they run first while
+ * the cutout is on and are restored when it goes. Before this, the cutout replaced the hook, and
+ * the overlay's mip bias never compiled.
+ * @param {object} material
+ * @param {{ glsl: string, uniforms: object }|null} cutout
+ * @param {{ compile: Function|null, key: Function|null }} own
+ */
+export function applyCutoutHooks(material, cutout, own) {
+  if (cutout) {
+    material.onBeforeCompile = (shader, glRenderer) => {
+      own.compile?.(shader, glRenderer);
+      Object.assign(shader.uniforms, cutout.uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform mat4 uTableFromWorld;\nvarying vec2 vTablePos;')
+        .replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\n\tvTablePos = (uTableFromWorld * modelMatrix * vec4(transformed, 1.0)).xy;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec2 vTablePos;\n${cutout.glsl}`)
+        .replace('void main() {', 'void main() {\n\tif (environmentShown(vTablePos) >= 0.5) discard;');
+    };
+    material.customProgramCacheKey = () => `${CUTOUT_PROGRAM_KEY}${own.key ? `|${own.key()}` : ''}`;
+  } else if (own.compile) {
+    material.onBeforeCompile = own.compile;
+    material.customProgramCacheKey = own.key;
+  } else {
+    delete material.onBeforeCompile;
+    delete material.customProgramCacheKey;
+  }
+  material.needsUpdate = true;
+}
+
 export function createTable({ scene, textures, three, renderer = null, RoomEnvironment = null }) {
   const group = new three.Group();
   group.name = 'board3d-table';
@@ -274,6 +323,11 @@ export function createTable({ scene, textures, three, renderer = null, RoomEnvir
     const overlayMaterial = keep(
       new three.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, transparent: true })
     );
+    // The tilt foreshortens the outlines: sample them a mip notch sharper (map-mip-bias.mjs).
+    overlayMaterial.onBeforeCompile = (shader) => {
+      shader.fragmentShader = withMapMipBias(shader.fragmentShader, three.ShaderChunk?.map_fragment);
+    };
+    overlayMaterial.customProgramCacheKey = () => 'board3d-mat-overlay-mip-bias';
     const overlay = new three.Mesh(keep(new three.PlaneGeometry(1, 1)), overlayMaterial);
     overlay.receiveShadow = true;
     overlay.visible = false;
@@ -446,6 +500,8 @@ export function createTable({ scene, textures, three, renderer = null, RoomEnvir
   const assign = (slot, texture) => {
     const material = materialFor(slot);
     material.map = texture;
+    // Blending must match how the texture holds its colour (the rasterized SVG is premultiplied).
+    material.premultipliedAlpha = Boolean(texture?.premultiplyAlpha);
     material.needsUpdate = true;
     if (slot.endsWith('Art')) setAmbient(halves[slot.startsWith('self') ? 'self' : 'opp'], texture);
   };
@@ -528,6 +584,13 @@ export function createTable({ scene, textures, three, renderer = null, RoomEnvir
     ]),
   ];
 
+  /** Each covered material's own compile hook and program key, as set before any cutout. */
+  const ownHooks = new WeakMap();
+  const ownHooksOf = (material) => {
+    if (!ownHooks.has(material)) ownHooks.set(material, ownCompileHooks(material));
+    return ownHooks.get(material);
+  };
+
   /**
    * Design 077: with a cutout, the covered materials discard their fragments wherever the Stadium
    * environment shows (`cutout.glsl` defines `environmentShown(tablePoint)`; `cutout.uniforms`
@@ -537,27 +600,7 @@ export function createTable({ scene, textures, three, renderer = null, RoomEnvir
    */
   const setCutout = (cutout) => {
     if (disposed) return;
-    for (const material of coveredMaterials()) {
-      if (cutout) {
-        material.onBeforeCompile = (shader) => {
-          Object.assign(shader.uniforms, cutout.uniforms);
-          shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nuniform mat4 uTableFromWorld;\nvarying vec2 vTablePos;')
-            .replace(
-              '#include <project_vertex>',
-              '#include <project_vertex>\n\tvTablePos = (uTableFromWorld * modelMatrix * vec4(transformed, 1.0)).xy;'
-            );
-          shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', `#include <common>\nvarying vec2 vTablePos;\n${cutout.glsl}`)
-            .replace('void main() {', 'void main() {\n\tif (environmentShown(vTablePos) >= 0.5) discard;');
-        };
-        material.customProgramCacheKey = () => CUTOUT_PROGRAM_KEY;
-      } else {
-        delete material.onBeforeCompile;
-        delete material.customProgramCacheKey;
-      }
-      material.needsUpdate = true;
-    }
+    for (const material of coveredMaterials()) applyCutoutHooks(material, cutout, ownHooksOf(material));
   };
 
   const onChange = (fn) => {
