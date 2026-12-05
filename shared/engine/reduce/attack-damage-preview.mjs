@@ -10,7 +10,8 @@ import { attackViewFor, withSelfNamedAttack } from './attack.mjs';
 import {
   attackEnergyUnits, defendingPokemonDamage, energyAttackerShieldHeal, holderShieldRead,
 } from './attack-damage.mjs';
-import { inPlayView, rootsIn } from './shared.mjs';
+import { inPlayView } from './shared.mjs';
+import { rootsIn } from '../pokemon-in-play.mjs';
 
 // The attack phase counts this use before it reads "for each time this Pokémon used …" (Rolling
 // Tackle); the preview runs before the use, so it counts it here.

@@ -10,7 +10,7 @@ import { isEnergy, isPokemon, isTrainer, isBasicPokemon, getRetreatCostCount } f
 import { serverEnergyDescriptor } from './server-energy.mjs';
 import { expandEnergyEntries } from './attack-engine.mjs';
 import { normalizeStage } from './evolution.mjs';
-import { evolvedView, priorEvolutionCards } from '../pokemon-in-play.mjs';
+import { evolvedView, isRoot, priorEvolutionCards } from '../pokemon-in-play.mjs';
 import { classifyEnergyEffect } from './energy-effects.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { listConditions } from './special-conditions.mjs';
@@ -55,7 +55,7 @@ function selfDamageDoubled(own, attacker, attack, turnNumber) {
 const rootPokemon = (player, zoneId) => {
   const zone = zoneOf(player, zoneId);
   return zone
-    .filter((card) => !card.attachedTo && isPokemon(card))
+    .filter((card) => isRoot(card) && isPokemon(card))
     .map((card) => ({ card, view: evolvedView(zone, card) }));
 };
 

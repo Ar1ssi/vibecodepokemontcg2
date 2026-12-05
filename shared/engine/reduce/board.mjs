@@ -18,6 +18,7 @@ import { addConditionInPlay, removeCondition, clearConditions } from '../rules/s
 import { inPlayView, conditionsUpdatedEvent } from './shared.mjs';
 import { attachedCards, discardCard } from '../effects/trainer-steps.mjs';
 import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
 
 const IN_PLAY_ZONES = ['active', 'bench'];
 
@@ -64,7 +65,7 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
       ['active', 'bench'].includes(payload.from) &&
       isEnergy(card) &&
       isSpecialEnergyCard(card) &&
-      card.attachedTo != null
+      isAttached(card)
     ) {
       const host = findCard(draft, card.attachedTo)?.card;
       const hostRef = host ? findCard(draft, host.instanceId) : null;

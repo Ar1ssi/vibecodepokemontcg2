@@ -32,11 +32,11 @@ import {
 } from '../effects/special-energy.mjs';
 import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
-import { topPokemonCard } from '../pokemon-in-play.mjs';
+import { isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,
-  abilitySideContext, tiebreakActive, rootsIn,
+  abilitySideContext, tiebreakActive, 
 } from './shared.mjs';
 import { trainerEffectText } from './trainer.mjs';
 import { parseTrainerEffect } from '../rules/trainer-effects.mjs';
@@ -74,7 +74,7 @@ function queueToolKoEnergyChoice(draft, { spec, eff, victim, victimPlayerId, poo
   if (targetKind === 'holder' && (!eff.holder || eff.holder.instanceId === victim.instanceId)) return false;
   const energyChoice = pool.length > count && new Set(pool.map((c) => c.name)).size > 1;
   const player = draft.players[victimPlayerId];
-  const benchTargets = (player?.zones?.bench || []).filter((c) => !c.attachedTo && c.instanceId !== victim.instanceId);
+  const benchTargets = (player?.zones?.bench || []).filter((c) => isRoot(c) && c.instanceId !== victim.instanceId);
   const benchChoice = targetKind === 'bench' && benchTargets.length > 1;
   if (!energyChoice && !benchChoice) return false;
   draft.__koEnergyMoves = [
@@ -105,7 +105,7 @@ function applyToolOnKoEffects(
   if (!victimPlayer || !Array.isArray(effects) || effects.length === 0) return outcome;
 
   const firstBench = (player) =>
-    (player?.zones?.bench || []).find((c) => !c.attachedTo) || null;
+    (player?.zones?.bench || []).find(isRoot) || null;
   const moveCard = (owner, card, fromZone, toZone, toLabel, newHostId = null) => {
     const idx = fromZone.indexOf(card);
     if (idx < 0) return;
@@ -141,7 +141,7 @@ function applyToolOnKoEffects(
       const spec = eff.moveEnergyOnKo;
       const sourceRoot =
         spec.from === 'attacker'
-          ? attacker?.zones?.active?.find((c) => !c.attachedTo)
+          ? attacker?.zones?.active?.find(isRoot)
           : victim;
       const srcRef = sourceRoot ? findCard(draft, sourceRoot.instanceId) : null;
       const sourceZone = srcRef?.player?.zones?.[srcRef.zoneId] || [];
@@ -257,7 +257,7 @@ export function settleKnockOutWins(draft, { events }) {
     const prizes = player?.zones?.prizes || [];
     const owed = player?.flags?.prizesOwed || 0;
     const inPlay = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])].filter(
-      (c) => !c.attachedTo
+      (c) => isRoot(c)
     );
     return {
       // An entitlement must exist: a zero-prize board with nothing owed is not a win.
@@ -349,7 +349,7 @@ export function handleKnockout(
   }
 
   const attacker = draft.players[attackerPlayerId];
-  const attackerActive = attacker?.zones?.active?.find((c) => !c.attachedTo);
+  const attackerActive = attacker?.zones?.active?.find(isRoot);
   // On-KO Tool effects run before the discard sweep so Energy still attached to the
   // victim can be moved (Exp. Share, Energy Pouch, Rescue Scarf's return to hand).
   const koToolEffects = byAttack
@@ -413,7 +413,7 @@ export function handleKnockout(
   // The attacker as the card on top of its stack: a Pokémon ex is one because its top card says so.
   const attackerCard = inPlayView(
     draft,
-    (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo)
+    (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot)
   );
   prizeCount = Math.max(
     0,
@@ -671,7 +671,7 @@ export function handleKnockout(
   // that merely see an empty Active never trigger a promotion.
   if (wasActive && !isGameConcluded(draft) && victimPlayer) {
     const benchRoots = victimBench.filter(
-      (c) => !c.attachedTo && isPokemon(c)
+      (c) => isRoot(c) && isPokemon(c)
     );
     if (benchRoots.length > 0) victimPlayer.promotionPending = true;
   }
@@ -688,10 +688,8 @@ export function promoteBenchToActive(draft, { playerId, instanceId, events }) {
   const bench = player?.zones?.bench;
   const active = player?.zones?.active;
   if (!Array.isArray(bench) || !Array.isArray(active)) return false;
-  const isRoot = bench.some(
-    (c) => c.instanceId === instanceId && !c.attachedTo
-  );
-  if (!isRoot) return false;
+  const benchedAsRoot = bench.some((c) => c.instanceId === instanceId && isRoot(c));
+  if (!benchedAsRoot) return false;
 
   moveStackBetweenZones(bench, active, instanceId);
   const promoted = active.find((c) => c.instanceId === instanceId);
@@ -719,9 +717,9 @@ export function settlePromotionChoices(draft, { events }) {
     // `'discarded'`: the Active left play without a Knock Out (a Fossil discarded from play).
     const discarded = player.promotionPending === 'discarded';
 
-    const active = (player.zones?.active || []).filter((c) => !c.attachedTo);
+    const active = (player.zones?.active || []).filter(isRoot);
     const bench = (player.zones?.bench || []).filter(
-      (c) => !c.attachedTo && isPokemon(c)
+      (c) => isRoot(c) && isPokemon(c)
     );
     delete player.promotionPending;
 
@@ -898,14 +896,14 @@ function energyMatchesType(card, typeName) {
 
 export function koEnergyTargets(player, obligation) {
   const bench = (player.zones?.bench || []).filter(
-    (c) => !c.attachedTo && isPokemon(c)
+    (c) => isRoot(c) && isPokemon(c)
   );
   if (obligation.targetKind === 'holder') {
     const holder = [
       ...(player.zones?.active || []),
       ...bench,
     ].find(
-      (c) => !c.attachedTo && c.instanceId === obligation.holderInstanceId
+      (c) => isRoot(c) && c.instanceId === obligation.holderInstanceId
     );
     return holder ? [holder] : [];
   }
@@ -929,7 +927,7 @@ export const TOOL_ENERGY_BENCH_EFFECT = 'toolEnergyBench';
 
 /** The Benched Pokémon `ownerId` holds, which the Tool holder's owner may move an Energy to. */
 function toolEnergyBenchTargets(draft, ownerId) {
-  return (draft.players?.[ownerId]?.zones?.bench || []).filter((c) => !c.attachedTo && isPokemon(c));
+  return (draft.players?.[ownerId]?.zones?.bench || []).filter((c) => isRoot(c) && isPokemon(c));
 }
 
 /** The Energy `energyId` still on `ownerId`'s Active Pokémon, or null once it has left. */
@@ -1664,7 +1662,7 @@ export function settleBenchLimits(draft) {
   const ids = Object.keys(draft.players || {}).sort((a, b) => (b === first) - (a === first));
   for (const playerId of ids) {
     const player = draft.players[playerId];
-    const bench = (player?.zones?.bench || []).filter((c) => !c.attachedTo);
+    const bench = (player?.zones?.bench || []).filter(isRoot);
     const excess = bench.length - benchLimitOfSide(sideContextFor(draft, playerId));
     if (excess <= 0) continue;
     draft.pendingChoice = createPendingChoice({
@@ -1688,7 +1686,7 @@ export function resolveBenchLimitTrim(draft, { playerId, selection, count, event
   if (!player) return;
   const bench = player.zones.bench || [];
   for (const id of [...new Set(selection || [])].slice(0, count)) {
-    const root = bench.find((c) => c.instanceId === id && !c.attachedTo);
+    const root = bench.find((c) => c.instanceId === id && isRoot(c));
     if (!root) continue;
     const stack = [root, ...bench.filter((c) => c.attachedTo === id)];
     for (const card of stack) {
@@ -1752,7 +1750,7 @@ export function resolveKoToolCounter(draft, { playerId, targetPlayerId, selectio
   const entry = queue[0];
   if (!entry) return;
   const ref = findCard(draft, (selection || [])[0]);
-  if (ref && ref.playerId === targetPlayerId && (ref.zoneId === 'active' || ref.zoneId === 'bench') && !ref.card.attachedTo) {
+  if (ref && ref.playerId === targetPlayerId && (ref.zoneId === 'active' || ref.zoneId === 'bench') && isRoot(ref.card)) {
     const placed = Math.min(entry.perPick || 1, entry.remaining);
     ref.card.damage = (ref.card.damage || 0) + placed * 10;
     events.push({

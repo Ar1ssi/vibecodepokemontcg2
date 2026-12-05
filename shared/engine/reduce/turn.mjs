@@ -30,7 +30,7 @@ import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attac
 import { isEvolutionCard } from '../rules/tool-combat.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { stampCanEvolve } from '../rules/evolved-pokemon.mjs';
-import { topPokemonCard } from '../pokemon-in-play.mjs';
+import { isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import { cardEffectShielded, pokemonHasType } from '../effects/trainer-steps.mjs';
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,
@@ -58,7 +58,7 @@ import { settleKnockOutWins, handleKnockout } from './knockout.mjs';
  */
 export function applyAbilitySleepLocks(draft, { events }) {
   for (const playerId of Object.keys(draft.players || {})) {
-    const active = (draft.players[playerId]?.zones?.active || []).find((c) => !c.attachedTo);
+    const active = (draft.players[playerId]?.zones?.active || []).find(isRoot);
     if (!active || !hasCondition(active, 'Asleep')) continue;
     if (!abilitySleepLock(sideContextFor(draft, playerId))) continue;
     removeCondition(active, 'Asleep', { force: true });
@@ -82,7 +82,7 @@ export function applyAbilityStatusImmunity(draft, { events }) {
           const bounced = root.bouncedConditions;
           delete root.bouncedConditions;
           const oppId = Object.keys(draft.players).find((id) => id !== playerId);
-          const target = (draft.players[oppId]?.zones?.active || []).find((c) => !c.attachedTo);
+          const target = (draft.players[oppId]?.zones?.active || []).find(isRoot);
           for (const condition of target ? bounced : []) {
             if (addConditionInPlay(draft, target, condition)) {
               events.push({ type: 'specialConditionUpdated', instanceId: target.instanceId, condition, reason: 'magicBounce' });
@@ -213,7 +213,7 @@ function resolveDeferredKnockouts(draft, { events }) {
   }
   for (const pid of Object.keys(draft.players || {})) {
     if (applyDeferredActiveDamage(draft, pid, { events })) continue;
-    const active = draft.players[pid].zones?.active?.find((c) => !c.attachedTo);
+    const active = draft.players[pid].zones?.active?.find(isRoot);
     // Wobbuffet Shadow Tag: "Put 7 damage counters on the Defending Pokémon at the end of your
     // opponent's next turn."
     const counters = activeAttackMarkers(draft, pid, active).find(
@@ -256,7 +256,7 @@ function applyDeferredActiveDamage(draft, pid, { events }) {
   const later = pending.filter((entry) => entry.atTurn > turn);
   if (later.length > 0) player.deferredActiveDamage = later;
   else delete player.deferredActiveDamage;
-  const active = player.zones?.active?.find((c) => !c.attachedTo);
+  const active = player.zones?.active?.find(isRoot);
   if (!active || due.length === 0) return false;
   const doomed = due.find((entry) => entry.knockOut);
   if (doomed) {
@@ -288,7 +288,7 @@ function applyDeferredActiveDamage(draft, pid, { events }) {
 function applyEndOfTurnToolHeals(draft, { endingPlayerId, events }) {
   const player = draft.players?.[endingPlayerId];
   const zone = player?.zones?.active || [];
-  const active = zone.find((c) => !c.attachedTo);
+  const active = zone.find(isRoot);
   if (!active || !(active.damage > 0)) return;
   const shown = stadiumFor(draft, endingPlayerId);
   const stadium = shown?.card || shown || null;
@@ -314,7 +314,7 @@ function applyEndOfTurnAbilityHeals(draft, { endingPlayerId, ctx, events }) {
   if (!endingPlayerId) return;
   const entries = inPlayEntries(draft).filter((entry) => entry.playerId === endingPlayerId);
   for (const heal of parseEndOfTurnHealAbilities(entries, ctx)) {
-    const active = draft.players?.[endingPlayerId]?.zones?.active?.find((c) => !c.attachedTo);
+    const active = draft.players?.[endingPlayerId]?.zones?.active?.find(isRoot);
     if (!active || !(active.damage > 0) || !(heal.amount > 0)) continue;
     if (stadiumBlocksHealing(draft.stadium?.card || draft.stadium || null) || healBlockedByAbility(draft, active)) continue;
     const before = active.damage;
@@ -340,7 +340,7 @@ function applyDeferredActiveHeal(draft, { endingPlayerId, events }) {
   const later = pending.filter((entry) => entry.atTurn > turn);
   if (later.length > 0) player.deferredActiveHeal = later;
   else delete player.deferredActiveHeal;
-  const active = player.zones?.active?.find((c) => !c.attachedTo);
+  const active = player.zones?.active?.find(isRoot);
   if (!active || due.length === 0 || !(active.damage > 0)) return;
   if (stadiumBlocksHealing(draft.stadium?.card || draft.stadium || null) || healBlockedByAbility(draft, active)) return;
   const before = active.damage;
@@ -369,7 +369,7 @@ function discardSideEndOfTurnTools(player, { ownTurn, events }) {
   for (const zoneId of ['active', 'bench']) {
     const zone = player.zones?.[zoneId] || [];
     for (const card of [...zone]) {
-      if (!card.attachedTo) continue;
+      if (isRoot(card)) continue;
       const expires = ownTurn
         ? card.discardAtEndOfTurn || toolDiscardsAtEndOfTurn(card)
         : toolDiscardsAtEndOfOpponentTurn(card);
@@ -412,7 +412,7 @@ function settleAttachedTrainersAtTurnEnd(draft, { events }) {
   for (const player of Object.values(draft.players || {})) {
     for (const zoneId of ['active', 'bench']) {
       for (const card of [...(player.zones?.[zoneId] || [])]) {
-        if (card.attachedTo == null) continue;
+        if (isRoot(card)) continue;
         const outcome = attachedTrainerTurnEnd(card, turnNumber);
         if (outcome) detachLegacyTrainer(player, zoneId, card, outcome, events);
       }
@@ -430,7 +430,7 @@ function discardExpiredSelfTools(draft, { events }) {
     for (const zoneId of ['active', 'bench']) {
       const zone = player.zones?.[zoneId] || [];
       for (const card of [...zone]) {
-        const until = card.attachedTo != null ? card.asTool?.discardAtEndOfTurn : null;
+        const until = isAttached(card) ? card.asTool?.discardAtEndOfTurn : null;
         if (until == null || until > turnNumber) continue;
         zone.splice(zone.indexOf(card), 1);
         card.attachedTo = null;
@@ -446,7 +446,7 @@ function discardExpiredSelfTools(draft, { events }) {
 export function discardBenchedAttachedTrainers(draft, { events }) {
   for (const player of Object.values(draft.players || {})) {
     for (const card of [...(player.zones?.bench || [])]) {
-      if (card.attachedTo == null || legacyAttachedTrainer(card)?.discard !== 'whenBenched') continue;
+      if (isRoot(card) || legacyAttachedTrainer(card)?.discard !== 'whenBenched') continue;
       detachLegacyTrainer(player, 'bench', card, 'discard', events);
     }
   }
@@ -459,7 +459,7 @@ export function discardEvolutionHeldTools(draft, { events }) {
     if (stadiumBlocksToolEffects(shown?.card || shown)) continue;
     for (const zoneId of ['active', 'bench']) {
       const zone = player.zones?.[zoneId] || [];
-      for (const root of zone.filter((c) => !c.attachedTo)) {
+      for (const root of zone.filter(isRoot)) {
         if (!isEvolutionCard(topPokemonCard(zone, root) || root)) continue;
         for (const tool of zone.filter((c) => c.attachedTo === root.instanceId && toolDiscardsOnEvolution(c))) {
           zone.splice(zone.indexOf(tool), 1);
@@ -591,7 +591,7 @@ function applyCheckupAbilities(draft, { events, ctx, betweenEffects = [], checku
 function applyCheckupCounterMarkers(draft, { events }) {
   for (const pid of Object.keys(draft.players || {})) {
     if (isGameConcluded(draft)) return;
-    const active = draft.players[pid].zones?.active?.find((c) => !c.attachedTo);
+    const active = draft.players[pid].zones?.active?.find(isRoot);
     const marker = activeAttackMarkers(draft, pid, active).find((m) => m.kind === 'checkupCounters');
     if (!marker) continue;
     const view = inPlayView(draft, active);
@@ -650,7 +650,7 @@ function applyAttackedLastTurnBurns(draft, { rng, events, endingPlayerId, ctx })
   const entries = inPlayEntries(draft).filter((entry) => entry.playerId === endingPlayerId);
   for (const burn of parseAttackedLastTurnBurns(entries, ctx)) {
     const opponentId = Object.keys(draft.players || {}).find((id) => id !== burn.playerId);
-    const target = draft.players[opponentId]?.zones?.active?.find((c) => !c.attachedTo);
+    const target = draft.players[opponentId]?.zones?.active?.find(isRoot);
     const face = flipCoin(rng);
     events.push({
       type: 'coinFlipped',
@@ -701,7 +701,7 @@ export function resolveCheckup(
 
   for (const pid of Object.keys(draft.players || {})) {
     const player = draft.players[pid];
-    const active = player.zones?.active?.find((c) => !c.attachedTo);
+    const active = player.zones?.active?.find(isRoot);
     if (!active || !hasAnyCondition(active)) continue;
 
     // Every condition resolves, in rules order, and the Knockout check runs once after
@@ -830,7 +830,7 @@ function applyOpponentTurnStartBarriers(draft, { rng, events, ctx, endingPlayerI
   if (isGameConcluded(draft) || !endingPlayerId) return;
   const entries = inPlayEntries(draft).filter((entry) => entry.playerId === endingPlayerId);
   const zone = draft.players[endingPlayerId]?.zones?.active || [];
-  const root = zone.find((c) => !c.attachedTo);
+  const root = zone.find(isRoot);
   for (const { playerId, source } of parseOpponentTurnStartBarriers(entries, ctx)) {
     const face = (rng ? rng.next() : 0.5) < 0.5 ? 'heads' : 'tails';
     events.push({ type: 'coinFlipped', playerId, face, source, instanceId: root?.instanceId });

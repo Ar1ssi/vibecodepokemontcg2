@@ -36,7 +36,16 @@ import {
 } from '../rules/attack-markers.mjs';
 import { classifyStadiumEffect, stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
 import { rareCandyOptions, evolvableBasics, stage2EvolvesFromBasic, ownedCards } from '../rules/evolved-pokemon.mjs';
-import { evolvedView, shownName, topPokemonCard as topOfStack } from '../pokemon-in-play.mjs';
+import {
+  activeOf,
+  benchRootsOf,
+  evolvedView,
+  isAttached,
+  isRoot,
+  rootsOf,
+  shownName,
+  topCardOf,
+} from '../pokemon-in-play.mjs';
 import {
   hasSpecialEnergyAbilityShield,
   hasSpecialEnergyEffectShield,
@@ -126,20 +135,6 @@ export function stageOf(card) {
   return normalizeStage(card?.stage) || 'Basic';
 }
 
-export function rootsOf(player) {
-  return [...(player?.zones?.active || []), ...(player?.zones?.bench || [])].filter(
-    (c) => !c.attachedTo
-  );
-}
-
-export function activeOf(player) {
-  return (player?.zones?.active || []).find((c) => !c.attachedTo) || null;
-}
-
-export function benchRootsOf(player) {
-  return (player?.zones?.bench || []).filter((c) => !c.attachedTo);
-}
-
 /** How many Pokémon `side` may bench now (Sky Field, Eternal Zone, Roadblock…: benchLimitFor). */
 function benchLimitIn(ctx, side) {
   return benchLimitFor(ctx.draft, side?.playerId);
@@ -149,10 +144,6 @@ export function attachedCards(player, rootId) {
   return [...(player?.zones?.active || []), ...(player?.zones?.bench || [])].filter(
     (c) => c.attachedTo === rootId
   );
-}
-
-export function topPokemonCard(player, root) {
-  return topOfStack([...(player?.zones?.active || []), ...(player?.zones?.bench || [])], root);
 }
 
 /** The zone array holding an in-play root (active or bench), or null. */
@@ -301,13 +292,13 @@ export function discardCard(draft, card, events) {
   if (!owner) return;
   // Special-energy on-discard triggers: Recycle Energy returns to hand, while
   // Boomerang/Burning Energy stay attached when discarded by their own attack.
-  if (isEnergy(card) && card.attachedTo != null) {
+  if (isEnergy(card) && isAttached(card)) {
     const host = findCard(draft, card.attachedTo)?.card;
     const hostRef = host ? findCard(draft, host.instanceId) : null;
     const resolution = resolveSpecialEnergyDiscard(draft, {
       energy: card,
       host,
-      hostTop: host ? topPokemonCard(hostRef?.player, host) : null,
+      hostTop: host ? topCardOf(hostRef?.player, host) : null,
       hostPlayerId: hostRef?.playerId,
       hostZoneId: hostRef?.zoneId,
       events,
@@ -418,7 +409,7 @@ export function rootMatchesTarget(player, root, target = '') {
   if (t.includes('active') && !t.includes('benched') && zoneIdOf(player, root) !== 'active') {
     return false;
   }
-  const top = topPokemonCard(player, root);
+  const top = topCardOf(player, root);
   // "your Solgaleo or Lunala": printed names, not a category.
   const names = t.match(/^your ([a-z0-9 .'’-]+? or [a-z0-9 .'’-]+?)$/)?.[1];
   if (names && !/pok[eé]mon/.test(names)) {
@@ -496,7 +487,7 @@ function handAttachTargets(ctx) {
   const bareName = phrase.match(/^(?:1|one) of your ([^{}]+)$/)?.[1];
   return rootsOf(player).filter((root) => {
     if (!rootMatchesTarget(player, root, phrase)) return false;
-    const top = topPokemonCard(player, root);
+    const top = topCardOf(player, root);
     const name = String(top?.name || '').toLowerCase();
     if (/doesn't have a rule box/.test(phrase) && RULE_BOX_NAME.test(name)) return false;
     if (attackName && !(top?.attacks || []).some((a) => String(a?.name || '').toLowerCase() === attackName)) {
@@ -723,7 +714,7 @@ function variableDraw(ctx) {
   const { player, opponent, step } = ctx;
   let count = 0;
   if (step.source === 'ancientInPlay') {
-    count = rootsOf(player).filter((root) => isAncientCard(topPokemonCard(player, root))).length;
+    count = rootsOf(player).filter((root) => isAncientCard(topCardOf(player, root))).length;
   } else if (step.source === 'opponentBench') {
     count = benchRootsOf(opponent).length;
   } else if (step.source === 'opponentHandPokemon') {
@@ -743,14 +734,14 @@ function variableDraw(ctx) {
     });
     count = hand.filter(isTrainerCard).length;
   } else if (step.source === 'opponentBenchBasic') {
-    count = benchRootsOf(opponent).filter((root) => stageOf(topPokemonCard(opponent, root)) === 'Basic').length;
+    count = benchRootsOf(opponent).filter((root) => stageOf(topCardOf(opponent, root)) === 'Basic').length;
   } else if (step.source === 'opponentPokemonInPlay') {
     count = rootsOf(opponent).length;
   } else if (step.source === 'allBench') {
     count = benchRootsOf(player).length + benchRootsOf(opponent).length;
   } else if (step.source === 'opponentMegaExInPlay') {
     count = rootsOf(opponent).filter((root) =>
-      /^mega .* ex$/i.test(topPokemonCard(opponent, root).name || '')
+      /^mega .* ex$/i.test(topCardOf(opponent, root).name || '')
     ).length;
   }
   drawCards(player, count, ctx.events);
@@ -1274,7 +1265,7 @@ function moveEnergy(ctx) {
     if (energies.length === 0) return skip(ctx, 'target_not_found');
     if (new Set(energies.map((c) => c.name)).size === 1) return askTarget(energies[0]);
     return ctx.ask({
-      prompt: `${sourceName(ctx, 'Energy Switch')}: Choose a Basic Energy on ${(topPokemonCard(player, source) || source).name} to move`,
+      prompt: `${sourceName(ctx, 'Energy Switch')}: Choose a Basic Energy on ${(topCardOf(player, source) || source).name} to move`,
       options: energies,
       min: 1,
       max: 1,
@@ -1299,7 +1290,7 @@ function moveEnergyToActive(ctx) {
   if (!active) return skip(ctx, 'no_active');
   if (effectShieldBlocks(ctx, player, active)) return skip(ctx, 'effect_shield');
   if (step.activeName) {
-    const name = String(topPokemonCard(player, active)?.name || '').toLowerCase();
+    const name = String(topCardOf(player, active)?.name || '').toLowerCase();
     if (!name.includes(String(step.activeName).toLowerCase())) {
       return skip(ctx, 'active_name_mismatch');
     }
@@ -1330,7 +1321,7 @@ function devolve(ctx) {
   if (ctx.selection) {
     const root = evolved.find((c) => c.instanceId === ctx.selection[0]);
     if (!root) return skip(ctx, 'target_not_found');
-    const top = topPokemonCard(player, root);
+    const top = topCardOf(player, root);
     removeFromZones(player, top);
     top.attachedTo = null;
     player.zones.hand.push(top);
@@ -1354,7 +1345,7 @@ function energyRemovable(ctx, owner, card) {
   if (owner !== ctx.opponent || !isEnergy(card)) return true;
   // Blissey Happiness Protector guards its Active's Energy from Abilities too.
   const activeId = owner.zones?.active?.[0]?.instanceId;
-  if (card.attachedTo != null && card.attachedTo === activeId && abilityGuardsActiveEnergy(sideContextFor(ctx.draft, owner.playerId))) return false;
+  if (isAttached(card) && card.attachedTo === activeId && abilityGuardsActiveEnergy(sideContextFor(ctx.draft, owner.playerId))) return false;
   if (ctx.effectType === 'ability') return true;
   const zone = [...(owner.zones?.active || []), ...(owner.zones?.bench || [])];
   return !energyRemovalGuarded(zone, card);
@@ -1440,7 +1431,7 @@ function discardToolAndSpecialEnergy(ctx) {
     const specials = attachedCards(opponent, root.instanceId).filter(removableSpecial);
     if (new Set(specials.map((c) => c.name)).size <= 1) return discardBoth(root, specials[0]);
     return ctx.ask({
-      prompt: `${sourceName(ctx, 'Trainer')}: Choose a Special Energy attached to ${topPokemonCard(opponent, root)?.name || 'that Pokémon'} to discard`,
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose a Special Energy attached to ${topCardOf(opponent, root)?.name || 'that Pokémon'} to discard`,
       options: specials,
       min: 1,
       max: 1,
@@ -1518,7 +1509,7 @@ function discardSpecialEnergyFromOnePokemon(ctx, matchesEnergy) {
       return null;
     }
     return ctx.ask({
-      prompt: `${sourceName(ctx, 'Trainer')}: Choose a Special Energy attached to ${topPokemonCard(opponent, host)?.name || 'that Pokémon'} to discard`,
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose a Special Energy attached to ${topCardOf(opponent, host)?.name || 'that Pokémon'} to discard`,
       options: energies,
       min: 1,
       max: 1,
@@ -1564,7 +1555,7 @@ function discardEnergyFromEach(ctx, matchesEnergy) {
     const energies = energyOn(pending[index]);
     if (new Set(energies.map((c) => c.name)).size > 1) {
       return ctx.ask({
-        prompt: `${sourceName(ctx, 'Trainer')}: Choose an Energy to discard from ${topPokemonCard(opponent, findCard(ctx.draft, pending[index])?.card)?.name || 'that Pokémon'}`,
+        prompt: `${sourceName(ctx, 'Trainer')}: Choose an Energy to discard from ${topCardOf(opponent, findCard(ctx.draft, pending[index])?.card)?.name || 'that Pokémon'}`,
         options: energies,
         min: 1,
         max: 1,
@@ -1593,7 +1584,7 @@ function discardEnergiesFromOneHost(ctx, matchesEnergy) {
     if (!host) return skip(ctx, 'target_not_found');
     const energies = energyOn(host);
     return ctx.ask({
-      prompt: `${sourceName(ctx, 'Trainer')}: Choose up to ${step.count} Energy attached to ${topPokemonCard(opponent, host)?.name || 'that Pokémon'} to discard`,
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose up to ${step.count} Energy attached to ${topCardOf(opponent, host)?.name || 'that Pokémon'} to discard`,
       options: energies,
       min: 1,
       max: Math.min(step.count, energies.length),
@@ -1718,7 +1709,7 @@ function discardEnergyFromHealed(ctx) {
   if (energies.length <= count) return discardAll(energies);
   const host = rootsOf(player).find((root) => root.instanceId === hostId);
   return ctx.ask({
-    prompt: `${sourceName(ctx, 'Trainer')}: Choose ${count} Energy to discard from ${topPokemonCard(player, host)?.name || 'that Pokémon'}`,
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose ${count} Energy to discard from ${topCardOf(player, host)?.name || 'that Pokémon'}`,
     options: energies,
     min: count,
     max: count,
@@ -1747,7 +1738,7 @@ function moveEnergyToNewActive(ctx) {
   }
   if (energies.length === 0) return null;
   return ctx.ask({
-    prompt: `${sourceName(ctx, 'Trainer')}: Move any amount of Energy to ${topPokemonCard(player, newActive)?.name || 'the new Active Pokémon'}`,
+    prompt: `${sourceName(ctx, 'Trainer')}: Move any amount of Energy to ${topCardOf(player, newActive)?.name || 'the new Active Pokémon'}`,
     options: energies,
     min: 0,
     max: energies.length,
@@ -1787,7 +1778,7 @@ function damageCounters(ctx) {
   };
   const targets = (/active/i.test(step.target || '') ? [activeOf(side)].filter(Boolean) : rootsOf(side)).filter(
     (root) =>
-      (!step.gxExOnly || isGxOrEx(topPokemonCard(side, root) || root)) &&
+      (!step.gxExOnly || isGxOrEx(topCardOf(side, root) || root)) &&
       !shieldBlocks(root) &&
       !effectShieldBlocks(ctx, side, root)
   );
@@ -2052,7 +2043,7 @@ const colorless = (card) => (card.types || []).some((type) => String(type).toLow
 
 // The printed limits of a returnPokemonToHand step (trainer-effects.mjs returnPokemonLimits).
 function returnLimitsAllow(player, root, step) {
-  const top = topPokemonCard(player, root) || root;
+  const top = topCardOf(player, root) || root;
   if (step.damagedOnly && !(root.damage > 0)) return false;
   if (step.basicOnly && stageOf(top) !== 'Basic') return false;
   if (step.pokemonType && !(step.pokemonType === 'c' ? colorless(top) : pokemonHasType(top, step.pokemonType))) return false;
@@ -2082,7 +2073,7 @@ function swapWithDiscard(ctx) {
   const { player, step } = ctx;
   const discardOptions = player.zones.discard.filter((c) => swapFilterMatches(c, step.filter));
   const inPlay = rootsOf(player).filter(
-    (root) => topPokemonCard(player, root) === root && swapFilterMatches(root, step.filter)
+    (root) => topCardOf(player, root) === root && swapFilterMatches(root, step.filter)
   );
 
   if (ctx.memo?.phase === 'inPlay') {
@@ -2170,7 +2161,7 @@ function attachMultipleFromDiscard(ctx) {
 
   const askEnergy = (target) =>
     ctx.ask({
-      prompt: `${sourceName(ctx, 'Trainer')}: Attach up to ${step.count || 2} ${step.energy || 'Basic Energy'} to ${(topPokemonCard(player, target) || target).name}`,
+      prompt: `${sourceName(ctx, 'Trainer')}: Attach up to ${step.count || 2} ${step.energy || 'Basic Energy'} to ${(topCardOf(player, target) || target).name}`,
       options: energies,
       min: 0,
       max: Math.min(step.count || 2, energies.length),
@@ -2336,7 +2327,7 @@ function evolvesFromTop(player, card) {
   const from = String(card.evolvesFrom || '').toLowerCase();
   if (!from) return [];
   return rootsOf(player).filter((root) => {
-    const top = topPokemonCard(player, root);
+    const top = topCardOf(player, root);
     return String(top.name || '').toLowerCase() === from && formsAllowEvolution(card, top);
   });
 }
@@ -2563,7 +2554,7 @@ export function legacyAttachTargets(player, card) {
   if (!spec) return [];
   const active = activeOf(player);
   return rootsOf(player).filter((root) =>
-    attachTargetAllowed(spec, { top: topPokemonCard(player, root), isActive: root === active })
+    attachTargetAllowed(spec, { top: topCardOf(player, root), isActive: root === active })
   );
 }
 
@@ -3239,7 +3230,7 @@ function opponentActiveEnergyToDeck(ctx) {
 function discardOwnBenchPokemon(ctx) {
   const { player, step } = ctx;
   const matchesFilter = (root) => {
-    if (step.filter === 'V') return / v$/i.test(String(topPokemonCard(player, root)?.name || ''));
+    if (step.filter === 'V') return / v$/i.test(String(topCardOf(player, root)?.name || ''));
     if (step.filter === 'no damage counters') return (root.damage || 0) === 0;
     return true;
   };
@@ -3679,7 +3670,7 @@ function attachAttackTool(ctx) {
   );
   const targets = rootsOf(player).filter((root) => {
     if (!rootMatchesTarget(player, root, step.target)) return false;
-    const top = topPokemonCard(player, root);
+    const top = topCardOf(player, root);
     return tmAttachAllowed(restriction, {
       top,
       evolved: top !== root,
@@ -3718,7 +3709,7 @@ function moveEnergyMatches(step, card) {
 
 function rootHasTag(player, root, tag) {
   if (!tag) return true;
-  const top = topPokemonCard(player, root);
+  const top = topCardOf(player, root);
   const words = `${top?.name || ''} ${textOf(top, 'subtypes')}`.toLowerCase();
   return words.includes(String(tag).replace(/'s$/, '').toLowerCase());
 }
@@ -4025,20 +4016,20 @@ function opponentHasStage2(ctx) {
   if (!ctx.opponent) return false;
   // An evolved Stage 2 is stored under its Basic: read the top card.
   return rootsOf(ctx.opponent).some(
-    (root) => normalizeStage((topPokemonCard(ctx.opponent, root) || root).stage) === 'Stage 2'
+    (root) => normalizeStage((topCardOf(ctx.opponent, root) || root).stage) === 'Stage 2'
   );
 }
 
 // False for a switch step with nothing on the Bench it may switch in (Serena's gust takes only a
 // Benched Pokémon V). Every other step counts as able to resolve.
 function switchHasTarget(ctx, step) {
-  const benched = (who) => (who?.zones.bench || []).filter((c) => !c.attachedTo);
+  const benched = (who) => (who?.zones.bench || []).filter(isRoot);
   if (step.type === 'switchOwn') return benched(ctx.player).length > 0;
   if (step.type !== 'switchOpponent') return true;
   return benched(ctx.opponent).some(
     (c) =>
-      (step.filter !== 'V' || isVCard(topPokemonCard(ctx.opponent, c) || c)) &&
-      (step.filter !== 'MegaEx' || /^mega .* ex$/i.test(String(topPokemonCard(ctx.opponent, c)?.name || '').trim()))
+      (step.filter !== 'V' || isVCard(topCardOf(ctx.opponent, c) || c)) &&
+      (step.filter !== 'MegaEx' || /^mega .* ex$/i.test(String(topCardOf(ctx.opponent, c)?.name || '').trim()))
   );
 }
 
@@ -4104,7 +4095,7 @@ function returnToHandTargets(ctx) {
   if (step.target === 'active') return [activeOf(player)].filter(Boolean);
   if (step.target !== 'evolved') return [sourceRoot(ctx)].filter(Boolean);
   return rootsOf(player).filter((root) => {
-    const top = topPokemonCard(player, root);
+    const top = topCardOf(player, root);
     return top !== root && String(top.name || '').toLowerCase() !== step.exceptName;
   });
 }
@@ -4564,7 +4555,7 @@ function swapInPlace(player, outgoing, incoming, events) {
   const zone = player.zones[zoneIdOf(player, outgoing)];
   removeFromZones(player, incoming);
   zone.splice(zone.indexOf(outgoing), 1, incoming);
-  if (outgoing.attachedTo != null) {
+  if (isAttached(outgoing)) {
     incoming.attachedTo = outgoing.attachedTo;
   } else {
     incoming.attachedTo = null;
@@ -4583,7 +4574,7 @@ function swapInPlace(player, outgoing, incoming, events) {
   // "Any other effects remain on the new Pokémon": attack effects that end when the Pokémon
   // evolves follow the new top card, and an Ability already used this turn stays used, so the
   // new Aegislash cannot Stance Change straight back.
-  const root = incoming.attachedTo != null ? zone.find((c) => c.instanceId === incoming.attachedTo) : incoming;
+  const root = isAttached(incoming) ? zone.find((c) => c.instanceId === incoming.attachedTo) : incoming;
   if (Array.isArray(root?.attackMarkers)) {
     root.attackMarkers = root.attackMarkers.map((m) =>
       m.topId === outgoing.instanceId ? { ...m, topId: incoming.instanceId } : m
@@ -4669,7 +4660,7 @@ export function selfAttachTargets(ctx, self) {
     if ((step.targetOther || step.knockOutSelf) && root.instanceId === self?.instanceId) return false;
     if (!rootMatchesTarget(player, root, filter)) return false;
     if (names.length === 0) return true;
-    const name = String(topPokemonCard(player, root)?.name || '').toLowerCase();
+    const name = String(topCardOf(player, root)?.name || '').toLowerCase();
     return names.some((n) => name === n.trim());
   });
 }
@@ -4728,7 +4719,7 @@ function selfAttachEnergyAbility(ctx) {
 /** Whether `root` has room for one more Pokémon Tool (θ Double raises the cap). */
 function hasToolRoom(player, root) {
   const zone = zoneOfRoot(player, root) || [];
-  return attachedTools(root, zone).length < toolCapacity(topPokemonCard(player, root), zone);
+  return attachedTools(root, zone).length < toolCapacity(topCardOf(player, root), zone);
 }
 
 /**
@@ -5299,7 +5290,7 @@ function opponentDiscardToLostZonePerPokemon(ctx) {
   if (!opponent) return skip(ctx, 'no_opponent');
   const symbol = String(step.energyType || '').match(/\{([a-z])\}/i)?.[1]?.toLowerCase();
   const count = rootsOf(player).filter(
-    (root) => !symbol || pokemonHasType(topPokemonCard(player, root), symbol)
+    (root) => !symbol || pokemonHasType(topCardOf(player, root), symbol)
   ).length;
   if (count === 0) return skip(ctx, 'no_qualifying_pokemon');
   let done = ctx.memo?.done ?? 0;
@@ -6133,7 +6124,7 @@ function isTrainerCard(card) {
 }
 
 const topNameIncludes = (player, root, tag) =>
-  String(topPokemonCard(player, root)?.name || '').toLowerCase().includes(String(tag || '').toLowerCase());
+  String(topCardOf(player, root)?.name || '').toLowerCase().includes(String(tag || '').toLowerCase());
 
 const flipFace = (ctx) => ((ctx.activeRng ? ctx.activeRng.next() : 0.5) < 0.5 ? 'heads' : 'tails');
 

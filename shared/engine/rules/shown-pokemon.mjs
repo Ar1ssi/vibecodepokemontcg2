@@ -6,7 +6,7 @@
 
 import { findCard } from '../state.mjs';
 import { isPokemon } from '../cards.mjs';
-import { evolvedFromCard, topPokemonCard } from '../pokemon-in-play.mjs';
+import { evolvedFromCard, isAttached, topPokemonCard } from '../pokemon-in-play.mjs';
 
 const IN_PLAY_ZONES = new Set(['active', 'bench']);
 
@@ -16,7 +16,7 @@ const hidden = (card) => Boolean(card?.faceDown && !card.revealed);
 function inPlayStack(state, instanceId) {
   if (instanceId == null) return null;
   const ref = findCard(state, instanceId);
-  if (!ref || !IN_PLAY_ZONES.has(ref.zoneId) || ref.card?.attachedTo != null) return null;
+  if (!ref || !IN_PLAY_ZONES.has(ref.zoneId) || isAttached(ref.card)) return null;
   return { root: ref.card, zone: ref.player?.zones?.[ref.zoneId] || [] };
 }
 

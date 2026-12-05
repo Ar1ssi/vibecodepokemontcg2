@@ -162,6 +162,12 @@ restores the inline filters (pure rename, no behaviour).
   applied twice (parseRetreatCostModifier and abilityRetreatCost); an evolve-permission Ability on
   an Evolution did not lift the "already evolved this turn" gate (Luxio Fighting Roar); Holon Lake's
   δ filter did not read the "δ on its card" wording; `attachedEnergy` counted a Tool named "…Energy…".
+- Slice 3: `isRoot` / `isAttached` are defined in cards.mjs (beside `isAttachedAsEnergy`) and
+  re-exported by the accessor, so state.mjs and view.mjs use them without importing upward. 176
+  inline tests replaced by codemod; the zone idioms (`zone.find(isRoot)`) were left as they are
+  rather than rewritten to `activeOf(player)`, which returns null where `find` returns undefined.
+- Slice 3: ability-combat's list filter `rootsOf(cards)` also drops legacy `.attached` cards, so it
+  stays local, renamed `standingIn`. The ESLint rule exempts cards.mjs and test files only.
 
 ---
 Self-approval checklist (only when the user is unreachable):

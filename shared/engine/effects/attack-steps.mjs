@@ -55,14 +55,21 @@ import { energyRemovalGuarded } from '../rules/legacy-attached-trainer.mjs';
 import { hybridsPaidByType } from '../rules/hybrid-cost.mjs';
 import { abilityPreventsAttackEffects, abilityGuardsActiveEnergy, healBlockedByAbility, sideContextFor, benchLimitOfSide, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
 import { rareCandyOptions, ownedCards } from '../rules/evolved-pokemon.mjs';
-import { evolvedView, shownName } from '../pokemon-in-play.mjs';
+import {
+  activeOf,
+  benchRootsOf,
+  evolvedView,
+  isAttached,
+  isRoot,
+  rootsOf,
+  shownName,
+  topCardOf,
+} from '../pokemon-in-play.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
 import {
   BENCH_LIMIT,
-  activeOf,
   attachTo,
   attachedCards,
-  benchRootsOf,
   damageCounterMoveLocked,
   discardCard,
   drawCards,
@@ -73,12 +80,10 @@ import {
   pickById,
   pokemonHasType,
   removeFromZones,
-  rootsOf,
   skip,
   sourceName,
   specialEnergyShielded,
   stageOf,
-  topPokemonCard,
 } from './trainer-steps.mjs';
 
 // Pseudo-option ids for a "You may …" confirmation (negative: never a card instanceId).
@@ -114,7 +119,7 @@ function abilityShieldsEffects(ctx, owner, root, attacker) {
 
 /** The attacking Pokémon as marker filters read it: its top card, with the stamped Energy count. */
 function attackingView(ctx, root) {
-  return { ...topPokemonCard(ctx.player, root), attackEnergyCount: root.attackEnergyCount };
+  return { ...topCardOf(ctx.player, root), attackEnergyCount: root.attackEnergyCount };
 }
 
 /** The attacking Pokémon while it is still in play, with its owner and zone. */
@@ -126,7 +131,7 @@ function attackerRef(ctx) {
   if (id == null) return null;
   let ref = findCard(ctx.draft, id);
   // An Ability's source can be the evolution card on top; the Pokémon in play is its root.
-  if (ref?.card.attachedTo != null && isPokemon(ref.card)) ref = findCard(ctx.draft, ref.card.attachedTo);
+  if (isAttached(ref?.card) && isPokemon(ref.card)) ref = findCard(ctx.draft, ref.card.attachedTo);
   if (!ref || (ref.zoneId !== 'active' && ref.zoneId !== 'bench') || ref.card.attachedTo) return null;
   return ref;
 }
@@ -237,7 +242,7 @@ function extraEnergySatisfied(ctx, requirement) {
 function extraEnergyRequirementSatisfied(ctx, requirement) {
   const ref = attackerRef(ctx);
   if (!ref) return false;
-  const top = topPokemonCard(ctx.player, ref.card) || ref.card;
+  const top = topCardOf(ctx.player, ref.card) || ref.card;
   const attack = (top.attacks || []).find((a) => a?.name === ctx.step.attackName);
   const cost = Array.isArray(attack?.cost) ? attack.cost : [];
   const attached = attachedCards(ctx.player, ref.card.instanceId).filter(isEnergy);
@@ -366,7 +371,7 @@ function optional(handler, question) {
 
 // "1 of your Benched {L} Pokémon" / "1 of your Benched Murkrow" (design 036 D).
 function benchQualifierMatches(player, root, step) {
-  const top = topPokemonCard(player, root) || root;
+  const top = topCardOf(player, root) || root;
   if (step.benchType && !pokemonHasType(top, step.benchType)) return false;
   if (step.benchName && String(top.name || '').toLowerCase() !== step.benchName) return false;
   return true;
@@ -435,7 +440,7 @@ function removableEnergy(ctx, owner, cards) {
   const zone = [...(owner?.zones?.active || []), ...(owner?.zones?.bench || [])];
   const activeGuarded = abilityGuardsActiveEnergy(sideContextFor(ctx.draft, owner.playerId));
   const activeId = activeOf(owner)?.instanceId;
-  return cards.filter((c) => !energyRemovalGuarded(zone, c) && !(activeGuarded && c.attachedTo != null && c.attachedTo === activeId));
+  return cards.filter((c) => !energyRemovalGuarded(zone, c) && !(activeGuarded && isAttached(c) && c.attachedTo === activeId));
 }
 
 // ── move Energy ─────────────────────────────────────────────────────────────
@@ -1404,7 +1409,7 @@ function atkMillAttachMatching(ctx) {
 // A printed group or mark on the Pokémon: 'rapid strike' (subtypes), 'team plasma' (the name),
 // 'δ' (Delta Species) — the same places attack-damage-context.mjs ruleBoxKinds reads.
 function rootHasTag(player, root, tag) {
-  const top = topPokemonCard(player, root) || root;
+  const top = topCardOf(player, root) || root;
   const label = `${top.name || ''} ${[top.subtypes || []].flat().join(' ')}`.toLowerCase();
   return tag === 'δ' ? /δ|delta species/.test(label) : label.includes(tag);
 }
@@ -1422,11 +1427,11 @@ function attachTargets(ctx) {
       (c) =>
         c !== attacker &&
         tagged(c) &&
-        (!step.targetEx || /-EX$/.test(String(topPokemonCard(player, c)?.name || '')))
+        (!step.targetEx || /-EX$/.test(String(topCardOf(player, c)?.name || '')))
     );
   }
   return rootsOf(player).filter(
-    (c) => tagged(c) && (!step.pokemonType || pokemonHasType(topPokemonCard(player, c) || c, step.pokemonType))
+    (c) => tagged(c) && (!step.pokemonType || pokemonHasType(topCardOf(player, c) || c, step.pokemonType))
   );
 }
 
@@ -2323,7 +2328,7 @@ function atkMoveOwnPokemonToLostZoneDraw(ctx) {
   if (!chosen) return skip(ctx, 'declined');
   const cards = [chosen, ...attachedCards(player, chosen.instanceId)];
   moveToLostZone(ctx, player, cards);
-  if (!(player.zones.active || []).some((c) => !c.attachedTo)) player.promotionPending = true;
+  if (!(player.zones.active || []).some(isRoot)) player.promotionPending = true;
   drawCards(player, cards.length, ctx.events);
   return null;
 }
@@ -2537,7 +2542,7 @@ function atkBenchDiscardDamageEach(ctx) {
   if (ctx.memo?.picksLeft != null) return damageOnePick(ctx, ctx.memo);
   // A Benched Drakloak's root card is still named Dreepy: match the Pokémon on top of the stack.
   const candidates = benchRootsOf(player).filter(
-    (c) => String(topPokemonCard(player, c)?.name || c.name || '').toLowerCase() === step.name
+    (c) => String(topCardOf(player, c)?.name || c.name || '').toLowerCase() === step.name
   );
   if (ctx.selection) return discardChosenBench(ctx, candidates);
   const cap = Math.min(candidates.length, rootsOf(opponent).length);
@@ -2596,7 +2601,7 @@ function atkOpponentAttacksOwn(ctx) {
   const { opponent } = ctx;
   if (!opponent) return skip(ctx, 'no_opponent');
   const memo = ctx.memo || {};
-  const viewOf = (root) => topPokemonCard(opponent, root) || root;
+  const viewOf = (root) => topCardOf(opponent, root) || root;
   const printedDamage = (attack) => parseInt(String(attack?.damage ?? ''), 10) || 0;
   // Its printed attacks and those its attached Tools grant it (Technical Machines, Core Memory).
   const toolAttacks = (root) =>
@@ -2939,7 +2944,7 @@ function atkMoveCounterBetween(ctx) {
   const sources = roots.filter(
     (c) =>
       (c.damage || 0) > 0 &&
-      (!fromName || String(topPokemonCard(player, c)?.name || '').toLowerCase().startsWith(fromName))
+      (!fromName || String(topCardOf(player, c)?.name || '').toLowerCase().startsWith(fromName))
   );
   if (ctx.memo?.fromId != null) {
     const from = sources.find((c) => c.instanceId === ctx.memo.fromId);
@@ -3033,7 +3038,7 @@ const RULE_BOX_MATCHES = {
 
 /** Remaining HP of an in-play Pokémon, counting Tools, Special Energy and Stadium bonuses. */
 function maxHp(ctx, owner, root) {
-  const base = Number(topPokemonCard(owner, root)?.hp) || 0;
+  const base = Number(topCardOf(owner, root)?.hp) || 0;
   if (!base) return 0;
   const ref = findCard(ctx.draft, root.instanceId);
   const zoneCards = ref?.player?.zones?.[ref.zoneId] || [];
@@ -3056,7 +3061,7 @@ function knockOutConditionMet(ctx, owner, card, step) {
     case undefined:
       return true;
     case 'basic':
-      return RULE_BOX_MATCHES.basic(topPokemonCard(owner, card));
+      return RULE_BOX_MATCHES.basic(topCardOf(owner, card));
     case 'specialCondition':
       return hasAnyCondition(card);
     case 'specialEnergy':
@@ -3068,7 +3073,7 @@ function knockOutConditionMet(ctx, owner, card, step) {
     case 'exactCounters':
       return (card.damage || 0) === step.counters * 10;
     case 'ultraBeast':
-      return isUltraBeastCard(topPokemonCard(owner, card));
+      return isUltraBeastCard(topCardOf(owner, card));
     default:
       return hasCondition(card, step.condition);
   }
@@ -3127,9 +3132,9 @@ function atkKnockOutChoose(ctx) {
     for (const root of roots) {
       if (step.leastHp && self && root.instanceId === self.instanceId) continue;
       if (owner === opponent && attackEffectShielded(ctx, owner, root)) continue;
-      if (step.ruleBox && !RULE_BOX_MATCHES[step.ruleBox]?.(topPokemonCard(owner, root))) continue;
-      if (step.notGx && RULE_BOX_MATCHES.gx(topPokemonCard(owner, root))) continue;
-      if (step.basicOnly && !RULE_BOX_MATCHES.basic(topPokemonCard(owner, root))) continue;
+      if (step.ruleBox && !RULE_BOX_MATCHES[step.ruleBox]?.(topCardOf(owner, root))) continue;
+      if (step.notGx && RULE_BOX_MATCHES.gx(topCardOf(owner, root))) continue;
+      if (step.basicOnly && !RULE_BOX_MATCHES.basic(topCardOf(owner, root))) continue;
       if (step.exactCounters != null && (root.damage || 0) !== step.exactCounters * 10) continue;
       if (step.maxRemainingHp != null) {
         const left = remainingHp(ctx, owner, root);
@@ -3507,7 +3512,7 @@ function atkDiscardPrize(ctx) {
 
 /** Moves the top evolution card of `root` to its owner's hand or deck. False when not evolved. */
 function devolveRoot(ctx, owner, root, to) {
-  const top = topPokemonCard(owner, root);
+  const top = topCardOf(owner, root);
   if (!top || top === root) return false;
   removeFromZones(owner, top);
   top.attachedTo = null;
@@ -3538,7 +3543,7 @@ function devolveChosen(ctx, sides = [ctx.player, ctx.opponent]) {
   const candidates = sides.filter(Boolean).flatMap((owner) =>
     rootsOf(owner)
       .filter((root) => {
-        const top = topPokemonCard(owner, root);
+        const top = topCardOf(owner, root);
         return top !== root && !(ctx.step.excludeLvX && isLvX(top));
       })
       .map((root) => ({ owner, root }))
@@ -3582,9 +3587,9 @@ function atkDevolveOwnBench(ctx) {
   }
   const picked = new Set(ctx.selection);
   for (const { root } of stacks) {
-    for (let top = topPokemonCard(player, root); top && top !== root && picked.has(top.instanceId); ) {
+    for (let top = topCardOf(player, root); top && top !== root && picked.has(top.instanceId); ) {
       devolveRoot(ctx, player, root, 'hand');
-      top = topPokemonCard(player, root);
+      top = topCardOf(player, root);
     }
   }
   return null;
@@ -4042,7 +4047,7 @@ function atkDrawPerInPlay(ctx) {
   const { player, step } = ctx;
   const zones = [...(player.zones.active || []), ...(player.zones.bench || [])];
   const count = zones
-    .filter((card) => !card.attachedTo && isPokemon(card))
+    .filter((card) => isRoot(card) && isPokemon(card))
     .map((root) => evolvedView(zones, root))
     .filter((view) => !step.energyType || energyTypeMatches(view, step.energyType)).length;
   if (count === 0) return skip(ctx, 'no_matching_pokemon');
@@ -4180,7 +4185,7 @@ function healPokemon(ctx, card, limit, { cure = false } = {}) {
 
 // The printed filter on "each of your … Pokémon" / "1 of your … Pokémon".
 function healFilterMatches(owner, root, step) {
-  const top = topPokemonCard(owner, root) || root;
+  const top = topCardOf(owner, root) || root;
   if (step.basicOnly && !isBasicPokemon(top)) return false;
   if (step.pokemonType && !pokemonHasType(top, step.pokemonType)) return false;
   if (step.hasEnergy) {
@@ -4295,7 +4300,7 @@ function oppEnergyOffer(step) {
 function resolveSelfName(marker, ctx) {
   if (marker.filter?.exceptName !== SELF_NAME) return marker;
   const root = attackerRef(ctx)?.card;
-  const name = String((root && topPokemonCard(ctx.player, root))?.name || '').toLowerCase();
+  const name = String((root && topCardOf(ctx.player, root))?.name || '').toLowerCase();
   return { ...marker, filter: { ...marker.filter, exceptName: name } };
 }
 
@@ -4336,7 +4341,7 @@ function stampSource(marker, ctx) {
   const { whileSourceActive, ...rest } = marker;
   const root = attackerRef(ctx)?.card;
   if (!root) return rest;
-  return { ...rest, sourceId: root.instanceId, sourceTopId: topPokemonCard(ctx.player, root)?.instanceId ?? root.instanceId };
+  return { ...rest, sourceId: root.instanceId, sourceTopId: topCardOf(ctx.player, root)?.instanceId ?? root.instanceId };
 }
 
 // "As long as this Pokémon remains in the Active Spot … This effect doesn't stack": the same
@@ -4357,7 +4362,7 @@ function markCard(ctx, step, owner, card) {
       untilTurn,
       fromTurn: markerFromTurn(step.window, turn),
       // A presence marker follows the Pokémon through an evolution in place (it stays Active).
-      ...(presence ? { whileActive: true } : { topId: topPokemonCard(owner, card)?.instanceId ?? card.instanceId }),
+      ...(presence ? { whileActive: true } : { topId: topCardOf(owner, card)?.instanceId ?? card.instanceId }),
       sourceAttack: attackName(ctx),
     });
     ctx.events.push({
@@ -4428,8 +4433,8 @@ function atkLockAttack(ctx) {
   const { opponent, step } = ctx;
   const defender = activeOf(opponent);
   if (!defender) return skip(ctx, 'no_opponent_active');
-  if (step.basicOnly && !isBasicPokemon(topPokemonCard(opponent, defender))) return skip(ctx, 'condition_unmet');
-  const attacks = (topPokemonCard(opponent, defender)?.attacks || []).filter((a) => a?.name);
+  if (step.basicOnly && !isBasicPokemon(topCardOf(opponent, defender))) return skip(ctx, 'condition_unmet');
+  const attacks = (topCardOf(opponent, defender)?.attacks || []).filter((a) => a?.name);
   const lock = (attack) =>
     atkAddMarker({
       ...ctx,
@@ -4657,7 +4662,7 @@ function atkCountersByRetreat(ctx) {
   let placed = 0;
   for (const root of rootsOf(opponent)) {
     // Stamped by reduce.mjs stampOpponentRetreatCosts; the printed cost is the fallback.
-    const cost = root.effectiveRetreatCost ?? getRetreatCostCount(topPokemonCard(opponent, root) || root);
+    const cost = root.effectiveRetreatCost ?? getRetreatCostCount(topCardOf(opponent, root) || root);
     if (cost > 0 && !attackEffectShielded(ctx, opponent, root)) {
       placeCounters(ctx, root, opponent.playerId, cost * 10);
       placed += 1;
@@ -4680,7 +4685,7 @@ function atkChangeType(ctx) {
   const owner = onOpponent ? ctx.opponent : ctx.player;
   const card = onOpponent ? activeOf(ctx.opponent) : attackerRef(ctx)?.card;
   if (!card) return skip(ctx, 'no_marker_target');
-  if (!(topPokemonCard(owner, card) || card)?.[step.what]?.type) return skip(ctx, `no_${step.what}`);
+  if (!(topCardOf(owner, card) || card)?.[step.what]?.type) return skip(ctx, `no_${step.what}`);
   if (!ctx.selection) {
     return ctx.ask({
       prompt: `${attackName(ctx)}: Choose the new ${step.what === 'weakness' ? 'Weakness' : 'Resistance'} type`,
@@ -4715,7 +4720,7 @@ function atkCountersEachChosenType(ctx) {
   if (!chosen) return skip(ctx, 'invalid_type');
   const symbol = TYPE_SYMBOL[chosen];
   const victims = rootsOf(opponent).filter((root) => {
-    const top = topPokemonCard(opponent, root) || root;
+    const top = topCardOf(opponent, root) || root;
     return symbol === 'C'
       ? (top.types || []).some((t) => String(t).toLowerCase() === 'colorless')
       : pokemonHasType(top, symbol.toLowerCase());
@@ -4791,7 +4796,7 @@ function atkMoveCountersFromNamed(ctx) {
   const named = rootsOf(player).filter(
     (root) =>
       (root.damage || 0) > 0 &&
-      String(topPokemonCard(player, root)?.name || '').toLowerCase().startsWith(step.name)
+      String(topCardOf(player, root)?.name || '').toLowerCase().startsWith(step.name)
   );
   const doneIds = [...(ctx.memo?.doneIds || [])];
   let moved = ctx.memo?.moved || 0;
@@ -4809,7 +4814,7 @@ function atkMoveCountersFromNamed(ctx) {
   if (next) {
     const counters = Math.floor(next.damage / 10);
     return ctx.ask({
-      prompt: `${attackName(ctx)}: Remove how many damage counters from ${topPokemonCard(player, next)?.name || 'this Unown'}?`,
+      prompt: `${attackName(ctx)}: Remove how many damage counters from ${topCardOf(player, next)?.name || 'this Unown'}?`,
       options: Array.from({ length: counters + 1 }, (_, k) => ({ instanceId: k + 1, name: String(k), type: 'option' })),
       min: 1,
       max: 1,
@@ -4960,7 +4965,7 @@ function atkAttachEachBench(ctx) {
   // Blaziken VMAX (Rapid Strike), Latias Prism Star (Basic {N}); Pachirisu Snuggly Generator
   // (`withAttack`: "that has the Nuzzle attack"), Delibird Happy Delivery (`noTool`).
   const bench = benchRootsOf(player).filter((c) => {
-    const top = topPokemonCard(player, c) || c;
+    const top = topCardOf(player, c) || c;
     if (step.tag && !rootHasTag(player, c, step.tag)) return false;
     if (step.basicOnly && stageOf(top) !== 'Basic') return false;
     if (step.withAttack && !(top.attacks || []).some((a) => String(a?.name || '').toLowerCase() === step.withAttack)) return false;

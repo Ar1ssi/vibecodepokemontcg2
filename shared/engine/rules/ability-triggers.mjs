@@ -32,7 +32,7 @@ import { hasCondition } from './special-conditions.mjs';
 import { attackerTypes, TYPE_LETTER } from './tool-combat.mjs';
 import { resolveAttachedEnergyType } from './energy-effects.mjs';
 import { isBasicEnergy, isExCard } from './card-classify.mjs';
-import { evolvedView } from '../pokemon-in-play.mjs';
+import { evolvedView, isRoot } from '../pokemon-in-play.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 
@@ -43,7 +43,7 @@ export function inPlayEntries(state) {
     const zones = state.players[playerId]?.zones || {};
     for (const zone of ['active', 'bench']) {
       for (const card of zones[zone] || []) {
-        if (card && !card.attachedTo && isPokemon(card)) {
+        if (card && isRoot(card) && isPokemon(card)) {
           out.push({ card, view: evolvedView(zones[zone], card), playerId, zone });
         }
       }
@@ -330,7 +330,7 @@ export function parseOnEnergyAttachAbilities(host, energy, ctx = {}) {
   if (!host || !energy) return out;
   const energyType = lower(resolveAttachedEnergyType(energy));
   const zoneCards = ctx.sideCards || [...(ctx.sideActive || []), ...(ctx.sideBench || [])];
-  const holders = [host, ...(ctx.sideActive || []).filter((c) => c && !c.attachedTo && !sameCard(c, host))];
+  const holders = [host, ...(ctx.sideActive || []).filter((c) => c && isRoot(c) && !sameCard(c, host))];
   for (const root of holders) {
     const holder = evolvedView(zoneCards, root);
     if (!holderCanTrigger(holder, ctx)) continue;

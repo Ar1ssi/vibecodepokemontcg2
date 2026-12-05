@@ -38,6 +38,7 @@ import {
   toolHpBonusFor,
   toolRetreatDeltaFor,
 } from './tool-conditions.mjs';
+import { isRoot } from '../pokemon-in-play.mjs';
 
 const lower = (v) =>
   String(v ?? '')
@@ -831,7 +832,7 @@ export function attachedToolOnKoEffects(
     ...(victimPlayer.zones?.bench || []),
   ];
   const effects = [];
-  for (const holder of zone.filter((c) => !c.attachedTo)) {
+  for (const holder of zone.filter(isRoot)) {
     const isVictim = holder.instanceId === victim.instanceId;
     for (const tool of attachedTools(holder, zone)) {
       const parsed = parseToolOnDamageEffect(tool);

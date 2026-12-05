@@ -3,6 +3,7 @@
 // Pokémon (so it can evolve and be targeted as one); anywhere else it is the Item again.
 
 import { unguarded } from '../stack-guard.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
 
 // "Play this card as if it were a 60-HP Basic {C} Pokémon" / "… a 60-HP Colorless Basic Pokémon"
 // (TCGdex) / "Play Skull Fossil as if it were a Colorless Basic Pokémon" / "… a Basic Pokémon".
@@ -109,7 +110,7 @@ const hasEvolvedFrom = (zoneCards, card) =>
  * @param {object[]} zoneCards the zone the card sits in (attached cards included)
  */
 export function fossilDiscardBlockReason(zoneCards, card) {
-  if (!card?.fossilOrigin || card.attachedTo != null) {
+  if (!card?.fossilOrigin || isAttached(card)) {
     return 'Only a Fossil played as a Pokémon can be discarded from play this way.';
   }
   if (hasEvolvedFrom(zoneCards || [], card)) {
@@ -129,7 +130,7 @@ export function settleFossilCards(state) {
       if (!Array.isArray(zone)) continue;
       for (const card of zone) {
         if (!card?.fossilOrigin) continue;
-        if (!IN_PLAY_ZONES.has(zoneId) || card.attachedTo != null) {
+        if (!IN_PLAY_ZONES.has(zoneId) || isAttached(card)) {
           revertFossilPokemon(card);
           continue;
         }

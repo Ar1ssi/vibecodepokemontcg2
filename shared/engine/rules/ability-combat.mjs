@@ -77,7 +77,7 @@ import { cardPrintedText } from './trainer-card-text.mjs';
 import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
 import { isAbilityCard } from './ability-effects.mjs';
-import { evolvedView, topPokemonCard } from '../pokemon-in-play.mjs';
+import { evolvedView, isAttached, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { legacyPowerStopCondition, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
 import { normalizeStage } from './evolution.mjs';
@@ -87,8 +87,7 @@ import { prizesTakenFor } from '../formats.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 
-const rootsOf = (cards) =>
-  (cards || []).filter((c) => c && !c.attachedTo && !c.attached);
+const standingIn = (cards) => unattachedIn(cards).filter((c) => !c.attached);
 
 /** Unique cards, deduped by instanceId when present, else by identity. */
 function dedupe(cards) {
@@ -136,7 +135,7 @@ const containsCard = (cards, card) => (cards || []).some((c) => sameCard(c, card
 // card, not on the root Basic (pokemon-in-play.mjs).
 function inPlayViews(zoneCards) {
   const cards = zoneCards || [];
-  return rootsOf(cards)
+  return standingIn(cards)
     .filter(isPokemon)
     .map((root) => evolvedView(cards, root));
 }
@@ -1667,7 +1666,7 @@ export function stadiumEffectsNegated(state) {
     const zone = player?.zones?.active || [];
     const ctx = sideContextFor(state, playerId);
     for (const root of zone) {
-      if (root.attachedTo != null) continue;
+      if (isAttached(root)) continue;
       const view = evolvedView(zone, root);
       const printed = selfNamedText(view).replace(/[’‘]/g, "'");
       const negates = printed.split(/(?<=\.)\s+/).some((sentence) => STADIUM_NEGATION.test(sentence.trim()));
@@ -2712,7 +2711,7 @@ export function abilityCounterMoveLock(ctx = {}) {
 
 /** The top card of each of the player's in-play stacks (the card whose Ability is printed). */
 function sideTops(cards) {
-  return rootsOf(cards).filter(isPokemon).map((root) => topPokemonCard(cards, root));
+  return standingIn(cards).filter(isPokemon).map((root) => topPokemonCard(cards, root));
 }
 
 /**
@@ -2836,8 +2835,8 @@ export function abilitySupporterLimit(ctx = {}) {
 export function abilityTurnNotEnd(trainer, ctx = {}) {
   const name = lower(trainer?.name).replace(/[\u2018\u2019]/g, "'");
   if (!name) return false;
-  const activeIds = new Set(rootsOf(ctx.sideActive).map((c) => c.instanceId));
-  return rootsOf(ctx.sideCards)
+  const activeIds = new Set(standingIn(ctx.sideActive).map((c) => c.instanceId));
+  return standingIn(ctx.sideCards)
     .filter(isPokemon)
     .some((root) => {
       const top = topPokemonCard(ctx.sideCards, root);
@@ -2854,7 +2853,7 @@ export function abilityTurnNotEnd(trainer, ctx = {}) {
 
 /** The top card of the player's Active Pokémon, from their in-play zone cards. */
 function activeTop(ctx) {
-  const root = rootsOf(ctx.sideActive).find(isPokemon);
+  const root = standingIn(ctx.sideActive).find(isPokemon);
   return root ? topPokemonCard(ctx.sideActive, root) : null;
 }
 

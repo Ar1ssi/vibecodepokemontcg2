@@ -15,13 +15,13 @@ import { replaceSelfName } from '../rules/attack-text.mjs';
 import { effectiveHp, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { attachedToolMarkers, toolTypeOverride } from '../rules/tool-combat.mjs';
 import { isGxCard, isVstarCard } from '../rules/card-classify.mjs';
-import { evolvedView } from '../pokemon-in-play.mjs';
+import { evolvedView, isRoot } from '../pokemon-in-play.mjs';
 import { listConditions } from '../rules/special-conditions.mjs';
 
 /** Benched Pokémon of a player, roots only (attached cards are not targets). */
 export function benchTargets(player) {
   return (player?.zones?.bench || []).filter(
-    (c) => !c.attachedTo && isPokemon(c)
+    (c) => isRoot(c) && isPokemon(c)
   );
 }
 
@@ -158,7 +158,7 @@ export function energyProvisionContext(state, playerId, host) {
   const zone = ref?.player?.zones?.[ref.zoneId] || [];
   const roots = ['active', 'bench'].flatMap((zoneId) =>
     (player?.zones?.[zoneId] || [])
-      .filter((c) => !c.attachedTo && isPokemon(c))
+      .filter((c) => isRoot(c) && isPokemon(c))
       .map((c) => evolvedView(player.zones[zoneId], c))
   );
   return {
@@ -185,7 +185,7 @@ export function energyProvisionContext(state, playerId, host) {
 /** Whether `playerId` has exactly one Pokémon in play (Togepi Egg Shell). */
 export function onlyPokemonInPlay(state, playerId) {
   const zones = state.players?.[playerId]?.zones || {};
-  return [...(zones.active || []), ...(zones.bench || [])].filter((c) => !c.attachedTo && isPokemon(c)).length === 1;
+  return [...(zones.active || []), ...(zones.bench || [])].filter((c) => isRoot(c) && isPokemon(c)).length === 1;
 }
 
 const ALSO_COUNTS_RE =
@@ -336,4 +336,3 @@ export function shuffleDeckWithRng(player, rng) {
   if (player?.zones?.deck && rng) player.zones.deck = rng.shuffle(player.zones.deck);
 }
 
-export const rootsIn = (cards) => (cards || []).filter((c) => !c.attachedTo && isPokemon(c));

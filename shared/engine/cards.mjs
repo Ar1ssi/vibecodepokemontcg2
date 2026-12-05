@@ -108,13 +108,23 @@ export function describeCard(card) {
 /**
  * Card type predicates.
  */
+/** Whether the card is attached to another card (an Evolution, an Energy, a Tool on its Pokémon). */
+export function isAttached(card) {
+  return card?.attachedTo != null;
+}
+
+/** Whether the card stands in its zone by itself: in play, the card a Pokémon's state is kept on. */
+export function isRoot(card) {
+  return Boolean(card) && card.attachedTo == null;
+}
+
 /**
  * A Pokémon card attached as a Special Energy by its own Ability (Electrode Buzzap, Charjabug
  * Battery): `asEnergy.provides` lists the Energy it provides. It is Energy only while attached;
  * anywhere else it is the Pokémon card again, so the marker needs no cleanup.
  */
 export function isAttachedAsEnergy(card) {
-  return Boolean(card?.asEnergy && card.attachedTo != null);
+  return Boolean(card?.asEnergy && isAttached(card));
 }
 
 /**
@@ -123,7 +133,7 @@ export function isAttachedAsEnergy(card) {
  * asEnergy, it is a Tool only while attached.
  */
 export function isAttachedAsTool(card) {
-  return Boolean(card?.asTool && card.attachedTo != null);
+  return Boolean(card?.asTool && isAttached(card));
 }
 
 // The kind predicates ask which kind of card this is, not what the Pokémon on top of it is: the

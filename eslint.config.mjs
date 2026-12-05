@@ -32,4 +32,27 @@ export default [
       ],
     },
   },
+  // How a Pokémon in play is stored is known in one place (design 093): the engine asks
+  // pokemon-in-play.mjs (isRoot, isAttached, activeOf, rootsIn, …) and never tests `attachedTo`
+  // for null itself. cards.mjs holds the two predicates.
+  {
+    files: ['shared/engine/**/*.mjs'],
+    ignores: ['shared/engine/cards.mjs', 'shared/engine/**/*.test.mjs'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          "UnaryExpression[operator='!'][argument.property.name='attachedTo']",
+          "UnaryExpression[operator='!'][argument.expression.property.name='attachedTo']",
+          "BinaryExpression[operator=/^[!=]==?$/][left.property.name='attachedTo'][right.raw='null']",
+          "BinaryExpression[operator=/^[!=]==?$/][left.expression.property.name='attachedTo'][right.raw='null']",
+          "BinaryExpression[operator=/^[!=]==?$/][left.property.name='attachedTo'][right.type='Identifier'][right.name='undefined']",
+          "BinaryExpression[operator=/^[!=]==?$/][left.expression.property.name='attachedTo'][right.type='Identifier'][right.name='undefined']",
+        ].map((selector) => ({
+          selector,
+          message: 'Use isRoot / isAttached (or activeOf, rootsIn, …) from shared/engine/pokemon-in-play.mjs.',
+        })),
+      ],
+    },
+  },
 ];

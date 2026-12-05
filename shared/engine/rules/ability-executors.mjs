@@ -8,7 +8,7 @@
 
 import { isBasicPokemon, isPokemon, isEnergy, isAttachedAsTool } from '../cards.mjs';
 import { unguarded } from '../stack-guard.mjs';
-import { evolvedView } from '../pokemon-in-play.mjs';
+import { evolvedView, rootsIn } from '../pokemon-in-play.mjs';
 import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard } from './card-classify.mjs';
 import { prizesTakenFor } from '../formats.mjs';
 import { rewriteLegacyPowerWording, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
@@ -260,8 +260,6 @@ const COST_SYMBOL_TYPE = {
   g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic',
   f: 'Fighting', d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon',
 };
-
-const rootsIn = (cards = []) => (cards || []).filter((c) => c && !c.attachedTo && isPokemon(c));
 
 // Each Pokémon of a list of in-play cards as what it is: its root read as the card on top.
 const viewsIn = (cards = []) => rootsIn(cards).map((root) => evolvedView(cards, root));
