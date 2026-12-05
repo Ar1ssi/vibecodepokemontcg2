@@ -85,7 +85,7 @@ export function parsePendingAttackEffects(attackText, attackName = '') {
   }
   const cantUseNext =
     t.match(/this pok[ée]mon can't use ([^.]+?)\./) ||
-    t.match(/you can't use (?!this attack)([^.]+?) during your next turn/);
+    t.match(/\byou can't use (?!this attack\b)([^.]+?) during your next turn/);
   if (selfTurn && cantUseNext && !cantUse) {
     out.push({
       kind: 'cant-use-attack',

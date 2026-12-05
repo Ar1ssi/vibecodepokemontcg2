@@ -401,8 +401,8 @@ export function parseAttackBorrowAbility(text) {
   if (/lost zone/.test(phrase)) {
     // Mew Lost Link (customhb): "any of your Pokémon in the Lost Zone" is the player's own pile; the
     // printed "(both yours and your opponent's)" and an unqualified "any Pokémon" take both.
-    const ownOnly = /your pokemon/.test(phrase) && !/both yours/.test(raw);
-    const oppOnly = /your opponent's pokemon/.test(phrase) && !/both yours/.test(raw);
+    const ownOnly = /\byour pokemon\b/.test(phrase) && !/both yours/.test(raw);
+    const oppOnly = /\byour opponent's pokemon\b/.test(phrase) && !/both yours/.test(raw);
     scopes = ownOnly ? ['ownLostZone'] : oppOnly ? ['oppLostZone'] : ['ownLostZone', 'oppLostZone'];
   }
   else if (/opponent's active|^that pokemon/.test(phrase)) scopes = ['oppActive'];
