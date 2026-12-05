@@ -398,6 +398,7 @@ export function handleKnockout(
     {
       stadium: draft.stadium,
       skipSpecialEnergy: legacyUsed || !koByOpponentAttack,
+      koByOpponentAttack,
       holder: inPlayView(draft, victim),
       flags: {
         prizesRemaining: (victimPlayer?.zones?.prizes || []).length,
