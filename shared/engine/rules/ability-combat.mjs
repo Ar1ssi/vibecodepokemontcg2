@@ -2779,6 +2779,25 @@ export function abilityLostZoneKnockouts(card, ctx = {}) {
 }
 
 /**
+ * Hydreigon ex Greedy Eater (WHT 067 / customhb-255): "If your opponent's Basic Pokémon is Knocked Out
+ * by [damage from an attack used by] this Pokémon, take 1 more Prize card." The attacker's own
+ * Ability; `{ count, ruleBox?, byDamage }` (ruleBox 'basic' when the victim must be Basic), or null.
+ */
+export function abilityPrizeOnOwnKo(card, ctx = {}) {
+  const match = liveText(
+    card,
+    ctx,
+    /if (?:1 of )?your opponent[’']s (basic )?pok[eé]mon is knocked out by (damage from an attack used by this pok[eé]mon|damage from this pok[eé]mon[’']s attacks|this pok[eé]mon), take (an?|\d+) more prize cards?/
+  );
+  if (!match) return null;
+  return {
+    count: Number(match[3]) || 1,
+    ...(match[1] ? { ruleBox: 'basic' } : {}),
+    byDamage: match[2] !== 'this pokémon' && match[2] !== 'this pokemon',
+  };
+}
+
+/**
  * Gengar Catastrophe (hgss4-94, a Poké-Body): "As long as Gengar is your Active Pokémon, if any of
  * your opponent's Pokémon would be Knocked Out, put that Pokémon in the Lost Zone instead of
  * discarding. (Discard all cards attached to that Pokémon.)" The caller passes only Active holders.

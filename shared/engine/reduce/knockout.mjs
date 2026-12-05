@@ -19,7 +19,7 @@ import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.m
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
   abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
-  abilityKoDeniesPrizes,
+  abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
@@ -453,6 +453,16 @@ export function handleKnockout(
       if (/vstar power/i.test(trainerEffectText(tool))) continue;
       if (!toolConditionMet(parseToolCondition(tool), attackerCtx)) continue;
       prizeCount = Math.max(0, prizeCount + delta);
+    }
+  }
+
+  // Hydreigon ex Greedy Eater: the attacker's own Ability pays more Prize cards for a Knock Out its
+  // attack caused (any victim, Benched included), so it reads the attacker's Active, not the victim.
+  if (attackerActive && byAttack && draft.turn?.player === attackerPlayerId) {
+    const greedy = abilityPrizeOnOwnKo(inPlayView(draft, attackerActive), abilitySideContext(draft, attackerPlayerId));
+    const ruleBox = greedy?.ruleBox ? { ruleBox: greedy.ruleBox } : null;
+    if (greedy && (byDamage || !greedy.byDamage) && prizeFilterMatches(ruleBox, prizeRuleBoxes(victimView))) {
+      prizeCount += greedy.count;
     }
   }
 
