@@ -19,7 +19,7 @@ import { STATUS_CONDITION_KEYS } from '../netcode/mat-fx/sfx-cues.mjs';
 import { teraSkinGlints } from '../netcode/mat-fx/tera-skin.mjs';
 import { CARD_UNITS, cardScaleFor } from './card-geometry.mjs';
 import { counterPlan, energyRowPlan, markerPlan } from './overlay-plan.mjs';
-import { PICKED_RGB, bracketGapPx, breath, cornerBrackets, sparkTurnDeg, targetRgbFor } from './target-light.mjs';
+import { PICKED_RGB, breath, cornerCaps, cornerGapPx, sparkTurnDeg, targetRgbFor } from './target-light.mjs';
 import { STATUS_LOOP_PAINT, loopBoxOffset, loopPartFrame, statusLoopLayers } from './status-loop-frame.mjs';
 import { TERA_COAT, TERA_COAT_FRAGMENT, TERA_COAT_VERTEX, teraCoatBreath, teraCoatForm, teraCoatSweep } from './tera-coat.mjs';
 import { teraGlintFrame, teraSkinFade } from './tera-skin-frame.mjs';
@@ -54,10 +54,10 @@ const SELECTED = { rgb: '143, 215, 153', alpha: 0.864, ringPx: 4, haloBlurPx: 14
 const GLOW = { blurPx: 10, spreadPx: 2, alpha: 0.6, rimPx: 3, periods: [3200, 4900], defaultRgb: '120, 200, 255' };
 /**
  * The mat-pick ring (target-light.mjs colours): a card you may pick wears a thin rim, a breathing
- * halo, a spark that runs round it and corner brackets that breathe out; a picked card a green rim,
- * a faint green wash, closed brackets and a check badge.
+ * halo, a spark that runs round it and corner caps (following the card's rounded corners) that
+ * breathe out; a picked card a green rim, a faint green wash, closed caps and a check badge.
  */
-const MAT_PICK = { rimPx: 2, pickedRimPx: 3, haloBlurPx: 14, bracketPx: 3, bracketMaxGapPx: 7, sparkSpanDeg: 46, margin: 26, washAlpha: 0.14 };
+const MAT_PICK = { rimPx: 2, pickedRimPx: 3, haloBlurPx: 14, capPx: 3, capMaxGapPx: 7, sparkSpanDeg: 46, margin: 26, washAlpha: 0.14 };
 /** The card corner radius of the board's images (`border-radius: 4.55% / 3.5%`). */
 const CORNER = { x: 0.0455, y: 0.035 };
 /** Each idle-loop part's draw order within its layer, after the layer's own order. */
@@ -315,18 +315,30 @@ export function createOverlayMeshes({
     return canvas;
   };
 
-  const strokeBrackets = (ctx, x, y, w, h, gap, rgb) => {
+  /** Corner caps: the card's rounded outline grown by `gap`, stroked only at its four corners. */
+  const strokeCorners = (ctx, x, y, w, h, gap, rgb) => {
+    const caps = cornerCaps(x - gap, y - gap, w + 2 * gap, h + 2 * gap, {
+      rx: w * CORNER.x + gap,
+      ry: h * CORNER.y + gap,
+    });
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = MAT_PICK.bracketPx;
-    ctx.shadowColor = `rgba(${rgb.deep}, 0.9)`;
-    ctx.shadowBlur = 4;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-    for (const arm of cornerBrackets(x, y, w, h, gap)) {
-      ctx.beginPath();
-      arm.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-      ctx.stroke();
+    ctx.shadowColor = `rgba(${rgb.light}, 0.9)`;
+    ctx.shadowBlur = 6;
+    for (const pass of [
+      { width: MAT_PICK.capPx, style: `rgb(${rgb.light})` },
+      { width: 1, style: 'rgba(255, 255, 255, 0.85)' },
+    ]) {
+      ctx.lineWidth = pass.width;
+      ctx.strokeStyle = pass.style;
+      for (const cap of caps) {
+        ctx.beginPath();
+        ctx.moveTo(...cap.from);
+        ctx.ellipse(cap.cx, cap.cy, cap.rx, cap.ry, 0, cap.startRad, cap.endRad);
+        ctx.lineTo(...cap.to);
+        ctx.stroke();
+      }
+      ctx.shadowColor = 'transparent';
     }
     ctx.restore();
   };
@@ -414,7 +426,7 @@ export function createOverlayMeshes({
       ctx.strokeStyle = gradient;
       ctx.stroke();
     }
-    strokeBrackets(ctx, margin, margin, w, h, bracketGapPx(state, now, { min: 3, max: MAT_PICK.bracketMaxGapPx }), rgb);
+    strokeCorners(ctx, margin, margin, w, h, cornerGapPx(state, now, { min: 3, max: MAT_PICK.capMaxGapPx }), rgb);
     if (picked) paintCheck(ctx, margin, margin, w, h, rgb, entry.pickTurned);
     entry.material.map.needsUpdate = true;
   };
