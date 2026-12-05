@@ -28,6 +28,7 @@
 import { normalizeAttackText } from './attack-steps.mjs';
 import { classifyAttackEffect } from './attack-effects.mjs';
 import { parseConditionClause } from './attack-conditions.mjs';
+import { optionalCostBonusClause } from './optional-cost-bonus.mjs';
 
 const STATUS_WORDS = {
   asleep: 'Asleep',
@@ -163,6 +164,9 @@ function conditionBranch(sentence) {
 export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
   const normalized = normalizeAttackText(text, selfName);
   if (!normalized) return [];
+  // An "If you do" the reducer offers and settles (Flash Ray's self-counters cost) is gated on the
+  // payment, unlike the always-paid "you may" steps below.
+  const paidGated = new Set(optionalCostBonusClause(text, selfName)?.consumed || []);
   const branches = [];
   let sawConditional = false;
   let previousWasOptionalCost = false;
@@ -173,7 +177,7 @@ export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
     // Magcargo Lava Plume: "You may discard the top card of your deck. If you do, the
     // Defending Pokémon is now Burned." — the engine always pays optional "you may" costs
     // (attack-steps.mjs's `optional` executors), so "if you do" after one is unconditional.
-    const doChain = previousWasOptionalCost && /^if you do,\s*/.test(sentence);
+    const doChain = previousWasOptionalCost && /^if you do,\s*/.test(sentence) && !paidGated.has(sentence);
     previousWasOptionalCost = /^you may\b/.test(sentence);
     if (doChain) {
       const body = sentence.replace(/^if you do,\s*/, '');
