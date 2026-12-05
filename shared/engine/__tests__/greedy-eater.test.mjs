@@ -8,7 +8,7 @@ import { createGameState, createPlayerZones } from '../state.mjs';
 import { createCard } from '../cards.mjs';
 import { createRng } from '../rng.mjs';
 import { applyCommand } from '../reduce.mjs';
-import { abilityPrizeModify, abilityAttackerKoPrizeBonus } from '../rules/ability-combat.mjs';
+import { abilityPrizeModify, abilityPrizeOnOwnKo } from '../rules/ability-combat.mjs';
 
 const GREEDY_EATER =
   "If your opponent's Basic Pokémon is Knocked Out by damage from an attack used by this Pokémon, take 1 more Prize card.";
@@ -76,7 +76,18 @@ test("Greedy Eater: the victim side's prize modifier ignores it; the attacker si
   const basic = mon('Basic');
   assert.equal(abilityPrizeModify(holder, { sideCards: [holder] }), 0);
   assert.equal(abilityPrizeModify(basic, { sideCards: [basic, holder] }), 0);
-  assert.equal(abilityAttackerKoPrizeBonus(holder, basic), 1);
-  assert.equal(abilityAttackerKoPrizeBonus(holder, hydreigon()), 0);
-  assert.equal(abilityAttackerKoPrizeBonus(mon('Plain'), basic), 0);
+  assert.deepEqual(abilityPrizeOnOwnKo(holder), { count: 1, ruleBox: 'basic', byDamage: true });
+  assert.equal(abilityPrizeOnOwnKo(mon('Plain')), null);
+});
+
+// Lugia-EX Overflow (out/pkmn-pokemon-cards.json, Plasma Storm 108): "If your opponent's Pokémon is Knocked
+// Out by damage from an attack of this Pokémon, take 1 more Prize card."
+test('Overflow ("an attack of this Pokémon") pays its owner 1 more Prize card, any victim', () => {
+  nextId = 1;
+  const overflow = mon('Overflow Holder', {
+    abilities: [{ type: 'Ability', name: 'Overflow', text: "If your opponent's Pokémon is Knocked Out by damage from an attack of this Pokémon, take 1 more Prize card." }],
+    attacks: [{ name: 'Hit', cost: [], damage: '200', text: '' }],
+  });
+  const stage1 = mon('Stage 1 Defender', { stage: 'Stage1', subtypes: ['Stage 1'], evolvesFrom: 'X' });
+  assert.equal(knockoutPrizes(board({ p1Active: overflow, p2Active: stage1 }), 'p1'), 2);
 });
