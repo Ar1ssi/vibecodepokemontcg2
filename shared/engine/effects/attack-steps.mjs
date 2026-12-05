@@ -1246,6 +1246,19 @@ function atkMill(ctx) {
   return null;
 }
 
+// Tyranitar V Tyrant's Will: the top card of the opponent's deck goes into the acting player's
+// hand (it keeps its ownerId, so it returns to its owner's piles).
+function atkTakeOppDeckTop(ctx) {
+  const { player, opponent } = ctx;
+  const card = opponent?.zones?.deck?.[0];
+  if (!card) return skip(ctx, 'opponent_deck_empty');
+  opponent.zones.deck.shift();
+  card.attachedTo = null;
+  player.zones.hand.push(card);
+  ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'hand', playerId: player.playerId });
+  return null;
+}
+
 // Golduck Mind Play: pick 1 card from the opponent's hand without looking and look at it. The
 // card stays in their hand; the damage and atkDiscardRecordedIf read the record.
 function atkPickOppHandCard(ctx) {
@@ -5346,6 +5359,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkMillAttachIfEnergy,
   atkDeckBottomAttachIfEnergy,
   atkMillAttachMatching,
+  atkTakeOppDeckTop,
   atkSearchItemToolOption,
   atkAttachDiscardedForDamage,
   atkPickOppHandCard,

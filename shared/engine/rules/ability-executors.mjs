@@ -110,7 +110,7 @@ export function abilityNameLimitKeyFor(card, abilityIndex = 0) {
 // "As long as this Pokémon is in the Active Spot, once during your turn, you may …" (Latios ex Gentle
 // Jet, customhb-1083) is the same gate on an activated ability: the "once during your turn" follows.
 const ACTIVE_SPOT_CLAUSE =
-  /if this pok[eé]mon is (?:in the active spot|active|your active pok[eé]mon)\b|as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon),? once during your turn\b/;
+  /if this pok[eé]mon is (?:in (?:the|your) active spot|active|your active pok[eé]mon)\b|as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon),? once during your turn\b/;
 
 // The clause gates the Ability only as its use condition: in the first sentence, or a sentence
 // about using it. A later sentence is a bonus or branch the effect reads — Gholdengo ex Coin
