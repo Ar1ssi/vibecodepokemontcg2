@@ -785,6 +785,7 @@ function lookAtDeckEnd(ctx, fromBottom) {
   const viewed = fromBottom ? deck.slice(deck.length - count) : deck.slice(0, count);
   const pick = String(step.pick || 'any');
 
+  if (ctx.memo?.phase === 'orderRest') return putRestOnBottom(ctx, ctx.memo.restIds);
   if (ctx.memo?.phase === 'attachTarget') {
     const energy = deck.find((c) => c.instanceId === ctx.memo.energyId);
     const root = rootsOf(player).find((c) => c.instanceId === ctx.selection?.[0]);
@@ -1034,6 +1035,7 @@ function typeSymbolForWord(word) {
 function finishLook(ctx, viewed) {
   const { player, step } = ctx;
   if (step.restTo === 'discard' || step.restTo === 'lostZone') return disposeLookRest(ctx, viewed);
+  if (step.restTo === 'bottomOrdered') return orderRestOnBottom(ctx, viewed);
   if (!step.restToBottom) {
     shuffleDeck(player, ctx);
     return null;
@@ -1045,6 +1047,34 @@ function finishLook(ctx, viewed) {
   if (ctx.activeRng) shuffleInPlace(ctx.activeRng, rest);
   deck.push(...rest);
   ctx.events.push({ type: 'cardsMovedToDeckBottom', count: rest.length, playerId: player.playerId });
+  return null;
+}
+
+// Underground Expedition: "Put the other cards back on the bottom of your deck in any order."
+// Two or more left: the player orders them; the last one picked becomes the bottom card.
+function orderRestOnBottom(ctx, viewed) {
+  const deck = ctx.player.zones.deck;
+  const rest = viewed.filter((card) => deck.includes(card));
+  if (rest.length <= 1) return putRestOnBottom(ctx, rest.map((card) => card.instanceId));
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose the order to put the other ${rest.length} cards on the bottom of your deck (the last card you pick is the bottom card)`,
+    options: rest,
+    min: rest.length,
+    max: rest.length,
+    memo: { phase: 'orderRest', restIds: rest.map((card) => card.instanceId) },
+  });
+}
+
+function putRestOnBottom(ctx, restIds) {
+  const { player } = ctx;
+  const deck = player.zones.deck;
+  const rest = restIds.map((id) => deck.find((card) => card.instanceId === id)).filter(Boolean);
+  const byId = new Map(rest.map((card) => [card.instanceId, card]));
+  const picked = (ctx.selection || []).map((id) => byId.get(id)).filter(Boolean);
+  const order = picked.length === rest.length && new Set(picked).size === rest.length ? picked : rest;
+  for (const card of order) deck.splice(deck.indexOf(card), 1);
+  deck.push(...order);
+  if (order.length > 0) ctx.events.push({ type: 'cardsMovedToDeckBottom', count: order.length, playerId: player.playerId });
   return null;
 }
 

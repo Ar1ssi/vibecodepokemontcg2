@@ -422,8 +422,9 @@ function reductionKindMet(text, target) {
 }
 
 /** True when the holder itself is the only legal target ("this Pokémon"). */
+// "take" too: customhb Registeel Unified Defense prints "This Pokémon take 10 less damage".
 function isSelfScoped(text) {
-  return /this pok[eé]mon takes|this pokemon takes|attacks used by your opponent's active pok[eé]mon do|this pok[eé]mon's attacks do|attacks used by this pok[eé]mon do/.test(
+  return /this pok[eé]mon takes?\b|this pokemon takes?\b|attacks used by your opponent's active pok[eé]mon do|this pok[eé]mon's attacks do|attacks used by this pok[eé]mon do/.test(
     text
   );
 }
@@ -1346,8 +1347,10 @@ export function abilityPrizeModify(victim, ctx = {}) {
     );
     if (!takeClause) continue;
     if (/when your opponent's active pok[eé]mon is knocked out/.test(t)) continue;
-    const { delta } = parsePrizeModify(holder);
-    if (!delta) continue;
+    // An attacker-side "take N more" (Greedy Eater) pays its holder's owner, never the
+    // player Knocking Out the holder's side: abilityAttackerKoPrizeBonus reads it.
+    const { delta, side } = parsePrizeModify(holder);
+    if (!delta || side === 'attacker') continue;
 
     // Mega Gengar ex Shadowy Concealment (customhb-445): "1 of your {D} or {P} Pokémon".
     const typedKo = t.match(
@@ -1361,6 +1364,24 @@ export function abilityPrizeModify(victim, ctx = {}) {
     total += delta;
   }
   return total;
+}
+
+// Hydreigon ex Greedy Eater (customhb-255): "If your opponent's Basic Pokémon is Knocked Out by
+// damage from an attack used by this Pokémon, take 1 more Prize card." Also Overflow ("…by an
+// attack of this Pokémon") and Space Virus ("…of Rayquaza & Deoxys LEGEND", the holder itself).
+const ATTACKER_KO_PRIZE =
+  /if your opponent['’]s (basic )?pok[eé]mon is knocked out by damage from an attack (?:used by|of) [^,.]+, take (\d+) more prize cards?/;
+
+/**
+ * Extra Prizes the attacking Pokémon's own Ability earns for a Knock Out. The caller establishes
+ * that `holder` used the attack whose damage Knocked Out `victim`, an opponent's Pokémon.
+ */
+export function abilityAttackerKoPrizeBonus(holder, victim, ctx = {}) {
+  if (!holder || !victim) return 0;
+  const m = ATTACKER_KO_PRIZE.exec(cardAbilityText(holder) || '');
+  if (!m || isAbilitySuppressed(holder, ctx)) return 0;
+  if (m[1] && !isBasicPokemon(victim)) return 0;
+  return Number(m[2]);
 }
 
 // --- retreat cost --------------------------------------------------------

@@ -1314,6 +1314,40 @@ function atkMillAttachIfEnergy(ctx) {
   });
 }
 
+// Excadrill Excavation (customhb-1194): look at the bottom card of the deck; the printed Energy
+// goes straight onto 1 of your Pokémon, anything else is discarded. The card stays at the
+// bottom while the target is picked.
+function atkDeckBottomAttachIfEnergy(ctx) {
+  const { player, step } = ctx;
+  const deck = player.zones.deck || [];
+  const lookedAt = ctx.memo?.cardId != null ? deck.find((c) => c.instanceId === ctx.memo.cardId) : deck[deck.length - 1];
+  if (!lookedAt) return skip(ctx, ctx.memo?.cardId != null ? 'card_moved' : 'empty_deck');
+  if (ctx.memo?.cardId == null) {
+    ctx.events.push({ type: 'cardsRevealed', playerId: player.playerId, revealedTo: player.playerId, cards: [revealedCard(lookedAt)] });
+  }
+  if (!energyMatches(lookedAt, step)) {
+    deck.splice(deck.indexOf(lookedAt), 1);
+    discardCards(player, [lookedAt], ctx.events);
+    return null;
+  }
+  const targets = rootsOf(player);
+  if (targets.length === 0) return skip(ctx, 'no_target');
+  const target =
+    targets.length === 1 ? targets[0] : ctx.selection ? targets.find((c) => c.instanceId === ctx.selection[0]) : null;
+  if (target) {
+    attachTo(player, lookedAt, target, ctx.events);
+    return null;
+  }
+  if (ctx.selection) return skip(ctx, 'target_not_found');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Ability')}: Attach ${lookedAt.name} to which Pokémon?`,
+    options: targets,
+    min: 1,
+    max: 1,
+    memo: { cardId: lookedAt.instanceId },
+  });
+}
+
 // Guzzlord-GX Eat Sloppily / Torkoal Flaming Honk: discard the top N cards, then attach the
 // Energy cards (of the printed type) among them to this Pokémon, or to your Pokémon one by one.
 function atkMillAttachMatching(ctx) {
@@ -5296,6 +5330,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDiscardHandEnergy: optional(atkDiscardHandEnergy, (step) => `Discard ${energyLabel(step)} from your hand`),
   atkMill: optional(atkMill, (step) => `Discard the top ${step.count || 1} card(s) of the deck`),
   atkMillAttachIfEnergy,
+  atkDeckBottomAttachIfEnergy,
   atkMillAttachMatching,
   atkSearchItemToolOption,
   atkAttachDiscardedForDamage,

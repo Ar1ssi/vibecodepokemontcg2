@@ -19,7 +19,7 @@ import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.m
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
   abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
-  abilityKoDeniesPrizes,
+  abilityKoDeniesPrizes, abilityAttackerKoPrizeBonus,
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
@@ -460,6 +460,15 @@ export function handleKnockout(
   // damage from an attack used by the player's Tera Pokémon.
   if (attacker?.flags?.briarActive && koByOpponentAttack && wasActive && attackerActive && isTeraCard(attackerActive)) {
     prizeCount += 1;
+  }
+
+  // Greedy Eater: the attacking Pokémon's own Ability, for a Knock Out its attack's damage caused.
+  if (koByOpponentAttack && attackerActive) {
+    prizeCount += abilityAttackerKoPrizeBonus(
+      inPlayView(draft, attackerActive),
+      victimView,
+      abilitySideContext(draft, attackerPlayerId)
+    );
   }
 
   // Ribombee Plentiful Pollen: a `prizeBonus` marker on the victim pays its printed count

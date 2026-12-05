@@ -18,7 +18,8 @@ import { BENCH_LIMIT } from './bench-limit.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
-import { addCondition, clearConditions, cureConditions, hasAnyCondition } from '../rules/special-conditions.mjs';
+import { addCondition, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
+import { poisonCheckupCounters } from '../rules/attack-status.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { isExCard, isGxCard, isVCard } from '../rules/card-classify.mjs';
@@ -2357,6 +2358,10 @@ export function executeSteps(draft, {
           }
           for (const condition of conditions) {
             if (!addCondition(targetActive, condition)) continue;
+            // Hazard Star / Tri-Poison: "put 3 damage counters on that Pokémon instead of 1".
+            if (condition === 'Poisoned') {
+              setPoisonCounters(targetActive, poisonCheckupCounters(effectTextFor({ effectType, sourceCard, context })));
+            }
             events.push({
               type: 'statusApplied',
               playerId: side.playerId,

@@ -602,9 +602,11 @@ export function evaluateToolKoPrevention(
 
   const candidates = [];
   // A survive effect prints the HP the Pokémon is left with ("its remaining HP becomes 10").
-  const selfKo = parseKoPrevention(defender);
+  // The Ability is the evolved top card's (Ribombee on Cutiefly), not the root's.
+  const holder = holderView(defender, zoneCards);
+  const selfKo = parseKoPrevention(holder);
   if (selfKo.surviveHp != null) {
-    candidates.push({ source: defender, ko: selfKo, isTool: false });
+    candidates.push({ source: holder, ko: selfKo, isTool: false });
   }
 
   if (!isBlocked) {

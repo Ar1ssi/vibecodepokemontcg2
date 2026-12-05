@@ -50,7 +50,8 @@ import { runSpecialEnergyTriggers, resolveAttackEnergyDiscard } from '../effects
 import { stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
 import { addCondition, setPoisonCounters, setBurnCounters } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock, parseAttackEnergyDiscard } from '../rules/attack-effects.mjs';
-import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupCounters, burnCheckupCounters } from '../rules/attack-status.mjs';
+import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupClause, burnCheckupCounters } from '../rules/attack-status.mjs';
+import { stepExtraEnergySatisfied } from '../effects/attack-steps.mjs';
 import {
   benchTargets, discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp,
   conditionsUpdatedEvent, isGameConcluded, abilitySideContext, shuffleDeckWithRng, rootsIn,
@@ -1364,7 +1365,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
           for (const cond of defenderConditions) {
             if (markersBlockCondition(defMarkers, cond)) continue;
             addCondition(defRef.card, cond);
-            if (cond === 'Poisoned') setPoisonCounters(defRef.card, poisonCheckupCounters(attack.text));
+            if (cond === 'Poisoned') setPoisonCounters(defRef.card, attackPoisonCounters(draft, attackerPlayer, attacker, attack));
             if (cond === 'Burned') setBurnCounters(defRef.card, burnCheckupCounters(attack.text));
             events.push(conditionsUpdatedEvent(defRef.card, cond));
           }
@@ -1827,6 +1828,16 @@ function discardScalePrompt(attack, discardScaling) {
     0;
   const verb = discardScaling.destination === 'deck' ? 'shuffle into your deck' : 'discard';
   return `${attack.name}: choose Energy to ${verb} (${per} damage each).`;
+}
+
+// The Poison's printed counters per Checkup, once any "at least N extra Energy" gate on them
+// holds (Nasty Goo Mix-GX); null leaves the ordinary 1.
+function attackPoisonCounters(draft, attackerPlayer, attacker, attack) {
+  const clause = poisonCheckupClause(attack?.text);
+  if (!clause) return null;
+  if (!clause.requiresExtraEnergy) return clause.counters;
+  const step = { attackName: attack.name, requiresExtraEnergy: clause.requiresExtraEnergy };
+  return stepExtraEnergySatisfied({ draft, player: attackerPlayer, sourceCard: attacker, step }) ? clause.counters : null;
 }
 
 // Beast Game-GX's "… take 3 more Prize cards instead" condition, read against the attacker.

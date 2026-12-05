@@ -2310,11 +2310,18 @@ function parseTrainerStepsInner(lower) {
     else if (lower.includes('onto your bench')) pick = benchLookPick(lower);
     else if (lower.includes('pokémon')) pick = 'Pokémon';
     else if (lower.includes('attach a basic energy')) pick = 'Basic Energy (attach)';
+    // Underground Expedition: "put 2 of them into your hand. Put the other cards back on the
+    // bottom of your deck in any order." — an exact take, and the rest stay on the bottom.
+    const takeN = lower.match(/put (up to )?(\d+) of them into your hand/);
+    const restBottom = /put the other cards back on the bottom of your deck in any order/.test(lower);
     steps.push({
       type: 'lookAtBottom',
       count: m ? Number(m[1]) : 7,
       pick,
       destination: lower.includes('onto your bench') ? 'bench' : 'hand',
+      ...(takeN ? { takeUpTo: Number(takeN[2]) } : {}),
+      ...(takeN && !takeN[1] ? { takeExact: true } : {}),
+      ...(restBottom ? { restTo: 'bottomOrdered' } : {}),
     });
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };
@@ -3902,6 +3909,7 @@ function lookRestText(step) {
   if (step.drawIfNoneTaken) return `otherwise discard it and draw ${step.drawIfNoneTaken}`;
   if (step.restTo === 'discard') return 'discard the rest';
   if (step.restTo === 'lostZone') return 'put the rest in the Lost Zone';
+  if (step.restTo === 'bottomOrdered') return 'put the rest back on the bottom of your deck in any order';
   if (step.restToBottom) return 'shuffle the rest onto the bottom of your deck';
   return 'shuffle the rest';
 }
@@ -3993,7 +4001,7 @@ function describeStepBody(step) {
       if (step.lookOnly) return `Look at the top ${step.count} card${step.count > 1 ? 's' : ''} of your deck.`;
       if (step.oneEach) return `Look at the top ${step.count} cards; take ${step.oneEach.map((w) => `a ${w}`).join(' and ')} to hand, shuffle the rest.`;
       return `Look at the top ${step.count} cards; take ${Number(step.takeUpTo) > 1 ? `${step.takeExact ? '' : 'up to '}${step.takeUpTo}` : 'a'} ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, ${lookRestText(step)}.`;
-    case 'lookAtBottom': return `Look at the bottom ${step.count} cards; take a ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, shuffle the rest.`;
+    case 'lookAtBottom': return `Look at the bottom ${step.count} cards; take ${Number(step.takeUpTo) > 1 ? `${step.takeExact ? '' : 'up to '}${step.takeUpTo}` : 'a'} ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, ${lookRestText(step)}.`;
     case 'switchOpponent':
       return step.filter === 'MegaEx'
         ? "Choose 1 of your opponent's Benched Mega Evolution Pokémon ex to switch into the Active Spot."

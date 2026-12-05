@@ -274,15 +274,38 @@ export function statusesFromBranches(
   return { defenderConditions: [...defender], attackerConditions: [...attacker] };
 }
 
+// The printed wordings of a stronger Poison, every era (corpus rows in poison-counters.test):
+//   SV/SWSH  "During Pokémon Checkup, put|place N damage counters on that Pokémon instead of 1."
+//   XY–BW    "Put N damage counters instead of 1 on that|the Defending Pokémon between turns."
+//   WotC/EX  "Your opponent now puts N damage counters on it instead of 1 …"
+const POISON_COUNTERS =
+  /\b(?:put|place)s? (\d+) damage counters? (?:on (?:that|the defending|this) pok[eé]mon |on it )?instead of 1\b/;
+// WotC Toxic: "It now takes 20 Poison damage instead of 10 after each player's turn."
+const POISON_DAMAGE = /\btakes (\d+)0 poison damage instead of 10\b/;
+// Nasty Goo Mix-GX: "If this Pokémon has at least 4 extra Energy attached to it (…), put 15 …".
+const POISON_EXTRA_ENERGY =
+  /\bif this pok[eé]mon has at least (\d+) extra (?:\{([a-z])\} )?energy attached to it[^,]*, (?:put|place)s? \d+ damage counters? /;
+
 /**
- * Toxic Sting (Gliscor PAR 092): "During Pokémon Checkup, put 2 damage counters on that Pokémon
- * instead of 1." Returns the counter count the Poison it just applied deals each Checkup, or null.
+ * The Poison an attack applies that deals more than 1 damage counter each Checkup: `{ counters,
+ * requiresExtraEnergy }` (the requirement null unless printed as a gate), or null.
  */
+export function poisonCheckupClause(text) {
+  const t = String(text || '')
+    .toLowerCase()
+    .replace(/[’‘]/g, "'");
+  const counters = POISON_COUNTERS.exec(t)?.[1] ?? POISON_DAMAGE.exec(t)?.[1];
+  if (counters == null) return null;
+  const gate = POISON_EXTRA_ENERGY.exec(t);
+  return {
+    counters: Number(counters),
+    requiresExtraEnergy: gate ? { count: Number(gate[1]), energyType: gate[2] ? gate[2].toUpperCase() : null } : null,
+  };
+}
+
+/** The counter count the Poison an attack applies deals each Checkup, or null (gate ignored). */
 export function poisonCheckupCounters(text) {
-  const m = /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon instead of 1/i.exec(
-    String(text || '')
-  );
-  return m ? Number(m[1]) : null;
+  return poisonCheckupClause(text)?.counters ?? null;
 }
 
 /**

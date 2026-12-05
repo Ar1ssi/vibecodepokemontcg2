@@ -113,6 +113,8 @@ const OPPONENT_ENERGY_TO_SELF = /from your opponent's active pok[eé]mon to this
 const OPPONENT_ANY_ENERGY_DISCARD = /when you play [^.]*from your hand (?:on)?to your bench[^.]*, you may discard (?:1|an?) energy from 1 of your opponent's pok[eé]mon/;
 
 // Mist Concealment (HB 242): the evolve play shields the holder from the opponent's next turn.
+const DECK_BOTTOM_ATTACH =
+  /look at the bottom card of your deck\. if it(?:'|’)?s an? (basic )?(?:\{([a-z])\} )?energy(?: card)?, attach it to (?:1|one) of your pok[eé]mon\. otherwise, discard (?:that|the|this) card/;
 const MIST_CONCEALMENT = /when you play this pok[eé]mon from your hand to evolve 1 of your pok[eé]mon, you may prevent all effects of attacks, including damage, done to this pok[eé]mon by your opponent[’']s pok[eé]mon during your opponent[’']s next turn/;
 
 // Bench ↔ Active swap wording ("switch … Benched … with your Active …").
@@ -998,7 +1000,18 @@ export function parseAbility(text = '') {
   // Magcargo-GX Crushing Charge (design 048): "Discard the top card of your deck. If it's a
   // basic Energy card, attach it to 1 of your Pokémon." is ONE mill-then-maybe-attach step; the
   // generic attach branch below would drop the mill (and a source-less attach does not execute).
-  if (
+  // Excadrill Excavation (customhb-1194): "look at the bottom card of your deck. If it's a {F}
+  // Energy, attach it to one of your Pokémon. Otherwise, discard that card."
+  const bottomAttach = DECK_BOTTOM_ATTACH.exec(lower);
+  if (bottomAttach) {
+    steps.push({
+      type: 'atkDeckBottomAttachIfEnergy',
+      ...(bottomAttach[1] ? { basic: true } : {}),
+      ...(bottomAttach[2] ? { energyType: bottomAttach[2].toUpperCase() } : {}),
+      guidance:
+        "Once during your turn: look at the bottom card of your deck; attach it if it's the printed Energy, otherwise discard it.",
+    });
+  } else if (
     /discard the top card of your deck/.test(lower) &&
     /if it(?:'s| is) a basic energy card, attach it to 1 of your pok[eé]mon/.test(lower)
   ) {
