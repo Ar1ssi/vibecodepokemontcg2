@@ -45,30 +45,34 @@ export function sparkTurnDeg(nowMs, lapMs = SPARK_LAP_MS) {
 }
 
 /**
- * How far the pick brackets stand off the card (px): they breathe out from `min` to `max` while the
- * card waits to be picked and close in to `min` once it is picked.
+ * How far the pick ring's corner caps stand off the card (px): they breathe out from `min` to `max`
+ * while the card waits to be picked and close in to `min` once it is picked.
  */
-export function bracketGapPx(state, nowMs, { min = 3, max = 7 } = {}) {
+export function cornerGapPx(state, nowMs, { min = 3, max = 7 } = {}) {
   if (state === 'picked') return min;
   return min + (max - min) * breath(nowMs);
 }
 
 /**
- * The four corner brackets of a `w` × `h` box grown by `gap`, as polylines of `[x, y]` points
- * (top-left, top-right, bottom-right, bottom-left); each arm is `arm` of the shorter side.
+ * The four corner caps of a `w` × `h` box with elliptical corners `rx` × `ry` (top-left, top-right,
+ * bottom-right, bottom-left), clockwise: each runs `from` a point on one edge, round its corner's
+ * quarter ellipse (`cx`, `cy`, `startRad` → `endRad`, canvas angles) and on `to` a point on the
+ * next edge, reaching `arm` of the shorter side from the corner along both edges.
  */
-export function cornerBrackets(x, y, w, h, gap, arm = 0.16) {
+export function cornerCaps(x, y, w, h, { rx = 0, ry = 0, arm = 0.2 } = {}) {
   if (!(w > 0) || !(h > 0)) return [];
-  const g = Math.max(0, Number(gap) || 0);
-  const left = x - g;
-  const top = y - g;
-  const right = x + w + g;
-  const bottom = y + h + g;
-  const a = Math.min(w, h) * arm;
+  const rX = Math.min(Math.max(0, rx), w / 2);
+  const rY = Math.min(Math.max(0, ry), h / 2);
+  const reach = Math.min(w, h) * arm;
+  const along = Math.max(0, reach - rX);
+  const down = Math.max(0, reach - rY);
+  const right = x + w;
+  const bottom = y + h;
+  const q = Math.PI / 2;
   return [
-    [[left, top + a], [left, top], [left + a, top]],
-    [[right - a, top], [right, top], [right, top + a]],
-    [[right, bottom - a], [right, bottom], [right - a, bottom]],
-    [[left + a, bottom], [left, bottom], [left, bottom - a]],
-  ];
+    { from: [x, y + rY + down], cx: x + rX, cy: y + rY, startRad: 2 * q, endRad: 3 * q, to: [x + rX + along, y] },
+    { from: [right - rX - along, y], cx: right - rX, cy: y + rY, startRad: 3 * q, endRad: 4 * q, to: [right, y + rY + down] },
+    { from: [right, bottom - rY - down], cx: right - rX, cy: bottom - rY, startRad: 0, endRad: q, to: [right - rX - along, bottom] },
+    { from: [x + rX + along, bottom], cx: x + rX, cy: bottom - rY, startRad: q, endRad: 2 * q, to: [x, bottom - rY - down] },
+  ].map((cap) => ({ ...cap, rx: rX, ry: rY }));
 }

@@ -5,9 +5,9 @@ import {
   PICKED_RGB,
   SPARK_LAP_MS,
   TARGET_RGB,
-  bracketGapPx,
   breath,
-  cornerBrackets,
+  cornerCaps,
+  cornerGapPx,
   sparkTurnDeg,
   targetRgbFor,
   zoneLevelOf,
@@ -47,16 +47,30 @@ test('spark: one lap per SPARK_LAP_MS, from the top', () => {
   assert.equal(sparkTurnDeg(Number.NaN), 0);
 });
 
-test('brackets: breathe out while waiting, close in once picked', () => {
-  assert.equal(bracketGapPx('idle', 0), 3);
-  assert.equal(bracketGapPx('idle', BREATH_MS / 2), 7);
-  assert.equal(bracketGapPx('picked', BREATH_MS / 2), 3);
+test('corner caps: breathe out while waiting, close in once picked', () => {
+  assert.equal(cornerGapPx('idle', 0), 3);
+  assert.equal(cornerGapPx('idle', BREATH_MS / 2), 7);
+  assert.equal(cornerGapPx('picked', BREATH_MS / 2), 3);
 });
 
-test('cornerBrackets: four L arms on the grown box, each a share of the shorter side', () => {
-  const arms = cornerBrackets(10, 20, 100, 140, 5, 0.2);
-  assert.equal(arms.length, 4);
-  assert.deepEqual(arms[0], [[5, 35], [5, 15], [25, 15]]);
-  assert.deepEqual(arms[2], [[115, 145], [115, 165], [95, 165]]);
-  assert.deepEqual(cornerBrackets(0, 0, 0, 10, 2), [], 'an empty box draws nothing');
+test('cornerCaps: each cap runs along one edge, round its rounded corner, and on along the next', () => {
+  const caps = cornerCaps(10, 20, 100, 140, { rx: 5, ry: 8, arm: 0.2 });
+  assert.equal(caps.length, 4);
+  // reach 20: 15 more along the top past rx 5, 12 more down the side past ry 8.
+  assert.deepEqual(caps[0].from, [10, 40]);
+  assert.deepEqual([caps[0].cx, caps[0].cy, caps[0].rx, caps[0].ry], [15, 28, 5, 8]);
+  assert.equal(caps[0].startRad, Math.PI);
+  assert.equal(caps[0].endRad, Math.PI * 1.5);
+  assert.deepEqual(caps[0].to, [30, 20]);
+  assert.deepEqual(caps[2].from, [110, 140]);
+  assert.deepEqual(caps[2].to, [90, 160]);
+  assert.ok(caps[0].to[0] < caps[1].from[0], 'the edges between caps stay clear');
+});
+
+test('cornerCaps: radii clamp to the box, a reach inside the corner is just the arc, an empty box draws nothing', () => {
+  const caps = cornerCaps(0, 0, 20, 20, { rx: 30, ry: 30, arm: 0.2 });
+  assert.equal(caps[0].rx, 10);
+  assert.deepEqual(caps[0].from, [0, 10]);
+  assert.deepEqual(caps[0].to, [10, 0]);
+  assert.deepEqual(cornerCaps(0, 0, 0, 10), []);
 });

@@ -1,10 +1,10 @@
 // The drop well a held card lights on a zone of the three.js board (design 046's look, rebuilt in
 // the scene): a lit floor brighter toward the near edge, a shaded inner edge, a bright rim with a
-// top-edge highlight, corner brackets, and an outer halo, painted once per (level, side, size) on a
+// top-edge highlight, corner caps along its rounded corners, and an outer halo, painted once per (level, side, size) on a
 // canvas and laid just over the cloth. `ready` (the Trainer board while an Item/Supporter is held) is
 // the quiet form: rim, halo and a faint floor, breathing deeper. Looks and timing: target-light.mjs.
 // `three` is the namespace from `import('three')`; this module never imports it statically.
-import { cornerBrackets, targetRgbFor, zoneLevelOf, zoneLightOpacity } from './target-light.mjs';
+import { cornerCaps, targetRgbFor, zoneLevelOf, zoneLightOpacity } from './target-light.mjs';
 
 const MAX_PIXEL_RATIO = 2;
 /** Room round the zone for the outer halo (flat px). */
@@ -87,18 +87,30 @@ function paintWell(ctx, w, h, level, rgb) {
     ctx.strokeStyle = sheen;
     ctx.stroke();
 
-    // Corner brackets just inside the rim mark the slot.
+    // Corner caps just inside the rim, following its rounded corners, mark the slot.
+    const inset = 5;
+    const capR = Math.max(0, r - inset);
+    const caps = cornerCaps(x + inset, y + inset, w - 2 * inset, h - 2 * inset, { rx: capR, ry: capR, arm: 0.16 });
+    ctx.save();
     ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.shadowColor = `rgba(${rgb.light}, 0.9)`;
     ctx.shadowBlur = 6;
-    for (const arm of cornerBrackets(x + 6, y + 6, w - 12, h - 12, 0, 0.14)) {
-      ctx.beginPath();
-      arm.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-      ctx.stroke();
+    for (const pass of [
+      { width: 3, style: `rgb(${rgb.light})` },
+      { width: 1, style: 'rgba(255, 255, 255, 0.85)' },
+    ]) {
+      ctx.lineWidth = pass.width;
+      ctx.strokeStyle = pass.style;
+      for (const cap of caps) {
+        ctx.beginPath();
+        ctx.moveTo(...cap.from);
+        ctx.ellipse(cap.cx, cap.cy, cap.rx, cap.ry, 0, cap.startRad, cap.endRad);
+        ctx.lineTo(...cap.to);
+        ctx.stroke();
+      }
+      ctx.shadowColor = 'transparent';
     }
+    ctx.restore();
   }
 }
 
