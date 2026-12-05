@@ -1214,8 +1214,23 @@ export function parseToolCap(card) {
   if (!t || !t.includes('tool') || !/(attach|slot|more|extra)/.test(t)) {
     return { extra: 0 };
   }
+  // "can have 2 Pokémon Tools attached" names the total (Zygarde Multicell): one slot is the default.
+  const total = t.match(/can have (\d+) pok[eé]mon tools? attached/);
+  if (total) return { extra: Math.max(0, parseInt(total[1], 10) - 1) };
   const m = t.match(/(\d+)\s*(?:more|extra)/) || t.match(/extra\s+(\d+)/);
   return { extra: m ? parseInt(m[1], 10) || 1 : 1 };
+}
+
+const TOOL_SLOTS_FOR_EVOLUTIONS = /and all cards that evolve from it/;
+
+/** Extra Tool slots from a lower card of the stack whose Ability reaches its Evolutions (Multicell). */
+function evolutionToolSlots(host, zoneCards) {
+  if (!host || host.instanceId == null) return 0;
+  const rootId = host.attachedTo ?? host.instanceId;
+  return (zoneCards || [])
+    .filter((c) => c !== host && isPokemon(c) && (c.instanceId === rootId || c.attachedTo === rootId))
+    .filter((c) => TOOL_SLOTS_FOR_EVOLUTIONS.test(textOf(c)))
+    .reduce((best, c) => Math.max(best, parseToolCap(c).extra), 0);
 }
 
 // Technical Machine: Confuse etc.: "The Pokémon this card is attached to can have 1 more Pokémon
@@ -1228,7 +1243,7 @@ export function toolCapacity(host, zoneCards = []) {
     const m = textOf(tool).replace(/[‘’]/g, "'").match(TOOL_GRANTED_SLOT);
     return sum + (m ? Number(m[1]) || 1 : 0);
   }, 0);
-  return 1 + (parseToolCap(host)?.extra || 0) + granted;
+  return 1 + Math.max(parseToolCap(host)?.extra || 0, evolutionToolSlots(host, zoneCards)) + granted;
 }
 
 // Use attacks from previous Evolutions

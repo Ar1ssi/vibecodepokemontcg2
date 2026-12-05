@@ -259,8 +259,11 @@ export function resolveAbilitySteps(rawText, { selfName } = {}) {
   // "Look at the top N cards" without the rest of the sentence read (lookAtTopAbility only
   // offers a card): the template's reading names what happens to every card looked at
   // (Drakloak Recon Directive, Hydreigon Tri Howl, Premonition).
+  // Excadrill Excavation: the parser reads the attach alone, the template owns the whole look-at-the-bottom move.
   const templateReadsMore =
-    (templateSteps.length > actionable.length || actionable.some((step) => step.type === 'lookAtTopAbility')) &&
+    (templateSteps.length > actionable.length ||
+      actionable.some((step) => step.type === 'lookAtTopAbility') ||
+      templateSteps.some((step) => step.type === 'atkLookBottomAttachElseHand')) &&
     !/vstar power|^when you play/i.test(String(text || '').trim());
   if ((parserFallsShort || templateReadsMore) && templateSteps.length > 0) {
     return { source: 'template', steps: templateSteps, holderZone, parsedSteps: steps };

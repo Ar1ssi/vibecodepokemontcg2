@@ -245,6 +245,16 @@ const CLAUSES = [
     (m) => ({ desc: { kind: 'handCount', op: 'eq', n: Number(m[1]) }, printedNegated: false }),
   ],
   [/^you have no cards? in your hand$/, () => ({ desc: { kind: 'handCount', op: 'eq', n: 0 }, printedNegated: false })],
+  // customhb Coalossal Tar Cannon (me02.5-120 reworded): "If you don't have 10 cards in the Lost Zone,
+  // this attack does nothing."
+  [
+    /^you don't have (\d+) or more cards? in the lost zone$/,
+    (m) => ({ desc: { kind: 'lostZoneCount', op: 'gte', n: Number(m[1]) }, printedNegated: true }),
+  ],
+  [
+    /^you don't have (\d+) cards? in the lost zone$/,
+    (m) => ({ desc: { kind: 'lostZoneCount', op: 'gte', n: Number(m[1]) }, printedNegated: true }),
+  ],
   [
     /^you don't have (\d+) or more cards? in your hand$/,
     (m) => ({ desc: { kind: 'handCount', op: 'gte', n: Number(m[1]) }, printedNegated: true }),
@@ -1218,6 +1228,7 @@ const CHECKS = {
     num(cond.what === 'pokemon' ? ctx.opponentHandPokemonCount : ctx.opponentHandEnergyCount) > 0,
   noStadium: (cond, ctx) => !ctx.stadiumInPlay,
   handCount: (cond, ctx) => compare(num(ctx.ownHandCount), cond.op, cond.n),
+  lostZoneCount: (cond, ctx) => compare(list(ctx.ownLostZoneCards).length, cond.op, cond.n),
   handCountVsOpponent: (cond, ctx) => compare(num(ctx.ownHandCount), cond.op, num(ctx.opponentHandCount)),
   sameHandCountAsOpponent: (cond, ctx) => num(ctx.ownHandCount) === num(ctx.opponentHandCount),
   benchCount: (cond, ctx) => compare(benchCount(ctx, cond), cond.op, cond.n),

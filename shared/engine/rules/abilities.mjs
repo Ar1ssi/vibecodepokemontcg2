@@ -974,11 +974,15 @@ export function parseAbility(text = '') {
     // player pick ANY of their Pokémon, unlike a self/Active-only heal. Flag it so the
     // interactive executor opens a target picker instead of healing the ability's owner.
     // Miltank Milk Drink (customhb): "heal 10 damage from each of your Pokémon" heals every one.
-    const target = /from 1 of your pok[eé]mon/.test(lower)
-      ? '1 of your Pokémon'
-      : /heal \d+ damage from each of your pok[eé]mon/.test(lower)
-        ? 'each of your Pokémon'
-        : null;
+    // customhb Garganacl Salt Cure: "heal 50 damage from one of your {F} Pokémon" names the type the pick is limited to.
+    const typedTarget = /from (?:1|one) of your (\{[a-z]\}) pok[eé]mon/.exec(lower);
+    const target = typedTarget
+      ? `1 of your ${typedTarget[1]} Pokémon`
+      : /from (?:1|one) of your pok[eé]mon/.test(lower)
+        ? '1 of your Pokémon'
+        : /heal \d+ damage from each of your pok[eé]mon/.test(lower)
+          ? 'each of your Pokémon'
+          : null;
     steps.push({
       type: 'healAbility',
       amount: amount ? Number(amount) : null,
@@ -1391,7 +1395,9 @@ export function parseAbility(text = '') {
     !evolvesSelf &&
     lower.includes('evolve') &&
     (lower.includes('this pokémon') || lower.includes('onto this pokémon')) &&
-    !/from (?:your|his or her|their) hand to evolve/.test(lower)
+    !/from (?:your|his or her|their) hand to evolve/.test(lower) &&
+    // Zygarde Multicell: "This Pokémon and all cards that evolve from it can have 2 Pokémon Tools …"
+    !/cards? that evolve from (?:it|this pokémon)/.test(lower)
   ) {
     steps.push({
       type: 'evolveAbility',

@@ -11,6 +11,7 @@ import { createPendingChoice, attachToRoot, executeSteps } from '../effects/exec
 import { resolveAttackEnergyDiscard } from '../effects/special-energy.mjs';
 import { parseAttackSteps, resolveCoinGates } from '../rules/attack-steps.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
+import { evolvedView } from '../rules/evolved-pokemon.mjs';
 import { isPokemonToolCard } from '../rules/ability-executors.mjs';
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
@@ -433,6 +434,19 @@ export function moveAttachedEnergyToHand(draft, { playerId, attacker, energyType
   return false;
 }
 
+// The Benched Pokémon a "discard … Benched Pokémon" cost may take: an evolved stack is read at its
+// top card, and `cost.pokemonType` ("Discard as many {F} Pokémon on your Bench") narrows by type.
+function discardableBench(player, cost) {
+  const bench = player?.zones?.bench || [];
+  const wanted = cost.pokemonType ? String(cost.pokemonType).toLowerCase() : null;
+  const isType = (root) =>
+    (evolvedView(bench, root).types || []).some((type) => {
+      const t = String(type).toLowerCase();
+      return (t === 'dark' ? 'darkness' : t) === wanted;
+    });
+  return bench.filter((c) => !c.attachedTo && isPokemon(c) && (!wanted || isType(c)));
+}
+
 const YES_NO_OPTIONS = (bonusLabel) => [
   // Numeric sentinels: the choice validator only accepts integer instanceIds.
   { instanceId: 1, name: `Yes — ${bonusLabel}`, type: 'option' },
@@ -533,10 +547,10 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       };
     }
     case 'discardBench': {
-      const bench = (draft.players[playerId]?.zones?.bench || []).filter((c) => !c.attachedTo && isPokemon(c));
+      const bench = discardableBench(draft.players[playerId], cost);
       if (bench.length === 0) return null;
       return {
-        prompt: `${attack.name}: choose Benched Pokémon to discard (${bonus} more damage each, pick none to decline).`,
+        prompt: `${attack.name}: choose ${cost.pokemonType ? `Benched ${cost.pokemonType} ` : 'Benched '}Pokémon to discard (${bonus} ${cost.millOpponent ? 'damage' : 'more damage'} each, pick none to decline).`,
         options: bench.map((c) => ({ instanceId: c.instanceId, name: c.name, type: 'card' })),
         min: 0,
         max: bench.length,
@@ -734,9 +748,10 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
     case 'discardBench': {
       const player = draft.players[playerId];
       const bench = player?.zones?.bench || [];
+      const allowed = discardableBench(player, cost);
       let n = 0;
       for (const id of [...new Set(picked)]) {
-        const root = bench.find((c) => c.instanceId === id && !c.attachedTo);
+        const root = allowed.find((c) => c.instanceId === id);
         if (!root) continue;
         const cards = [root, ...bench.filter((c) => c.attachedTo === id)];
         for (const card of cards) {
@@ -753,6 +768,17 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
           cards: cards.map((c) => ({ instanceId: c.instanceId, name: c.name })),
         });
         n++;
+      }
+      if (n > 0 && cost.millOpponent) {
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        runAttackSteps(draft, {
+          steps: [{ type: 'atkMill', side: 'opponent', count: n }],
+          attackerId: attacker?.instanceId,
+          playerId,
+          oppId,
+          activeRng,
+          events,
+        });
       }
       return { paid: n > 0, count: n };
     }
@@ -964,7 +990,9 @@ export function planAttackSteps(attack, attacker, { coin, headsCount, flips = []
   };
 }
 
-const AFTER_YOU_ATTACK = /^after (you attack|this pokémon attacks), (.+)$/;
+// customhb Hisuian Arcanine V Rock Head: "If this Pokémon attacks, during your opponent's next turn, …"
+// is the same trigger as "After this Pokémon attacks, …".
+const AFTER_YOU_ATTACK = /^(?:after (you attack|this pokémon attacks)|if (this pokémon) attacks), (.+)$/;
 
 /**
  * The executable steps of an "After you attack, …" / "After this Pokémon attacks, …" Ability text,
@@ -973,12 +1001,12 @@ const AFTER_YOU_ATTACK = /^after (you attack|this pokémon attacks), (.+)$/;
 export function afterYouAttackStepsOf(text, selfName = '') {
   const m = AFTER_YOU_ATTACK.exec(String(text || '').toLowerCase().replace(/[‘’]/g, "'").trim());
   if (!m) return { steps: [], ownOnly: false };
-  const clause = m[2];
+  const clause = m[3];
   const steps = [
     ...resolveAbilitySteps(clause, { selfName }).steps.filter((step) => isExecutableStepType(step.type)),
     ...parseAttackSteps(clause, { selfName }).after,
   ];
-  return { steps, ownOnly: m[1] === 'this pokémon attacks' };
+  return { steps, ownOnly: m[1] === 'this pokémon attacks' || Boolean(m[2]) };
 }
 
 /**
