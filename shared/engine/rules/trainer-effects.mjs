@@ -1555,10 +1555,27 @@ function parseStadiumThenBenchSearch(lower) {
   ];
 }
 
+// Max Revive (customcheck-001, set.json record from cardback): an optional hand-discard cost, then any
+// Pokémon in the discard pile that was Knocked Out (not a Basic only) goes onto the Bench. The closing
+// "can't be put into your hand or your deck from your discard pile" bar is read off the card by
+// discard-recovery.mjs, so it adds no step. `destination: 'bench'` lets the play check refuse a full Bench.
+const KNOCKED_OUT_REVIVE_RE =
+  /^(?:you (?:may|can) (?:only )?(?:play|use) this card (?:only )?if you discard (\d+) (?:other )?cards? from your hand\.\s*)?put (?:1|a|an) pok[ée]mon (?:in|from) your discard pile that was knocked out onto your bench\.?(?:\s*this card can't be put into your hand or (?:your )?deck from your discard pile\.?)?$/;
+
+function parseKnockedOutRevive(lower) {
+  const m = lower.trim().match(KNOCKED_OUT_REVIVE_RE);
+  if (!m) return null;
+  const steps = [{ type: 'reviveFromDiscard', what: 'Pokémon', side: 'own', knockedOut: true, destination: 'bench' }];
+  if (m[1]) steps.unshift({ type: 'discardCost', count: Number(m[1]) });
+  return steps;
+}
+
 export function parseTrainerEffect(text = '') {
   const lower = rewriteLegacyTrainerWording(normalizeText(text));
   const stadiumThenBench = parseStadiumThenBenchSearch(lower);
   if (stadiumThenBench) return { steps: stadiumThenBench, recognizable: true };
+  const knockedOutRevive = parseKnockedOutRevive(lower);
+  if (knockedOutRevive) return { steps: knockedOutRevive, recognizable: true };
   // Fossil Items: the "play as a Basic Pokémon" clause is the whole effect; legacy wordings
   // ("Play Skull Fossil as if it were a Colorless Basic Pokémon … Poké-BODY") would otherwise
   // fall into the passive or search branches.
@@ -4263,6 +4280,7 @@ function describeStepBody(step) {
     case 'millSelf':
       return `Discard the top ${step.count} card${step.count > 1 ? 's' : ''} of your deck.`;
     case 'reviveFromDiscard':
+      if (step.knockedOut) return `Put 1 ${step.what} in your discard pile that was Knocked Out onto your Bench.`;
       return `Put a ${step.what} from ${step.side === 'opponent' ? "your opponent's" : 'your'} discard pile onto the Bench.`;
     case 'moveDamageCounters': {
       const fromLabel = step.from === 'ownActive' ? 'your Active Pokémon'

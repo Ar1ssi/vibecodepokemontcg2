@@ -621,6 +621,7 @@ export function handleKnockout(
         } else {
           // Prism Star cards go to the Lost Zone instead of discard (App. 17).
           discardCardToPlayerZone(victimPlayer, c);
+          if (c.instanceId === victim.instanceId) c.knockedOut = true;
         }
       }
     }

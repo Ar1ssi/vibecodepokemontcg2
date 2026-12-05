@@ -53,6 +53,8 @@ export function isSupporterTrainer(card) {
  *   Pokémon; null when unknown
  * @param {number|null} [params.handEnergyCount] Energy cards in the player's hand; null when unknown
  * @param {number|null} [params.handPokemonCount] Pokémon cards in the player's hand; null when unknown
+ * @param {number|null} [params.discardKnockedOutCount] Pokémon in the player's discard pile that were
+ *   Knocked Out (Max Revive); null when unknown
  * @param {boolean} [params.evolutionCardsLocked] An in-play Power stops Evolution cards being played
  *   (ability-combat.mjs abilityEvolutionCardLock)
  * @returns {string|null} Why the card cannot be played, or null when it can
@@ -79,6 +81,7 @@ export function trainerPlayBlockReason({
   ownAttachedEnergyCount = null,
   handEnergyCount = null,
   handPokemonCount = null,
+  discardKnockedOutCount = null,
   evolutionCardsLocked = false,
 }) {
   if (!card) return null;
@@ -112,6 +115,9 @@ export function trainerPlayBlockReason({
     return 'You need a Pokémon in your hand to play this card.';
   }
   const effectSteps = (parsed.steps || []).filter((step) => step.type !== 'discardCost');
+  if (effectSteps.some((step) => step.knockedOut) && discardKnockedOutCount === 0) {
+    return 'No Pokémon that was Knocked Out is in your discard pile.';
+  }
   if (
     effectSteps.length > 0 &&
     (effectSteps.every((step) => step.destination === 'bench') || effectSteps.some((step) => step.type === 'fossilItem')) &&
