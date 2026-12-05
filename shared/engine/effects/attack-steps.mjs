@@ -1314,6 +1314,46 @@ function atkMillAttachIfEnergy(ctx) {
   });
 }
 
+// customhb Excadrill Excavation: look at the bottom card of your deck; when it is an Energy of the
+// printed type, attach it to 1 of your Pokémon. Otherwise it stays on the bottom, or is discarded
+// when the text says so (`discardOtherwise`).
+function atkLookBottomAttachEnergy(ctx) {
+  const { player, step } = ctx;
+  const deck = player.zones.deck || [];
+  if (deck.length === 0) return skip(ctx, 'empty_deck');
+  const card = deck[deck.length - 1];
+  if (!ctx.selection) {
+    ctx.events.push({
+      type: 'cardsRevealed',
+      playerId: player.playerId,
+      revealedTo: player.playerId,
+      cards: [revealedCard(card)],
+    });
+  }
+  if (!energyMatches(card, { energyType: step.energyType })) {
+    if (step.discardOtherwise) discardCards(player, [card], ctx.events);
+    return null;
+  }
+  const targets = rootsOf(player);
+  if (targets.length === 0) return skip(ctx, 'no_target');
+  if (targets.length === 1) {
+    attachTo(player, card, targets[0], ctx.events);
+    return null;
+  }
+  if (ctx.selection) {
+    const target = targets.find((c) => c.instanceId === ctx.selection[0]);
+    if (!target) return skip(ctx, 'target_not_found');
+    attachTo(player, card, target, ctx.events);
+    return null;
+  }
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Attach the ${energyLabel({ energyType: step.energyType })} from the bottom of your deck to which Pokémon?`,
+    options: targets,
+    min: 1,
+    max: 1,
+  });
+}
+
 // Guzzlord-GX Eat Sloppily / Torkoal Flaming Honk: discard the top N cards, then attach the
 // Energy cards (of the printed type) among them to this Pokémon, or to your Pokémon one by one.
 function atkMillAttachMatching(ctx) {
@@ -5296,6 +5336,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDiscardHandEnergy: optional(atkDiscardHandEnergy, (step) => `Discard ${energyLabel(step)} from your hand`),
   atkMill: optional(atkMill, (step) => `Discard the top ${step.count || 1} card(s) of the deck`),
   atkMillAttachIfEnergy,
+  atkLookBottomAttachEnergy,
   atkMillAttachMatching,
   atkSearchItemToolOption,
   atkAttachDiscardedForDamage,

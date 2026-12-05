@@ -766,6 +766,25 @@ export function parseAbility(text = '') {
     }
   }
 
+  // customhb Excadrill Excavation (set.json record customhb-1194): look at the bottom card of your
+  // deck; a {F} Energy is attached to 1 of your Pokémon, and any other card is discarded when the
+  // text says "Otherwise, discard that card". The generic attach branch below would drop the look.
+  {
+    const bottomAttach = lower.match(
+      /look at the bottom card of your deck\. if it(?:'|’)?s? (?:is )?an? \{([a-z])\} energy(?: card)?, attach it to (?:1|one) of your pok[eé]mon\.( otherwise, discard (?:that card|it)\.)?/
+    );
+    if (bottomAttach) {
+      return [
+        {
+          type: 'atkLookBottomAttachEnergy',
+          energyType: bottomAttach[1].toUpperCase(),
+          ...(bottomAttach[2] ? { discardOtherwise: true } : {}),
+          guidance: `Once during your turn: look at the bottom card of your deck; if it's a {${bottomAttach[1].toUpperCase()}} Energy, attach it to 1 of your Pokémon${bottomAttach[2] ? '; otherwise discard it' : ''}.`,
+        },
+      ];
+    }
+  }
+
   // ── 1. Search (deck → hand / bench) ─────────────────────────────────────
   // Karrablast Shell On (sm4-7): "search your deck for a card that evolves from this Pokémon and
   // put it onto this Pokémon to evolve it" evolves the holder (trainer-steps searchEvolve).

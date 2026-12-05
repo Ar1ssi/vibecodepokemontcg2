@@ -2020,6 +2020,16 @@ const BLOCKS = [
     /discard the top card of your deck\. if it(?:'s| is) a basic energy card, attach it to 1 of your pokémon\./g,
     () => ({ type: 'atkMillAttachIfEnergy' }),
   ],
+  // customhb Excadrill Excavation (set.json record customhb-1194): look at the bottom card of the
+  // deck; an Energy of the printed type is attached, and the other card is discarded when printed.
+  [
+    /look at the bottom card of your deck\. if it(?:'s|’s| is) an? \{([a-z])\} energy(?: card)?, attach it to (?:1|one) of your pokémon\.( otherwise, discard (?:that card|it)\.)?/g,
+    (m) => ({
+      type: 'atkLookBottomAttachEnergy',
+      energyType: m[1].toUpperCase(),
+      ...(m[2] ? { discardOtherwise: true } : {}),
+    }),
+  ],
   // Xerneas Geomancy (Steam Siege 81): choose exactly 2 Benched Pokémon, and each takes a Fairy
   // Energy from the deck. The block consumes all three sentences so the chosen targets stay
   // attached to the search rather than the search going to the hand.
