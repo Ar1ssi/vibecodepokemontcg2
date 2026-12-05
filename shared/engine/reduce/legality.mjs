@@ -1269,7 +1269,7 @@ export function validateLegality(state, command) {
         // An extra-attack Ability (Dipplin Festival Lead, Ω Barrage) allows a
         // second attack in the same turn while its condition holds.
         const extra = active
-          ? extraAttackAvailable(active, {
+          ? extraAttackAvailable(inPlayView(state, active), {
               stadium: state.stadium,
               attacksThisTurn: player.flags?.attacksThisTurn || 1,
             })

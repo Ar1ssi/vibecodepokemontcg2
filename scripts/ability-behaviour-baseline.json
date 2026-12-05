@@ -2,18 +2,18 @@
   "corpusRows": 4228,
   "totals": {
     "n": 4228,
-    "runs": 1668,
-    "partial": 291,
-    "dead": 44,
-    "consumed": 1321,
-    "unconsumed": 903,
+    "runs": 1708,
+    "partial": 250,
+    "dead": 52,
+    "consumed": 1401,
+    "unconsumed": 816,
     "unparsed": 1
   },
   "families": {
     "attach": {
       "n": 211,
-      "runs": 172,
-      "partial": 5,
+      "runs": 176,
+      "partial": 1,
       "dead": 6,
       "consumed": 0,
       "unconsumed": 28,
@@ -96,8 +96,8 @@
       "runs": 7,
       "partial": 0,
       "dead": 0,
-      "consumed": 44,
-      "unconsumed": 40,
+      "consumed": 55,
+      "unconsumed": 29,
       "unparsed": 0
     },
     "damage-bonus": {
@@ -105,17 +105,17 @@
       "runs": 1,
       "partial": 0,
       "dead": 0,
-      "consumed": 0,
-      "unconsumed": 8,
+      "consumed": 1,
+      "unconsumed": 7,
       "unparsed": 0
     },
     "damage-prevent": {
       "n": 305,
-      "runs": 6,
-      "partial": 11,
+      "runs": 10,
+      "partial": 7,
       "dead": 0,
-      "consumed": 218,
-      "unconsumed": 70,
+      "consumed": 263,
+      "unconsumed": 25,
       "unparsed": 0
     },
     "damage-reduce": {
@@ -156,8 +156,8 @@
     },
     "draw": {
       "n": 219,
-      "runs": 184,
-      "partial": 12,
+      "runs": 190,
+      "partial": 6,
       "dead": 21,
       "consumed": 0,
       "unconsumed": 2,
@@ -165,10 +165,10 @@
     },
     "effect-prevent": {
       "n": 151,
-      "runs": 0,
+      "runs": 1,
       "partial": 0,
       "dead": 0,
-      "consumed": 102,
+      "consumed": 101,
       "unconsumed": 49,
       "unparsed": 0
     },
@@ -176,9 +176,9 @@
       "n": 17,
       "runs": 2,
       "partial": 0,
-      "dead": 1,
+      "dead": 2,
       "consumed": 2,
-      "unconsumed": 12,
+      "unconsumed": 11,
       "unparsed": 0
     },
     "energy-multiplier": {
@@ -219,8 +219,8 @@
     },
     "evolve": {
       "n": 42,
-      "runs": 0,
-      "partial": 1,
+      "runs": 1,
+      "partial": 0,
       "dead": 0,
       "consumed": 23,
       "unconsumed": 18,
@@ -249,8 +249,8 @@
       "runs": 147,
       "partial": 7,
       "dead": 0,
-      "consumed": 38,
-      "unconsumed": 19,
+      "consumed": 41,
+      "unconsumed": 16,
       "unparsed": 0
     },
     "hp-bonus": {
@@ -258,8 +258,8 @@
       "runs": 0,
       "partial": 0,
       "dead": 0,
-      "consumed": 5,
-      "unconsumed": 17,
+      "consumed": 16,
+      "unconsumed": 6,
       "unparsed": 0
     },
     "joke": {
@@ -276,23 +276,23 @@
       "runs": 9,
       "partial": 2,
       "dead": 0,
-      "consumed": 15,
-      "unconsumed": 35,
+      "consumed": 18,
+      "unconsumed": 32,
       "unparsed": 0
     },
     "look-at-top": {
       "n": 67,
-      "runs": 59,
-      "partial": 7,
-      "dead": 1,
+      "runs": 56,
+      "partial": 4,
+      "dead": 7,
       "consumed": 0,
       "unconsumed": 0,
       "unparsed": 0
     },
     "lost-zone": {
       "n": 2,
-      "runs": 0,
-      "partial": 2,
+      "runs": 1,
+      "partial": 1,
       "dead": 0,
       "consumed": 0,
       "unconsumed": 0,
@@ -300,8 +300,8 @@
     },
     "move-damage": {
       "n": 296,
-      "runs": 152,
-      "partial": 21,
+      "runs": 157,
+      "partial": 16,
       "dead": 0,
       "consumed": 90,
       "unconsumed": 33,
@@ -318,20 +318,20 @@
     },
     "opponent-disrupt": {
       "n": 222,
-      "runs": 44,
-      "partial": 34,
+      "runs": 48,
+      "partial": 30,
       "dead": 0,
-      "consumed": 62,
-      "unconsumed": 82,
+      "consumed": 69,
+      "unconsumed": 75,
       "unparsed": 0
     },
     "passive": {
       "n": 170,
-      "runs": 26,
+      "runs": 27,
       "partial": 3,
       "dead": 0,
-      "consumed": 83,
-      "unconsumed": 57,
+      "consumed": 84,
+      "unconsumed": 55,
       "unparsed": 1
     },
     "prize-modify": {
@@ -339,17 +339,17 @@
       "runs": 2,
       "partial": 0,
       "dead": 0,
-      "consumed": 30,
-      "unconsumed": 20,
+      "consumed": 16,
+      "unconsumed": 34,
       "unparsed": 0
     },
     "recursion": {
       "n": 119,
-      "runs": 38,
-      "partial": 48,
+      "runs": 53,
+      "partial": 34,
       "dead": 0,
-      "consumed": 2,
-      "unconsumed": 31,
+      "consumed": 5,
+      "unconsumed": 27,
       "unparsed": 0
     },
     "retreat-cost": {
@@ -363,11 +363,11 @@
     },
     "search": {
       "n": 295,
-      "runs": 218,
-      "partial": 68,
+      "runs": 215,
+      "partial": 71,
       "dead": 3,
-      "consumed": 0,
-      "unconsumed": 6,
+      "consumed": 1,
+      "unconsumed": 5,
       "unparsed": 0
     },
     "self-attach-energy": {
@@ -399,11 +399,11 @@
     },
     "status": {
       "n": 501,
-      "runs": 196,
+      "runs": 195,
       "partial": 30,
-      "dead": 10,
-      "consumed": 135,
-      "unconsumed": 130,
+      "dead": 11,
+      "consumed": 136,
+      "unconsumed": 129,
       "unparsed": 0
     },
     "status-recover": {
@@ -426,10 +426,10 @@
     },
     "tool-cap": {
       "n": 48,
-      "runs": 2,
-      "partial": 2,
+      "runs": 6,
+      "partial": 1,
       "dead": 0,
-      "consumed": 44,
+      "consumed": 41,
       "unconsumed": 0,
       "unparsed": 0
     },
@@ -447,14 +447,14 @@
       "runs": 1,
       "partial": 3,
       "dead": 0,
-      "consumed": 213,
-      "unconsumed": 105,
+      "consumed": 224,
+      "unconsumed": 94,
       "unparsed": 0
     },
     "when-played": {
       "n": 40,
-      "runs": 22,
-      "partial": 17,
+      "runs": 23,
+      "partial": 16,
       "dead": 1,
       "consumed": 0,
       "unconsumed": 0,
@@ -483,16 +483,16 @@
         "clause:move-energy"
       ]
     },
+    "Caterpie|pupate#tgkwzg": {
+      "card": "Caterpie",
+      "name": "Pupate",
+      "flags": [
+        "clause:search-to-evolve"
+      ]
+    },
     "Charizard|peal of thunder#1f5cfjj": {
       "card": "Charizard",
       "name": "Peal of Thunder",
-      "flags": [
-        "clause:attach-from-deck"
-      ]
-    },
-    "Charmeleon|burning fighter#1dxdtes": {
-      "card": "Charmeleon",
-      "name": "Burning Fighter",
       "flags": [
         "clause:attach-from-deck"
       ]
@@ -504,25 +504,11 @@
         "clause:attach-from-deck"
       ]
     },
-    "Comfey|flower selecting#1ns6f27": {
-      "card": "Comfey",
-      "name": "Flower Selecting",
-      "flags": [
-        "clause:lost-zone"
-      ]
-    },
     "Dark Electrode|darkness navigation#1cplj7p": {
       "card": "Dark Electrode",
       "name": "Darkness Navigation",
       "flags": [
         "clause:attach-from-deck"
-      ]
-    },
-    "Darkrai-GX|restoration#17weqbm": {
-      "card": "Darkrai-GX",
-      "name": "Restoration",
-      "flags": [
-        "clause:search-to-bench"
       ]
     },
     "Drilbur|dig dig dig#zcn4do": {
@@ -536,7 +522,7 @@
       "card": "Duskull",
       "name": "Spiritborne Evolution",
       "flags": [
-        "clause:search-to-hand"
+        "clause:search-to-evolve"
       ]
     },
     "Eelektross|electric swamp#1oakeu9": {
@@ -551,6 +537,20 @@
       "name": "Energy Evolution",
       "flags": [
         "clause:attach-from-hand"
+      ]
+    },
+    "Eevee|resonant evolution#kk4fjk": {
+      "card": "Eevee",
+      "name": "Resonant Evolution",
+      "flags": [
+        "clause:search-to-evolve"
+      ]
+    },
+    "Electrode|buzzap generator#yhsrqh": {
+      "card": "Electrode",
+      "name": "Buzzap Generator",
+      "flags": [
+        "clause:attach-from-deck"
       ]
     },
     "Electrode|buzzap thunder#tadjc1": {
@@ -610,9 +610,23 @@
         "clause:gust"
       ]
     },
+    "Flapple|apple drop#1qcbn1y": {
+      "card": "Flapple",
+      "name": "Apple Drop",
+      "flags": [
+        "clause:counters-opp"
+      ]
+    },
     "Flygon ex|emerge charge#1aghwcs": {
       "card": "Flygon ex",
       "name": "Emerge Charge",
+      "flags": [
+        "clause:attach-from-deck"
+      ]
+    },
+    "Forretress ex|exploding energy#29eaxw": {
+      "card": "Forretress ex",
+      "name": "Exploding Energy",
       "flags": [
         "clause:attach-from-deck"
       ]
@@ -624,32 +638,11 @@
         "clause:search-to-bench"
       ]
     },
-    "Gengar|netherworld gate#1xfay1l": {
-      "card": "Gengar",
-      "name": "Netherworld Gate",
-      "flags": [
-        "clause:search-to-bench"
-      ]
-    },
-    "Giratina|distortion door#xxwz93": {
-      "card": "Giratina",
-      "name": "Distortion Door",
-      "flags": [
-        "clause:search-to-bench"
-      ]
-    },
     "Gyarados|flame vapor#1v4dfqw": {
       "card": "Gyarados",
       "name": "Flame Vapor",
       "flags": [
         "clause:discard-opp-energy"
-      ]
-    },
-    "Ho-Oh V|reviving flame#x6dyfd": {
-      "card": "Ho-Oh V",
-      "name": "Reviving Flame",
-      "flags": [
-        "clause:search-to-bench"
       ]
     },
     "Huntail|reactive generator#2xdxpr": {
@@ -659,11 +652,11 @@
         "clause:attach-from-deck"
       ]
     },
-    "Iono's Kilowattrel|flashing draw#74asyl": {
-      "card": "Iono's Kilowattrel",
-      "name": "Flashing Draw",
+    "Inkay|upside-down evolution#18tv5rv": {
+      "card": "Inkay",
+      "name": "Upside-Down Evolution",
       "flags": [
-        "clause:discard-self-energy"
+        "clause:search-to-hand"
       ]
     },
     "Magcargo|streaming mantle#kv2llk": {
@@ -701,6 +694,13 @@
         "clause:attach-from-deck"
       ]
     },
+    "Metapod|emerge#1pf1zd4": {
+      "card": "Metapod",
+      "name": "Emerge",
+      "flags": [
+        "clause:search-to-evolve"
+      ]
+    },
     "Minior|falling star#155i0g6": {
       "card": "Minior",
       "name": "Falling Star",
@@ -713,13 +713,6 @@
       "name": "Far-Flying Meteor",
       "flags": [
         "clause:attach-from-hand"
-      ]
-    },
-    "Nidoqueen|evolution helper#nszc38": {
-      "card": "Nidoqueen",
-      "name": "Evolution Helper",
-      "flags": [
-        "clause:attach-from-deck"
       ]
     },
     "Ninjask|cast-off shell#1cofqoa": {
@@ -743,6 +736,13 @@
         "clause:search-to-bench"
       ]
     },
+    "Pidove|emergency evolution#6c26x8": {
+      "card": "Pidove",
+      "name": "Emergency Evolution",
+      "flags": [
+        "clause:search-to-evolve"
+      ]
+    },
     "Politoed|leap frog#fjbscs": {
       "card": "Politoed",
       "name": "Leap Frog",
@@ -757,25 +757,11 @@
         "clause:attach-from-hand"
       ]
     },
-    "Porygon-Z|buggy turbo#uzix60": {
-      "card": "Porygon-Z",
-      "name": "Buggy Turbo",
-      "flags": [
-        "clause:discard-self-energy"
-      ]
-    },
     "Raikou|thunder rumble#1kll7xt": {
       "card": "Raikou",
       "name": "Thunder Rumble",
       "flags": [
         "clause:attach-from-hand"
-      ]
-    },
-    "Rayquaza-GX|stormy winds#12o9frg": {
-      "card": "Rayquaza-GX",
-      "name": "Stormy Winds",
-      "flags": [
-        "clause:attach-from-discard"
       ]
     },
     "Regice|regi move#1evcoej": {
@@ -842,6 +828,13 @@
         "clause:attach-from-deck"
       ]
     },
+    "Starmie|mysterious comet#brlq78": {
+      "card": "Starmie",
+      "name": "Mysterious Comet",
+      "flags": [
+        "clause:counters-opp"
+      ]
+    },
     "Swampert|natural remedy#8304g7": {
       "card": "Swampert",
       "name": "Natural Remedy",
@@ -868,13 +861,6 @@
       "name": "Serene Grace",
       "flags": [
         "clause:attach-from-deck"
-      ]
-    },
-    "Trumbeak|mountain pass#1m8hwtj": {
-      "card": "Trumbeak",
-      "name": "Mountain Pass",
-      "flags": [
-        "clause:lost-zone"
       ]
     },
     "Typhlosion|fire boost#1sre76z": {

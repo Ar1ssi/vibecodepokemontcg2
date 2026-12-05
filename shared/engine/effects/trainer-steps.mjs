@@ -6,7 +6,7 @@
  * Pure and DOM-free: randomness only through ctx.activeRng (Invariant 6).
  */
 
-import { findCard, discardCardToPlayerZone } from '../state.mjs';
+import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
 import { shuffleInPlace } from '../rng.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { formsAllowEvolution } from '../rules/pokemon-forms.mjs';
@@ -37,6 +37,7 @@ import {
 import { classifyStadiumEffect, stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
 import {
   evolvedView,
+  shownName,
   topPokemonCard as topOfStack,
   rareCandyOptions,
   evolvableBasics,
@@ -400,7 +401,7 @@ export function skip(ctx, reason) {
 }
 
 export function sourceName(ctx, fallback) {
-  return ctx.sourceCard?.name || fallback;
+  return shownName(ctx.draft, ctx.sourceCard) || fallback;
 }
 
 const TARGET_QUALIFIER_WORDS = new Set([
@@ -495,9 +496,9 @@ function handEnergyMatches(card, spec = {}) {
 // Pokémon a hand-attach ability may target: the printed phrase ("1 of your Benched {R}
 // Pokémon", "your Active Larry's Pokémon", "1 of your Latios", "… that doesn't have a Rule Box").
 function handAttachTargets(ctx) {
-  const { player, step, sourceCard } = ctx;
+  const { player, step } = ctx;
   const phrase = String(step.handTarget || '');
-  if (/^this pok/.test(phrase)) return rootsOf(player).filter((c) => c.instanceId === sourceCard?.instanceId);
+  if (/^this pok/.test(phrase)) return [sourceRoot(ctx)].filter(Boolean);
   const attackName = phrase.match(/that has the (.+?) attack/)?.[1];
   const bareName = phrase.match(/^(?:1|one) of your ([^{}]+)$/)?.[1];
   return rootsOf(player).filter((root) => {
@@ -1280,7 +1281,7 @@ function moveEnergy(ctx) {
     if (energies.length === 0) return skip(ctx, 'target_not_found');
     if (new Set(energies.map((c) => c.name)).size === 1) return askTarget(energies[0]);
     return ctx.ask({
-      prompt: `${sourceName(ctx, 'Energy Switch')}: Choose a Basic Energy on ${source.name} to move`,
+      prompt: `${sourceName(ctx, 'Energy Switch')}: Choose a Basic Energy on ${(topPokemonCard(player, source) || source).name} to move`,
       options: energies,
       min: 1,
       max: 1,
@@ -1950,7 +1951,7 @@ function moveOwnDamageToOpponent(ctx) {
 
   if (step.requiresAttachedEnergy) {
     const what = `{${step.requiresAttachedEnergy.toUpperCase()}} Energy`;
-    const hasEnergy = attachedCards(player, ctx.sourceCard?.instanceId).some(
+    const hasEnergy = attachedCards(player, sourceRoot(ctx)?.instanceId).some(
       (c) => isEnergy(c) && matchesSearch(c, what)
     );
     if (!hasEnergy) return skip(ctx, 'energy_condition_unmet');
@@ -2366,12 +2367,12 @@ function searchEvolve(ctx) {
   const nameKey = (name) => String(name || '').toLowerCase().replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
   const isNamed = (card) => !step.named || nameKey(card.name) === nameKey(step.named);
   const rootsFor = (card) =>
-    step.named ? rootsOf(player).filter((root) => root.instanceId === ctx.sourceCard?.instanceId) : evolvesFromTop(player, card);
+    step.named ? [sourceRoot(ctx)].filter(Boolean) : evolvesFromTop(player, card);
   const evolveTargets = (card) => {
     if (onFirstTurns && !step.printedEvolveTiming) return [];
     return rootsFor(card).filter(
       (root) =>
-        (!step.ontoSource || root.instanceId === ctx.sourceCard?.instanceId) &&
+        (!step.ontoSource || root.instanceId === sourceRoot(ctx)?.instanceId) &&
         (!evolvedOrPlayedThisTurn(root) ||
           stadiumAllowsSameTurnEvolution(ctx.draft?.stadium, { playerId: player.playerId, pokemon: root, evolution: card }))
     );
@@ -3761,7 +3762,7 @@ function moveEnergyTargets(player, step, self, energy) {
 // Energy-first flow.
 function moveEnergyAbility(ctx) {
   const { player, step } = ctx;
-  const self = rootsOf(player).find((c) => c.instanceId === ctx.sourceCard?.instanceId) || null;
+  const self = sourceRoot(ctx);
   const fixedDestination =
     step.target === 'active' ? activeOf(player) : step.target === 'bench' || step.target === 'between' ? null : self;
   const sources = moveEnergySources(player, step, self).filter(
@@ -3877,9 +3878,7 @@ function moveDamageBetweenOwn(ctx) {
     if (!from) return skip(ctx, 'target_not_found');
     // "to this Pokémon": the destination is fixed, so the source pick moves at once.
     if (step.toSelf) {
-      const self = roots.find(
-        (c) => c.instanceId === ctx.sourceCard?.instanceId && c !== from
-      );
+      const self = roots.find((c) => c.instanceId === sourceRoot(ctx)?.instanceId && c !== from);
       if (!self) return skip(ctx, 'target_not_found');
       return moveDamageCounters(ctx, from, self, maxMovableCounters(step, from));
     }
@@ -3928,15 +3927,13 @@ function recoverStatusAbility(ctx) {
  * reducer's post-command KO sweep.
  */
 function selfDamageAbility(ctx) {
-  const { player, step, sourceCard } = ctx;
-  const ref = findCard(ctx.draft, sourceCard?.instanceId);
-  if (!ref || (ref.zoneId !== 'active' && ref.zoneId !== 'bench') || ref.card.attachedTo) {
-    return skip(ctx, 'source_not_in_play');
-  }
+  const { player, step } = ctx;
+  const root = sourceRoot(ctx);
+  if (!root) return skip(ctx, 'source_not_in_play');
   const amount = (step.count || 1) * 10;
-  ref.card.damage = (ref.card.damage || 0) + amount;
-  ctx.events.push({ type: 'damageUpdated', instanceId: ref.card.instanceId, damage: ref.card.damage });
-  markCountersPlaced(ctx, ref.card, player.playerId, null);
+  root.damage = (root.damage || 0) + amount;
+  ctx.events.push({ type: 'damageUpdated', instanceId: root.instanceId, damage: root.damage });
+  markCountersPlaced(ctx, root, player.playerId, null);
   return null;
 }
 
@@ -3994,14 +3991,17 @@ function selfBenchPlacementAbility(ctx) {
   if (step.condition === 'lastCardInHand' && player.zones.hand.length !== 1) {
     return skip(ctx, 'condition_unmet');
   }
-  if (step.swapActive && switchOutBlocked(ctx, player, activeOf(player))) return skip(ctx, 'switch_locked');
+  const active = step.swapActive ? activeOf(player) : null;
+  if (step.swapActive && !active) return skip(ctx, 'no_active');
+  if (step.swapActive && switchOutBlocked(ctx, player, active)) return skip(ctx, 'switch_locked');
   removeFromZones(player, card);
   card.attachedTo = null;
+  // Put into play this turn: it can't evolve until the next one.
+  card.enteredPlayTurn = ctx.draft?.turn?.number ?? null;
   if (step.swapActive) {
-    const active = activeOf(player);
-    if (!active) return skip(ctx, 'no_active');
-    removeFromZones(player, active);
-    player.zones.bench.push(active);
+    // The Active goes to the Bench with everything on it, and leaves its Special Conditions behind.
+    moveStackBetweenZones(player.zones.active, player.zones.bench, active.instanceId);
+    clearConditions(active);
     player.zones.active.push(card);
     ctx.events.push({
       type: 'cardSwitched',
@@ -4087,7 +4087,7 @@ function turnDamageBonusAbility(ctx) {
       attackerNoRuleBox: false,
       attackerBasic: step.attackerBasic === true,
       defenderFilter: null,
-      attackerInstanceId: step.team ? null : ctx.sourceCard?.instanceId ?? null,
+      attackerInstanceId: step.team ? null : (sourceRoot(ctx) || ctx.sourceCard)?.instanceId ?? null,
     },
   ];
   ctx.events.push({
@@ -4106,9 +4106,9 @@ function turnDamageBonusAbility(ctx) {
  * trainer Scoop Up path uses.
  */
 function returnSelfToHandAbility(ctx) {
-  const { player, step, sourceCard } = ctx;
+  const { player, step } = ctx;
   if (ctx.memo?.phase === 'promote') return promoteChosenActive(ctx);
-  const root = rootsOf(player).find((c) => c.instanceId === sourceCard?.instanceId);
+  const root = sourceRoot(ctx);
   if (!root) return skip(ctx, 'source_not_in_play');
   const wasActive = zoneIdOf(player, root) === 'active';
   for (const card of [root, ...attachedCards(player, root.instanceId)]) {
@@ -4292,7 +4292,7 @@ function festivalLeadAbility(ctx) {
   const stadium = draft.stadium?.card || draft.stadium;
   if (!stadium || classifyStadiumEffect(stadium) !== 'once-per-turn') return skip(ctx, 'no_once_per_turn_stadium');
   if (!player.flags?.stadiumUsedThisTurn) return skip(ctx, 'stadium_not_used');
-  const holder = rootsOf(player).find((c) => c.instanceId === ctx.sourceCard?.instanceId);
+  const holder = sourceRoot(ctx);
   if (!holder) return skip(ctx, 'source_not_in_play');
   const wasActive = findCard(draft, holder.instanceId)?.zoneId === 'active';
   discardInPlayPokemon(player, holder, ctx.events);

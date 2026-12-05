@@ -2148,7 +2148,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
       const extraRemains =
         attacker &&
         attackerPlayer.flags.attacksThisTurn < 2 &&
-        extraAttackAvailable(attacker, {
+        extraAttackAvailable(inPlayView(draft, attacker), {
           stadium: draft.stadium,
           attacksThisTurn: attackerPlayer.flags.attacksThisTurn,
         }).allowed;

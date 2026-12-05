@@ -16,7 +16,7 @@ import { isEnergy, isPokemon } from '../cards.mjs';
 import { createPendingChoice } from './pending-choice.mjs';
 import { BENCH_LIMIT } from './bench-limit.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { shownName, topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
 import { addCondition, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
 import { poisonCheckupCounters } from '../rules/attack-status.mjs';
@@ -453,6 +453,10 @@ export function executeSteps(draft, {
 
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   const opponent = oppId ? draft.players[oppId] : null;
+  // What prompts call the source: an attacking Pokémon by the name on top of its stack.
+  const sourceTitle = shownName(draft, sourceCard);
+  // "This Pokémon": an Ability is used from the card that prints it, which sits on the Pokémon.
+  const selfRootId = sourceCard?.attachedTo ?? sourceCard?.instanceId;
 
   // "Your turn ends": the caller ends the turn once the whole effect has resolved. Kept on the
   // context so it survives a choice resume (Mega Evolution through Grand Tree, then a Stage 2 pick).
@@ -478,7 +482,7 @@ export function executeSteps(draft, {
         type: 'effectLoopAborted',
         reason: 'step_budget_exceeded',
         stepCount: budget.count,
-        source: sourceCard?.name || '',
+        source: sourceTitle,
       });
       return { pendingChoice: null, completed: true };
     }
@@ -660,7 +664,7 @@ export function executeSteps(draft, {
           return createPendingChoice({
             player: chooser,
             prompt,
-            source: sourceCard?.name || '',
+            source: sourceTitle,
             options,
             min,
             max,
@@ -760,8 +764,8 @@ export function executeSteps(draft, {
         }
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Trainer'}: Discard ${minCount < count ? `up to ${count}` : count} card${count > 1 ? 's' : ''} from your hand`,
-          source: sourceCard?.name || '',
+          prompt: `${sourceTitle || 'Trainer'}: Discard ${minCount < count ? `up to ${count}` : count} card${count > 1 ? 's' : ''} from your hand`,
+          source: sourceTitle,
           options: candidates,
           min: minCount,
           max: Math.min(count, candidates.length),
@@ -816,7 +820,7 @@ export function executeSteps(draft, {
           inPlayRoots(player).filter((c) => {
             if (!step.attachTarget) return true;
             if (step.attachTarget === 'evolved') return c.instanceId === context.evolvedRootId;
-            if (step.attachTarget === 'this pokémon') return c.instanceId === sourceCard?.instanceId;
+            if (step.attachTarget === 'this pokémon') return c.instanceId === selfRootId;
             return rootMatchesTarget(player, c, step.attachTarget);
           });
         // "attach them to your Pokémon in any way you like" (attachEach) picks a Pokémon per
@@ -827,8 +831,8 @@ export function executeSteps(draft, {
           const what = step.attachEach && next ? next.name : 'the Energy';
           return createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Search'}: Choose a Pokémon to attach ${what} to`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Search'}: Choose a Pokémon to attach ${what} to`,
+            source: sourceTitle,
             options: attachRoots(),
             min: 1,
             max: 1,
@@ -858,8 +862,8 @@ export function executeSteps(draft, {
           const remaining = state.ids.filter((id) => !state.order.includes(id));
           return createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Search'}: Choose the card to put ${ORDINALS[state.order.length] || `${state.order.length + 1}th`} from the top of your deck`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Search'}: Choose the card to put ${ORDINALS[state.order.length] || `${state.order.length + 1}th`} from the top of your deck`,
+            source: sourceTitle,
             options: deck.filter((c) => remaining.includes(c.instanceId)),
             min: 1,
             max: 1,
@@ -948,8 +952,8 @@ export function executeSteps(draft, {
             return {
               pendingChoice: createPendingChoice({
                 player: playerId,
-                prompt: `${sourceCard?.name || 'Search'}: Choose the Energy to put into your hand (the other is attached to 1 of your Pokémon)`,
-                source: sourceCard?.name || '',
+                prompt: `${sourceTitle || 'Search'}: Choose the Energy to put into your hand (the other is attached to 1 of your Pokémon)`,
+                source: sourceTitle,
                 options: deck.filter((c) => splitIds.includes(c.instanceId)),
                 min: 1,
                 max: 1,
@@ -1136,8 +1140,8 @@ export function executeSteps(draft, {
 
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Search'}: Select up to ${effectiveMaxCount} ${step.distinctNames ? 'different ' : ''}${step.distinctTypes ? 'different-type ' : ''}card${effectiveMaxCount > 1 ? 's' : ''} (${what}) from your deck`,
-          source: sourceCard?.name || '',
+          prompt: `${sourceTitle || 'Search'}: Select up to ${effectiveMaxCount} ${step.distinctNames ? 'different ' : ''}${step.distinctTypes ? 'different-type ' : ''}card${effectiveMaxCount > 1 ? 's' : ''} (${what}) from your deck`,
+          source: sourceTitle,
           options: matches,
           min: 0, // In PTCG, private zone searches can fail to find
           max: Math.min(effectiveMaxCount, matches.length),
@@ -1441,8 +1445,8 @@ export function executeSteps(draft, {
           } else {
             const choice = createPendingChoice({
               player: playerId,
-              prompt: `${sourceCard?.name || 'Gust'}: Select opponent's Benched Pokémon to switch to Active`,
-              source: sourceCard?.name || '',
+              prompt: `${sourceTitle || 'Gust'}: Select opponent's Benched Pokémon to switch to Active`,
+              source: sourceTitle,
               options: oppBench,
               min: 1,
               max: 1,
@@ -1525,9 +1529,9 @@ export function executeSteps(draft, {
         }
 
         let chosenBenchId = null;
-        const selfOnBench = step.selfSwap && bench.some((c) => c.instanceId === sourceCard?.instanceId);
+        const selfOnBench = step.selfSwap && bench.some((c) => c.instanceId === selfRootId);
         if (selfOnBench) {
-          chosenBenchId = sourceCard.instanceId;
+          chosenBenchId = selfRootId;
         } else if (stepSelection && stepSelection.length > 0) {
           chosenBenchId = stepSelection[0];
         } else if (bench.length === 1) {
@@ -1537,8 +1541,8 @@ export function executeSteps(draft, {
           // Multi-bench choice
           const choice = createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Switch'}: Select a Benched Pokémon to switch with your Active`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Switch'}: Select a Benched Pokémon to switch with your Active`,
+            source: sourceTitle,
             options: bench,
             min: 1,
             max: 1,
@@ -1637,9 +1641,9 @@ export function executeSteps(draft, {
             player: choicePlayer,
             prompt:
               choicePlayer === playerId
-                ? `${sourceCard?.name || 'Gust'}: Select opponent's Benched Pokémon to switch to Active`
-                : `${sourceCard?.name || 'Gust'}: Choose your new Active Pokémon`,
-            source: sourceCard?.name || '',
+                ? `${sourceTitle || 'Gust'}: Select opponent's Benched Pokémon to switch to Active`
+                : `${sourceTitle || 'Gust'}: Choose your new Active Pokémon`,
+            source: sourceTitle,
             options: oppBench,
             min: 1,
             max: 1,
@@ -1773,8 +1777,8 @@ export function executeSteps(draft, {
 
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Recover'}: Select up to ${count} card${count > 1 ? 's' : ''} from discard`,
-          source: sourceCard?.name || '',
+          prompt: `${sourceTitle || 'Recover'}: Select up to ${count} card${count > 1 ? 's' : ''} from discard`,
+          source: sourceTitle,
           options: candidates,
           min: 0,
           max: Math.min(count, candidates.length),
@@ -1870,8 +1874,8 @@ export function executeSteps(draft, {
           }
           const choice = createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Heal'}: Choose up to ${step.count} Pokémon to heal (${healAmt} HP each)`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Heal'}: Choose up to ${step.count} Pokémon to heal (${healAmt} HP each)`,
+            source: sourceTitle,
             options: inPlay,
             min: 0,
             max: Math.min(step.count, inPlay.length),
@@ -1899,8 +1903,8 @@ export function executeSteps(draft, {
         } else {
           const choice = createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Heal'}: Select a Pokémon to heal${Number.isFinite(healAmt) ? ` (${healAmt} HP)` : ''}`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Heal'}: Select a Pokémon to heal${Number.isFinite(healAmt) ? ` (${healAmt} HP)` : ''}`,
+            source: sourceTitle,
             options: inPlay,
             min: 1,
             max: 1,
@@ -2173,10 +2177,10 @@ export function executeSteps(draft, {
         }
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Effect'}: Choose ${count} card${
+          prompt: `${sourceTitle || 'Effect'}: Choose ${count} card${
             count > 1 ? 's' : ''
           } from your hand to put into your deck`,
-          source: sourceCard?.name || '',
+          source: sourceTitle,
           options: candidates,
           min: count,
           max: count,
@@ -2237,8 +2241,8 @@ export function executeSteps(draft, {
         return {
           pendingChoice: createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Stadium'}: Discard the top card of your deck?`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Stadium'}: Discard the top card of your deck?`,
+            source: sourceTitle,
             options: [top],
             min: 0,
             max: 1,
@@ -2417,8 +2421,8 @@ export function executeSteps(draft, {
         const max = Math.min(maxCount, candidates.length);
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Recover'}: Select up to ${max} Energy card${max > 1 ? 's' : ''} from your discard pile`,
-          source: sourceCard?.name || '',
+          prompt: `${sourceTitle || 'Recover'}: Select up to ${max} Energy card${max > 1 ? 's' : ''} from your discard pile`,
+          source: sourceTitle,
           options: candidates,
           min: 0,
           max,
@@ -2450,7 +2454,6 @@ export function executeSteps(draft, {
         // (`sameTarget`, Milotic Energy Grace), one each onto different Pokémon
         // (`distinctTargets`, Tapu Koko Prism Star), or in any way (Electrode-GX).
         const progress = context[memoKey] || {};
-        const selfRootId = sourceCard?.attachedTo ?? sourceCard?.instanceId;
         const targets = inPlayRoots(player).filter(
           (c) =>
             rootMatchesTarget(player, c, step.target) &&
@@ -2481,7 +2484,7 @@ export function executeSteps(draft, {
           );
           if (!moreEnergy || !moreTargets) return null;
           return ask(
-            `${sourceCard?.name || 'Attach'}: Select an Energy card from discard to attach (${done + 1} of ${total})`,
+            `${sourceTitle || 'Attach'}: Select an Energy card from discard to attach (${done + 1} of ${total})`,
             (player.zones.discard || []).filter((c) => attachableEnergy(c)),
             next,
             step.upTo
@@ -2515,7 +2518,7 @@ export function executeSteps(draft, {
           return createPendingChoice({
             player: playerId,
             prompt,
-            source: sourceCard?.name || '',
+            source: sourceTitle,
             options,
             min: optional ? 0 : 1,
             max,
@@ -2552,7 +2555,7 @@ export function executeSteps(draft, {
               }
               if (new Set(energies.map((c) => c.name)).size > 1) {
                 return ask(
-                  `${sourceCard?.name || 'Attach'}: Choose a Basic Energy to attach to ${inPlayTop(player, target).name}`,
+                  `${sourceTitle || 'Attach'}: Choose a Basic Energy to attach to ${inPlayTop(player, target).name}`,
                   energies,
                   { phase: 'energy', queue }
                 );
@@ -2589,7 +2592,7 @@ export function executeSteps(draft, {
           }
           const max = Math.min(step.count || 1, targets.length, energyCandidates.length);
           const choice = ask(
-            `${sourceCard?.name || 'Attach'}: Choose ${step.target || 'your Pokémon'}`,
+            `${sourceTitle || 'Attach'}: Choose ${step.target || 'your Pokémon'}`,
             targets,
             { phase: 'targets', max },
             true,
@@ -2636,7 +2639,7 @@ export function executeSteps(draft, {
             break;
           }
           const choice = ask(
-            `${sourceCard?.name || 'Attach'}: Choose ${step.target || 'a Pokémon'} to attach ${chosenEnergy.name} to`,
+            `${sourceTitle || 'Attach'}: Choose ${step.target || 'a Pokémon'} to attach ${chosenEnergy.name} to`,
             targets,
             { ...progress, total, energyId: chosenEnergy.instanceId }
           );
@@ -2649,7 +2652,7 @@ export function executeSteps(draft, {
         }
 
         const choice = ask(
-          `${sourceCard?.name || 'Attach'}: Select an Energy card from discard to attach`,
+          `${sourceTitle || 'Attach'}: Select an Energy card from discard to attach`,
           energyCandidates,
           { total },
           step.upTo

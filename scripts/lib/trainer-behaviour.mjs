@@ -13,6 +13,9 @@ import {
 } from '../../shared/engine/rules/stadium-effects.mjs';
 import { parseHpBonus } from '../../shared/engine/rules/ability-executors.mjs';
 import { parseToolCondition } from '../../shared/engine/rules/tool-conditions.mjs';
+import { createCard } from '../../shared/engine/cards.mjs';
+import { buildState, mon } from './oracle-harness.mjs';
+import { TWIN_SEEDS, flagsOf, scenarioTwin } from './evolved-twin.mjs';
 
 // Parsed steps with no server handler of their own: `passive` is announced (Tool modifiers are
 // read by tool-combat / tool-conditions), `discardCost` is paid by the playTrainer case.
@@ -181,12 +184,74 @@ export function classifyTrainer(row) {
   };
 }
 
-/** Dedupes reprints and classifies every unique card, sorted by key. */
-export function classifyCorpus(rows) {
+const TWIN_CARD_ID = 600000;
+const HELD_TOOL = 'Held Tool';
+
+/** The corpus subtype as the engine's: a WotC "(Item)" row is a Trainer with no printed subtype. */
+function engineSubtype(subtype) {
+  if (/stadium/i.test(subtype || '')) return 'Stadium';
+  if (/tool/i.test(subtype || '')) return 'Pokémon Tool';
+  return /supporter/i.test(subtype || '') ? 'Supporter' : 'Item';
+}
+
+// How each kind of Trainer gets from the hand into play.
+const playOf = (payload) => () => ({ type: 'playTrainer', playerId: 'p1', payload });
+const TWIN_PLAY = {
+  Supporter: () => [playOf({ instanceId: TWIN_CARD_ID })],
+  Item: () => [playOf({ instanceId: TWIN_CARD_ID })],
+  'Pokémon Tool': () => [
+    (state) => ({
+      type: 'attachCard',
+      playerId: 'p1',
+      payload: {
+        instanceId: TWIN_CARD_ID,
+        targetInstanceId: state.players.p1.zones.active.find((c) => c.attachedTo == null).instanceId,
+      },
+    }),
+  ],
+  Stadium: (card) => [
+    () => ({ type: 'moveCard', playerId: 'p1', payload: { instanceId: TWIN_CARD_ID, from: 'hand', to: 'stadium' } }),
+    ...(classifyStadiumEffect(card) === 'once-per-turn'
+      ? [() => ({ type: 'stadium-effect', playerId: 'p1', payload: {} })]
+      : []),
+  ],
+};
+
+/**
+ * The Trainer played from the hand on the oracle board and on its evolved twin (evolved-twin.mjs),
+ * rules on, and then each Active Pokémon attacks once: `{ findings: [{ flag, detail }], unplayed }`.
+ * A card the lone board cannot play (an unmet play condition) has nothing to compare: `unplayed`
+ * carries the refusal.
+ */
+export function trainerTwin(row) {
+  const subtype = engineSubtype(row?.subtype);
+  const card = { name: row?.name || '', supertype: 'Trainer', subtypes: [subtype], type: subtype, text: row?.text || '' };
+  const build = () => {
+    const state = Object.assign(buildState(() => mon('p1Active', { hp: 200 }), 'active'), { rulesEnabled: true });
+    const zones = state.players.p1.zones;
+    // A Pokémon holds one Tool: the stock one makes room for the card under test.
+    if (subtype === 'Pokémon Tool') zones.active = zones.active.filter((c) => c.name !== HELD_TOOL);
+    zones.hand.push(createCard({ ...card, instanceId: TWIN_CARD_ID }));
+    return state;
+  };
+  // Only a card played for an effect flips coins or shuffles: the standing kinds need one seed.
+  const seeds = subtype === 'Supporter' || subtype === 'Item' ? TWIN_SEEDS : TWIN_SEEDS.slice(0, 1);
+  return scenarioTwin(card.text, { build, commands: TWIN_PLAY[subtype](card), seeds });
+}
+
+/**
+ * Dedupes reprints and classifies every unique card, sorted by key. With `play`, each card is also
+ * played on the evolved twin (`trainerTwin`): its `evolved:*` flags join its gaps, and `unplayed`
+ * says why a card was never played.
+ */
+export function classifyCorpus(rows, { play = false } = {}) {
   const byKey = new Map();
   for (const row of rows || []) {
     const key = trainerKey(row);
-    if (!byKey.has(key)) byKey.set(key, classifyTrainer(row));
+    if (byKey.has(key)) continue;
+    const classed = classifyTrainer(row);
+    const { findings, unplayed } = play ? trainerTwin(row) : { findings: [], unplayed: null };
+    byKey.set(key, { ...classed, gaps: [...classed.gaps, ...flagsOf(findings)], twin: findings, unplayed });
   }
   return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
 }

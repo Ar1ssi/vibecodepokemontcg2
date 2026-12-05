@@ -598,3 +598,38 @@ test('extra attack: Dipplin attacks twice while Festival Grounds is in play', ()
   assert.equal(attack2.state.players.p1.flags.attacksThisTurn, 2);
   assert.notEqual(attack2.state.turn.player, 'p1', 'third attack ends the turn');
 });
+
+// Excadrill, Primal Clash 97 (out/pkmn-pokemon-cards.json): a Stage 1, so its Ω Barrage is printed
+// on the card on top of a Drilbur. The gate read the Basic and the turn ended after one attack.
+test('extra attack: an evolved Pokémon attacks twice with Ω Barrage', () => {
+  const state = setupGame();
+  const drilbur = pokemon({ instanceId: 120, name: 'Drilbur', hp: 60, attacks: [] });
+  const excadrill = pokemon({
+    instanceId: 121,
+    name: 'Excadrill',
+    stage: 'Stage 1',
+    subtypes: ['Stage 1'],
+    hp: 110,
+    attachedTo: 120,
+    attacks: [{ name: 'Mach Claw', cost: [], damage: 50 }],
+    abilities: [
+      {
+        name: 'Ω Barrage',
+        type: 'Ancient Trait',
+        text: "This Pokémon may attack twice a turn. (If the first attack Knocks Out your opponent's Active Pokémon, you may attack again after your opponent chooses a new Active Pokémon.)",
+      },
+    ],
+  });
+  state.players.p1.zones.active.push(drilbur, excadrill);
+  state.players.p2.zones.active.push(pokemon({ instanceId: 122, name: 'Defender', hp: 200 }));
+  state.players.p2.zones.deck.push(createCard({ instanceId: 123, name: 'Card' }));
+
+  const attack1 = applyCommand(state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' });
+  assert.equal(attack1.error, null);
+  assert.equal(attack1.state.turn.player, 'p1', 'turn stays with the attacker');
+
+  const attack2 = applyCommand(attack1.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' });
+  assert.equal(attack2.error, null);
+  assert.equal(attack2.state.players.p2.zones.active[0].damage, 100);
+  assert.notEqual(attack2.state.turn.player, 'p1', 'the second attack ends the turn');
+});

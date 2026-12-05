@@ -101,6 +101,8 @@ export function stampShownPokemonNames(before, after, events) {
   }
 }
 
+const SENTINEL_OPTION_TYPE = 'option';
+
 // A pick among one Pokémon's own cards (its Basic and Evolutions) means each card itself.
 const picksAmongStack = (stack, optionIds) =>
   stack.zone.some(
@@ -118,7 +120,8 @@ export function withShownPokemonOptions(state, options) {
   if (!Array.isArray(options)) return options;
   const optionIds = new Set(options.map((option) => option?.instanceId));
   return options.map((option) => {
-    if (!option || option.faceDown) return option;
+    // An answer ("Yes", "Discard 2") is numbered from 1, like card ids: it is not the card with that id.
+    if (!option || option.faceDown || option.type === SENTINEL_OPTION_TYPE) return option;
     const stack = inPlayStack(state, option.instanceId);
     const top = stack && shownTop(stack);
     if (!top || picksAmongStack(stack, optionIds)) return option;

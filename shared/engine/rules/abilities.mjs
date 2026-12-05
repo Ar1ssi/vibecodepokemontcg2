@@ -2216,6 +2216,8 @@ export function parseAbility(text = '') {
     steps.push({
       type: 'returnSelfToHandAbility',
       coinFlip: lower.includes('flip a coin'),
+      // "… and all cards attached to it to your hand": nothing is discarded.
+      keepAttached: true,
       guidance: 'Once during your turn: return this Pokémon and all attached cards to your hand (as described).',
     });
   }

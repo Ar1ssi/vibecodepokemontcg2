@@ -110,26 +110,25 @@ function specialEnergyOn(player, pokemon) {
 
 const isStage2 = (card) => normalizeStage(card?.stage) === 'Stage 2';
 
+// What a Pokémon is — its name, attacks and types — is its top card's (`view`); `card` is the
+// root an evolved Pokémon is stored under, and holds its damage.
 const hasRoundAttack = ({ card, view }) =>
-  (card?.attacks || view?.attacks || []).some(
+  ((view || card)?.attacks || []).some(
     (a) => String(a?.name || '').trim().toLowerCase() === 'round'
   );
 
 const isTeamRocketPokemon = ({ card, view }) =>
-  /team rocket/i.test(
-    `${card?.name || ''} ${view?.name || ''} ${card?.subtypes || ''} ${view?.subtypes || ''}`
-  );
+  /team rocket/i.test(`${(view || card)?.name || ''} ${(view || card)?.subtypes || ''}`);
 
 const isAncientPokemon = ({ card, view }) => isAncientCard(view || card);
 
-const isBeedrillPokemon = ({ card, view }) =>
-  /beedrill/i.test(card?.name || view?.name || '');
+const isBeedrillPokemon = ({ card, view }) => /beedrill/i.test((view || card)?.name || '');
 
 const isGrassPokemon = ({ card, view }) =>
-  (card?.types || view?.types || []).some((t) => /grass|^g$/i.test(String(t || '')));
+  ((view || card)?.types || []).some((t) => /grass|^g$/i.test(String(t || '')));
 
 const isDamagedTauros = ({ card, view }) =>
-  /tauros/i.test(card?.name || view?.name || '') && (card?.damage || 0) > 0;
+  /tauros/i.test((view || card)?.name || '') && (card?.damage || 0) > 0;
 
 const isTool = (card) => {
   const subtypes = Array.isArray(card?.subtypes) ? card.subtypes.join(' ') : card?.subtypes || '';

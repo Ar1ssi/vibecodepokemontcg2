@@ -65,6 +65,26 @@ export function topPokemonCard(zoneCards, root) {
 }
 
 /**
+ * The name a player knows a card by. A Pokémon in play is stored as its root card, so an evolved
+ * one is named on the card on top of its stack; any other card is named on itself.
+ * @param {object} state Game state holding the players' zones
+ * @param {object|null} card
+ * @returns {string} '' when there is no card or it has no name
+ */
+export function shownName(state, card) {
+  if (!card) return '';
+  if (card.attachedTo == null && isPokemon(card)) {
+    for (const player of Object.values(state?.players || {})) {
+      for (const zoneId of ['active', 'bench']) {
+        const zone = player?.zones?.[zoneId] || [];
+        if (zone.some((c) => c.instanceId === card.instanceId)) return topPokemonCard(zone, card).name || '';
+      }
+    }
+  }
+  return card.name || '';
+}
+
+/**
  * The card `card` evolved from: the highest-stage card of the stack ranked below it, or the
  * root when nothing is. Reads the stack after the evolution, so a Rare Candy jump names the Basic.
  * @param {object[]} zoneCards Cards in the zone holding the root (active or bench)

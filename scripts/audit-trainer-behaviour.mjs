@@ -2,12 +2,15 @@
 /**
  * Server-behaviour gate for Trainer cards (design 035 slice 12). Classifies every unique
  * Trainer in out/pkmn-trainer-cards.json (scripts/lib/trainer-behaviour.mjs): parse outcome,
- * parsed step kinds with no server executor, and the parsed play condition. Compares with
- * scripts/trainer-behaviour-baseline.json and exits 1 when a baseline card gains a gap or loses
- * its play condition. Runs in a few seconds.
+ * parsed step kinds with no server executor, and the parsed play condition. Each card is also
+ * played on the oracle board and on its evolved twin (scripts/lib/evolved-twin.mjs): a card that
+ * ends differently on a board of evolved Pokémon, or shows a player the card under one, gains an
+ * `evolved:*` gap. Compares with scripts/trainer-behaviour-baseline.json and exits 1 when a
+ * baseline card gains a gap or loses its play condition.
  *
- * Run: pnpm audit:trainers [--update-baseline]
+ * Run: pnpm audit:trainers [--update-baseline] [--twin]
  *   --update-baseline  rewrite the baseline from this run (after a legit change), exit 0
+ *   --twin             list every evolved-twin finding and why unplayed cards were refused
  */
 import fs from 'fs';
 import path from 'path';
@@ -32,6 +35,16 @@ function readJson(file) {
   }
 }
 
+function printTwinDetail(classified, unplayed) {
+  for (const c of classified) {
+    for (const finding of c.twin) console.log(`  ${c.key}: ${finding.flag} — ${finding.detail}`);
+  }
+  const reasons = {};
+  for (const c of unplayed) reasons[c.unplayed] = (reasons[c.unplayed] || 0) + 1;
+  console.log('\nUnplayed, by refusal:');
+  for (const [reason, n] of Object.entries(reasons).sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(4)}  ${reason}`);
+}
+
 function main() {
   const update = process.argv.includes('--update-baseline');
   const corpus = readJson(CORPUS);
@@ -39,11 +52,14 @@ function main() {
     console.error(corpus.error);
     return 1;
   }
-  const classified = classifyCorpus(corpus.value);
+  const classified = classifyCorpus(corpus.value, { play: true });
   const tally = gapTally(classified);
   const withCondition = classified.filter((c) => c.playCondition).length;
+  const unplayed = classified.filter((c) => c.unplayed);
   console.log(`Unique Trainer cards: ${classified.length} (${corpus.value.length} printings)`);
   console.log(`With a parsed play condition: ${withCondition}`);
+  console.log(`Played on the evolved twin: ${classified.length - unplayed.length} (${unplayed.length} the oracle board cannot play)`);
+  if (process.argv.includes('--twin')) printTwinDetail(classified, unplayed);
   console.log('\nGap tag                                               cards');
   for (const [tag, n] of Object.entries(tally).sort((a, b) => b[1] - a[1])) {
     console.log(`${tag.padEnd(52)} ${String(n).padStart(5)}`);
@@ -68,6 +84,10 @@ function main() {
   if (failures.length) {
     console.log(`\nFAILED: ${failures.length} regression(s)`);
     for (const line of failures) console.log(`  ${line}`);
+    for (const c of classified) {
+      const fresh = c.twin.filter((finding) => failures.includes(`${c.key}: new gap ${finding.flag}`));
+      for (const finding of fresh) console.log(`    ${c.key}: ${finding.detail}`);
+    }
     console.log('Legit change (card text edited, step renamed)? Refresh with --update-baseline.');
     return 1;
   }

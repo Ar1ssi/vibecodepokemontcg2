@@ -80,6 +80,12 @@ function typedRoots(player, type) {
   });
 }
 
+/** The name a player sees on an in-play Pokémon: its top card's, not the Basic's under it. */
+function shownName(player, root) {
+  const zone = ['active', 'bench'].map((zoneId) => player.zones?.[zoneId] || []).find((cards) => cards.includes(root));
+  return (topPokemonCard(zone || [], root) || root).name;
+}
+
 function energiesOn(player, root) {
   return ['active', 'bench']
     .flatMap((zoneId) => player.zones?.[zoneId] || [])
@@ -152,7 +158,7 @@ function runTypedEnergyMove(draft, { playerId, player, stadium, opt, memo = { ph
     return askTypedMove(draft, {
       playerId,
       stadium,
-      prompt: `Choose an Energy on ${source.name} to move`,
+      prompt: `Choose an Energy on ${shownName(player, source)} to move`,
       options: energies,
       memo: { ...opt, phase: 'energy' },
     });

@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I307). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I310). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,9 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I309 2026-12-05 P2 [rules] "Search your deck for a card that evolves from this Pokémon and put it onto this Pokémon" does not evolve: Grand Bloom-GX, Super Growth (attacks), Pupate, Emerge, Resonant/Spiritborne/Emergency Evolution (Abilities); audit clause search-to-evolve
+- I308 2026-12-05 P3 [rules] A deck search for a named Energy ("a Plasma Energy card", "a Holon Energy card") parses as what:'Pokémon': Colress Machine, Rayquaza Delta Search, Sunny Castform Holon Search (knownKindWhat, parseAttackSearchClause); their evolved:outcome flags are baselined
+- I307 2026-12-05 P2 [tooling] audit:abilities and audit:trainers were red on main (0a68864a) before CI ran them; baselines refreshed (D263) with: look-at-top dead 7/67 (was 1), prize-modify unconsumed 34/52 (was 20), search runs 215/295 (was 218), status dead 11/501, end-of-turn dead 2/17. Bisect.
 - I306 2026-12-03 P3 [rules] Hybrid cost symbols parse three ways: schema exact names, attack-engine hybridCostTypes trims, client hybridKeys takes lowercase/letters ("R|W"); none imports HYBRID_COST_SEPARATOR. Only schema-checked data reaches them today (refs: D262).
 - I305 2026-12-03 P3 [mat-fx] FX on their own WebGL context compile shaders on first use: coin flip (coin-stage.js, new renderer per flip), stage-post.js, pack opening (native-deck-builder-pack3d.js); the board warm-up (shader-warmup.mjs) can't reach them. Needs a kept context per stage (design)
 - I303 2026-12-02 P3 [rules] Not For You (Dragonite ex customhb-500) shields damage, HP, retreat, attack cost/lock, Checkup, Tool-negation and step effects via stadiumFor/stadiumEffectsPrevented, but not Special-Energy blanking, Stadium attack grants, bench-limit Stadiums, attach/evolve/play triggers, once-per-turn Stadium actions (reduce/attach.mjs, effects/special-energy.mjs)
@@ -22,7 +25,7 @@
 - I300 2026-11-24 P2 [rules] ability-combat.mjs damage shields ignore kind/type/attacker filters (Leavanny {G}, Dachsbun, Mew Neutral Shield), lend "it takes N less" to the side (Armarouge ex), read activated shields as permanent (Zamazenta VSTAR); Bench path reads only plain "your Pokémon" shields
 - I299 2026-11-24 P2 [rules] On-damage triggers (Silver Sparkle customhb-872, Lucky Energy, thorns, Rocky Helmet) fire only on an attack's main damage, not a chosen-target or damage-each hit on the Active (applyFlatDamageToTarget) — needs one shared helper
 - I302 2026-11-29 P2 [attacks] `pnpm audit:oracle` fails on main (eea4bcf2): ability:ko-prevention 54/61 < 56/63, ability:status 370/501 < 376/507, attack:per-energy 568/635 < 573/635; `audit:attacks` (I298) now lists Flygon Flying Beatdown, Glaceon V, Muk & Alolan Muk-GX, Altaria-EX, Zeraora VMAX, Magikarp. Bisect.
-- I298 2026-11-21 P2 [attacks] `pnpm audit:attacks` fails on main (d6c26287) with 8 regressions vs its baseline: Fuecoco ex Cheerful Flame, Salazzle-GX Diabolical Claws, Mega Mawile ex Gobble Down, Aegislash ex Peerless Edge → ran-no-effect; Leafeon-EX, Muk & Alolan Muk-GX, Altaria-EX, Mamoswine → partial. Bisect.
+- I298 2026-11-21 P2 [attacks] `pnpm audit:attacks` failed on main (d6c26287; baseline refreshed D263) with 8 regressions: Fuecoco ex Cheerful Flame, Salazzle-GX Diabolical Claws, Mega Mawile ex Gobble Down, Aegislash ex Peerless Edge → ran-no-effect; Leafeon-EX, Muk & Alolan Muk-GX, Altaria-EX, Mamoswine → partial. Bisect.
 - I297 2026-11-19 P3 [rules] customhb HB 554 Giratina ex Alpha Rage: the chosen Pokémon's attack does its damage as that Pokémon (reduce/controlled-attack.mjs) but its other printed effects (status, self-discard, draws) do not run — mapping "you"/"Defending Pokémon" for a controlled attack needs a design
 - I296 2026-11-19 P2 [client] The attack-button glow ignores marker cost increases (Head Ringer Tool, Flapple V Sour Spit): listUsableActions gets only `costDiscounts`, so it lights an attack the server then refuses (legality.mjs attackCostPayable markerIncrease). Needs a view `costIncreases` map.
 - I295 2026-11-12 P2 [netcode] An undo lowers stateVersion (draw,draw,undo,draw → 3,4,3,4 from GameRoom) and apply-view.js's monotonic guard drops any view ≤ lastRenderedVersion, so the undo may not render; in a log: view/apply applied:false out_of_order (refs: design 088 Review)

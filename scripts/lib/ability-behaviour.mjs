@@ -5,10 +5,16 @@
 // working, or stops being read, fails the audit instead of drifting back in silently.
 import { resolveAbilitySteps } from '../../shared/engine/effects/ability.mjs';
 import { isExecutableStepType } from '../../shared/engine/effects/executor.mjs';
-import { isActivatedAbility } from '../../shared/engine/rules/ability-executors.mjs';
+import {
+  isActivatedAbility,
+  isDiscardActivatedAbility,
+  isHandActivatedAbility,
+} from '../../shared/engine/rules/ability-executors.mjs';
 import { parseAbility } from '../../shared/engine/rules/abilities.mjs';
 import { passiveReads, stackDrops } from './ability-passive-probe.mjs';
 import { attackKey, attackMismatches } from './attack-behaviour.mjs';
+import { TWIN_SEEDS, flagsOf, scenarioTwinFindings } from './evolved-twin.mjs';
+import { buildState, mon, oracleCorpus } from './oracle-harness.mjs';
 import { parseDrift } from './text-variants.mjs';
 
 /**
@@ -88,6 +94,34 @@ export function abilityClauseText(text) {
   return t;
 }
 
+/**
+ * The Ability on the evolved twin of the oracle board (evolved-twin.mjs), rules on: an activated
+ * Ability is used from each zone it can be used from, a passive one just stands there, and then
+ * each Active Pokémon attacks once. `[{ flag, detail }]`.
+ */
+export function abilityTwinFindings(row, plan = abilityPlan(row.text, row.card)) {
+  const ability = { name: row.name, type: row.abilityType, text: row.text };
+  const holder = () => mon(row.card, { hp: 200, abilities: [ability] });
+  const awayFromPlay = isHandActivatedAbility({ abilities: [ability] })
+    ? 'hand'
+    : isDiscardActivatedAbility({ abilities: [ability] })
+      ? 'discard'
+      : null;
+  return (awayFromPlay ? [awayFromPlay] : ['active', 'bench']).flatMap((zone) => {
+    const build = () => Object.assign(buildState(holder, zone), { rulesEnabled: true });
+    // The command names the card the Ability is printed on: on the twin, the card on top.
+    const command = (state) => ({
+      type: 'useAbility',
+      playerId: 'p1',
+      payload: { instanceId: state.players.p1.zones[zone].find((c) => c.abilities?.length).instanceId, abilityIndex: 0 },
+    });
+    // A passive row has no coin to flip before the probe attacks: one seed covers it.
+    return plan.activated
+      ? scenarioTwinFindings(row.text, { build, commands: [command] })
+      : scenarioTwinFindings(row.text, { build, seeds: TWIN_SEEDS.slice(0, 1) });
+  });
+}
+
 // Parsers whose output decides what an ability does in play.
 const abilityParsers = (selfName) => ({
   parse: (t) => parseAbility(t),
@@ -102,6 +136,7 @@ const abilityParsers = (selfName) => ({
  *                          your opponent's Active" half and still read `runs`)
  *   typography:<v>:<p>     parser <p> reads the TCGdex spelling <v> differently (text-variants.mjs)
  *   stack-<zone>:<read>    a passive read lost when the holder is an Evolution on a Basic
+ *   evolved:<kind>         the row's evolved-twin findings (`row.twin`, from `abilityTwinFindings`)
  */
 export function rowFlags(row, { plan, reads }) {
   const flags = parseDrift(row.text, abilityParsers(row.card)).map((d) => `typography:${d}`);
@@ -111,6 +146,7 @@ export function rowFlags(row, { plan, reads }) {
     for (const miss of attackMismatches(abilityClauseText(row.text), row.tags)) flags.push(`clause:${miss.mech}`);
   }
   for (const drop of stackDrops(reads, row.text)) flags.push(drop);
+  flags.push(...flagsOf(row.twin));
   return [...new Set(flags)].sort();
 }
 
@@ -145,6 +181,40 @@ export function classifyRow(row) {
 
 /** Per-row flag key: reprints with the same card name, ability name and text share one row. */
 export const flagKey = (row) => `${row.card}|${attackKey(row.name, row.text)}`;
+
+/**
+ * The corpus as independent tasks, one per card name: every printing of an Ability lands in one
+ * task, so its evolved-twin run happens once. `at` is the card's place in the corpus.
+ * @returns {{ at: number, card: object }[][]}
+ */
+export function abilityTasks(corpus) {
+  const byName = new Map();
+  (corpus || []).forEach((card, at) => {
+    if (!byName.has(card.name)) byName.set(card.name, []);
+    byName.get(card.name).push({ at, card });
+  });
+  return [...byName.values()];
+}
+
+/**
+ * One `abilityTasks` task: each card's Ability rows from the oracle harness, classed
+ * (`classifyRow`) with their evolved-twin findings. `[{ at, rows }]`, one entry per card.
+ */
+export function classifyAbilityTask(task) {
+  const twins = new Map();
+  const twinOf = (row) => {
+    const key = flagKey(row);
+    if (!twins.has(key)) twins.set(key, abilityTwinFindings(row));
+    return twins.get(key);
+  };
+  return task.map(({ at, card }) => ({
+    at,
+    rows: oracleCorpus([card], { kinds: ['ability'] }).map((row) => {
+      const twin = twinOf(row);
+      return { ...row, twin, ...classifyRow({ ...row, twin }) };
+    }),
+  }));
+}
 
 /** `{ <flagKey>: { card, name, flags } }` for every row that carries a flag. */
 export function flaggedOf(rows) {

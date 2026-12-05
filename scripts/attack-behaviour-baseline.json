@@ -280,7 +280,7 @@
    "name": "Morpeko V-UNION",
    "attack": "All You Can Eat",
    "family": "draw-until",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "all-out shot#5j98jg": {
    "name": "Cinderace V",
@@ -364,7 +364,7 @@
    "name": "Iron Hands ex",
    "attack": "Amp You Very Much",
    "family": "per-prize",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "anchor anger#12tx7sb": {
    "name": "Dhelmise V",
@@ -706,7 +706,7 @@
    "name": "Radiant Jirachi",
    "attack": "Astral Misfortune",
    "family": "coin-flip",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "attack command#1vmtwj4": {
    "name": "Empoleon",
@@ -814,7 +814,7 @@
    "name": "Kleavor V",
    "attack": "Axe Slash",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "baby steps#fausho": {
    "name": "Pichu",
@@ -916,7 +916,7 @@
    "name": "Pheromosa & Buzzwole-GX",
    "attack": "Beast Game-GX",
    "family": "per-prize",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "beast raid#pe0nx6": {
    "name": "Naganadel-GX",
@@ -952,7 +952,7 @@
    "name": "Pheromosa-GX",
    "attack": "Beauty-GX",
    "family": "per-prize",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "bedrock breaker#1yikpyk": {
    "name": "Machamp-GX",
@@ -1186,7 +1186,7 @@
    "name": "Necrozma-GX",
    "attack": "Black Ray-GX",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "black soot#wgfss0": {
    "name": "Torkoal",
@@ -2026,7 +2026,7 @@
    "name": "Blacephalon-GX",
    "attack": "Burst-GX",
    "family": "per-prize",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "bursting burn#1asz0sg": {
    "name": "Blacephalon-GX",
@@ -2158,7 +2158,7 @@
    "name": "Rayquaza-EX",
    "attack": "Celestial Roar",
    "family": "discard-cost",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "cell connector#fvzwcm": {
    "name": "Zygarde-GX",
@@ -2734,13 +2734,13 @@
    "name": "Cynthia's Garchomp ex",
    "attack": "Corkscrew Dive",
    "family": "draw-until",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "corkscrew smash#1qmfsd9": {
    "name": "Lucario-EX",
    "attack": "Corkscrew Smash",
    "family": "draw-until",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "corner#1rab3kq": {
    "name": "Krookodile ex",
@@ -2788,7 +2788,7 @@
    "name": "Solrock",
    "attack": "Cosmic Draw",
    "family": "draw-attach",
-   "verdict": "ran-no-effect"
+   "verdict": "partial"
   },
   "cotton guard#1euydck": {
    "name": "Whimsicott V",
@@ -2830,7 +2830,7 @@
    "name": "Wo-Chien ex",
    "attack": "Covetous Ivy",
    "family": "bench-damage",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "cracking stomp#1j6itjw": {
    "name": "Tyranitar",
@@ -3472,7 +3472,7 @@
    "name": "Hisuian Lilligant V",
    "attack": "Dance Gracefully",
    "family": "draw-until",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "dance of the crowned sword#1viar2q": {
    "name": "Zacian V-UNION",
@@ -3556,7 +3556,7 @@
    "name": "Hydreigon",
    "attack": "Dark Destruction",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "dark drain#1mjewxh": {
    "name": "Dark Crobat",
@@ -3712,7 +3712,7 @@
    "name": "Greninja & Zoroark-GX",
    "attack": "Dark Union-GX",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "dark void#1tx6aaj": {
    "name": "Darkrai V",
@@ -3784,7 +3784,7 @@
    "name": "Porygon2",
    "attack": "Data Retrieval",
    "family": "draw-until",
-   "verdict": "ran-no-effect"
+   "verdict": "partial"
   },
   "daunt#dmd6f5": {
    "name": "Mabosstiff ex",
@@ -3898,7 +3898,10 @@
    "name": "Rayquaza",
    "attack": "Delta Search",
    "family": "search-deck",
-   "verdict": "ok"
+   "verdict": "ok",
+   "flags": [
+    "evolved:outcome"
+   ]
   },
   "demolish#1cykxip": {
    "name": "Cornerstone Mask Ogerpon ex",
@@ -4036,7 +4039,7 @@
    "name": "Hoopa-GX",
    "attack": "Devilish Hands-GX",
    "family": "next-turn-lock",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "devo crush#1aaq6rj": {
    "name": "Mew ex",
@@ -4324,7 +4327,7 @@
    "name": "Stoutland V",
    "attack": "Double Dip Fangs",
    "family": "per-prize",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "double draw#1hco8bw": {
    "name": "Virizion-GX",
@@ -5128,7 +5131,7 @@
    "name": "Guzzlord-GX",
    "attack": "Eat Sloppily",
    "family": "discard-cost",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "echoed voice#1m1r45w": {
    "name": "Cinccino",
@@ -5398,7 +5401,7 @@
    "name": "Umbreon-EX",
    "attack": "Endgame",
    "family": "per-prize",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "endless darkness#ru0n51": {
    "name": "Darkrai LV.X",
@@ -5794,7 +5797,7 @@
    "name": "Ho-Oh-GX",
    "attack": "Eternal Flame-GX",
    "family": "next-turn-lock",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "eternity bloom#8lwbzv": {
    "name": "Mega Floette ex",
@@ -5902,7 +5905,7 @@
    "name": "Quaquaval ex",
    "attack": "Exciting Dance",
    "family": "switch",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "exercise#dwz1uc": {
    "name": "Snorlax LV.X",
@@ -6094,7 +6097,7 @@
    "name": "Gardevoir & Sylveon-GX",
    "attack": "Fairy Song",
    "family": "search-deck",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "fake tears#1mn28vc": {
    "name": "Bonsly",
@@ -6184,7 +6187,7 @@
    "name": "Gengar VMAX",
    "attack": "Fear and Panic",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "fearsome shadow#111gxwp": {
    "name": "Honchkrow V",
@@ -6940,7 +6943,7 @@
    "name": "Flygon",
    "attack": "Flying Beatdown",
    "family": "status-paralyzed",
-   "verdict": "ok"
+   "verdict": "partial"
   },
   "flying press#1ygghtj": {
    "name": "Hawlucha",
@@ -7978,7 +7981,7 @@
    "name": "Guzzlord-GX",
    "attack": "Glutton-GX",
    "family": "per-prize",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "gnaw and run#7i00ql": {
    "name": "Morpeko V",
@@ -8020,7 +8023,7 @@
    "name": "Leafeon-GX",
    "attack": "Grand Bloom-GX",
    "family": "next-turn-lock",
-   "verdict": "ok"
+   "verdict": "partial"
   },
   "grand bolt#1kn815g": {
    "name": "Raichu BREAK",
@@ -8098,7 +8101,7 @@
    "name": "Mega Sableye & Tyranitar-GX",
    "attack": "Greedy Crush",
    "family": "per-prize",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "greedy fang#1suw0od": {
    "name": "Mega Sharpedo ex",
@@ -8662,7 +8665,7 @@
    "name": "Mismagius ex",
    "attack": "Hexa-Magic",
    "family": "draw-until",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "hexed flame#14szl12": {
    "name": "Ninetales",
@@ -9070,7 +9073,10 @@
    "name": "Sunny Castform",
    "attack": "Holon Search",
    "family": "search-deck",
-   "verdict": "ok"
+   "verdict": "ok",
+   "flags": [
+    "evolved:outcome"
+   ]
   },
   "holon splash#139dhrb": {
    "name": "Rain Castform",
@@ -10060,7 +10066,7 @@
    "name": "Pecharunt ex",
    "attack": "Irritated Outburst",
    "family": "per-prize",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "item maniac-gx#o4wg5c": {
    "name": "Alolan Raticate-GX",
@@ -10084,7 +10090,7 @@
    "name": "Mimikyu V",
    "attack": "Jealous Eyes",
    "family": "bench-damage",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "jealously singe#dp28zv": {
    "name": "Chi-Yu ex",
@@ -11140,7 +11146,7 @@
    "name": "Dragonite-GX",
    "attack": "Mach Delivery-GX",
    "family": "draw-until",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "mach descent#1nm6fap": {
    "name": "Swellow",
@@ -11524,7 +11530,7 @@
    "name": "Sylveon VMAX",
    "attack": "Max Harmony",
    "family": "bench-damage",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "max heat burst#dcy9ip": {
    "name": "Heatran VMAX",
@@ -11830,7 +11836,7 @@
    "name": "Eevee & Snorlax-GX",
    "attack": "Megaton Friends-GX",
    "family": "draw-until",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "megaton slam#zp5af4": {
    "name": "M Aggron-EX",
@@ -12298,7 +12304,7 @@
    "name": "Cresselia LV.X",
    "attack": "Moon Skip",
    "family": "conditional-damage",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "moon's eclipse-gx#d8cwad": {
    "name": "Dawn Wings Necrozma-GX",
@@ -12538,7 +12544,7 @@
    "name": "Ludicolo",
    "attack": "Nature Power",
    "family": "conditional-damage",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "nature's breath#1jqnuo": {
    "name": "Leafeon-EX",
@@ -12862,7 +12868,7 @@
    "name": "Dialga-GX",
    "attack": "Overclock",
    "family": "draw-until",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "overconfident#7e3234": {
    "name": "Sableye",
@@ -13192,7 +13198,7 @@
    "name": "Mewtwo ex",
    "attack": "Photon Bullets",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "photon geyser#y12odm": {
    "name": "Ultra Necrozma-GX",
@@ -13396,7 +13402,7 @@
    "name": "Muk & Alolan Muk-GX",
    "attack": "Poison Absorption",
    "family": "status-poisoned",
-   "verdict": "ok"
+   "verdict": "partial"
   },
   "poison breath#7h0cib": {
    "name": "Dragalge",
@@ -13774,13 +13780,13 @@
    "name": "Nidoking",
    "attack": "Power Lariat",
    "family": "bench-damage",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "power lariat#1w5fzxo": {
    "name": "Nidoqueen",
    "attack": "Power Lariat",
    "family": "bench-damage",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "power move#1orla5": {
    "name": "Mew ex",
@@ -13852,7 +13858,7 @@
    "name": "Flygon",
    "attack": "Power Swing",
    "family": "bench-damage",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "power tackle#1hqeswl": {
    "name": "Cobalion ex",
@@ -13888,7 +13894,7 @@
    "name": "Altaria-EX",
    "attack": "Powerful Gain",
    "family": "conditional-damage",
-   "verdict": "ok"
+   "verdict": "partial"
   },
   "powerful hand#ucahj5": {
    "name": "Alakazam",
@@ -14746,7 +14752,7 @@
    "name": "Centiskorch V",
    "attack": "Radiating Heat",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "radiating pulse#1kuhcae": {
    "name": "Luxray V",
@@ -14812,7 +14818,7 @@
    "name": "Charizard-GX",
    "attack": "Raging Destruction",
    "family": "discard-cost",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "raging hammer#1bl28eb": {
    "name": "Steelix V",
@@ -15016,7 +15022,7 @@
    "name": "Zeraora VMAX",
    "attack": "Reactive Pulse",
    "family": "multi-target",
-   "verdict": "ok"
+   "verdict": "ran-no-effect"
   },
   "read the wind#1udrlr1": {
    "name": "Lugia V",
@@ -15238,7 +15244,7 @@
    "name": "Kilowattrel ex",
    "attack": "Return Charge",
    "family": "switch",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "return trance#1a69b5r": {
    "name": "Misdreavus",
@@ -15250,13 +15256,13 @@
    "name": "Togekiss",
    "attack": "Return",
    "family": "draw-until",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "return#96hqo2": {
    "name": "Blissey ex",
    "attack": "Return",
    "family": "draw-until",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "revenge blast#9su54f": {
    "name": "Zamazenta V",
@@ -15682,19 +15688,19 @@
    "name": "Pidgeot",
    "attack": "Rotating Claws",
    "family": "discard-cost",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "rotating claws#1tiulf": {
    "name": "Registeel",
    "attack": "Rotating Claws",
    "family": "discard-cost",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "rotating claws#1yunm9b": {
    "name": "Rocket's Scizor ex",
    "attack": "Rotating Claws",
    "family": "discard-cost",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "rototiller#apu82z": {
    "name": "Bunnelby",
@@ -15754,7 +15760,7 @@
    "name": "Mamoswine ex",
    "attack": "Rumbling March",
    "family": "bench-damage",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "rumbling wires#k9njom": {
    "name": "Xurkitree-GX",
@@ -16174,7 +16180,7 @@
    "name": "Vaporeon ex",
    "attack": "Severe Squall",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "shadow ball#1hntfas": {
    "name": "Drifblim FB",
@@ -16252,7 +16258,7 @@
    "name": "Claydol ex",
    "attack": "Shadow Crush",
    "family": "discard-cost",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "shadow cyclone#chb5jg": {
    "name": "Hisuian Zoroark V",
@@ -16630,7 +16636,7 @@
    "name": "Alolan Vulpix VSTAR",
    "attack": "Silvery Snow Star",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "singe#1dekwjf": {
    "name": "Fuecoco ex",
@@ -17212,7 +17218,7 @@
    "name": "Flygon ex",
    "attack": "Sonic Peridot",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "sonic ripper#vuc2ku": {
    "name": "Mega Skarmory ex",
@@ -17932,7 +17938,7 @@
    "name": "Mewtwo VSTAR",
    "attack": "Star Raid",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "star requiem#6mbsee": {
    "name": "Giratina VSTAR",
@@ -18412,7 +18418,7 @@
    "name": "Rowlet & Alolan Exeggutor-GX",
    "attack": "Super Growth",
    "family": "search-deck",
-   "verdict": "ok"
+   "verdict": "partial"
   },
   "super intense poison#frruik": {
    "name": "Toxapex-GX",
@@ -19030,7 +19036,7 @@
    "name": "Dudunsparce ex",
    "attack": "Tenacious Tail",
    "family": "multi-target",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "tentacle lock#k4zw8w": {
    "name": "Omastar V",
@@ -19354,13 +19360,13 @@
    "name": "Dialga",
    "attack": "Time Shift",
    "family": "draw-until",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "time-space traveling#11dmpbx": {
    "name": "Dialga",
    "attack": "Time-Space Traveling",
    "family": "draw-until",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "timeless-gx#1mtgenh": {
    "name": "Dialga-GX",
@@ -19984,7 +19990,7 @@
    "name": "Greedent VMAX",
    "attack": "Turn a Profit",
    "family": "per-prize",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "turning point#4bqbke": {
    "name": "Naganadel",
@@ -20632,7 +20638,7 @@
    "name": "Castform",
    "attack": "Weather Force",
    "family": "draw-until",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "wham bam punch#4k2s83": {
    "name": "M Kangaskhan-EX",
@@ -20914,7 +20920,7 @@
    "name": "Jirachi ex",
    "attack": "Wish Granter",
    "family": "draw-until",
-   "verdict": "ran-no-effect"
+   "verdict": "ok"
   },
   "wonder bomb#1w6qzy3": {
    "name": "Mawile-EX",
@@ -20998,7 +21004,7 @@
    "name": "Kabuto",
    "attack": "Work Together",
    "family": "bench-damage",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "worry seed#1wygfce": {
    "name": "Cherrim",
