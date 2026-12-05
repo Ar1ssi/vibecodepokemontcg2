@@ -28,7 +28,7 @@ import {
   isStadiumToolNegation, isStadiumGlimwoodReFlip, stadiumExtraAttacks, mergeAttacks,
 } from '../rules/stadium-effects.mjs';
 import { isRuleBoxPokemon } from '../rules/card-classify.mjs';
-import { priorEvolutionCards, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { priorEvolutionCards, topPokemonCard } from '../pokemon-in-play.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { isBabyPokemon } from '../rules/baby-rule.mjs';
 import { clearConditions, listConditions } from '../rules/special-conditions.mjs';

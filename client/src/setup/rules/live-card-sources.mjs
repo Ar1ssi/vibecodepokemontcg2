@@ -13,7 +13,7 @@
  */
 
 import { getCardRegistry, hasAuthoritativeView } from '../netcode/apply-view.js';
-import { topPokemonCard } from '../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../shared/engine/pokemon-in-play.mjs';
 import { getActivePokemonCard } from '../../../../shared/engine/zones/active-pokemon.mjs';
 
 const isPokemon = (card) => (card?.type2 || card?.type) === 'Pokémon';

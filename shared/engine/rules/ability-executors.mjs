@@ -7,6 +7,7 @@
 // printed ability text.
 
 import { isBasicPokemon, isPokemon, isEnergy, isAttachedAsTool } from '../cards.mjs';
+import { unguarded } from '../stack-guard.mjs';
 import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard } from './card-classify.mjs';
 import { prizesTakenFor } from '../formats.mjs';
 import { rewriteLegacyPowerWording, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
@@ -550,14 +551,15 @@ export function mergeDamagePrevention(a, b) {
   return out;
 }
 
-/** Pokémon Tool attached to a host (not Energy / Pokémon). */
+/** Pokémon Tool attached to a host (not Energy / Pokémon). A kind check: reads the stored card. */
 export function isPokemonToolCard(card) {
   if (!card) return false;
   if (isAttachedAsTool(card)) return true;
   const type = String(card.type || '').toLowerCase();
   if (type === 'pokémon' || type === 'pokemon' || type === 'energy')
     return false;
-  const sub = (Array.isArray(card.subtypes) ? card.subtypes : []).map((s) =>
+  const subtypes = unguarded(() => card.subtypes);
+  const sub = (Array.isArray(subtypes) ? subtypes : []).map((s) =>
     String(s).toLowerCase()
   );
   if (sub.includes('tool') || sub.includes('pokémon tool')) return true;

@@ -32,7 +32,7 @@ import {
 } from '../effects/special-energy.mjs';
 import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../pokemon-in-play.mjs';
 import { addCondition, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,

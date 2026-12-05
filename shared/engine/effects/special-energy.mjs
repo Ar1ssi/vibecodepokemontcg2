@@ -23,7 +23,7 @@ import {
   getSpecialEnergyStatusImmunity,
 } from '../rules/special-energy-parse.mjs';
 import { clearConditions, cureConditions, hasCondition, removeCondition } from '../rules/special-conditions.mjs';
-import { evolvedView, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { evolvedView, topPokemonCard } from '../pokemon-in-play.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { isEnergy } from '../cards.mjs';

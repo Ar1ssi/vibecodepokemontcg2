@@ -10,7 +10,7 @@
  * Pure: no state beyond the card passed in, no randomness.
  */
 
-import { topPokemonCard } from './evolved-pokemon.mjs';
+import { topPokemonCard } from '../pokemon-in-play.mjs';
 import { isExCard, isGxCard, isRuleBoxPokemon, isTagTeamCard, isVCard, isVmaxCard } from './card-classify.mjs';
 import { attackerTypes, cardHasAbility, isEvolutionCard, TYPE_LETTER } from './tool-combat.mjs';
 

@@ -8,7 +8,7 @@
 import { createCard, isPokemon } from '../../shared/engine/cards.mjs';
 import { createRng } from '../../shared/engine/rng.mjs';
 import { applyCommand } from '../../shared/engine/reduce.mjs';
-import { topPokemonCard } from '../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../shared/engine/pokemon-in-play.mjs';
 import { listConditions } from '../../shared/engine/rules/special-conditions.mjs';
 import { withShownPokemonOptions } from '../../shared/engine/rules/shown-pokemon.mjs';
 import { pickSelection } from './oracle-harness.mjs';

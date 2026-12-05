@@ -16,7 +16,7 @@ import { isEnergy, isPokemon } from '../cards.mjs';
 import { createPendingChoice } from './pending-choice.mjs';
 import { BENCH_LIMIT } from './bench-limit.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
-import { shownName, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { shownName, topPokemonCard } from '../pokemon-in-play.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
 import { addCondition, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
 import { poisonCheckupCounters } from '../rules/attack-status.mjs';

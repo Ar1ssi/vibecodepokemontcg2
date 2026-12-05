@@ -28,7 +28,7 @@ import {
 import { normalizeStage } from './evolution.mjs';
 import { isAttachedToHost } from './energy-attachment.mjs';
 import { SYMBOL_TO_TYPE } from './energy-symbols.mjs';
-import { evolvedView } from './evolved-pokemon.mjs';
+import { evolvedView } from '../pokemon-in-play.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import {
   parseHpBonus,

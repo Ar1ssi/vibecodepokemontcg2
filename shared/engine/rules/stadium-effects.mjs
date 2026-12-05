@@ -11,7 +11,7 @@ import { toolHpBonusFor } from './tool-conditions.mjs';
 import { abilityHpBonus } from './ability-combat.mjs';
 import { pokemonNamesMatch, normalizeStage } from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
-import { priorEvolutionCards, topPokemonCard } from './evolved-pokemon.mjs';
+import { priorEvolutionCards, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isPokemon } from '../cards.mjs';
 import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special-energy-parse.mjs';
 import { isAncientTraitAbility } from './abilities.mjs';

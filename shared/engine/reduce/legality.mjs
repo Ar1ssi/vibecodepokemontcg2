@@ -46,7 +46,8 @@ import {
   trainerPlayBlockReason, isToolOrMachineTrainer,
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
-import { trainerTargetCounts, ownedCards, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../pokemon-in-play.mjs';
 import { isNextStage, isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';

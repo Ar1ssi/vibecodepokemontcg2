@@ -29,7 +29,8 @@ import { isDrawLocked, expirePlayLocks } from '../rules/draw-lock.mjs';
 import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attack-markers.mjs';
 import { isEvolutionCard } from '../rules/tool-combat.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
-import { stampCanEvolve, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { stampCanEvolve } from '../rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../pokemon-in-play.mjs';
 import { cardEffectShielded, pokemonHasType } from '../effects/trainer-steps.mjs';
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,

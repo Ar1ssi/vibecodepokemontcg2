@@ -39,7 +39,7 @@ import {
   planEnergyTokenRow,
   renderEnergyCountBadges,
 } from '../../actions/move-card-bundle/energy-token-row.mjs';
-import { topPokemonCard } from '../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../shared/engine/pokemon-in-play.mjs';
 import { isPokemon } from '../../../../shared/engine/cards.mjs';
 import { createViewBoardButton } from '../image-logic/view-board-toggle.mjs';
 import {

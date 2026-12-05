@@ -58,6 +58,7 @@
 //   { type: 'ignoredOn', host: 'pokemonEx', unless: 'basicEnergy' }
 //   { type: 'officialIllegal' }
 
+import { unguarded } from '../stack-guard.mjs';
 import { isEnergyCard } from './energy-effects.mjs';
 import { isAttachedToHost } from './energy-attachment.mjs';
 import { isExCard, isGxCard, isRuleBoxPokemon, isUltraBeastCard, isVCard } from './card-classify.mjs';
@@ -914,8 +915,12 @@ const cardSubtypes = (card) => {
   return list.map((s) => String(s).toLowerCase());
 };
 
+/** A kind check: reads the stored card, whatever sits on top of it. */
 export function isSpecialEnergyCard(card) {
-  if (!card) return false;
+  return card ? unguarded(() => storedCardIsSpecialEnergy(card)) : false;
+}
+
+function storedCardIsSpecialEnergy(card) {
   const subtypes = cardSubtypes(card);
   if (subtypes.some((s) => s.includes('special'))) return true;
   if (isEnergyCard({ ...card, subtypes })) {

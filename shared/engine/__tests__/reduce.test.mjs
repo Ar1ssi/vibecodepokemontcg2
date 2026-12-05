@@ -4,7 +4,7 @@ import { createGameState, getZone, findCard } from '../state.mjs';
 import { createCard } from '../cards.mjs';
 import { applyCommand } from '../reduce.mjs';
 import { setupGame } from '../setup.mjs';
-import { topPokemonCard, evolvedView } from '../rules/evolved-pokemon.mjs';
+import { topPokemonCard, evolvedView } from '../pokemon-in-play.mjs';
 import { addCondition } from '../rules/special-conditions.mjs';
 
 test('applyCommand: Invariant 3 & 7 - pure, total, and stateVersion only increments on success', () => {

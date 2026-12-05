@@ -35,15 +35,8 @@ import {
   markerUntilTurn,
 } from '../rules/attack-markers.mjs';
 import { classifyStadiumEffect, stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
-import {
-  evolvedView,
-  shownName,
-  topPokemonCard as topOfStack,
-  rareCandyOptions,
-  evolvableBasics,
-  stage2EvolvesFromBasic,
-  ownedCards,
-} from '../rules/evolved-pokemon.mjs';
+import { rareCandyOptions, evolvableBasics, stage2EvolvesFromBasic, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { evolvedView, shownName, topPokemonCard as topOfStack } from '../pokemon-in-play.mjs';
 import {
   hasSpecialEnergyAbilityShield,
   hasSpecialEnergyEffectShield,

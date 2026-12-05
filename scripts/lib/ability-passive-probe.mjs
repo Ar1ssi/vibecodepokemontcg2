@@ -92,7 +92,7 @@ import {
 } from '../../shared/engine/rules/ability-executors.mjs';
 import { parseAttackBorrowAbility } from '../../shared/engine/rules/attack-copy.mjs';
 import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/engine/rules/tool-combat.mjs';
-import { evolvedView } from '../../shared/engine/rules/evolved-pokemon.mjs';
+import { evolvedView } from '../../shared/engine/pokemon-in-play.mjs';
 import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
 

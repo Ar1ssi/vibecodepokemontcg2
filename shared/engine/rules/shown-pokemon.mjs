@@ -1,12 +1,12 @@
 // An evolved Pokémon is stored as its Basic (the root) with its Evolution cards attached under it
-// (evolved-pokemon.mjs), so the instanceId the engine names a Pokémon by is the Basic's, and a
+// (pokemon-in-play.mjs), so the instanceId the engine names a Pokémon by is the Basic's, and a
 // lookup by that id finds the Basic's card. Anything that shows the Pokémon to a player — a
 // battle-log line, a choice option — must name the card on top of the stack instead.
 // Pure and DOM-free.
 
 import { findCard } from '../state.mjs';
 import { isPokemon } from '../cards.mjs';
-import { evolvedFromCard, topPokemonCard } from './evolved-pokemon.mjs';
+import { evolvedFromCard, topPokemonCard } from '../pokemon-in-play.mjs';
 
 const IN_PLAY_ZONES = new Set(['active', 'bench']);
 

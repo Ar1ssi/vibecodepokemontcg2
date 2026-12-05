@@ -54,7 +54,8 @@ import { eachFilterMatches } from '../rules/each-filter.mjs';
 import { energyRemovalGuarded } from '../rules/legacy-attached-trainer.mjs';
 import { hybridsPaidByType } from '../rules/hybrid-cost.mjs';
 import { abilityPreventsAttackEffects, abilityGuardsActiveEnergy, healBlockedByAbility, sideContextFor, benchLimitOfSide, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
-import { evolvedView, rareCandyOptions, ownedCards, shownName } from '../rules/evolved-pokemon.mjs';
+import { rareCandyOptions, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { evolvedView, shownName } from '../pokemon-in-play.mjs';
 import { discardCurrentStadium } from './trainer.mjs';
 import {
   BENCH_LIMIT,

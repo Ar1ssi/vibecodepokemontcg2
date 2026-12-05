@@ -12,7 +12,7 @@
  * `tool-combat.mjs`; nothing those import may reach back here.
  *
  * Entries are `{ card, view, playerId, zone }`: `card` is the in-play root (damage,
- * conditions and writes live there), `view` its evolved view (evolved-pokemon.mjs), which
+ * conditions and writes live there), `view` its evolved view (pokemon-in-play.mjs), which
  * carries the top card's printed Ability. Entries without `view` read `card`. `ctx` is the
  * `abilitySideContext` shape used by `ability-combat.mjs`
  * (`sideCards`/`opponentSideCards`/`sideActive`/`sideBench`/…); holder-position
@@ -32,7 +32,7 @@ import { hasCondition } from './special-conditions.mjs';
 import { attackerTypes, TYPE_LETTER } from './tool-combat.mjs';
 import { resolveAttachedEnergyType } from './energy-effects.mjs';
 import { isBasicEnergy, isExCard } from './card-classify.mjs';
-import { evolvedView } from './evolved-pokemon.mjs';
+import { evolvedView } from '../pokemon-in-play.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 

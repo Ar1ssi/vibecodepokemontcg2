@@ -7,7 +7,7 @@ import { createGameState, createPlayerZones } from '../state.mjs';
 import { createCard } from '../cards.mjs';
 import { createRng } from '../rng.mjs';
 import { applyCommand } from '../reduce.mjs';
-import { evolvedView } from '../rules/evolved-pokemon.mjs';
+import { evolvedView } from '../pokemon-in-play.mjs';
 
 const LIGHTS_END = 'Prevent all damage done to this Pokémon by attacks from Colorless Pokémon.';
 const rng = createRng(4);

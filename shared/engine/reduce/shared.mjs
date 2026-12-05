@@ -15,7 +15,7 @@ import { replaceSelfName } from '../rules/attack-text.mjs';
 import { effectiveHp, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { attachedToolMarkers, toolTypeOverride } from '../rules/tool-combat.mjs';
 import { isGxCard, isVstarCard } from '../rules/card-classify.mjs';
-import { evolvedView } from '../rules/evolved-pokemon.mjs';
+import { evolvedView } from '../pokemon-in-play.mjs';
 import { listConditions } from '../rules/special-conditions.mjs';
 
 /** Benched Pokémon of a player, roots only (attached cards are not targets). */
@@ -116,7 +116,7 @@ function restOfGameMarkers(draft, playerId, card) {
   });
 }
 
-// An in-play Pokémon as its top evolution card (see evolved-pokemon.mjs). Read-only.
+// An in-play Pokémon as its top evolution card (see pokemon-in-play.mjs). Read-only.
 export function inPlayView(state, card) {
   if (!card) return card;
   const ref = findCard(state, card.instanceId);

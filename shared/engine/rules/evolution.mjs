@@ -379,7 +379,7 @@ export function normalizeStage(stage) {
   if (s === VMAXHB.toLowerCase()) return VMAXHB;
   if (s === 'mega' || s.startsWith('mega')) return 'Stage 1';
   // BREAK Evolution is an Evolution (not Basic); it keeps the previous
-  // Evolution's stats and attacks (see evolved-pokemon.mjs).
+  // Evolution's stats and attacks (see pokemon-in-play.mjs).
   if (s === 'break' || s.startsWith('break')) return 'BREAK';
   return null;
 }

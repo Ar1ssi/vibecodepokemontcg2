@@ -12,7 +12,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import { executeSteps, matchesEnergyTypeFilter, attachToRoot, createPendingChoice } from './executor.mjs';
 import { benchLimitFor } from '../rules/ability-combat.mjs';
-import { shownName, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { shownName, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isEnergy as isEnergyCard } from '../cards.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';

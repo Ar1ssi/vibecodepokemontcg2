@@ -77,7 +77,7 @@ import { cardPrintedText } from './trainer-card-text.mjs';
 import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
 import { isAbilityCard } from './ability-effects.mjs';
-import { evolvedView, topPokemonCard } from './evolved-pokemon.mjs';
+import { evolvedView, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { legacyPowerStopCondition, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
 import { normalizeStage } from './evolution.mjs';
@@ -133,7 +133,7 @@ function sameCard(a, b) {
 const containsCard = (cards, card) => (cards || []).some((c) => sameCard(c, card));
 
 // Each in-play Pokémon as its evolved view: an evolution's printed Ability sits on the top
-// card, not on the root Basic (evolved-pokemon.mjs).
+// card, not on the root Basic (pokemon-in-play.mjs).
 function inPlayViews(zoneCards) {
   const cards = zoneCards || [];
   return rootsOf(cards)
