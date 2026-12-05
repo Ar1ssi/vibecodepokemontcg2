@@ -1360,7 +1360,7 @@ export function validateLegality(state, command) {
           return {
             allowed: false,
             reason: lockedName
-              ? `This Pokémon can't use ${active.cannotAttackAttackName} during this turn.`
+              ? `This Pokémon can't use ${attack?.name || active.cannotAttackAttackName} during this turn.`
               : "This Pokémon can't attack during this turn.",
           };
         }
