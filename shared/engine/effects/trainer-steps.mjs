@@ -3300,6 +3300,36 @@ function lostZoneCost(ctx) {
   });
 }
 
+// Mars' Bargain (customhb-1176): up to N hand cards go to the Lost Zone; for each, the top card of
+// the opponent's deck follows. Choosing none is legal (the effect then does nothing).
+function lostZoneHandPerOpponentTop(ctx) {
+  const { player, opponent, step } = ctx;
+  const hand = player.zones.hand || [];
+  const max = Math.min(step.count || 1, hand.length);
+
+  if (ctx.selection) {
+    const picked = pickById(hand, ctx.selection).slice(0, max);
+    for (const card of picked) {
+      removeFromZones(player, card);
+      pushToLostZone(player, card);
+      ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to: 'lostZone', playerId: player.playerId });
+    }
+    if (!opponent) return null;
+    for (const card of opponent.zones.deck.splice(0, picked.length)) {
+      pushToLostZone(opponent, card);
+      ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'lostZone', playerId: opponent.playerId });
+    }
+    return null;
+  }
+  if (max === 0) return skip(ctx, 'empty_hand');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose up to ${max} card${max > 1 ? 's' : ''} from your hand to put in the Lost Zone`,
+    options: hand,
+    min: 0,
+    max,
+  });
+}
+
 // Riley / Rival — the opponent chooses from the top of the initiator's deck.
 function opponentChoosesFromTop(ctx) {
   const { player, opponent, step } = ctx;
@@ -6725,6 +6755,7 @@ export const EXTRA_STEP_HANDLERS = {
   opponentActiveEnergyToDeck,
   discardOwnBenchPokemon,
   lostZoneCost,
+  lostZoneHandPerOpponentTop,
   opponentChoosesFromTop,
   lookAtOpponentHand,
   opponentHandShuffleDeck,

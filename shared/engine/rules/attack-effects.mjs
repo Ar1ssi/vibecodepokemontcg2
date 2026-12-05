@@ -440,6 +440,7 @@ export function classifyAttackEffect(attack) {
   if (
     /choose 1 of .* attacks and use it as this attack/.test(t) ||
     /choose an attack from .* and use it as this attack/.test(t) ||
+    /choose 1 of your pok[ée]mon's attacks from the lost zone and use it as this attack/.test(t) ||
     /choose 1 of the defending pok[ée]mon's attacks/.test(t) ||
     /choose 1 of your opponent's benched pok[ée]mon's attacks/.test(t)
   ) {

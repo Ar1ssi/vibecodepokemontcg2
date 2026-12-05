@@ -159,6 +159,11 @@ const TEMPLATES = [
     /^choose 1 of this pokemon's attacks from its previous evolutions and use it as this attack\.$/,
     () => ({ source: 'ownEvolutionStack' }),
   ],
+  // Mew Lost Link (customhb-1177, from sm3.5-40): the attacks of the Pokémon in your own Lost Zone.
+  [
+    /^choose 1 of your pokemon's attacks from the lost zone and use it as this attack.$/,
+    () => ({ source: 'ownLostZone' }),
+  ],
   // Slowking Seek Inspiration: discard the deck top, then copy from it if it has no Rule Box.
   [
     /^discard the top card of your deck, and if that card is a pokemon that doesn't have a rule box, choose 1 of its attacks and use it as this attack\.$/,
