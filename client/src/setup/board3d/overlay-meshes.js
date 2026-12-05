@@ -1,11 +1,11 @@
 // In-card overlays of the three.js board (design 074 §D3 "Overlays in scene", O6-B): the damage
 // counter, the Poison/Burn badges, the rotation-condition marker, the ability-used tab, the
 // attached-Energy token row with its "Nx" badges, the held-condition idle loop, and the
-// selection ring, glow ring and mat-pick outline. Every overlay is a plane parented to its
+// selection ring, glow ring and mat-pick ring. Every overlay is a plane parented to its
 // card's mesh, so it tilts and tweens with the card. Placement comes from overlay-plan.mjs and
 // status-loop-frame.mjs; looks follow the stylesheets the iframe board uses (the old DOM damage counter,
-// the old DOM status marker, energy token, the `.self-tab`/`.opp-tab`, `.selectHighlight`,
-// `.has-glow` rules, and mat-picker.js's outline).
+// the old DOM status marker, energy token, the `.self-tab`/`.opp-tab`, `.selectHighlight` and
+// `.has-glow` rules); the mat-pick ring's looks are target-light.mjs's.
 //
 // Frames, as on the iframe board: the counter, markers, tab and tokens are placed on the card's
 // FOOTPRINT (apply-view measures the turned card's bounding box), upright in its seat's frame,
@@ -19,6 +19,7 @@ import { STATUS_CONDITION_KEYS } from '../netcode/mat-fx/sfx-cues.mjs';
 import { teraSkinGlints } from '../netcode/mat-fx/tera-skin.mjs';
 import { CARD_UNITS, cardScaleFor } from './card-geometry.mjs';
 import { counterPlan, energyRowPlan, markerPlan } from './overlay-plan.mjs';
+import { PICKED_RGB, bracketGapPx, breath, cornerBrackets, sparkTurnDeg, targetRgbFor } from './target-light.mjs';
 import { STATUS_LOOP_PAINT, loopBoxOffset, loopPartFrame, statusLoopLayers } from './status-loop-frame.mjs';
 import { TERA_COAT, TERA_COAT_FRAGMENT, TERA_COAT_VERTEX, teraCoatBreath, teraCoatForm, teraCoatSweep } from './tera-coat.mjs';
 import { teraGlintFrame, teraSkinFade } from './tera-skin-frame.mjs';
@@ -51,8 +52,12 @@ const PILL_BACKGROUND = 'rgba(0, 0, 0, 0.62)';
 const SELECTED = { rgb: '143, 215, 153', alpha: 0.864, ringPx: 4, haloBlurPx: 14, haloSpreadPx: 5, periodMs: 1800 };
 /** `.has-glow`: a 10 px halo and a lit rim whose two hotspot sets turn every 3.2 s and 4.9 s. */
 const GLOW = { blurPx: 10, spreadPx: 2, alpha: 0.6, rimPx: 3, periods: [3200, 4900], defaultRgb: '120, 200, 255' };
-/** mat-picker.js: `4px solid` outline, `2px` offset; idle / picked colours. */
-const MAT_PICK = { idle: '#ffd23f', picked: '#38d66b', widthPx: 4, offsetPx: 2 };
+/**
+ * The mat-pick ring (target-light.mjs colours): a card you may pick wears a thin rim, a breathing
+ * halo, a spark that runs round it and corner brackets that breathe out; a picked card a green rim,
+ * a faint green wash, closed brackets and a check badge.
+ */
+const MAT_PICK = { rimPx: 2, pickedRimPx: 3, haloBlurPx: 14, bracketPx: 3, bracketMaxGapPx: 7, sparkSpanDeg: 46, margin: 26, washAlpha: 0.14 };
 /** The card corner radius of the board's images (`border-radius: 4.55% / 3.5%`). */
 const CORNER = { x: 0.0455, y: 0.035 };
 /** Each idle-loop part's draw order within its layer, after the layer's own order. */
@@ -285,15 +290,133 @@ export function createOverlayMeshes({
       { animated: 'pulse' }
     );
 
-  const matPickRing = (state, w, h) => {
-    const color = state === 'picked' ? MAT_PICK.picked : MAT_PICK.idle;
-    const grow = MAT_PICK.offsetPx + MAT_PICK.widthPx / 2;
-    return ringMaterial(`matpick:${state}:${sizeKey(w, h)}`, w, h, grow + MAT_PICK.widthPx, (ctx, x, y, cw, ch) => {
-      cardPath(ctx, x, y, cw, ch, grow);
-      ctx.lineWidth = MAT_PICK.widthPx;
-      ctx.strokeStyle = color;
-      ctx.stroke();
+  const matPickRing = (state, side, w, h) => {
+    const rgb = state === 'picked' ? PICKED_RGB : targetRgbFor(side);
+    // The far seat's cards are turned 180°: its check badge is painted turned, so it reads upright, top right.
+    const turned = state === 'picked' && side === 'opp';
+    return ringMaterial(`matpick:${state}:${rgb.light}:${turned ? 'turned:' : ''}${sizeKey(w, h)}`, w, h, MAT_PICK.margin, () => {}, {
+      animated: state === 'picked' ? null : 'matpick',
+      pickState: state,
+      pickRgb: rgb,
+      pickTurned: turned,
     });
+  };
+
+  /** The pick halo, painted once per material; each frame copies it in at the breath's strength. */
+  const bakePickHalo = ({ w, h, margin, size, pickRgb, pickState }) => {
+    const { canvas, ctx } = makeCanvas(size[0], size[1]);
+    if (!ctx) return null;
+    ctx.shadowColor = `rgba(${pickRgb.light}, 0.9)`;
+    ctx.shadowBlur = MAT_PICK.haloBlurPx;
+    cardPath(ctx, margin, margin, w, h, pickState === 'picked' ? 3 : 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = `rgba(${pickRgb.light}, 0.6)`;
+    ctx.stroke();
+    return canvas;
+  };
+
+  const strokeBrackets = (ctx, x, y, w, h, gap, rgb) => {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = MAT_PICK.bracketPx;
+    ctx.shadowColor = `rgba(${rgb.deep}, 0.9)`;
+    ctx.shadowBlur = 4;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+    for (const arm of cornerBrackets(x, y, w, h, gap)) {
+      ctx.beginPath();
+      arm.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  /** The check badge on a picked card's top-right corner (bottom-left, turned, on a card the seat turns). */
+  const paintCheck = (ctx, x, y, w, h, rgb, turned) => {
+    const r = Math.min(14, Math.max(7, w * 0.12));
+    const cx = x + w - r * 0.35;
+    const cy = y + r * 0.35;
+    ctx.save();
+    if (turned) {
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.rotate(Math.PI);
+      ctx.translate(-(x + w / 2), -(y + h / 2));
+    }
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    const fill = ctx.createLinearGradient(0, cy - r, 0, cy + r);
+    fill.addColorStop(0, `rgb(${rgb.light})`);
+    fill.addColorStop(1, `rgb(${rgb.deep})`);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = Math.max(1.5, r * 0.16);
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.45, cy + r * 0.02);
+    ctx.lineTo(cx - r * 0.1, cy + r * 0.36);
+    ctx.lineTo(cx + r * 0.48, cy - r * 0.32);
+    ctx.lineWidth = Math.max(2, r * 0.24);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  /** A mat-pick ring at `now`: a waiting card breathes and its spark turns; a picked one holds still. */
+  const paintMatPick = (entry, now) => {
+    const { ctx, w, h, margin, size, pickRgb: rgb, pickState: state } = entry;
+    if (!ctx) return;
+    const picked = state === 'picked';
+    entry.halo ??= bakePickHalo(entry);
+    ctx.clearRect(0, 0, size[0], size[1]);
+    if (entry.halo) {
+      // Both canvases are at the device pixel ratio: copy pixel for pixel.
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = picked ? 1 : 0.35 + 0.65 * breath(now);
+      ctx.drawImage(entry.halo, 0, 0);
+      ctx.restore();
+    }
+    if (picked) {
+      cardPath(ctx, margin, margin, w, h);
+      ctx.fillStyle = `rgba(${rgb.light}, ${MAT_PICK.washAlpha})`;
+      ctx.fill();
+    }
+    // Rim: a dark hairline outside keeps it readable on a light mat, then the coloured band
+    // (with a white core once picked).
+    const rimPx = picked ? MAT_PICK.pickedRimPx : MAT_PICK.rimPx;
+    cardPath(ctx, margin, margin, w, h, rimPx + 0.5);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(0, 12, 30, 0.45)';
+    ctx.stroke();
+    cardPath(ctx, margin, margin, w, h, rimPx / 2);
+    ctx.lineWidth = rimPx;
+    ctx.strokeStyle = `rgb(${rgb.light})`;
+    ctx.stroke();
+    if (picked) {
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.stroke();
+    } else if (ctx.createConicGradient) {
+      // The spark: a short white run along the rim, fading off both ends.
+      const span = MAT_PICK.sparkSpanDeg / 360;
+      const gradient = ctx.createConicGradient((sparkTurnDeg(now) - 90) * DEG, margin + w / 2, margin + h / 2);
+      gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      gradient.addColorStop(span * 0.7, 'rgba(255, 255, 255, 0.95)');
+      gradient.addColorStop(span, 'rgba(255, 255, 255, 0)');
+      gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.lineWidth = rimPx + 1;
+      ctx.strokeStyle = gradient;
+      ctx.stroke();
+    }
+    strokeBrackets(ctx, margin, margin, w, h, bracketGapPx(state, now, { min: 3, max: MAT_PICK.bracketMaxGapPx }), rgb);
+    if (picked) paintCheck(ctx, margin, margin, w, h, rgb, entry.pickTurned);
+    entry.material.map.needsUpdate = true;
   };
 
   /** The glow's blurred halo, which never changes: painted once, then copied under each rim frame. */
@@ -679,7 +802,11 @@ export function createOverlayMeshes({
       add(glow, glow.material);
     }
     if (placement.matPick === 'idle' || placement.matPick === 'picked') {
-      const ring = matPickRing(placement.matPick, w, h);
+      const ring = matPickRing(placement.matPick, placement.side, w, h);
+      if (!ring.painted) {
+        paintMatPick(ring, clock.now());
+        ring.painted = true;
+      }
       add(ring, ring.material);
     }
   };
@@ -981,6 +1108,9 @@ export function createOverlayMeshes({
     for (const entry of shared.values()) {
       if (entry.animated === 'glow') {
         if (!still) paintGlow(entry, t);
+        animating = true;
+      } else if (entry.animated === 'matpick') {
+        if (!still) paintMatPick(entry, t);
         animating = true;
       } else if (entry.animated === 'pulse') {
         // `select-highlight-pulse`: the halo breathes in and out over 1.8 s, eased.
