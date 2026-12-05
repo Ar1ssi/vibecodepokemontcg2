@@ -81,7 +81,9 @@ function sentenceGate(sentence) {
   return null;
 }
 
-const SUBJECT = `(?:this pokémon|your opponent's active pokémon)`;
+// Kyogre ex Water Pulse (customhb-546, set.json record) prints "your opponent's Pokémon is now
+// Confused": the Defending Pokémon, like the Active wording.
+const SUBJECT = `(?:this pokémon|your opponent's active pokémon|your opponent's pokémon)`;
 // One or more status nouns joined by "and" / "or" / commas ("Burned, Paralyzed, and Poisoned").
 const STATUS_LIST = `(?:'?(?:${STATUS_RE})'?)(?:\\s*(?:,\\s*(?:and|or)?\\s*|and\\s+|or\\s+)'?(?:${STATUS_RE})'?)*`;
 const BOTH_RE = new RegExp(`both (${SUBJECT}) and (${SUBJECT}) (?:is|are) (?:now|also) (${STATUS_LIST})`);
