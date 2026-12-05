@@ -989,7 +989,7 @@ export function applyRetreatCostModifier(baseCost, delta) {
 // the Active Spot (e.g. Latias ex "Skyliner": "Your Basic Pokémon in play have
 // no Retreat Cost."). The active Pokémon's own copy is handled by
 // parseRetreatCostModifier; this covers the ability holder sitting on the Bench.
-export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCards = []) {
+export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCards = [], { lostZoneCount } = {}) {
   if (!activeCard) return false;
   const activeName = lower(activeCard?.name || '');
   const activeIsBasic = isBasicPokemon(activeCard);
@@ -1024,6 +1024,13 @@ export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCar
     if (/except[^.]*pok[eé]mon-(?:gx|ex)/.test(t) && activeIsExOrGx) continue;
     if (/your basic pok[eé]mon in play have no retreat cost/.test(t)) {
       if (activeIsBasic) return true;
+      continue;
+    }
+    // Giratina V Lost Luster (customhb): "If you have 8 cards in the Lost Zone, your Pokémon in play
+    // have no Retreat Cost." Read as "at least"; an unknown Lost Zone count fails closed.
+    const lostZoneGate = t.match(/if you have (\d+)(?: or more)? cards? in the lost zone, your pok[eé]mon in play have no retreat cost/);
+    if (lostZoneGate) {
+      if (Number(lostZoneCount) >= Number(lostZoneGate[1])) return true;
       continue;
     }
     if (/your pok[eé]mon in play have no retreat cost/.test(t)) return true;
@@ -1061,6 +1068,10 @@ export function parsePrizeModify(card) {
   return {
     delta: /(fewer|less)/.test(m[2]) ? -n : n,
     side: victim ? 'victim' : 'attacker',
+    // Luxurious Cape: "if it is Knocked Out by damage from an attack from your opponent's Pokémon" —
+    // a Knock Out by Poison, Burn or a retreat-free effect does not pay it.
+    requiresOpponentAttackKo:
+      Boolean(victim) && /knocked out by damage from an attack from your opponent'?s pok[eé]mon/.test(t),
   };
 }
 

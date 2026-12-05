@@ -675,6 +675,7 @@ export function toolPrizeCountAdjust(
     skipSpecialEnergy = false,
     holder = null,
     flags = {},
+    koByOpponentAttack = true,
   } = {}
 ) {
   let count = baseCount;
@@ -693,8 +694,9 @@ export function toolPrizeCountAdjust(
     if (skipSpecialEnergy && isSpecialEnergyCard(card)) continue;
     if (!toolConditionMet(parseToolCondition(card), ctx)) continue;
     // Attacker-side clauses (Beast Bringer) change the holder owner's own Knock Outs.
-    const { delta, side } = parsePrizeModify(card);
+    const { delta, side, requiresOpponentAttackKo } = parsePrizeModify(card);
     if (side !== 'victim') continue;
+    if (requiresOpponentAttackKo && !koByOpponentAttack) continue;
     count = Math.max(0, count + delta);
   }
   return count;
