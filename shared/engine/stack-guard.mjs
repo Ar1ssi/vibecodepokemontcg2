@@ -34,6 +34,9 @@ export const GUARD_RECORD = 'record';
 
 const env = typeof process !== 'undefined' && process.env ? process.env : {};
 
+// Record mode keys a read by this many frames of its stack: 2 names the read and its caller.
+const RECORD_DEPTH = Math.max(1, Number.parseInt(env.STACK_GUARD_DEPTH, 10) || 2);
+
 function initialMode() {
   return [GUARD_OFF, GUARD_THROW, GUARD_RECORD].includes(env.STACK_GUARD) ? env.STACK_GUARD : GUARD_OFF;
 }
@@ -84,7 +87,7 @@ function readSite() {
     .split('\n')
     .slice(1)
     .filter((line) => !line.includes('stack-guard.mjs'))
-    .slice(0, 2)
+    .slice(0, RECORD_DEPTH)
     .map((frame) => frame.replace(/^\s*at\s+/, '').replace(/^.*\((.*)\)$/, '$1').replace(/^file:\/\//, ''))
     .join(' < ');
 }
