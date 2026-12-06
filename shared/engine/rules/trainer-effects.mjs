@@ -825,6 +825,9 @@ function withPrintedOrList(params, lower) {
   };
 }
 
+// A bare card name after the count ("a drizzile", "a mr. mime"): no kind word, list or clause.
+const BARE_CARD_NAME = /^(?!.*(?:or|and|that|with|from|named|in|any|different))[a-zé][a-zé'.\- ]*$/;
+
 function parseSearchDeckKind(lower) {
   let what = 'card';
   let count = 1;
@@ -1175,6 +1178,11 @@ function parseSearchDeckKind(lower) {
     const kind = printedKindWhat(generic[3]);
     const keepsBranch = kind === 'card' || what.includes(' or ');
     if (kind && (GUESSED_WHATS.has(what) || !keepsBranch)) what = kind;
+    // customhb Drizzile Secret Service: "a Drizzile and put it onto your Bench" names a Pokémon, not a
+    // kind; left as "card" it offered the whole deck.
+    else if (!kind && what === 'card' && destination === 'bench' && BARE_CARD_NAME.test(generic[3])) {
+      what = titleCaseKind(generic[3].trim());
+    }
   }
 
   return {

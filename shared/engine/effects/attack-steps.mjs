@@ -1121,7 +1121,9 @@ function atkDiscardOppHand(ctx) {
   if (step.leaveCount != null && hand.length <= step.leaveCount) return skip(ctx, 'condition_unmet');
   const wanted = step.perAttachedEnergyType
     ? attachedEnergyOfType(ctx, step.perAttachedEnergyType) * (step.count || 1)
-    : step.count || 1;
+    : step.half
+      ? Math.floor(hand.length / 2)
+      : step.count || 1;
   if (wanted === 0) return skip(ctx, 'nothing_to_discard');
   const count = step.leaveCount != null ? hand.length - step.leaveCount : Math.min(wanted, hand.length);
   if (step.random || hand.length <= count) {
@@ -1247,11 +1249,15 @@ function atkMill(ctx) {
         ? ctx.attachedThisEffect || 0
         : step.count || 1;
   if (count === 0) return skip(ctx, 'nothing_to_mill');
+  let milled = 0;
   for (const side of sides.filter(Boolean)) {
-    const cards = side.zones.deck.slice(0, count);
+    // Decimation GX "half of your opponent's deck" (rounded down).
+    const cards = side.zones.deck.slice(0, step.half ? Math.floor(side.zones.deck.length / 2) : count);
     discardCards(side, cards, ctx.events);
     recordDiscardedForDamage(ctx, cards);
+    milled += cards.length;
   }
+  if (step.half && milled === 0) return skip(ctx, 'nothing_to_mill');
   return null;
 }
 
@@ -2184,7 +2190,10 @@ function atkDraw(ctx) {
             .reduce((sum, e) => sum + e.cards.length, 0)
         : step.count || 0;
   if (!(count > 0) || deck.length === 0) return skip(ctx, 'nothing_to_draw');
+  const handBefore = player.zones.hand.length;
   drawCards(player, count, ctx.events);
+  // Titan Crush "If it is a {P} Energy": the damage reads the card drawn.
+  recordDiscardedForDamage(ctx, player.zones.hand.slice(handBefore));
   return null;
 }
 
@@ -2563,6 +2572,28 @@ function atkLostZoneOppActive(ctx) {
   if (!active) return skip(ctx, 'no_opponent_active');
   lostZoneStack(ctx, opponent, active);
   return null;
+}
+
+// Thanos & Mewtwo GX Soul Gem: the attacker chooses one of the opponent's Benched Pokémon; it and
+// every card attached go to the Lost Zone (not a Knock Out, so no Prize cards).
+function atkLostZoneOppBench(ctx) {
+  const { opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const bench = benchRootsOf(opponent).filter((root) => !attackEffectShielded(ctx, opponent, root, 'effect'));
+  const move = (roots) => {
+    for (const root of roots) lostZoneStack(ctx, opponent, root);
+    return null;
+  };
+  if (ctx.selection) return move(pickById(bench, ctx.selection).slice(0, step.count || 1));
+  if (bench.length === 0) return skip(ctx, 'no_opponent_bench');
+  const count = Math.min(step.count || 1, bench.length);
+  if (bench.length <= count) return move(bench);
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Choose ${count} of your opponent's Benched Pokémon to put in the Lost Zone`,
+    options: bench,
+    min: count,
+    max: count,
+  });
 }
 
 // ── leave play ──────────────────────────────────────────────────────────────
@@ -3387,13 +3418,87 @@ function atkChooseCondition(ctx) {
 }
 
 function atkTakePrize(ctx) {
-  const { player, step } = ctx;
+  const { step } = ctx;
+  // Soul Gem "Your opponent takes 1 Prize card": the entitlement is the opponent's.
+  const player = step.who === 'opponent' ? ctx.opponent : ctx.player;
+  if (!player) return skip(ctx, 'no_opponent');
   if (!extraEnergySatisfied(ctx, step.requiresExtraEnergy)) return skip(ctx, 'extra_energy_unmet');
   if ((player.zones.prizes || []).length === 0) return skip(ctx, 'no_prizes');
+  // Decimation GX "half of your remaining Prize cards" (rounded down).
+  const count = step.half ? Math.floor(player.zones.prizes.length / 2) : step.count || 1;
+  if (count === 0) return skip(ctx, 'no_prizes');
   if (!player.flags) player.flags = {};
-  player.flags.prizesOwed = (player.flags.prizesOwed || 0) + (step.count || 1);
-  ctx.events.push({ type: 'prizeEntitlementGranted', playerId: player.playerId, count: step.count || 1 });
+  player.flags.prizesOwed = (player.flags.prizesOwed || 0) + count;
+  ctx.events.push({ type: 'prizeEntitlementGranted', playerId: player.playerId, count });
   return null;
+}
+
+// Thanos & Mewtwo GX Decimation GX: "Discard half the Energy (rounded down) from each Pokémon" —
+// every Pokémon in play, both sides. The attacker picks which Energy goes where a Pokémon has a choice.
+function atkDiscardHalfEnergyEach(ctx) {
+  const { player, opponent } = ctx;
+  const ownerOf = (rootId) => ctx.draft.players[findCard(ctx.draft, rootId)?.playerId];
+  const halfOf = (owner, rootId) => {
+    const attached = attachedCards(owner, rootId).filter(isEnergy);
+    const removable = removableEnergy(ctx, owner, attached);
+    return { share: Math.min(Math.floor(attached.length / 2), removable.length), removable };
+  };
+  const pending =
+    ctx.memo?.rootIds ||
+    [
+      ...rootsOf(player),
+      ...(opponent ? rootsOf(opponent).filter((root) => !attackEffectShielded(ctx, opponent, root, 'effect')) : []),
+    ].map((root) => root.instanceId);
+  let [current, ...rest] = pending;
+  if (ctx.memo?.rootIds && ctx.selection) {
+    const owner = ownerOf(current);
+    if (owner) {
+      for (const card of pickById(halfOf(owner, current).removable, ctx.selection)) discardCard(ctx.draft, card, ctx.events);
+    }
+    [current, ...rest] = rest;
+  }
+  while (current != null) {
+    const owner = ownerOf(current);
+    const { share, removable } = owner ? halfOf(owner, current) : { share: 0, removable: [] };
+    if (share > 0 && share === removable.length) {
+      for (const card of removable) discardCard(ctx.draft, card, ctx.events);
+    } else if (share > 0) {
+      return ctx.ask({
+        prompt: `${attackName(ctx)}: Choose ${share} Energy to discard from ${shownPokemon(ctx, findCard(ctx.draft, current)?.card)}`,
+        options: removable,
+        min: share,
+        max: share,
+        memo: { rootIds: [current, ...rest] },
+      });
+    }
+    [current, ...rest] = rest;
+  }
+  return null;
+}
+
+// Decimation GX "half of your opponent's … Bench": the attacker picks half (rounded down) of the
+// Benched Pokémon; they and their attached cards are discarded, which is not a Knock Out.
+function atkDiscardOppBenchHalf(ctx) {
+  const { opponent } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const bench = benchRootsOf(opponent);
+  const count = Math.floor(bench.length / 2);
+  const pool = bench.filter((root) => !attackEffectShielded(ctx, opponent, root, 'effect'));
+  const discard = (roots) => {
+    for (const root of roots) {
+      discardCards(opponent, [root, ...attachedCards(opponent, root.instanceId)], ctx.events, { reason: 'attack-discard' });
+    }
+    return null;
+  };
+  if (ctx.selection) return discard(pickById(pool, ctx.selection).slice(0, count));
+  if (count === 0 || pool.length === 0) return skip(ctx, 'nothing_to_discard');
+  if (pool.length <= count) return discard(pool);
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Choose ${count} of your opponent's Benched Pokémon to discard`,
+    options: pool,
+    min: count,
+    max: count,
+  });
 }
 
 // Garchomp & Giratina-GX GG End-GX / Bewear-GX Big Throw-GX: discarding an opponent's Pokémon
@@ -5461,6 +5566,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkLostZoneOppDiscard,
   atkLostZoneSelf,
   atkLostZoneOppActive,
+  atkLostZoneOppBench,
   atkDiscardHandEnergy: optional(atkDiscardHandEnergy, (step) => `Discard ${energyLabel(step)} from your hand`),
   atkMill: optional(atkMill, (step) => `Discard the top ${step.count || 1} card(s) of the deck`),
   atkLookBottomAttachElseHand,
@@ -5549,6 +5655,8 @@ export const ATTACK_STEP_HANDLERS = {
   atkKnockOutAll,
   atkTakePrize,
   atkDiscardOppPokemon,
+  atkDiscardHalfEnergyEach,
+  atkDiscardOppBenchHalf,
   atkOppDeckToPrizes,
   atkOppDiscardToPrizes,
   atkPrizesFaceUp,

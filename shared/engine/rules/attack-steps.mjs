@@ -1050,6 +1050,12 @@ const TEMPLATES = [
     /^put your opponent's active pokémon and all cards attached to it in the lost zone$/,
     () => ({ type: 'atkLostZoneOppActive' }),
   ],
+  // Thanos & Mewtwo GX Soul Gem (customhb-1217): "Move an opponent's Benched Pokémon and all cards
+  // attached to it, to the Lost Zone."
+  [
+    /^(?:move|put) (?:an|1 of your|your) opponent's benched pokémon and all cards attached to it,? (?:in|into|to) the lost zone$/,
+    () => ({ type: 'atkLostZoneOppBench', count: 1 }),
+  ],
   [
     /^put a special energy attached to 1 of your opponent's pokémon in the lost zone$/,
     () => ({ type: 'atkLostZoneEnergy', from: 'opponentAny', count: 1, special: true }),
@@ -1462,6 +1468,8 @@ const TEMPLATES = [
 
   // Prizes / Knock Out
   [/^(?:discard all energy from this pokémon, and )?take (a|\d+) prize cards?$/, (m) => ({ type: 'atkTakePrize', count: countOf(m[1]) })],
+  // Thanos & Mewtwo GX Soul Gem (customhb-1217): "Your opponent takes 1 Prize card."
+  [/^your opponent takes (a|\d+) prize cards?$/, (m) => ({ type: 'atkTakePrize', count: countOf(m[1]), who: 'opponent' })],
   // Prize manipulation (design 048): Nihilego-GX Symbiont-GX, Naganadel-GX Injection-GX,
   // Celesteela-GX Blaster-GX. Stinger/Discovery/Burst are multi-sentence BLOCKS below.
   [
@@ -2290,6 +2298,23 @@ const BLOCKS = [
     /(?<=(?:^|\. )(?:(?:if heads|if tails|for each heads), )?)your opponent reveals their hand(?:, and you discard (a) card you find there|\. (discard|choose|add) (a|\d+|all) (trainer |supporter |energy )?cards? (?:you find there|from it)(?: (and put it on the bottom of their deck|to their prize cards face down|and shuffle them into their deck))?)?\./g,
     (m) => revealHandStep(m[1] ? 'discard' : m[2], m[1] || m[3], m[4], m[5]),
   ],
+  // Thanos & Mewtwo GX Decimation GX (customhb-1217): half the Energy of each Pokémon, then — with
+  // one Energy of each printed type attached beyond the cost — half the opponent's deck, hand and
+  // Bench and half the player's remaining Prize cards. The gate reads the board after the first
+  // sentence, as printed.
+  [
+    /discard half the energy from each pokémon\. if this pokémon has (?:an? )?((?:\{[a-z]\}(?:, and |, | and )?)+) energy attached to it, discard: half of your opponent's deck, cards in hand, and bench, then take half of your remaining prize cards\./g,
+    (m) => {
+      const requiresExtraEnergy = [...m[1].matchAll(/\{([a-z])\}/g)].map((t) => ({ count: 1, energyType: t[1].toUpperCase() }));
+      return [
+        { type: 'atkDiscardHalfEnergyEach' },
+        { type: 'atkMill', side: 'opponent', half: true, requiresExtraEnergy },
+        { type: 'atkDiscardOppHand', half: true, requiresExtraEnergy },
+        { type: 'atkDiscardOppBenchHalf', requiresExtraEnergy },
+        { type: 'atkTakePrize', half: true, requiresExtraEnergy },
+      ];
+    },
+  ],
 ];
 
 // Read after BLOCKS, which take their coin gate from the sentence start (see gatedBlock).
@@ -2743,6 +2768,14 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     const moved = result.after.filter(reads);
     result.after = result.after.filter((step) => !reads(step));
     result.before = [...result.before, ...moved].map((step) => (reads(step) ? { ...step, countsForDamage: true } : step));
+  }
+
+  // Thanos & Mewtwo GX Titan Crush: "Draw 1 card. If it is a {P} Energy, this attack does 100 more
+  // damage." — the draw runs first and records the card the damage reads.
+  if (/draw (?:a|\d+) cards?\. if it(?:'s| is) [^,]+, this attack does/.test(normalized)) {
+    const drawn = result.after.filter((step) => step.type === 'atkDraw' && !step.side);
+    result.after = result.after.filter((step) => !drawn.includes(step));
+    result.before.push(...drawn.map((step) => ({ ...step, countsForDamage: true })));
   }
 
   // A hand cost the attack cannot be used without ("(If you can't discard a card from your hand,

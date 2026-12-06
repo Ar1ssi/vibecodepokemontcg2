@@ -238,6 +238,11 @@ function attackerTypeRequirementMet(text, attacker) {
  * The printed "If you have … in play" / "If this Pokémon has … attached"
  * conditions that gate a passive reader. Unverifiable conditions fail closed.
  */
+// customhb Drizzile Secret Strategy: "If this Pokémon has less Energy attached to it than your
+// opponent's Active Pokémon". Counted in bonus conditions; inPlayConditionMet must not read it as
+// a named attachment.
+const FEWER_ENERGY_THAN_DEFENDER = /this pok[eé]mon has less energy attached to it than your opponent['’]s active pok[eé]mon/;
+
 function inPlayConditionMet(text, target, ctx) {
   const anyEnergy = text.match(
     /if (?:this pok[eé]mon|it) has any \{([a-z])\} energy attached/
@@ -290,6 +295,7 @@ function inPlayConditionMet(text, target, ctx) {
     if (matching.length < Number(discardNeed[1])) return false;
   }
   const energyCondition =
+    FEWER_ENERGY_THAN_DEFENDER.test(text) ||
     anyEnergy ||
     teamEnergy ||
     energyCount ||
@@ -570,6 +576,14 @@ const BONUS_CONDITIONS = [
     const hit = holder?.attackDamageTaken;
     if (!hit || ctx.turnNumber == null || Number(hit.turn) !== Number(ctx.turnNumber) - 1) return false;
     return (hit.attackerEnergyTypes || []).includes(lower(TYPE_LETTER[m[1]]));
+  },
+  (c, holder, ctx, defender) => {
+    if (!FEWER_ENERGY_THAN_DEFENDER.test(c)) return undefined;
+    if (!defender) return false;
+    return (
+      attachedEnergy(holder, ctx.sideCards || ctx.inPlayCards).length <
+      attachedEnergy(defender, ctx.opponentSideCards).length
+    );
   },
   // Energy / Tool / full-HP / "if you have X in play" clauses: inPlayConditionMet reads them.
   (c) =>

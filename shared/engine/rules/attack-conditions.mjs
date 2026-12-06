@@ -642,7 +642,8 @@ const CLAUSES = [
   // What a before-damage discard found (Torkoal V "If that card is a {R} Energy card", Flareon
   // "If the discarded card is …", Dracovish V "If you discarded a Pokémon Tool in this way").
   [
-    /^(?:that card|the discarded card) is (not )?(?:an? )?(.+)$/,
+    // Thanos & Mewtwo GX Titan Crush (customhb-1217): "Draw 1 card. If it is a {P} Energy, …".
+    /^(?:that card|the discarded card|it) is (not )?(?:an? )?(.+)$/,
     (m) => (discardedPhraseMatcher(m[2]) ? { desc: { kind: 'discardedCardIs', phrase: m[2] }, printedNegated: Boolean(m[1]) } : null),
   ],
   [
