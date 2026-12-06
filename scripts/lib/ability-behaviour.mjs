@@ -14,7 +14,7 @@ import {
 } from '../../shared/engine/rules/ability-executors.mjs';
 import { parseAbility } from '../../shared/engine/rules/abilities.mjs';
 import { passiveReads, stackDrops } from './ability-passive-probe.mjs';
-import { attackKey, attackMismatches } from './attack-behaviour.mjs';
+import { attackKey, attackMismatches, MEANINGFUL } from './attack-behaviour.mjs';
 import { TWIN_SEEDS, flagsOf, scenarioTwin, unplayedFindings } from './evolved-twin.mjs';
 import { buildState, mon, oracleCorpus } from './oracle-harness.mjs';
 import { parseDrift } from './text-variants.mjs';
@@ -67,9 +67,11 @@ export function abilityPlan(text, selfName) {
  * An ability row changed the board. Unlike the oracle's attack rule (oracle-gate.mjs BASE_TAGS),
  * damage on the opponent's Active and its KO fallout count: an ability deals no attack damage, so
  * they are its own effect. Only `ability-used` (fires even when nothing follows) is noise.
+ * A look-and-reorder (customhb Krokorok Vision) leaves the same cards in the same places on the
+ * oracle board, so its events (`cardsLookedAt`, `deckReordered`) are the evidence it ran.
  */
 export function abilityObserved(row) {
-  return (row.tags || []).some((t) => t !== 'ability-used');
+  return (row.tags || []).some((t) => t !== 'ability-used') || (row.eventTypes || []).some((e) => MEANINGFUL.has(e));
 }
 
 /** The passive readers consuming a row's text (see ability-passive-probe.mjs). */

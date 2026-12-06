@@ -1305,15 +1305,23 @@ function atkAttachDiscardedForDamage(ctx) {
 }
 
 // Magcargo-GX Crushing Charge: discard the deck top, then attach it to 1 of your Pokémon when it
-// is a Basic Energy card.
+// is a Basic Energy card. Caterpie Feed (`target: 'self'`, `anyEnergy`): any Energy card goes onto
+// the attacker, every other card heals it (`healOtherwise`).
 function atkMillAttachIfEnergy(ctx) {
-  const { player } = ctx;
+  const { player, step } = ctx;
   const deck = player.zones.deck || [];
   if (deck.length === 0) return skip(ctx, 'empty_deck');
   const [card] = deck.splice(0, 1);
   discardCards(player, [card], ctx.events);
-  if (!isBasicEnergy(card)) return null;
-  const targets = rootsOf(player);
+  const attachable = step.anyEnergy ? isEnergy(card) && !isTrainer(card) : isBasicEnergy(card);
+  if (!attachable) {
+    if (!step.healOtherwise) return null;
+    const self = attackerRef(ctx)?.card;
+    if (!self) return skip(ctx, 'attacker_gone');
+    if (stadiumBlocksHealing(ctx.draft.stadium)) return skip(ctx, 'healing_blocked');
+    return healPokemon(ctx, self, step.healOtherwise) ? null : skip(ctx, 'nothing_to_heal');
+  }
+  const targets = step.target === 'self' ? [attackerRef(ctx)?.card].filter(Boolean) : rootsOf(player);
   if (targets.length === 0) return skip(ctx, 'no_target');
   const attach = (target) => {
     const milled = (player.zones.discard || []).find((c) => c.instanceId === card.instanceId);
@@ -5400,7 +5408,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDiscardHandEnergy: optional(atkDiscardHandEnergy, (step) => `Discard ${energyLabel(step)} from your hand`),
   atkMill: optional(atkMill, (step) => `Discard the top ${step.count || 1} card(s) of the deck`),
   atkLookBottomAttachElseHand,
-  atkMillAttachIfEnergy,
+  atkMillAttachIfEnergy: optional(atkMillAttachIfEnergy, () => 'Discard the top card of your deck'),
   atkDeckBottomAttachIfEnergy,
   atkMillAttachMatching,
   atkTakeOppDeckTop,

@@ -25,7 +25,7 @@ import {
   abilitySupporterLimit, abilitySetupActive, abilityPlayLocks, abilityEvolvePermission,
   abilityEvolveLock, abilityEvolutionCardLock, abilityRetreatLock, abilitySummonRestricted,
   abilityFirstTurnAttack, extraAttackAvailable, abilityAttackHandMinimum, abilityAttackLockReason, benchLimitOfSide, abilityOpponentAttackCostIncrease,
-  sideContextFor, abilityRetreatsPerTurn, abilityPutIntoPlayTypeLock, stadiumFor,
+  sideContextFor, abilityRetreatsPerTurn, abilityPutIntoPlayTypeLock, stadiumFor, isAbilitySuppressed,
 } from '../rules/ability-combat.mjs';
 import { handEnergyForDiscard, handCardsForLostZone } from '../effects/attack-steps.mjs';
 import { legacyAttachTargets } from '../effects/trainer-steps.mjs';
@@ -581,7 +581,8 @@ export function passiveCostDiscountReads(state, playerId, active) {
     ownDiscard: player.zones?.discard || [],
     turnNumber: state.turn?.number,
   };
-  const reads = [costDiscountRead(activeView, discountCtx)];
+  // A suppressed Ability (customhb Zygarde Keeper of Order) gives no discount; its Tools still do.
+  const reads = [isAbilitySuppressed(activeView, sideContextFor(state, playerId)) ? null : costDiscountRead(activeView, discountCtx)];
   if (!isStadiumToolNegation(state.stadium?.card || state.stadium || null)) {
     for (const tool of attachedTools(active, zoneCards)) reads.push(costDiscountRead(tool, discountCtx));
   }
@@ -1716,7 +1717,11 @@ export function validateLegality(state, command) {
           enteredPlayTurn: cardRef.card.enteredPlayTurn ?? null,
           playedToBenchTurn: cardRef.card.playedToBenchTurn ?? null,
           movedToActiveTurn: cardRef.card.movedToActiveTurn ?? null,
-          // Conditions live on the root; the clicked card may be its evolution.
+          // Damage and conditions live on the root; the clicked card may be its evolution.
+          holderDamage: (isAttached(cardRef.card)
+            ? findCard(state, cardRef.card.attachedTo)?.card
+            : cardRef.card
+          )?.damage || 0,
           holderConditions: listConditions(
             isAttached(cardRef.card)
               ? findCard(state, cardRef.card.attachedTo)?.card

@@ -27,7 +27,7 @@ import { validateReferences, validateLegality } from './reduce/legality.mjs';
 import { attackCommand } from './reduce/attack.mjs';
 import {
   markStadiumHpLossKnockouts,
-  settlePromotionChoices, stampHealedPokemon, stampActivePromotions, settleKoEnergyMoves, settleToolEnergyBenchMoves,
+  settlePromotionChoices, settleHealDraws, stampHealedPokemon, stampActivePromotions, settleKoEnergyMoves, settleToolEnergyBenchMoves,
   settleAttackerEnergyToHand,
   settleKoHandDiscards,
   settleBenchLimits,
@@ -512,6 +512,7 @@ function applyCommandToState(state, command, rng) {
   settlePrizeEntitlements(draft, { events });
   if (draft.rulesEnabled) settleBenchLimits(draft);
   stampActivePromotions(state, draft);
+  settleHealDraws(state, draft, { events });
   stampHealedPokemon(state, draft);
   clearFaceDownOffBoard(draft);
   clearDetachedCardMarkers(draft);

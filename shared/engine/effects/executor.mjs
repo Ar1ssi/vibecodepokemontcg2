@@ -2447,6 +2447,7 @@ export function executeSteps(draft, {
           (c) =>
             rootMatchesTarget(player, c, step.target) &&
             // `excludeSelf`: the Ability's Pokémon is Knocked Out by the same Ability (Milotic).
+            !(step.selfOnly && c.instanceId !== selfRootId) &&
             !(step.excludeSelf && c.instanceId === selfRootId) &&
             !(step.excludeKinds || []).some((kind) => hasRuleBoxKind(player, c, kind)) &&
             !(progress.lockedTargetId != null && c.instanceId !== progress.lockedTargetId) &&
