@@ -719,6 +719,9 @@ const TEMPLATES = [
     /^choose a special energy card attached to 1 of your opponent's pokémon and have your opponent shuffle that card into their deck$/,
     () => ({ type: 'atkDiscardOppEnergy', scope: 'any', count: 1, special: true, toDeck: true }),
   ],
+  // Mewtwo & Thanos-GX Decimation GX (user's scan): "Discard half the Energy, (rounded down) from each
+  // Pokémon." Both sides; the attacker picks which Energy.
+  [/^discard half (?:of )?the energy,? from each pokémon$/, () => ({ type: 'atkDiscardHalfEnergyEach' })],
   [
     /^discard an? (special )?energy(?: card)? (?:from|attached to) each of your opponent's pokémon$/,
     (m) => ({ type: 'atkDiscardOppEnergy', scope: 'each', count: 1, ...(m[1] ? { special: true } : {}) }),
@@ -1046,6 +1049,12 @@ const TEMPLATES = [
     (m, s) => ({ type: 'atkLostZoneFromHand', anyNumber: true, what: 'energy', ...energyFilter(m[1], s) }),
   ],
   [/^put this pokémon and all (?:attached cards|cards attached to it) in the lost zone$/, () => ({ type: 'atkLostZoneSelf' })],
+  // Mewtwo & Thanos-GX Soul Gem (user's scan): "Move an opponent's Benched Pokémon and all cards attached
+  // to it, to the Lost Zone." The attacker picks the Benched Pokémon.
+  [
+    /^(?:move|put) (?:an?|1 of your) opponent's benched pokémon and all cards attached to it,? (?:to|in|into) the lost zone$/,
+    () => ({ type: 'atkLostZoneOppBench', count: 1 }),
+  ],
   [
     /^put your opponent's active pokémon and all cards attached to it in the lost zone$/,
     () => ({ type: 'atkLostZoneOppActive' }),
@@ -1462,6 +1471,8 @@ const TEMPLATES = [
 
   // Prizes / Knock Out
   [/^(?:discard all energy from this pokémon, and )?take (a|\d+) prize cards?$/, (m) => ({ type: 'atkTakePrize', count: countOf(m[1]) })],
+  // Mewtwo & Thanos-GX Soul Gem (user's scan): "Your opponent takes 1 Prize Card." — they pick it.
+  [/^your opponent takes (a|\d+) prize cards?$/, (m) => ({ type: 'atkTakePrize', count: countOf(m[1]), side: 'opponent' })],
   // Prize manipulation (design 048): Nihilego-GX Symbiont-GX, Naganadel-GX Injection-GX,
   // Celesteela-GX Blaster-GX. Stinger/Discovery/Burst are multi-sentence BLOCKS below.
   [
@@ -2090,6 +2101,25 @@ const BLOCKS = [
       marker: { kind: 'surviveKnockOutHp10' },
       requiresExtraEnergy: [{ count: 1, energyType: null }],
     }),
+  ],
+  // Mewtwo & Thanos-GX Decimation GX (user's scan): "Discard half the Energy, (rounded down) from each
+  // Pokémon. If this Pokémon has a {W}, {R}, {F}, and {L} Energy attached to it (in addition to this
+  // attack's cost), Discard (rounded down): Half of your opponent's Deck, cards in hand, and Bench, then
+  // take half of your remaining Prize Cards." The Energy condition is the attack's power-up, read as the
+  // attack is used: the gated half runs first, so the Energy halving cannot strip the four Energy it
+  // asks for. Every card either half moves ends in the same pile in either order.
+  [
+    /discard half (?:of )?the energy,? from each pokémon\. if this pokémon has (?:an? )?((?:\{[a-z]\}(?:, and |, | and | ))+)energy attached to it, discard:? half of your opponent's deck, (?:the )?cards in (?:their )?hand,? and bench, then take half of your remaining prize cards\./g,
+    (m) => {
+      const requiresExtraEnergy = [...m[1].matchAll(/\{([a-z])\}/g)].map((t) => ({ count: 1, energyType: t[1].toUpperCase() }));
+      return [
+        { type: 'atkMill', side: 'opponent', half: true, requiresExtraEnergy },
+        { type: 'atkDiscardOppHand', random: true, half: true, requiresExtraEnergy },
+        { type: 'atkDiscardOppPokemon', scope: 'bench', half: true, requiresExtraEnergy },
+        { type: 'atkTakePrize', half: true, requiresExtraEnergy },
+        { type: 'atkDiscardHalfEnergyEach' },
+      ];
+    },
   ],
   // Garchomp & Giratina-GX GG End-GX: the extra-Energy clause raises the discard count.
   [
@@ -2733,6 +2763,14 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     const counted = result.after.filter((step) => step.type === 'atkAttach');
     result.after = result.after.filter((step) => !counted.includes(step));
     result.before.push(...counted.map((step) => ({ ...step, countsForDamage: true })));
+  }
+
+  // Mewtwo & Thanos-GX Titan Crush (user's scan): "Draw 1 card. If it is a {D} Energy, this attack does
+  // 100 more damage." The draw runs first; the reducer reads the drawn card (attack-conditions.mjs).
+  if (/draw (?:a|1) card\. if (?:it|that card) is /.test(normalized)) {
+    const drawn = result.after.filter((step) => step.type === 'atkDraw' && !step.side);
+    result.after = result.after.filter((step) => !drawn.includes(step));
+    result.before.push(...drawn.map((step) => ({ ...step, countsForDamage: true })));
   }
 
   // "Discard the top card of your deck. If that card is a {R} Energy card, this attack does 90

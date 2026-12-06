@@ -857,6 +857,8 @@ export function parseAttackDamage(
   } else if (
     text &&
     /prize card/.test(text) &&
+    // Scaling needs a damage amount: "Your opponent takes 1 Prize card" (Mewtwo & Thanos-GX Soul Gem) has none.
+    /(\d+) more damage|does (\d+) damage/.test(text) &&
     !/\b(?:or fewer|or more) prize cards?\b/.test(text) &&
     // Prize-count comparisons are conditional bonuses (attack-conditions.mjs), not per-Prize scaling.
     !/\b(?:more|fewer|less) prize cards? remaining than\b/.test(text) &&

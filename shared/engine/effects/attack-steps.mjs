@@ -1119,9 +1119,12 @@ function atkDiscardOppHand(ctx) {
   if (hand.length === 0) return skip(ctx, 'empty_hand');
   // Ninjask Chip Off / Feraligatr Pull Away: "… until your opponent has N cards left".
   if (step.leaveCount != null && hand.length <= step.leaveCount) return skip(ctx, 'condition_unmet');
-  const wanted = step.perAttachedEnergyType
-    ? attachedEnergyOfType(ctx, step.perAttachedEnergyType) * (step.count || 1)
-    : step.count || 1;
+  // Mewtwo & Thanos-GX Decimation GX: half of the hand, rounded down.
+  const wanted = step.half
+    ? Math.floor(hand.length / 2)
+    : step.perAttachedEnergyType
+      ? attachedEnergyOfType(ctx, step.perAttachedEnergyType) * (step.count || 1)
+      : step.count || 1;
   if (wanted === 0) return skip(ctx, 'nothing_to_discard');
   const count = step.leaveCount != null ? hand.length - step.leaveCount : Math.min(wanted, hand.length);
   if (step.random || hand.length <= count) {
@@ -1247,12 +1250,15 @@ function atkMill(ctx) {
         ? ctx.attachedThisEffect || 0
         : step.count || 1;
   if (count === 0) return skip(ctx, 'nothing_to_mill');
+  let milled = 0;
   for (const side of sides.filter(Boolean)) {
-    const cards = side.zones.deck.slice(0, count);
+    // Mewtwo & Thanos-GX Decimation GX: half of that deck, rounded down.
+    const cards = side.zones.deck.slice(0, step.half ? Math.floor(side.zones.deck.length / 2) : count);
     discardCards(side, cards, ctx.events);
     recordDiscardedForDamage(ctx, cards);
+    milled += cards.length;
   }
-  return null;
+  return milled === 0 && step.half ? skip(ctx, 'nothing_to_mill') : null;
 }
 
 // Tyranitar V Tyrant's Will: the top card of the opponent's deck goes into the acting player's
@@ -2184,7 +2190,14 @@ function atkDraw(ctx) {
             .reduce((sum, e) => sum + e.cards.length, 0)
         : step.count || 0;
   if (!(count > 0) || deck.length === 0) return skip(ctx, 'nothing_to_draw');
+  const top = deck.slice(0, count);
   drawCards(player, count, ctx.events);
+  // Titan Crush: "If it is a {D} Energy, …" — the drawn card is shown and the damage reads it.
+  if (step.countsForDamage) {
+    const drawn = top.filter((card) => player.zones.hand.includes(card));
+    if (drawn.length > 0) ctx.events.push({ type: 'cardsRevealed', playerId: player.playerId, cards: drawn.map(revealedCard) });
+    recordDiscardedForDamage(ctx, drawn);
+  }
   return null;
 }
 
@@ -2562,6 +2575,65 @@ function atkLostZoneOppActive(ctx) {
   const active = opponent ? activeOf(opponent) : null;
   if (!active) return skip(ctx, 'no_opponent_active');
   lostZoneStack(ctx, opponent, active);
+  return null;
+}
+
+// Mewtwo & Thanos-GX Soul Gem: the attacker picks 1 of the opponent's Benched Pokémon; it and every
+// card attached to it go to the Lost Zone (not a Knock Out). A Pokémon shielded from attack effects stays.
+function atkLostZoneOppBench(ctx) {
+  const { opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const pool = benchRootsOf(opponent).filter((root) => !attackEffectShielded(ctx, opponent, root));
+  const count = step.count || 1;
+  const send = (roots) => {
+    for (const root of roots) lostZoneStack(ctx, opponent, root);
+    return null;
+  };
+  if (ctx.selection) return send(pickById(pool, ctx.selection).slice(0, count));
+  if (pool.length === 0) return skip(ctx, 'no_opponent_bench');
+  if (pool.length <= count) return send(pool);
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Choose ${count} of your opponent's Benched Pokémon to put in the Lost Zone`,
+    options: pool,
+    min: count,
+    max: count,
+  });
+}
+
+// Mewtwo & Thanos-GX Decimation GX: "Discard half the Energy (rounded down) from each Pokémon" — both
+// sides, this Pokémon included. The attacker picks the Energy wherever a Pokémon has a choice; guarded
+// Energy and Pokémon shielded from attack effects keep theirs.
+function atkDiscardHalfEnergyEach(ctx) {
+  const sides = [ctx.player, ctx.opponent].filter(Boolean);
+  const sideOf = (playerId) => sides.find((side) => side.playerId === playerId);
+  const removable = ({ playerId, rootId }) => {
+    const side = sideOf(playerId);
+    const root = side && rootsOf(side).find((r) => r.instanceId === rootId);
+    if (!root || (side === ctx.opponent && attackEffectShielded(ctx, side, root))) return { energies: [], count: 0 };
+    const attached = attachedCards(side, rootId).filter(isEnergy);
+    const energies = removableEnergy(ctx, side, attached);
+    return { root, energies, count: Math.min(Math.floor(attached.length / 2), energies.length) };
+  };
+  let queue = ctx.memo?.queue || sides.flatMap((side) => rootsOf(side).map((root) => ({ playerId: side.playerId, rootId: root.instanceId })));
+  if (ctx.memo?.queue && ctx.selection) {
+    const { energies, count } = removable(queue[0]);
+    for (const card of pickById(energies, ctx.selection).slice(0, count)) discardCard(ctx.draft, card, ctx.events);
+    queue = queue.slice(1);
+  }
+  for (; queue.length > 0; queue = queue.slice(1)) {
+    const { root, energies, count } = removable(queue[0]);
+    if (count === 0) continue;
+    if (count < energies.length) {
+      return ctx.ask({
+        prompt: `${attackName(ctx)}: Choose ${count} Energy to discard from ${shownPokemon(ctx, root)}`,
+        options: energies,
+        min: count,
+        max: count,
+        memo: { queue },
+      });
+    }
+    for (const card of energies) discardCard(ctx.draft, card, ctx.events);
+  }
   return null;
 }
 
@@ -3386,13 +3458,20 @@ function atkChooseCondition(ctx) {
   });
 }
 
+// Soul Gem (`side: 'opponent'`): the opponent takes the Prize and picks it when the command ends.
+// Decimation GX (`half`): half of the taker's remaining Prize cards, rounded down.
 function atkTakePrize(ctx) {
-  const { player, step } = ctx;
+  const { step } = ctx;
   if (!extraEnergySatisfied(ctx, step.requiresExtraEnergy)) return skip(ctx, 'extra_energy_unmet');
-  if ((player.zones.prizes || []).length === 0) return skip(ctx, 'no_prizes');
-  if (!player.flags) player.flags = {};
-  player.flags.prizesOwed = (player.flags.prizesOwed || 0) + (step.count || 1);
-  ctx.events.push({ type: 'prizeEntitlementGranted', playerId: player.playerId, count: step.count || 1 });
+  const taker = step.side === 'opponent' ? ctx.opponent : ctx.player;
+  if (!taker) return skip(ctx, 'no_opponent');
+  const remaining = (taker.zones.prizes || []).length;
+  if (remaining === 0) return skip(ctx, 'no_prizes');
+  const count = step.half ? Math.floor(remaining / 2) : step.count || 1;
+  if (count === 0) return skip(ctx, 'no_prizes');
+  if (!taker.flags) taker.flags = {};
+  taker.flags.prizesOwed = (taker.flags.prizesOwed || 0) + count;
+  ctx.events.push({ type: 'prizeEntitlementGranted', playerId: taker.playerId, count });
   return null;
 }
 
@@ -3402,10 +3481,13 @@ function atkTakePrize(ctx) {
 function atkDiscardOppPokemon(ctx) {
   const { opponent, step } = ctx;
   if (!opponent) return skip(ctx, 'no_opponent');
-  const count = extraEnergySatisfied(ctx, step.requiresExtraEnergy)
-    ? step.alternateCount || step.count || 1
-    : step.count || 1;
-  const pool = step.scope === 'active' ? [activeOf(opponent)].filter(Boolean) : rootsOf(opponent);
+  const extraMet = extraEnergySatisfied(ctx, step.requiresExtraEnergy);
+  // Mewtwo & Thanos-GX Decimation GX: half of the Bench (rounded down), only with the extra Energy.
+  if (step.half && !extraMet) return skip(ctx, 'extra_energy_unmet');
+  const pool =
+    step.scope === 'active' ? [activeOf(opponent)].filter(Boolean) : step.scope === 'bench' ? benchRootsOf(opponent) : rootsOf(opponent);
+  const count = step.half ? Math.floor(pool.length / 2) : extraMet ? step.alternateCount || step.count || 1 : step.count || 1;
+  if (count === 0) return skip(ctx, 'no_opponent_bench');
   const discard = (roots) => {
     for (const root of roots) {
       const ref = findCard(ctx.draft, root.instanceId);
@@ -5446,6 +5528,8 @@ export const ATTACK_STEP_HANDLERS = {
   ),
   atkLostZoneFromHand: optional(atkLostZoneFromHand, () => 'Put a card from your hand in the Lost Zone'),
   atkLostZoneOppHandRandom,
+  atkLostZoneOppBench,
+  atkDiscardHalfEnergyEach,
   atkMoveCounterToOpponent,
   atkLookDeckReorder,
   atkLookTopMayDiscard,
