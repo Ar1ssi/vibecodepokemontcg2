@@ -774,10 +774,10 @@ export function parseAttackedLastTurnBurns(entries = [], ctx = {}) {
   return out;
 }
 
-// Hisuian Samurott ex Ancient Hazard: "If your opponent's Active Pokémon is switched, put 3 damage
+// Hisuian Samurott ex / V Ancient Hazard ("If" / "Whenever"): "If your opponent's Active Pokémon is switched, put 3 damage
 // counters on the new Active Pokémon." Holders on the side opposite the switched Active trigger it.
 const ANCIENT_HAZARD_CLAUSE =
-  /if your opponent's active pok[eé]mon is switched, put (\d+) damage counters on the new active pok[eé]mon/;
+  /(?:if|whenever) your opponent's active pok[eé]mon is switched, put (\d+) damage counters on the new active pok[eé]mon/;
 
 /** `{ holder, playerId, source, count }` for each live holder that is not on `switchedPlayerId`'s side. */
 export function parseOpponentSwitchDamage(entries = [], ctx = {}, switchedPlayerId) {

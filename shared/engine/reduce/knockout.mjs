@@ -23,6 +23,7 @@ import {
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
+import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
 import {
   isSpecialEnergyCard, hasOncePerGameSpecialEnergyEffect, parseSpecialEnergyEffects,
@@ -698,6 +699,11 @@ export function promoteBenchToActive(draft, { playerId, instanceId, events }) {
   const promoted = active.find((c) => c.instanceId === instanceId);
   if (promoted) promoted.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
   events.push({ type: 'pokemonPromoted', instanceId, playerId });
+  // Kleavor V Stone Axe: the Knock Out's replacement takes the attack's damage on arrival.
+  if (player.promotionDamage && promoted) {
+    applyStadiumTriggerEffect(draft, { kind: 'damage', ...player.promotionDamage }, { host: promoted, hostPlayerId: playerId, events });
+  }
+  delete player.promotionDamage;
   return true;
 }
 
@@ -728,7 +734,10 @@ export function settlePromotionChoices(draft, { events }) {
 
     // A promotion is only ever expected with an empty Active and a legal candidate;
     // if either no longer holds (the game moved the card itself), drop the marker.
-    if (active.length > 0 || bench.length === 0) continue;
+    if (active.length > 0 || bench.length === 0) {
+      delete player.promotionDamage;
+      continue;
+    }
 
     if (bench.length === 1) {
       promoteBenchToActive(draft, {

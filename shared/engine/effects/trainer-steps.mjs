@@ -69,7 +69,7 @@ import {
   stadiumEffectsPrevented,
 } from '../rules/ability-combat.mjs';
 import { TYPE_LETTER, holderSwitchOutLocked } from '../rules/tool-combat.mjs';
-import { attachedTools, isPokemonToolCard, toolCapacity } from '../rules/ability-executors.mjs';
+import { attachedToolCards, isPokemonToolCard, toolCapacity } from '../rules/ability-executors.mjs';
 import {
   attachTargetAllowed,
   energyRemovalGuarded,
@@ -4756,7 +4756,7 @@ function selfAttachEnergyAbility(ctx) {
 /** Whether `root` has room for one more Pokémon Tool (θ Double raises the cap). */
 function hasToolRoom(player, root) {
   const zone = zoneOfRoot(player, root) || [];
-  return attachedTools(root, zone).length < toolCapacity(topCardOf(player, root), zone);
+  return attachedToolCards(root, zone).length < toolCapacity(topCardOf(player, root), zone);
 }
 
 /**
@@ -4832,11 +4832,11 @@ export function moveToolToOpponent(ctx) {
   const self = sourceRoot(ctx);
   const target = opponent && activeOf(opponent);
   if (!self || !target) return skip(ctx, 'source_not_found');
-  const mine = attachedTools(self, zoneOfRoot(player, self) || []);
+  const mine = attachedToolCards(self, zoneOfRoot(player, self) || []);
   if (mine.length === 0) return skip(ctx, 'no_tool_attached');
   if (effectShieldBlocks(ctx, opponent, target)) return skip(ctx, 'effect_shield');
 
-  const theirs = attachedTools(target, zoneOfRoot(opponent, target) || []);
+  const theirs = attachedToolCards(target, zoneOfRoot(opponent, target) || []);
   const full = !hasToolRoom(opponent, target);
   const picked = (cards) => cards.find((c) => c.instanceId === ctx.selection?.[0]);
   const ask = (cards, what) =>
@@ -4858,6 +4858,45 @@ export function moveToolToOpponent(ctx) {
     targetInstanceId: target.instanceId,
     playerId: opponent.playerId,
   });
+  return null;
+}
+
+/**
+ * Hisuian Zorua Trick (customhb-749): "Switch your opponent's Pokémon Tool card with this Pokémon's
+ * attached Pokémon Tool card." One Tool each way, so neither Pokémon gains or loses room. A side
+ * holding two Tools (θ Double) is asked which one trades. Skipped when either Pokémon has no Tool.
+ */
+export function swapToolsWithOpponent(ctx) {
+  const { player, opponent } = ctx;
+  const self = sourceRoot(ctx);
+  const target = opponent && activeOf(opponent);
+  if (!self || !target) return skip(ctx, 'source_not_found');
+  const mine = attachedToolCards(self, zoneOfRoot(player, self) || []);
+  const theirs = attachedToolCards(target, zoneOfRoot(opponent, target) || []);
+  if (mine.length === 0 || theirs.length === 0) return skip(ctx, 'no_tool_attached');
+  if (effectShieldBlocks(ctx, opponent, target)) return skip(ctx, 'effect_shield');
+
+  const picked = (cards) => cards.find((c) => c.instanceId === ctx.selection?.[0]);
+  const ask = (cards, what) =>
+    ctx.ask({ prompt: `${sourceName(ctx, 'Attack')}: Choose ${what}`, options: cards, min: 1, max: 1 });
+  const give = mine.length === 1 ? mine[0] : picked(mine);
+  if (!give) return ask(mine, "the Pokémon Tool to switch to your opponent's Active Pokémon");
+  const take = theirs.length === 1 ? theirs[0] : picked(theirs);
+  if (!take) return ask(theirs, "the Pokémon Tool of your opponent's Active Pokémon to switch");
+
+  const mineZone = zoneIdOf(player, self);
+  const theirZone = zoneIdOf(opponent, target);
+  give.ownerId = give.ownerId || player.playerId;
+  take.ownerId = take.ownerId || opponent.playerId;
+  removeFromZones(player, give);
+  removeFromZones(opponent, take);
+  give.attachedTo = target.instanceId;
+  take.attachedTo = self.instanceId;
+  opponent.zones[theirZone].push(give);
+  player.zones[mineZone].push(take);
+  for (const [card, host, owner] of [[give, target, opponent], [take, self, player]]) {
+    ctx.events.push({ type: 'cardAttached', instanceId: card.instanceId, targetInstanceId: host.instanceId, playerId: owner.playerId });
+  }
   return null;
 }
 

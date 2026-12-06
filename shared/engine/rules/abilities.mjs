@@ -1511,10 +1511,13 @@ export function parseAbility(text = '') {
     else if (statusText.includes('poisoned')) status = 'poisoned';
     else if (statusText.includes('confused')) status = 'confused';
     else if (statusText.includes('paralyzed')) status = 'paralyzed';
+    // Hisuian Typhlosion Supernatural Orb (customhb-1204): "… Active Pokémon Burned and Confused" lands both.
+    const both = /\b(asleep|burned|confused|paralyzed|poisoned) and (asleep|burned|confused|paralyzed|poisoned)\b/.exec(statusText);
     steps.push({
       type: 'statusAbility',
       target,
       status,
+      ...(both ? { statuses: [both[1], both[2]] } : {}),
       coinFlip: coinFlipStatus,
       guidance: coinFlipStatus
         ? 'Once during your turn: flip a coin — if heads, apply the Special Condition as described.'

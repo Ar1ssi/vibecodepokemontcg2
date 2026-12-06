@@ -78,6 +78,7 @@ import {
   isSpecialEnergy,
   isToolCard,
   moveToolToOpponent,
+  swapToolsWithOpponent,
   pickById,
   pokemonHasType,
   removeFromZones,
@@ -2060,6 +2061,46 @@ function atkOppHandToDeck(ctx) {
     min: count,
     max: count,
   });
+}
+
+// Sprigatito Cat's Eye (customhb-702): "Your opponent reveals an Item card from their hand. You may
+// put that card into your hand." The opponent picks the Item, the attacker answers the offer.
+function atkRevealItemTake(ctx) {
+  const { opponent, player, memo } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const hand = opponent.zones.hand;
+  if (memo?.stage === 'take') {
+    const card = hand.find((c) => c.instanceId === memo.cardId);
+    if (!card || ctx.selection?.[0] !== ATTACK_YES) return null;
+    removeFromZones(opponent, card);
+    player.zones.hand.push(card);
+    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to: 'hand', playerId: player.playerId });
+    return null;
+  }
+  const items = hand.filter((c) => matchesSearch(c, 'item'));
+  if (items.length === 0) return skip(ctx, 'no_item_in_hand');
+  const reveal = (card) => {
+    ctx.events.push({ type: 'cardsRevealed', playerId: opponent.playerId, cards: [revealedCard(card)] });
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Put the revealed ${card.name} into your hand?`,
+      options: yesNoOptions(),
+      min: 1,
+      max: 1,
+      memo: { stage: 'take', cardId: card.instanceId },
+    });
+  };
+  if (items.length === 1) return reveal(items[0]);
+  if (!ctx.selection) {
+    return ctx.ask({
+      player: opponent.playerId,
+      prompt: `${attackName(ctx)}: Choose an Item card from your hand to reveal`,
+      options: items,
+      min: 1,
+      max: 1,
+    });
+  }
+  const chosen = pickById(items, ctx.selection)[0];
+  return chosen ? reveal(chosen) : skip(ctx, 'no_item_chosen');
 }
 
 // Houndstone ex Ghosting: the extra card comes with the draw at the start of this player's next
@@ -5358,7 +5399,19 @@ function atkJokeNoOp() {
   return null;
 }
 
+// Kleavor V Stone Axe (customhb-1214): "If your opponent's Active Pokémon is Knocked Out, their new
+// Active Pokémon takes 20 damage when moving to the Active Spot." The Knock Out already left the
+// Active Spot empty (`promotionPending`); the damage lands when reduce/knockout.mjs promotes.
+function atkPromotionDamage(ctx) {
+  const { opponent, step } = ctx;
+  if (!opponent?.promotionPending) return skip(ctx, 'no_knock_out');
+  opponent.promotionDamage = { amount: step.amount, source: attackName(ctx) };
+  return null;
+}
+
 export const ATTACK_STEP_HANDLERS = {
+  atkPromotionDamage,
+  atkRevealItemTake,
   atkJokeNoOp,
   atkLookTopHealPerEnergy,
   atkMoveOwnPokemonToLostZoneDraw,
@@ -5506,6 +5559,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkOppCoinsTails,
   atkDevolveOwnBench,
   atkMoveToolToOpponent: moveToolToOpponent,
+  atkSwapTools: swapToolsWithOpponent,
   atkFaceDownOppEnergy,
   atkMoveCountersFromNamed,
   atkGuessHandCard,

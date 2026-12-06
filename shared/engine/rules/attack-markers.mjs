@@ -251,7 +251,7 @@ const WINDOW_PHRASES = [
   [/^during your next turn, (.+)$/, 'yourNextTurn'],
   // Galarian Zapdos ex Bulk Up: lasts while this Pokémon stays in the Active Spot
   // (stampActivePromotions in reduce/knockout.mjs ends `whileActive` markers when it leaves).
-  [/^as long as this pokémon remains in the active spot, (.+)$/, 'whileActive'],
+  [/^as long as this pokémon (?:remains|is) in the active spot, (.+)$/, 'whileActive'],
   // Marshadow Shadow Flicker: "If the Defending Pokémon is Knocked Out during your next
   // turn, take N more Prize cards." Rewrites to the clause form the marker body reads.
   [
@@ -401,6 +401,13 @@ const MARKER_BODIES = [
     'self',
     'whileActive',
     (m) => [{ kind: 'nextTurnBonus', amount: Number(m[1]), attackName: null }, incomingReduce(m[2])],
+  ],
+  // Hisuian Lilligant V Victory Dance (customhb-1203): Bulk Up's two halves plus the free Retreat.
+  [
+    /^its attacks do (\d+) more damage, it takes (\d+) less damage, and it has no retreat cost$/,
+    'self',
+    'whileActive',
+    (m) => [{ kind: 'nextTurnBonus', amount: Number(m[1]), attackName: null }, incomingReduce(m[2]), { kind: 'freeRetreat' }],
   ],
   [
     /^this pokémon's (.+?) attack does (\d+) more damage$/,
@@ -668,7 +675,7 @@ export function parseMarkerSentence(sentence, context = {}) {
     if (!marker) return null;
     // "As long as this Pokémon remains in the Active Spot" (Bulk Up) follows the Pokémon through an
     // evolution; the "Benching or evolving ends this effect" markers do not.
-    const presence = /^as long as this pokémon remains in the active spot,/.test(sentence);
+    const presence = /^as long as this pokémon (?:remains|is) in the active spot,/.test(sentence);
     return { type: 'atkAddMarker', target, window, marker, ...(presence ? { presence: true } : {}), ...(alsoMarkers.length ? { alsoMarkers } : {}) };
   }
   return null;
@@ -691,13 +698,28 @@ export const MARKER_TEMPLATES = [
       { type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'cardEffectImmunity' } },
     ],
   ],
+  // Dwebble Retreat (customhb-826): the sentence after "During your opponent's next turn, this
+  // Pokémon takes 30 less damage" runs in the same window (reduce/attack-effect.mjs raiseAttackedSwitch).
+  [
+    /^if your opponent attacks this pokémon, switch this pokémon with 1 of your benched pokémon$/,
+    () => ({ type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'switchWhenAttacked' } }),
+  ],
+  // Nacli Bunker Down (customhb-1191): the Special Condition half is a statusImmunity marker
+  // (markersBlockCondition), the Trainer / Ability half the cardEffectImmunity shield below.
+  [
+    /^(?:during your opponent's next turn, )?this pokémon can't be affected by special conditions, abilities or trainer cards(?: during your opponent's next turn)?$/,
+    () => [
+      { type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'statusImmunity', conditions: null } },
+      { type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'cardEffectImmunity' } },
+    ],
+  ],
   // Read by effects/trainer-steps.mjs freezeShields, like Temporal Freeze's position shield.
   [
     /^this pokémon can't be affected by trainer cards or abilities$/,
     () => ({ type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'cardEffectImmunity' } }),
   ],
   [
-    /^(?:during your|as long as this pokémon remains in the active spot, |at the end of your opponent's next turn|if an attack does damage to this pokémon during|if your opponent's active pokémon attacks this pokémon during your opponent's next turn, |if your opponent's active pokémon is knocked out during your next turn|until the end of your next turn, |.+ (?:during your opponent's|during their|until the end of your|until the end of your opponent's) next turn$)/,
+    /^(?:during your|as long as this pokémon (?:remains|is) in the active spot, |at the end of your opponent's next turn|if an attack does damage to this pokémon during|if your opponent's active pokémon attacks this pokémon during your opponent's next turn, |if your opponent's active pokémon is knocked out during your next turn|until the end of your next turn, |.+ (?:during your opponent's|during their|until the end of your|until the end of your opponent's) next turn$)/,
     (m, rest, context) => parseMarkerSentence(rest, context),
   ],
   // Locks with no turn window. Ariados Spider Web / Piloswine Freeze print "(Benching or evolving

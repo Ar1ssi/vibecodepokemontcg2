@@ -15,7 +15,7 @@ import {
 } from '../rules/tool-attacks.mjs';
 import { isPokemonToolCard, attachedTools, isExCard, toolRetreatIgnoresConditions } from '../rules/tool-combat.mjs';
 import {
-  toolCapacity, parseUnlimitedHandEnergyAcceleration, costDiscountRead, applyCostDiscount,
+  toolCapacity, attachedToolCards, parseUnlimitedHandEnergyAcceleration, costDiscountRead, applyCostDiscount,
   isHandActivatedAbility,
   isDiscardActivatedAbility,
   abilityNameLimitKeyFor,
@@ -1116,7 +1116,7 @@ export function validateLegality(state, command) {
         // Ability from the top Evolution, whichever card of the stack the drop landed on.
         const toolHost = findCard(state, attachmentHostId(state, payload.targetInstanceId)) || targetRef;
         const targetZoneCards = toolHost.player?.zones?.[toolHost.zoneId] || [];
-        const currentTools = attachedTools(toolHost.card, targetZoneCards);
+        const currentTools = attachedToolCards(toolHost.card, targetZoneCards);
         const maxTools = toolCapacity(topPokemonCard(targetZoneCards, toolHost.card), targetZoneCards);
         if (currentTools.length >= maxTools) {
           return {

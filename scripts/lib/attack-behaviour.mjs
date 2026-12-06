@@ -169,6 +169,12 @@ const MECH = [
     /^opp:(lock|play-lock)$/,
   ],
   ['lock-self', /this pokémon (?:can't|can no longer) (attack|retreat|use)/, /^own:lock$/],
+  // Nacli Bunker Down (customhb-1191): a statusImmunity marker on this Pokémon.
+  ['status-immune', /this pokémon can't be affected by special conditions/, /^own:lock$/],
+  // Hisuian Zorua Trick (customhb-749): the two Tools change sides.
+  ['swap-tools', /switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card/, /^owner-change$/],
+  // Sprigatito Cat's Eye (customhb-702): the revealed Item moves from their hand to yours.
+  ['take-revealed-item', /your opponent reveals an item card from their hand\. you may put that card into your hand/, /^owner-change$/],
 ];
 
 // Damage-parser notes that mean a printed count or condition was not understood (the engine

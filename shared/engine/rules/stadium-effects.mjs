@@ -7,6 +7,7 @@
 
 import { rulesState, getStadium } from './rules-state.mjs';
 import { attachedTools, applyHpBonus } from './ability-executors.mjs';
+import { parseStadiumPrizeReveal } from './stadium-prizes.mjs';
 import { toolHpBonusFor } from './tool-conditions.mjs';
 import { abilityHpBonus } from './ability-combat.mjs';
 import { pokemonNamesMatch, normalizeStage } from './evolution.mjs';
@@ -529,6 +530,7 @@ export function hasRecognizedPassiveStadiumEffect(card) {
     parseStadiumTypeDamageReduction(card) > 0 ||
     isStadiumBetweenTurnsDamage(card) ||
     isStadiumLostCity(card) ||
+    parseStadiumPrizeReveal(card) !== null ||
     isStadiumBlocksHealing(card) ||
     isStadiumStatusPersistsOnEvolve(card) ||
     isStadiumSpecialEnergyColorless(card) ||

@@ -375,9 +375,11 @@ const ABILITY_STATUS_CONDITIONS = {
 function normalizeStatusAbilityStep(step) {
   const condition = ABILITY_STATUS_CONDITIONS[String(step.status || '').toLowerCase()];
   if (!condition) return null;
+  const listed = Array.isArray(step.statuses) ? step.statuses.map((word) => ABILITY_STATUS_CONDITIONS[String(word).toLowerCase()]).filter(Boolean) : [];
   return {
     target: step.target === 'opponent' || step.target === 'opponentActive' ? 'opponentActive' : 'self',
     condition,
+    conditions: listed.length > 0 ? listed : [condition],
     coinFlip: Boolean(step.coinFlip),
   };
 }
@@ -2337,7 +2339,7 @@ export function executeSteps(draft, {
         };
         // Every listed condition lands: markers stack with a rotation condition (design 011).
         const conditions = abilityStatus
-          ? [abilityStatus.condition]
+          ? abilityStatus.conditions
           : step.conditions?.length
             ? step.conditions
             : [step.condition || 'Poisoned'];

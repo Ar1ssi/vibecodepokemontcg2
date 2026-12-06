@@ -451,7 +451,7 @@ export function selfNamedText(holder) {
 // Pokémon", "your Nidoqueen's attacks"). Null when the wording names no attacker.
 function bonusScope(text) {
   if (
-    /(?:attacks used by|attacks of|each of) this pok[eé]mon|this pok[eé]mon(?:'s)? attacks?|this pok[eé]mon does|its attacks|the attacks it uses/.test(
+    /(?:attacks used by|attacks of|each of) this pok[eé]mon|this pok[eé]mon(?:'s)? attacks?|this pok[eé]mon does|its attacks|it['’]s attacks|the attacks it uses/.test(
       text
     )
   ) {
@@ -637,8 +637,11 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     )?.[1];
     // Charizard Resolute Flame (sm7.5-3): "for each of their Pokémon-GX and Pokémon-EX in play".
     const perOpponentGxEx = /for each of (?:their|your opponent's) pok[eé]mon-gx and pok[eé]mon-ex in play/.test(t);
+    // Kleavor V Berserker (customhb-1214): "For each damage counter on this Pokémon, it's attacks do
+    // 10 more damage."
+    const perDamageCounter = /for each damage counter on this pok[eé]mon/.test(t);
     const scalesKnownWay =
-      perOpponentPrize || perOwnPrize || perUniqueEnergy || perAttachedEnergy || perNamed || perOpponentGxEx;
+      perOpponentPrize || perOwnPrize || perUniqueEnergy || perAttachedEnergy || perNamed || perOpponentGxEx || perDamageCounter;
     if (/for each/.test(t) && !scalesKnownWay) continue;
     // An activated power's "during your next turn … more damage" is its effect, not a passive.
     if (/^(?:once during your turn|as often as you like)/.test(t)) continue;
@@ -658,6 +661,10 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     }
     if (perAttachedEnergy) {
       total += bonus * attachedEnergy(attacker, ctx.sideCards).length;
+      continue;
+    }
+    if (perDamageCounter) {
+      total += bonus * Math.floor((Number(attacker.damage) || 0) / 10);
       continue;
     }
     if (perNamed) {
@@ -761,7 +768,7 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
     const red = reductionForCard(holder, defender, attacker);
     if (!red) continue;
     const scaled = red * abilityHolderCount(t, ctx, holder);
-    if (/before applying weakness and resistance/.test(t)) out.beforeWR += scaled;
+    if (/before applying weakness (?:and|or) resistance/.test(t)) out.beforeWR += scaled;
     else out.afterWR += scaled;
   }
   return out;
@@ -774,6 +781,10 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
 function abilityHolderCount(text, ctx, holder) {
   // customhb Zamazenta ex Dauntless Shield: "takes 10 less damage for each Energy attached to it".
   if (/for each energy attached to (?:it|this pok[eé]mon)/.test(text)) return attachedEnergy(holder, ctx.sideCards).length;
+  // Nacli Share Salt (customhb-1191): "for each Nacli you have in play" counts your side's copies. Read
+  // off the printed text: `text` folds the holder's own name into "this pokémon".
+  const sameName = /for each ([a-z0-9 '’.-]+?) you have in play/.exec(lower(cardAbilityText(holder)))?.[1];
+  if (sameName) return sideTops(ctx.sideCards || []).filter((top) => lower(top.name) === sameName).length;
   const named = /for each pok[eé]mon with the ability ([a-z0-9 '’-]+?) in play/.exec(text)?.[1];
   if (!named) return 1;
   const holders = [...sideInPlay(ctx), ...opponentInPlay(ctx)].filter(
@@ -2771,6 +2782,21 @@ export function abilityLostZoneKnockouts(card, ctx = {}) {
   return Boolean(
     liveText(card, ctx, /if your opponent's pok[eé]mon is knocked out by damage from this pok[eé]mon's attacks, put that pok[eé]mon and all cards attached to it in the lost zone instead of the discard pile/)
   );
+}
+
+/**
+ * Hisuian Sneasel Tipped Claws ("When this Pokémon attacks, your opponent's Active Pokémon is now
+ * Poisoned.") and Fezandipiti Toxic Chain ("Each attack this Pokémon uses also makes your opponent's
+ * Active Pokémon Poisoned.") (customhb-836, customhb-997): the Special Conditions the attacker's own
+ * Ability adds to every attack it uses, e.g. `['Poisoned']`.
+ */
+export function abilityAttackStatuses(card, ctx = {}) {
+  const match = liveText(
+    card,
+    ctx,
+    /(?:when this pok[eé]mon attacks, |each attack this pok[eé]mon uses also makes )your opponent[’']s active pok[eé]mon (?:is now )?(poisoned|burned|asleep|confused|paralyzed)(?:,? and (poisoned|burned|asleep|confused|paralyzed))?\b/
+  );
+  return match ? [match[1], match[2]].filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)) : [];
 }
 
 /**
