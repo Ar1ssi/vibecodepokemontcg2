@@ -9,7 +9,7 @@ import { createCard, isPokemon } from '../../shared/engine/cards.mjs';
 import { createRng } from '../../shared/engine/rng.mjs';
 import { applyCommand } from '../../shared/engine/reduce.mjs';
 import { topPokemonCard } from '../../shared/engine/pokemon-in-play.mjs';
-import { listConditions } from '../../shared/engine/rules/special-conditions.mjs';
+import { MARKER_KEYS, listConditions } from '../../shared/engine/rules/special-conditions.mjs';
 import { withShownPokemonOptions } from '../../shared/engine/rules/shown-pokemon.mjs';
 import { pickSelection } from './oracle-harness.mjs';
 import { GUARD_THROW, setStackGuardMode } from '../../shared/engine/stack-guard.mjs';
@@ -42,6 +42,10 @@ const STATE_KEYS = new Set([
   'ownerId',
   'damage',
   'specialCondition',
+  // Poisoned and Burned are markers of their own beside the rotation condition (special-conditions.mjs).
+  ...Object.values(MARKER_KEYS),
+  'poisonCounters',
+  'burnCounters',
   'abilityUsed',
   'attachedTo',
   'revealed',
@@ -81,6 +85,7 @@ function stackOnDecoy(zone, root, topId) {
     specialCondition: null,
     abilityUsed: false,
   });
+  for (const key of [...Object.values(MARKER_KEYS), 'poisonCounters', 'burnCounters']) delete top[key];
   // The turn stamps stay on both cards: the engine stamps an Evolution card with the turn it came in.
   const print = decoyPrint(root);
   for (const key of Object.keys(root)) if (!STATE_KEYS.has(key)) delete root[key];
