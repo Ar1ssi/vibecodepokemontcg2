@@ -125,7 +125,9 @@ export function trainerPlayBlockReason({
   ) {
     return 'bench_full';
   }
-  if (effectSteps.some((step) => step.type === 'switchOwn') && benchCount === 0) {
+  // Prime Catcher / Guzma: "If you do, switch your Active …" only follows the opponent's switch,
+  // so an empty Bench of your own doesn't stop the card (the executor skips that half).
+  if (effectSteps.some((step) => step.type === 'switchOwn' && !step.afterOpponentSwitch) && benchCount === 0) {
     return 'No Benched Pokémon to switch with.';
   }
   if (

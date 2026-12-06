@@ -4081,7 +4081,7 @@ function opponentHasStage2(ctx) {
 // Benched Pokémon V). Every other step counts as able to resolve.
 function switchHasTarget(ctx, step) {
   const benched = (who) => (who?.zones.bench || []).filter(isRoot);
-  if (step.type === 'switchOwn') return benched(ctx.player).length > 0;
+  if (step.type === 'switchOwn') return step.afterOpponentSwitch || benched(ctx.player).length > 0;
   if (step.type !== 'switchOpponent') return true;
   return benched(ctx.opponent).some(
     (c) =>

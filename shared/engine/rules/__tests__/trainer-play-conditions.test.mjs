@@ -290,3 +290,25 @@ test('Cyrus Prism Star: only with a {W}/{M} Active Pokémon', () => {
     'an unknown Active fails open (bot path)'
   );
 });
+
+// Prime Catcher, Temporal Forces 157 (out/pkmn-trainer-cards.json). Your own switch is gated on the
+// opponent's ("If you do"), so an empty Bench of your own doesn't stop the card; theirs still does.
+test('Prime Catcher is playable with only an Active Pokémon of your own', () => {
+  const text =
+    'Switch in 1 of your opponent’s Benched Pokémon to the Active Spot. If you do, switch your Active Pokémon with 1 of your Benched Pokémon.';
+  const primeCatcher = { name: 'Prime Catcher', type: 'Trainer', trainerType: 'Item', text };
+  const args = { ...base, card: primeCatcher, benchCount: 0 };
+  assert.equal(trainerPlayBlockReason({ ...args, opponentBenchCount: 1 }), null);
+  assert.match(trainerPlayBlockReason({ ...args, opponentBenchCount: 0 }), /Opponent has no Benched/);
+
+  const state = game();
+  const oppActive = card({ name: 'Pikachu', supertype: 'Pokémon', hp: 60 });
+  const oppBench = card({ name: 'Eevee', supertype: 'Pokémon', hp: 60 });
+  state.players.p2.zones.active.push(oppActive);
+  state.players.p2.zones.bench.push(oppBench);
+  const result = play(state, card({ name: 'Prime Catcher', type: 'Trainer', trainerType: 'Item', text }));
+  assert.equal(result.error, null);
+  const after = result.state;
+  assert.deepEqual(after.players.p2.zones.active.map((c) => c.name), ['Eevee']);
+  assert.deepEqual(after.players.p1.zones.active.map((c) => c.name), ['Ralts']);
+});
