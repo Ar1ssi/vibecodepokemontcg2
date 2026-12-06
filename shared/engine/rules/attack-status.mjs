@@ -89,6 +89,8 @@ const SUBJECT = `(?:this pokémon|your opponent's active pokémon|your opponent'
 const STATUS_LIST = `(?:'?(?:${STATUS_RE})'?)(?:\\s*(?:,\\s*(?:and|or)?\\s*|and\\s+|or\\s+)'?(?:${STATUS_RE})'?)*`;
 const BOTH_RE = new RegExp(`both (${SUBJECT}) and (${SUBJECT}) (?:is|are) (?:now|also) (${STATUS_LIST})`);
 const NOW_RE = new RegExp(`(${SUBJECT}) (?:is|are) (?:now|also) (${STATUS_LIST})`);
+// customhb Hattrem Serenity: "This Pokémon and your opponent's Active Pokémon are both Asleep."
+const ARE_BOTH_RE = new RegExp(`(${SUBJECT}) and (${SUBJECT}) are both (${STATUS_LIST})`);
 const BOTH_ACTIVE_RE = new RegExp(`both active pokémon are now (${STATUS_LIST})`);
 // "If your opponent's Active Pokémon is Confused, it is now Paralyzed": inside a conditional
 // sentence the pronoun is the Pokémon the condition names, which in print is always the defender.
@@ -110,6 +112,11 @@ function statusesIn(sentence, { conditional = false } = {}) {
   const both = BOTH_RE.exec(text);
   if (both) {
     const statuses = statusList(both[3]);
+    if (statuses.length > 0) return { target: 'both', statuses };
+  }
+  const areBoth = ARE_BOTH_RE.exec(text);
+  if (areBoth) {
+    const statuses = statusList(areBoth[3]);
     if (statuses.length > 0) return { target: 'both', statuses };
   }
   const bothActive = BOTH_ACTIVE_RE.exec(text);
