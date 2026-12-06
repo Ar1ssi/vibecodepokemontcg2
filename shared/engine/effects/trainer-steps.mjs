@@ -34,7 +34,14 @@ import {
   markerFromTurn,
   markerUntilTurn,
 } from '../rules/attack-markers.mjs';
-import { classifyStadiumEffect, stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
+import { queueStadiumEvolve } from './stadium-evolve-queue.mjs';
+import {
+  classifyStadiumEffect,
+  evolvedThisTurn,
+  stadiumAllowsSameTurnEvolution,
+  stadiumAllowsSameTurnMegaEvolution,
+  stadiumBlocksHealing,
+} from '../rules/stadium-effects.mjs';
 import { rareCandyOptions, evolvableBasics, stage2EvolvesFromBasic, ownedCards } from '../rules/evolved-pokemon.mjs';
 import {
   activeOf,
@@ -67,6 +74,7 @@ import {
   pokemonBarredFromPlay,
   sideContextFor,
   stadiumEffectsPrevented,
+  stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { TYPE_LETTER, holderSwitchOutLocked } from '../rules/tool-combat.mjs';
 import { attachedTools, isPokemonToolCard, toolCapacity } from '../rules/ability-executors.mjs';
@@ -1129,7 +1137,12 @@ function evolveInPlay(ctx, evolution, base) {
   const { player } = ctx;
   // Gen 6 Mega Evolution / Primal Reversion ends the turn however the evolution arrives; the
   // matching Spirit Link, read before the evolution joins the stack, exempts it.
-  const endsTurn = requiresTurnEndOnEvolve(evolution, { attachedCards: attachedCards(player, base.instanceId) });
+  const fromHand = (player.zones.hand || []).includes(evolution);
+  const endsTurn = requiresTurnEndOnEvolve(
+    evolution,
+    { attachedCards: attachedCards(player, base.instanceId) },
+    stadiumFor(ctx.draft, player.playerId)
+  );
   attachTo(player, evolution, base, ctx.events);
   watchStacks(ctx.draft);
   const turnNumber = ctx.draft?.turn?.number;
@@ -1142,6 +1155,8 @@ function evolveInPlay(ctx, evolution, base) {
   if (!player.flags.evolved) player.flags.evolved = {};
   player.flags.evolved[base.instanceId] = true;
   ctx.events.push({ type: 'pokemonEvolved', playerId: player.playerId, instanceId: evolution.instanceId, targetInstanceId: base.instanceId });
+  // Forest of Vitality, Po Town and other Stadium evolve hooks run once the effect has resolved.
+  queueStadiumEvolve(ctx.draft, { hostInstanceId: base.instanceId, playerId: player.playerId, evolvingInstanceId: evolution.instanceId, fromHand });
   if (endsTurn) ctx.requestTurnEnd?.();
 }
 
@@ -2360,7 +2375,12 @@ function searchEvolve(ctx) {
       (root) =>
         (!step.ontoSource || root.instanceId === sourceRoot(ctx)?.instanceId) &&
         (!evolvedOrPlayedThisTurn(root) ||
-          stadiumAllowsSameTurnEvolution(ctx.draft?.stadium, { playerId: player.playerId, pokemon: root, evolution: card }))
+          stadiumAllowsSameTurnEvolution(ctx.draft?.stadium, { playerId: player.playerId, pokemon: root, evolution: card }) ||
+          // Ange Floette: a Pokémon that evolved this turn may Mega Evolve, whatever puts the Mega in.
+          stadiumAllowsSameTurnMegaEvolution(stadiumFor(ctx.draft, player.playerId), {
+            evolution: card,
+            evolvedThisTurn: evolvedThisTurn(zoneOfRoot(player, root) || [], root, gameTurn),
+          }))
     );
   };
 

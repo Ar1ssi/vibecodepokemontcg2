@@ -599,7 +599,7 @@ export const moveCard = async (
     if (movingCard.type === 'Pokémon' && !activeOrBenchZone.includes(oZoneId)) {
       // Must read attachedCards (Spirit Link check) BEFORE evolveCard() moves
       // them from targetCard onto movingCard.
-      const forcesTurnEnd = requiresTurnEndOnEvolve(movingCard, targetCard);
+      const forcesTurnEnd = requiresTurnEndOnEvolve(movingCard, targetCard, getStadium()?.card);
       evolveCard(user, initiator, movingCard, targetCard, dZoneId, dZone);
       movingCard.enteredPlayTurn = rulesState.turnNumber;
       if (!syncReplay) {

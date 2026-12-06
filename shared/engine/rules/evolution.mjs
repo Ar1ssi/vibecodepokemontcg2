@@ -4,13 +4,14 @@
 
 import {
   rulesState,
+  getStadium,
   ensureCardData,
   cardDataCache,
   fetchCardDetail,
   fetchTcgdexJson,
 } from './rules-state.mjs';
 import { tcgdexApiUrl } from '../../tcgdex/tcgdex-url.mjs';
-import { getStadiumEvolutionSpeed } from './stadium-effects.mjs';
+import { getStadiumEvolutionSpeed, stadiumAllowsSameTurnMegaEvolution, stadiumKeepsTurnOnMegaEvolve } from './stadium-effects.mjs';
 import {
   isModernMegaCard,
   isLegacyMegaCard as isLegacyMegaOrPrimalCard,
@@ -242,9 +243,16 @@ export async function canEvolve(
   // Evolution-speed Stadiums (Forest of Vitality) also allow a second evolution this turn
   // (Basic → Stage 1 → Stage 2); a type filter must hold for the evolution card too.
   const evolutionTypes = (evolutionCardInHand.types || []).map((t) => String(t).toLowerCase());
+  // Ange Floette: a Pokémon that evolved this turn (its top card came in this turn, so it is not a
+  // Basic) may Mega Evolve on that turn too.
+  const megaRelaxes = stadiumAllowsSameTurnMegaEvolution(getStadium()?.card, {
+    evolution: evolutionCardInHand,
+    evolvedThisTurn: Boolean(wasPlayedThisTurn) && (normalizeStage(baseCardInPlay?.stage) || 'Basic') !== 'Basic',
+  });
   const stadiumRelaxes =
-    evoSpeed.relaxTurnGate &&
-    (!evoSpeed.typeFilter || !evolutionTypes.length || evolutionTypes.includes(evoSpeed.typeFilter));
+    megaRelaxes ||
+    (evoSpeed.relaxTurnGate &&
+      (!evoSpeed.typeFilter || !evolutionTypes.length || evolutionTypes.includes(evoSpeed.typeFilter)));
   await ensureCardData(baseCardInPlay);
   await ensureCardData(evolutionCardInHand);
 
@@ -483,9 +491,12 @@ function isHomebrewMegaSignal(card) {
 // True when evolving `evolvingCard` onto `baseCardInPlay` must end the
 // turn immediately per the Gen 6 Mega Evolution / Primal Reversion rule
 // (legacy "M <Name>-EX" / "Primal" cards and homebrew Megas).
-export function requiresTurnEndOnEvolve(evolvingCard, baseCardInPlay) {
+export function requiresTurnEndOnEvolve(evolvingCard, baseCardInPlay, stadiumCard = null) {
   if (!isLegacyMegaOrPrimalCard(evolvingCard) && !isHomebrewMegaCard(evolvingCard)) return false;
   if (hasMatchingSpiritLink(baseCardInPlay, evolvingCard?.name)) return false;
+  // Ange Floette: "If a player Mega Evolves their Pokémon while this Stadium is in play, that
+  // player's turn does not end."
+  if (stadiumKeepsTurnOnMegaEvolve(stadiumCard)) return false;
   return true;
 }
 

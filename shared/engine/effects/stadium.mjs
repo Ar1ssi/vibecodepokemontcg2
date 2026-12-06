@@ -355,6 +355,16 @@ export function executeStadium(draft, {
         count: opt.n || 1,
         ...(opt.searchFilter ? { nameFilter: opt.searchFilter } : {}),
       });
+    } else if (opt.kind === 'energy-to-mega') {
+      steps.push({
+        type: 'searchDeck',
+        what: opt.basicOnly ? 'Basic Energy' : 'Energy',
+        destination: 'attach',
+        attachTarget: 'your mega evolution pokémon ex',
+        count: 1,
+      });
+      // "If they do, they may switch that Pokémon to the Active Spot."
+      if (opt.switchIn) steps.push({ type: 'switchOwn', switchInAttached: true, optional: true });
     } else if (opt.kind === 'search-evolve') {
       steps.push({
         type: 'searchEvolve',
@@ -578,6 +588,7 @@ export function executeStadium(draft, {
     'search-deck',
     'search',
     'search-evolve',
+    'energy-to-mega',
     'energy',
     'recover-energy',
     'discard-search',

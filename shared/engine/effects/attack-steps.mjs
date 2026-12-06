@@ -86,6 +86,7 @@ import {
   specialEnergyShielded,
   stageOf,
 } from './trainer-steps.mjs';
+import { queueStadiumEvolve } from './stadium-evolve-queue.mjs';
 
 // Pseudo-option ids for a "You may …" confirmation (negative: never a card instanceId).
 export const ATTACK_YES = -11;
@@ -4040,6 +4041,8 @@ function evolveFromHand(ctx, card, root) {
   player.flags = player.flags || {};
   player.flags.evolved = { ...(player.flags.evolved || {}), [root.instanceId]: true };
   ctx.events.push({ type: 'pokemonEvolved', playerId: player.playerId, instanceId: card.instanceId, targetInstanceId: root.instanceId });
+  // Forest of Vitality, Po Town and other Stadium evolve hooks run once the attack has resolved.
+  queueStadiumEvolve(ctx.draft, { hostInstanceId: root.instanceId, playerId: player.playerId, evolvingInstanceId: card.instanceId, fromHand: true });
 }
 
 // Ditto Prism Star Almighty Evolution: any Stage 1 card from the hand onto this Pokémon.
