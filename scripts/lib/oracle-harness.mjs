@@ -62,6 +62,26 @@ const holderNeedsSpecialEnergy = (card) =>
   [...(card?.attacks || []), ...(card?.abilities || [])].some((entry) =>
     SPECIAL_ENERGY_ON_SELF.test(`${entry?.text || ''} ${entry?.effect || ''}`)
   );
+const holderTexts = (card) =>
+  [...(card?.attacks || []), ...(card?.abilities || [])].map((entry) => `${entry?.text || ''} ${entry?.effect || ''}`);
+
+const ENERGY_SYMBOL_TYPES = { G: 'Grass', R: 'Fire', W: 'Water', L: 'Lightning', P: 'Psychic', F: 'Fighting', D: 'Darkness', M: 'Metal', Y: 'Fairy', N: 'Dragon' };
+// Blastoise Hydro Pump, Melmetal VMAX G-Max Juggernaut: "for each extra {W} Energy attached to this
+// Pokémon (in addition to this attack's cost)". The board's one Energy of each type never exceeds a
+// {W}{W}{W} cost, so the holder gets 4 more of that type and the bonus can show.
+const EXTRA_TYPED_ENERGY = /each extra \{([A-Z])\} energy attached to this pok[eé]mon/gi;
+const holderExtraEnergyTypes = (card) => [
+  ...new Set(
+    holderTexts(card).flatMap((text) => [...text.matchAll(EXTRA_TYPED_ENERGY)].map((m) => ENERGY_SYMBOL_TYPES[m[1]]).filter(Boolean))
+  ),
+];
+
+// Giratina VSTAR Star Requiem: "You can use this attack only if you have 10 or more cards in the Lost
+// Zone." An empty Lost Zone fails the gate, so the holder's side gets that many cards there.
+const LOST_ZONE_GATE = /you have (?:at least )?(\d+)(?: or more)? cards? in (?:the|your) lost zone/gi;
+const holderLostZoneNeed = (card) =>
+  Math.max(0, ...holderTexts(card).flatMap((text) => [...text.matchAll(LOST_ZONE_GATE)].map((m) => Number(m[1]))));
+
 const trainer = (name, subtype) =>
   mk({ name, supertype: 'Trainer', subtypes: [subtype], type: subtype });
 const tool = (name, attachedTo = null) =>
@@ -187,6 +207,9 @@ export function buildState(holder, holderZone) {
     );
     z.active.push(tool('Held Tool', active.instanceId));
     if (own && holderZone === 'active' && holderNeedsSpecialEnergy(active)) z.active.push(specialEnergy(active.instanceId));
+    if (own && holderZone === 'active') {
+      for (const t of holderExtraEnergyTypes(active)) z.active.push(...Array.from({ length: 4 }, () => energy(t, active.instanceId)));
+    }
     for (let b = 0; b < 3; b++) {
       const benched =
         own && holderZone === 'bench' && b === 0
@@ -239,6 +262,8 @@ export function buildState(holder, holderZone) {
       tool('Disc Tool')
     );
     for (let i = 0; i < 6; i++) z.prizes.push(mon(`${pid}Prize${i}`));
+    const lostZoneNeed = own ? holderLostZoneNeed(holder()) : 0;
+    for (let i = 0; i < lostZoneNeed; i++) z.lostZone.push(trainer(`Lost Item ${i}`, 'Item'));
     // A hand-activated Ability (Luxray Swelling Flash) is used from the hand.
     if (own && holderZone === 'hand') z.hand.unshift(holder());
     // A discard-activated Ability (Darkrai-GX Restoration) is used from the discard pile.

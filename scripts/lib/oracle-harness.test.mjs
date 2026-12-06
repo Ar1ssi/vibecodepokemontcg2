@@ -137,3 +137,29 @@ test('diffTags sees a Bench trap, a player-level effect no card carries', () => 
   state.players.p2.benchTraps = [{ untilTurn: 3 }];
   assert.ok(diffTags(before, snapshot(state), []).has('opp:play-lock'));
 });
+
+// Corpus row: Blastoise, Pokémon Trading Card Game Classic—Blastoise 003, Hydro Pump {W}{W}{W} 40+.
+test('an "extra {W} Energy beyond the cost" attack gets the typed Energy its bonus needs', () => {
+  const text =
+    "This attack does 10 more damage for each extra {W} Energy attached to this Pokémon (in addition to this attack's cost). You can't add more than 20 damage in this way.";
+  const res = runAll(
+    attackCmd,
+    attacker({ name: 'Hydro Pump', damage: '40+', cost: ['Water', 'Water', 'Water'], text }),
+    'active',
+    [1]
+  );
+  assert.deepEqual(res.errors, []);
+  assert.deepEqual(res.dealt, [60]);
+});
+
+// Corpus row: Giratina VSTAR, Lost Origin 131, Star Requiem.
+test('a Lost Zone-gated attack finds the Lost Zone cards its gate asks for', () => {
+  const text =
+    "You can use this attack only if you have 10 or more cards in the Lost Zone. Your opponent's Active Pokémon is Knocked Out. (You can't use more than 1 VSTAR Power in a game.)";
+  const holder = attacker({ name: 'Star Requiem', damage: '', text });
+  assert.equal(buildState(holder, 'active').players.p1.zones.lostZone.length, 10);
+  assert.equal(buildState(attacker({ name: 'Hit', damage: '30' }), 'active').players.p1.zones.lostZone.length, 0);
+  const res = runAll(attackCmd, holder, 'active', [1]);
+  assert.deepEqual(res.errors, []);
+  assert.ok(res.tags.includes('ko'), `tags ${res.tags}`);
+});
