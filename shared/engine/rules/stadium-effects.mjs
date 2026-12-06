@@ -15,7 +15,7 @@ import { evolvedView, isAttached, priorEvolutionCards, topPokemonCard } from '..
 import { isPokemon } from '../cards.mjs';
 import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special-energy-parse.mjs';
 import { isAncientTraitAbility } from './abilities.mjs';
-import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard, isVmaxCard, isVstarCard, isUltraBeastCard, isBasicEnergy } from './card-classify.mjs';
+import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard, isVmaxCard, isVstarCard, isUltraBeastCard, isBasicEnergy, isMegaCard, isHomebrewMegaCard } from './card-classify.mjs';
 import { isDeltaSpecies, resolveAttachedEnergyType } from './energy-effects.mjs';
 import { getSpecialEnergyHpBonus, stadiumBlanksSpecialEnergy } from './special-energy-parse.mjs';
 import { matchesSearch } from './search-match.mjs';
@@ -1125,6 +1125,21 @@ export function parseStadiumOncePerTurn(card) {
       evolvesFrom: evolvesFromBench[2],
     };
   }
+  // Ange Floette (customhb-1186): "search their deck for an Energy card and attach it to 1 of their
+  // Mega Evolution Pokémon ex in play. If they do, they may switch that Pokémon to the Active Spot."
+  // Its "Evolution" is not an evolve: it must beat the search-evolve reading below.
+  const megaEnergy = t.match(
+    /search (?:their|his or her|your) deck for an? (basic )?energy card and attach it to 1 of (?:their|his or her|your) mega evolution pokémon ex in play/
+  );
+  if (megaEnergy) {
+    return {
+      ...base,
+      kind: 'energy-to-mega',
+      n: 1,
+      ...(megaEnergy[1] ? { basicOnly: true } : {}),
+      switchIn: /may switch that pokémon to the active spot/.test(t),
+    };
+  }
   if (/search/.test(t) && /evolv/.test(t)) {
     // Darkest Day (customhb): "search their deck for a Pokémon VMAX that evolves from one of …".
     const printedKind = t.match(/search (?:their|his or her|your) deck for an? (pok[eé]mon (?:vmax|vstar)) that evolves? from/);
@@ -1869,6 +1884,36 @@ export function stadiumAllowsSameTurnEvolution(stadiumCard, { playerId, pokemon,
   if (scope === 'opponent' && owner != null) return playerId !== owner;
   if (scope === 'owner' && owner != null) return playerId === owner;
   return true;
+}
+
+// Ange Floette (customhb-1186, the published cardback set's record): "Each player can Mega Evolve
+// their Pokémon on the same turn that Pokémon evolved. If a player Mega Evolves their Pokémon
+// while this Stadium is in play, that player's turn does not end."
+const SAME_TURN_MEGA_RE =
+  /can mega evolve (?:their|your|his or her) pokémon (?:on|during) the same turn (?:that|the) pokémon evolved/;
+const MEGA_KEEPS_TURN_RE =
+  /mega evolves? (?:their|your|his or her) pokémon while this stadium is in play, (?:that player|they|you)['’]?s? turn does not end/;
+
+const isMegaEvolutionCard = (card) => isMegaCard(card) || isHomebrewMegaCard(card);
+
+/**
+ * Whether the Stadium lets a Pokémon that already evolved this turn Mega Evolve on that turn.
+ * Only a Mega Evolution card qualifies, and only onto a Pokémon that evolved this turn: a Basic
+ * played this turn has not evolved, so it stays gated.
+ * @param {object|null} stadiumCard
+ * @param {{ evolution?: object, evolvedThisTurn?: boolean }} opts
+ * @returns {boolean}
+ */
+export function stadiumAllowsSameTurnMegaEvolution(stadiumCard, { evolution, evolvedThisTurn } = {}) {
+  const card = stadiumCard?.card || stadiumCard;
+  if (!card || !evolvedThisTurn || !isMegaEvolutionCard(evolution)) return false;
+  return SAME_TURN_MEGA_RE.test(textOf(card));
+}
+
+/** Whether the Stadium waives the Mega Evolution turn end (Ange Floette). */
+export function stadiumKeepsTurnOnMegaEvolve(stadiumCard) {
+  const card = stadiumCard?.card || stadiumCard;
+  return Boolean(card) && MEGA_KEEPS_TURN_RE.test(textOf(card));
 }
 
 export function getStadiumEvolutionSpeed(targetPlayer, pokemon = null) {

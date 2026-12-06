@@ -1129,7 +1129,11 @@ function evolveInPlay(ctx, evolution, base) {
   const { player } = ctx;
   // Gen 6 Mega Evolution / Primal Reversion ends the turn however the evolution arrives; the
   // matching Spirit Link, read before the evolution joins the stack, exempts it.
-  const endsTurn = requiresTurnEndOnEvolve(evolution, { attachedCards: attachedCards(player, base.instanceId) });
+  const endsTurn = requiresTurnEndOnEvolve(
+    evolution,
+    { attachedCards: attachedCards(player, base.instanceId) },
+    ctx.draft?.stadium
+  );
   attachTo(player, evolution, base, ctx.events);
   watchStacks(ctx.draft);
   const turnNumber = ctx.draft?.turn?.number;

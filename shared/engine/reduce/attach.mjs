@@ -301,9 +301,11 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
   const picked = deck.find((c) => (selection || []).includes(c.instanceId) && isPokemon(c));
   let endsTurn = false;
   if (picked) {
-    endsTurn = requiresTurnEndOnEvolve(picked, {
-      attachedCards: [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => c.attachedTo === host.instanceId),
-    });
+    endsTurn = requiresTurnEndOnEvolve(
+      picked,
+      { attachedCards: [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => c.attachedTo === host.instanceId) },
+      draft.stadium
+    );
     attachToRoot(player, picked, host, events);
     watchStacks(draft);
     const turn = draft.turn?.number;
@@ -601,7 +603,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         (c) => c.attachedTo === hostRef.card.instanceId
       );
       if (
-        requiresTurnEndOnEvolve(cardRef.card, { attachedCards })
+        requiresTurnEndOnEvolve(cardRef.card, { attachedCards }, evolveStadium)
       ) {
         if (forestOffered && draft.pendingChoice?.resumeToken?.effectType === STADIUM_EVOLVE_SEARCH_EFFECT) {
           draft.pendingChoice.resumeToken.endTurnInstanceId = payload.instanceId;

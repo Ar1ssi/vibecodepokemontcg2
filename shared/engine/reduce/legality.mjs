@@ -37,7 +37,7 @@ import {
 import {
   parseStadiumOncePerTurn, isStadiumCard, isStadiumRetreatPrevention, isStadiumToolNegation,
   isRepeatableStadiumAction, stadiumCostDiscountFor, getStadiumAttackCostIncreaseFor,
-  stadiumAbilityBlockedFor, stadiumAllowsSameTurnEvolution, stadiumAttackLockReason,
+  stadiumAbilityBlockedFor, stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, stadiumAttackLockReason,
 } from '../rules/stadium-effects.mjs';
 import {
   isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
@@ -1174,11 +1174,17 @@ export function validateLegality(state, command) {
         const topTarget = topPokemonCard(targetZoneCards, targetRef.card);
         // Forest of Vitality and other evolution-speed Stadiums lift both the
         // just-played and the once-per-turn gates (Basic → Stage 1 → Stage 2).
-        const stadiumRelaxes = stadiumAllowsSameTurnEvolution(stadiumFor(state, playerId), {
-          playerId,
-          pokemon: topTarget,
-          evolution: cardRef.card,
-        });
+        // Ange Floette: a Pokémon that evolved this turn may Mega Evolve on that turn too.
+        const stadiumRelaxes =
+          stadiumAllowsSameTurnEvolution(stadiumFor(state, playerId), {
+            playerId,
+            pokemon: topTarget,
+            evolution: cardRef.card,
+          }) ||
+          stadiumAllowsSameTurnMegaEvolution(stadiumFor(state, playerId), {
+            evolution: cardRef.card,
+            evolvedThisTurn: targetRoot.lastEvolvedTurn === state.turn?.number,
+          });
         if (
           !evolvePermission &&
           !stadiumRelaxes &&
