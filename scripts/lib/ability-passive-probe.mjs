@@ -97,6 +97,7 @@ import { parseAttackBorrowAbility } from '../../shared/engine/rules/attack-copy.
 import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/engine/rules/tool-combat.mjs';
 import { evolvedView } from '../../shared/engine/pokemon-in-play.mjs';
 import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
+import { settleHealDraws } from '../../shared/engine/reduce/knockout.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
 
 // One of each basic Energy, attached from the hand to the holder (energy-attach triggers).
@@ -305,6 +306,10 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       const ctx = at(p1, root);
       const card = viewOf(p1.sideCards, root);
       ask(`damageBonus:${card.name}`, () => abilityDamageBonus(card, p2Active, ctx));
+      // Zweilous Hostility: "If your opponent's Active Pokémon has a Special Condition".
+      ask(`damageBonus:defenderStatus:${card.name}`, () =>
+        abilityDamageBonus(card, { ...p2Active, specialCondition: 'Asleep' }, ctx)
+      );
       // Scizor GX Danger Perception: "If this Pokémon's remaining HP is 70 or less, …" needs a nearly KO'd holder.
       ask(`damageBonusLowHp:${card.name}`, () => abilityDamageBonus({ ...card, damage: Math.max(0, (card.hp || 0) - 10) }, p2Active, ctx));
       // Hisuian Zorua Crafty: Tools on the holder's stack have no effect on it.
@@ -472,6 +477,11 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`ownRetreat:twinBench:${card.name}`, () =>
         combinedToolRetreatCost(2, card, ctx.isActive ? p1.sideActive : p1.sideBench, { benchCards: twins, isActive: ctx.isActive })
       );
+      // Metang Dual Joining: "for each Beldum on your Bench" names another Pokémon.
+      const beldums = ctx.sideBench.filter((c) => !c.attachedTo).map((c) => ({ ...c, name: 'Beldum' }));
+      ask(`ownRetreat:namedBench:${card.name}`, () =>
+        combinedToolRetreatCost(2, card, ctx.isActive ? p1.sideActive : p1.sideBench, { benchCards: beldums, isActive: ctx.isActive })
+      );
       // Bastiodon Ancient Bulwark: an attacker with 2 or less Energy (the probe Active has 8).
       const lowEnergyCtx = { ...ctx, opponentSideCards: p2.sideCards.filter((c) => c.attachedTo !== p2Active.instanceId) };
       ask(`damagePrevention:lowEnergyAttacker:${card.name}`, () => abilityDamagePrevention(card, p2Active, lowEnergyCtx));
@@ -572,6 +582,24 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('passiveCostDiscount:opponentEx', () =>
       costDiscountRead(holderCard, { ...discountCtx, opponentSideCards: [...p2.sideCards, opposingEx] })
     );
+    // Deino Irate: "for each damage counter on it" needs a damaged attacker.
+    ask('passiveCostDiscount:damaged', () =>
+      costDiscountRead({ ...holderCard, damage: 30 }, { ...discountCtx, attacker: { ...holderCard, damage: 30 } })
+    );
+    // Ivysaur Blooming Flower: a heal on the holder draws (reduce.mjs settleHealDraws).
+    ask('healDraw', () => {
+      const healed = (damage) => {
+        const copy = structuredClone(state);
+        const root = [...copy.players.p1.zones.active, ...copy.players.p1.zones.bench].find(
+          (c) => c.instanceId === holderRoot.instanceId
+        );
+        root.damage = damage;
+        return copy;
+      };
+      const events = [];
+      settleHealDraws(healed(30), healed(10), { events });
+      return events.length;
+    });
     ask('attackInheritance', () => parseAttackInheritance(holderCard));
     // Asleep holder: Drowziness reads its own Retreat Cost (as the Active or from the Bench).
     addCondition(holderRoot, 'Asleep');

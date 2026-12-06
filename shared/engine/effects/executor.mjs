@@ -974,6 +974,8 @@ export function executeSteps(draft, {
           for (const card of searched) {
             attachToRoot(player, card, root, events);
           }
+          // Ange Floette: "If they do, they may switch that Pokémon to the Active Spot."
+          if (searched.length > 0) context.searchAttachedRootId = root.instanceId;
           // Sinister Surge: "If you attached Energy … in this way, place N damage counters on that Pokémon."
           if (searched.length > 0 && step.attachDamage > 0) {
             root.damage = (root.damage || 0) + step.attachDamage * 10;
@@ -1013,6 +1015,7 @@ export function executeSteps(draft, {
             for (const card of deck.filter((c) => picked.includes(c.instanceId))) {
               attachToRoot(player, card, roots[0], events);
             }
+            context.searchAttachedRootId = roots[0].instanceId;
             if (step.attachDamage > 0) {
               roots[0].damage = (roots[0].damage || 0) + step.attachDamage * 10;
               events.push({ type: 'damageUpdated', instanceId: roots[0].instanceId, damage: roots[0].damage });
@@ -1492,7 +1495,10 @@ export function executeSteps(draft, {
           if (step.pokemonType && !matchesEnergyTypeFilter({ types: top.types }, [step.pokemonType])) return false;
           return !(step.exceptName && String(top.name || '').toLowerCase() === step.exceptName);
         };
-        const bench = (player.zones.bench || []).filter((c) => isRoot(c) && (step.selfSwap || benchAllowed(c)));
+        // `switchInAttached`: only the Pokémon an earlier search attached to may come in (Ange Floette).
+        const benchCandidate = (c) =>
+          step.switchInAttached ? c.instanceId === context.searchAttachedRootId : step.selfSwap || benchAllowed(c);
+        const bench = (player.zones.bench || []).filter((c) => isRoot(c) && benchCandidate(c));
         const active = (player.zones.active || []).find(isRoot);
         // Dragonite ex Dragon Transport (customhb): "Switch your Active {N} Pokémon with …" — only
         // an Active of that type switches.
@@ -1519,23 +1525,30 @@ export function executeSteps(draft, {
           break;
         }
 
+        // A "may switch" the player declined (picked nothing).
+        if (step.optional && stepSelection && stepSelection.length === 0) {
+          events.push({ type: 'effectStepSkipped', reason: 'declined', step: step.type });
+          break;
+        }
         let chosenBenchId = null;
         const selfOnBench = step.selfSwap && bench.some((c) => c.instanceId === selfRootId);
         if (selfOnBench) {
           chosenBenchId = selfRootId;
         } else if (stepSelection && stepSelection.length > 0) {
           chosenBenchId = stepSelection[0];
-        } else if (bench.length === 1) {
+        } else if (bench.length === 1 && !step.optional) {
           // Auto-switch when exactly one bench Pokémon exists
           chosenBenchId = bench[0].instanceId;
         } else {
           // Multi-bench choice
           const choice = createPendingChoice({
             player: playerId,
-            prompt: `${sourceTitle || 'Switch'}: Select a Benched Pokémon to switch with your Active`,
+            prompt: step.optional
+              ? `${sourceTitle || 'Switch'}: You may switch a Benched Pokémon with your Active (pick none to keep your Active)`
+              : `${sourceTitle || 'Switch'}: Select a Benched Pokémon to switch with your Active`,
             source: sourceTitle,
             options: bench,
-            min: 1,
+            min: step.optional ? 0 : 1,
             max: 1,
             cancellable: false,
             stateVersion: draft.stateVersion,
@@ -2449,6 +2462,7 @@ export function executeSteps(draft, {
           (c) =>
             rootMatchesTarget(player, c, step.target) &&
             // `excludeSelf`: the Ability's Pokémon is Knocked Out by the same Ability (Milotic).
+            !(step.selfOnly && c.instanceId !== selfRootId) &&
             !(step.excludeSelf && c.instanceId === selfRootId) &&
             !(step.excludeKinds || []).some((kind) => hasRuleBoxKind(player, c, kind)) &&
             !(progress.lockedTargetId != null && c.instanceId !== progress.lockedTargetId) &&

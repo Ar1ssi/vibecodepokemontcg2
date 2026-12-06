@@ -50,6 +50,28 @@ test('stackOnDecoys keeps a root its id and state and moves its print to a card 
   assert.ok(energy.length > 0 && energy.every((c) => c.attachedTo === root.instanceId), 'attachments stay on the root');
 });
 
+// Muk & Alolan Muk-GX Poison Absorption (pkmn corpus, Unbroken Bonds 220) reads a Poisoned
+// Defending Pokémon the board set before twinning: the twin's root must stay Poisoned.
+test('stackOnDecoys keeps Poisoned and Burned on the root, not on the card on top', () => {
+  const poisonedBurned = () => {
+    const state = build();
+    const root = bottomCard(activeOf(state));
+    addCondition(root, 'Poisoned');
+    addCondition(root, 'Burned');
+    root.poisonCounters = 3;
+    return state;
+  };
+  const twin = stackOnDecoys(poisonedBurned());
+  const root = bottomCard(activeOf(twin));
+  const top = activeOf(twin).find((c) => c.attachedTo === root.instanceId && c.name === 'Holder');
+  assert.equal(root.poisoned, true);
+  assert.equal(root.burned, true);
+  assert.equal(root.poisonCounters, 3);
+  assert.equal(top.poisoned, undefined);
+  assert.equal(top.poisonCounters, undefined);
+  assert.equal(outcomePrint(twin), outcomePrint(poisonedBurned()));
+});
+
 test('outcomePrint is the same for a board and its untouched twin', () => {
   assert.equal(outcomePrint(stackOnDecoys(build())), outcomePrint(build()));
   assert.ok(!outcomePrint(stackOnDecoys(build())).includes(DECOY_NAME));

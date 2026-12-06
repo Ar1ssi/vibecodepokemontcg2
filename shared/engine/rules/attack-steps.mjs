@@ -383,6 +383,12 @@ const TEMPLATES = [
       side: m[2] === 'your' ? 'self' : m[2] === 'either player\'s' ? 'either' : 'opponent',
     }),
   ],
+  // Krokorok Vision (customhb-589, set.json record from cardback): "you may look at the top 2 cards
+  // of your deck and rearrange them in any way you like".
+  [
+    /^(?:you may )?look at the top (\d+) cards (?:of|on) (your|your opponent's) deck and rearrange them in any way you like$/,
+    (m) => ({ type: 'atkLookDeckReorder', count: Number(m[1]), side: m[2] === 'your' ? 'self' : 'opponent' }),
+  ],
   // Hypno [Fossil 8] Prophecy: "Look at up to 3 cards from the top of either player's deck and
   // rearrange them as you like."
   [
@@ -2047,6 +2053,18 @@ const BLOCKS = [
   [
     /discard the top card of your deck\. if it(?:'s| is) a basic energy card, attach it to 1 of your pokémon\./g,
     () => ({ type: 'atkMillAttachIfEnergy' }),
+  ],
+  // Caterpie Feed (customhb-007, set.json record from cardback): the optional mill attaches an Energy
+  // card to this Pokémon, any other card heals it. One block so the heal is not read alone.
+  [
+    /you may discard the top card of your deck\. if it(?:'s| is) an energy card, attach it to this pokémon\. otherwise, heal (\d+) damage from this pokémon\./g,
+    (m) => ({
+      type: 'atkMillAttachIfEnergy',
+      optional: true,
+      anyEnergy: true,
+      target: 'self',
+      healOtherwise: Number(m[1]),
+    }),
   ],
   // Excadrill Excavation (customhb-1194): look at the deck bottom; a matching Energy is attached to
   // one of your Pokémon, any other card goes to the hand. One block so neither sentence is read alone.

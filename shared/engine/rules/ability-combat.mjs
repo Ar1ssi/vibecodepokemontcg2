@@ -47,6 +47,8 @@ import {
   isHandActivatedAbility,
   isDiscardActivatedAbility,
   requiresFirstTurn,
+  requiresWentSecondFirstTurn,
+  requiresDamagedHolder,
   requiresKoOnOpponentTurn,
   isEvolvePlayedTrigger,
   isBenchPlayedTrigger,
@@ -388,6 +390,13 @@ function sourceConditionMet(text, holder, target, attacker, ctx) {
   if (/your opponent's active pok[eé]mon/.test(text) && ctx.attackerIsActive === false) {
     return false;
   }
+  // customhb Skrelp Camouflage: "If your opponent's Active Pokémon is a Pokémon ex, GX, or VMAX, prevent ...".
+  const attackerKinds = /if your opponent's active pok[eé]mon is a pok[eé]mon ((?:ex|gx|vmax|v)(?:(?:,|,? or|,? and) (?:ex|gx|vmax|v))*),/.exec(text);
+  if (attackerKinds) {
+    const kindChecks = { ex: isExCard, gx: isGxCard, vmax: isVmaxCard, v: isVCard };
+    const kinds = attackerKinds[1].match(/vmax|gx|ex|v/g) || [];
+    if (!kinds.some((kind) => kindChecks[kind](attacker))) return false;
+  }
   if (/that has a pok[eé]mon tool attached/.test(text)) {
     if (attachedTools(attacker, ctx.opponentSideCards).length === 0) return false;
   }
@@ -518,6 +527,11 @@ const BONUS_CONDITIONS = [
     if (!m) return undefined;
     return (holder?.damage || 0) >= (m[1] ? Number(m[1]) * 10 : 10);
   },
+  // customhb Zweilous Hostility: "If your opponent's Active Pokémon has a Special Condition".
+  (c, _holder, _ctx, defender) => {
+    if (!/^your opponent's active pok[eé]mon has a special condition$/.test(c)) return undefined;
+    return Boolean(defender?.specialCondition) || defender?.poisoned === true || defender?.burned === true;
+  },
   (c, holder) => {
     if (!/this pok[eé]mon is affected by a special condition/.test(c)) return undefined;
     return Boolean(holder?.specialCondition) || holder?.poisoned === true || holder?.burned === true;
@@ -566,10 +580,10 @@ const BONUS_CONDITIONS = [
       : undefined,
 ];
 
-function bonusConditionMet(text, holder, attacker, ctx) {
+function bonusConditionMet(text, holder, attacker, ctx, defender) {
   const clause = text.match(/^(?:if|as long as) ([^,]+),/)?.[1];
   if (clause) {
-    const verdicts = BONUS_CONDITIONS.map((check) => check(clause, holder, ctx));
+    const verdicts = BONUS_CONDITIONS.map((check) => check(clause, holder, ctx, defender));
     if (verdicts.every((v) => v === undefined)) return false;
     if (verdicts.some((v) => v === false)) return false;
   }
@@ -646,7 +660,7 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     // An activated power's "during your next turn … more damage" is its effect, not a passive.
     if (/^(?:once during your turn|as often as you like)/.test(t)) continue;
     if (!attackerQualifies(t, attacker, holder, ctx)) continue;
-    if (!bonusConditionMet(t, holder, attacker, ctx)) continue;
+    if (!bonusConditionMet(t, holder, attacker, ctx, defender)) continue;
     if (!defenderQualifies(t, defender)) continue;
     if (/for any .+ in play/.test(t)) {
       if (onceTexts.has(t)) continue;
@@ -781,6 +795,10 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
 function abilityHolderCount(text, ctx, holder) {
   // customhb Zamazenta ex Dauntless Shield: "takes 10 less damage for each Energy attached to it".
   if (/for each energy attached to (?:it|this pok[eé]mon)/.test(text)) return attachedEnergy(holder, ctx.sideCards).length;
+  // customhb Shelgon Energy Guard: "10 less damage ... for each Basic Energy attached to it".
+  if (/for each basic energy attached to (?:it|this pok[eé]mon)/.test(text)) {
+    return attachedEnergy(holder, ctx.sideCards).filter((c) => isBasicEnergy(c)).length;
+  }
   // Nacli Share Salt (customhb-1191): "for each Nacli you have in play" counts your side's copies. Read
   // off the printed text: `text` folds the holder's own name into "this pokémon".
   const sameName = /for each ([a-z0-9 '’.-]+?) you have in play/.exec(lower(cardAbilityText(holder)))?.[1];
@@ -1886,7 +1904,10 @@ export function applyEnergyMultiplier(entries = [], holders = [], ctx = {}) {
 
 // --- ability suppression -------------------------------------------------
 
-const SUPPRESSION_CLAUSE = /has no abilities|have no abilities|lose any ability/;
+// customhb Zygarde Keeper of Order prints the singular "has no Ability"; a leading "if" is a
+// condition on the target ("If your opponent's Active Pokémon has no Ability, …"), not a suppression.
+const SUPPRESSION_CLAUSE =
+  /has no abilities|have no abilities|lose any ability|(?:^|, )your opponent's active pok[eé]mon has no ability(?!,)/;
 const SELF_KO_ABILITY =
   /knock out (?:this pok[eé]mon|itself)|this pok[eé]mon is knocked out/;
 
@@ -2174,6 +2195,13 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   // Turn 1 is the first player's first turn and turn 2 the second player's (reduce.mjs).
   if (rulesEnabled && requiresFirstTurn(card) && turnNumber > 2) {
     return 'This ability can only be used during your first turn.';
+  }
+  if (rulesEnabled && requiresWentSecondFirstTurn(card) && turnNumber > 0 && turnNumber !== 2) {
+    return 'This ability can only be used during your first turn, and only if you went second.';
+  }
+  // Charmeleon Heat Up: callers without `holderDamage` (presence-only pickers) fail open.
+  if (rulesEnabled && requiresDamagedHolder(card) && ctx.holderDamage != null && ctx.holderDamage <= 0) {
+    return 'This Pokémon has no damage counters on it.';
   }
   // Wishiwashi Cowardice (sm1-44), Ditto Prism Star Almighty Evolution (sm8-154): "You can't use
   // this Ability during your first turn or [on] the turn this Pokémon was put into play."

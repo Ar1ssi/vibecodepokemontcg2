@@ -24,9 +24,10 @@ import {
 } from '../rules/stadium-effects.mjs';
 import {
   abilityEnergyAttachCounters, healBlockedByAbility, abilityAttachMakesSelfAsleep, abilityDoubleHandAttach,
-  abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide,
+  abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { pokemonNamesMatch } from '../rules/evolution.mjs';
+import { cardPrintedText } from '../rules/trainer-card-text.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { cardItself, isAttached, isRoot, rootsIn, topPokemonCard, watchStacks } from '../pokemon-in-play.mjs';
 import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
@@ -301,9 +302,11 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
   const picked = deck.find((c) => (selection || []).includes(c.instanceId) && isPokemon(c));
   let endsTurn = false;
   if (picked) {
-    endsTurn = requiresTurnEndOnEvolve(picked, {
-      attachedCards: [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => c.attachedTo === host.instanceId),
-    });
+    endsTurn = requiresTurnEndOnEvolve(
+      picked,
+      { attachedCards: [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => c.attachedTo === host.instanceId) },
+      stadiumFor(draft, token.initiatorPlayerId)
+    );
     attachToRoot(player, picked, host, events);
     watchStacks(draft);
     const turn = draft.turn?.number;
@@ -378,6 +381,57 @@ function offerStadiumEvolveSearch(draft, { stadium, hostRef, playerId, evolvingI
     },
   });
   return true;
+}
+
+const PLAYED_FROM_HAND = /from (?:their|his or her|your) hand to evolve/;
+
+/**
+ * Settles evolves a Trainer or attack effect queued (effects/stadium-evolve-queue.mjs). `phase:
+ * 'triggers'` runs the Stadium's on-evolve effects (Po Town, Galactic HQ) before Knock Outs are
+ * checked; `phase: 'offers'` opens Forest of Vitality's search once no other choice is open, one
+ * at a time: resolving it runs this again for the next.
+ */
+export function settleQueuedStadiumEvolves(draft, { phase, events }) {
+  const queue = draft.queuedStadiumEvolves;
+  if (!Array.isArray(queue) || queue.length === 0) {
+    delete draft.queuedStadiumEvolves;
+    return;
+  }
+  if (phase === 'triggers') {
+    for (const entry of queue.filter((e) => !e.triggered)) {
+      entry.triggered = true;
+      const hostRef = findCard(draft, entry.hostInstanceId);
+      const evolved = findCard(draft, entry.evolvingInstanceId)?.card;
+      if (!hostRef?.card || !evolved) continue;
+      const stadium = stadiumFor(draft, entry.playerId);
+      // Po Town and the like trigger when a player "plays a Pokémon from their hand to evolve".
+      if (!entry.fromHand && PLAYED_FROM_HAND.test(cardPrintedText(stadium?.card || stadium).toLowerCase())) continue;
+      for (const effect of stadiumOnEvolveTriggers(stadium?.card || stadium, {
+        evolvedCard: evolved,
+        hostTop: inPlayView(draft, hostRef.card),
+      })) {
+        applyStadiumTriggerEffect(draft, effect, { host: hostRef.card, hostPlayerId: hostRef.playerId, events });
+      }
+    }
+    return;
+  }
+  while (!draft.pendingChoice && queue.length > 0) {
+    const entry = queue.shift();
+    const hostRef = findCard(draft, entry.hostInstanceId);
+    // The Pokémon must still be in play, still carrying the card that evolved it.
+    const stillEvolved = findCard(draft, entry.evolvingInstanceId)?.card?.attachedTo === entry.hostInstanceId;
+    if (!hostRef?.card || !['active', 'bench'].includes(hostRef.zoneId) || !stillEvolved) continue;
+    const stadium = stadiumFor(draft, entry.playerId);
+    offerStadiumEvolveSearch(draft, {
+      stadium: stadium?.card || stadium,
+      hostRef,
+      playerId: entry.playerId,
+      evolvingInstanceId: entry.evolvingInstanceId,
+      endTurnInstanceId: null,
+      events,
+    });
+  }
+  if (queue.length === 0) delete draft.queuedStadiumEvolves;
 }
 
 /** Resumes the Forest of Vitality offer: attach the chosen Energy, shuffle, then end a Mega Evolution's turn. */
@@ -601,7 +655,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         (c) => c.attachedTo === hostRef.card.instanceId
       );
       if (
-        requiresTurnEndOnEvolve(cardRef.card, { attachedCards })
+        requiresTurnEndOnEvolve(cardRef.card, { attachedCards }, stadiumFor(draft, playerId))
       ) {
         if (forestOffered && draft.pendingChoice?.resumeToken?.effectType === STADIUM_EVOLVE_SEARCH_EFFECT) {
           draft.pendingChoice.resumeToken.endTurnInstanceId = payload.instanceId;

@@ -27,7 +27,7 @@ import { validateReferences, validateLegality } from './reduce/legality.mjs';
 import { attackCommand } from './reduce/attack.mjs';
 import {
   markStadiumHpLossKnockouts,
-  settlePromotionChoices, stampHealedPokemon, stampActivePromotions, settleKoEnergyMoves, settleToolEnergyBenchMoves,
+  settlePromotionChoices, settleHealDraws, stampHealedPokemon, stampActivePromotions, settleKoEnergyMoves, settleToolEnergyBenchMoves,
   settleAttackerEnergyToHand,
   settleKoHandDiscards,
   settleBenchLimits,
@@ -44,7 +44,7 @@ import {
   applyStadiumStatusImmunity,
 } from './reduce/turn.mjs';
 import { retreatCommand } from './reduce/retreat.mjs';
-import { attachCardCommand } from './reduce/attach.mjs';
+import { attachCardCommand, settleQueuedStadiumEvolves } from './reduce/attach.mjs';
 import { settlePrizeStadium } from './rules/stadium-prizes.mjs';
 import { promoteTrainerPlay, playTrainerCommand, stadiumEffectCommand } from './reduce/trainer.mjs';
 import { promoteSelfAttachDrop, useAbilityCommand, useVStarGXCommand } from './reduce/ability.mjs';
@@ -501,6 +501,8 @@ function applyCommandToState(state, command, rng) {
     discardBenchedAttachedTrainers(draft, { events });
     discardEvolutionHeldTools(draft, { events });
   }
+  // Stadium evolve hooks an effect queued (Rare Candy, Salvatore): their damage counts for the KO checks below.
+  if (draft.rulesEnabled) settleQueuedStadiumEvolves(draft, { phase: 'triggers', events });
   if (draft.rulesEnabled) markStadiumHpLossKnockouts(draft, { events });
   resolveDamageCounterKnockouts(draft, { events });
   // Knock Out effects (Energy moves) resolve before the replacement Active is promoted.
@@ -514,8 +516,11 @@ function applyCommandToState(state, command, rng) {
   settleKoHandDiscards(draft, { events });
   settleKoToolCounters(draft);
   settlePrizeEntitlements(draft, { events });
+  // Forest of Vitality's offer for those evolves: after any promotion or Prize choice.
+  if (draft.rulesEnabled) settleQueuedStadiumEvolves(draft, { phase: 'offers', events });
   if (draft.rulesEnabled) settleBenchLimits(draft);
   stampActivePromotions(state, draft);
+  settleHealDraws(state, draft, { events });
   stampHealedPokemon(state, draft);
   clearFaceDownOffBoard(draft);
   clearDetachedCardMarkers(draft);

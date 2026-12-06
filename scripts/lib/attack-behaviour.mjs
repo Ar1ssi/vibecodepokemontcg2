@@ -8,6 +8,7 @@ import { classifyAttackEffect } from '../../shared/engine/rules/attack-effects.m
 import { parseAttackSteps } from '../../shared/engine/rules/attack-steps.mjs';
 import { parseAttackDamage, parsePrizeOnKo } from '../../shared/engine/rules/damage-parser.mjs';
 import { parseAttackCondition } from '../../shared/engine/rules/attack-conditions.mjs';
+import { addCondition } from '../../shared/engine/rules/special-conditions.mjs';
 import { mon, DEFAULT_SEEDS, printedBase } from './oracle-harness.mjs';
 import { runAttackOnce, runAttackRich } from './attack-harness.mjs';
 import { TWIN_SEEDS, flagsOf, stackOnDecoys, twinFindings } from './evolved-twin.mjs';
@@ -58,7 +59,8 @@ const MECH = [
     /^opp:active-changed$/,
   ],
   // Blacephalon-GX Burst-GX: the discarded Prize card is the Energy that gets attached.
-  ['attach-from-prize', /^if it's an energy card, attach it to/, /^own:prizes->(attached|discard)$/],
+  // customhb Caterpie Feed prints the same sentence after a deck mill: the mill's tag proves it.
+  ['attach-from-prize', /^if it's an energy card, attach it to/, /^own:prizes->(attached|discard)$/, MILL_ATTACHES],
   [
     'attach-from-deck',
     // "take 1 {G} Energy card attached to 1 of your Pokémon and attach it to …" (Energy Trans) moves
@@ -95,7 +97,8 @@ const MECH = [
     /^own:hand->(discard|deck)$/,
   ],
   ['heal-deferred', /^at the end of your next turn, heal \d+ damage/, /^own:deferred-heal$/],
-  ['heal', /heal \d+ damage/, /^own:heal$/],
+  // Caterpie Feed: "Otherwise, heal 20 damage" follows a mill-and-attach; a card milled and attached shows no heal.
+  ['heal', /heal \d+ damage/, /^own:heal$/, /if it(?:'s| is) an? [^.]*energy card, attach it[^.]*\. otherwise, heal/],
   [
     'status-opp',
     /(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
@@ -203,7 +206,7 @@ const CONDITIONAL =
 
 // Events only these producers emit: their presence is evidence the attack's text ran even when
 // the board diff alone shows nothing (a pure look, a marker, an entitlement).
-const MEANINGFUL = new Set([
+export const MEANINGFUL = new Set([
   'attackMarkerAdded',
   'cardsLookedAt',
   'cardsRevealed',
@@ -254,6 +257,15 @@ export function attackBoardFor(text) {
         type: 'Stadium',
         ownerId: 'p2',
       });
+    });
+  }
+  // "If your opponent's Active Pokémon is Asleep, heal 20 damage" (customhb Haunter Dream Eater): the
+  // stock Defending Pokémon has no Special Condition, so the gated effect never shows.
+  const defenderStatus = /if your opponent['’]s active pok[eé]mon is (asleep|burned|confused|paralyzed|poisoned), heal \d+ damage/i.exec(t);
+  if (defenderStatus) {
+    steps.push((state) => {
+      const defender = state.players.p2.zones.active.find((c) => c.attachedTo == null);
+      if (defender) addCondition(defender, defenderStatus[1][0].toUpperCase() + defenderStatus[1].slice(1).toLowerCase());
     });
   }
   // "Search your deck for a card that evolves from this Pokémon" (Glaceon V Frozen Awakening,

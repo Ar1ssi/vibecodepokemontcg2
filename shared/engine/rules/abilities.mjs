@@ -910,7 +910,9 @@ export function parseAbility(text = '') {
     // Active Pokémon" — the player picks. Both follow the player's own switch.
     const opponentFollowUp = /if you do, (?:your opponent switches (?:their|his or her) active pok[eé]mon with 1 of (?:their|his or her) benched pok[eé]mon|switch out your opponent's active pok[eé]mon to the bench)/.test(lower)
       ? 'switchOpponentOut'
-      : /if you do, switch 1 of your opponent's benched pok[eé]mon with their active pok[eé]mon/.test(lower)
+      : /if you do, switch 1 of your opponent's benched pok[eé]mon with their active pok[eé]mon/.test(lower) ||
+          // customhb Sneasel Ambush: the whole effect is the player's own gust.
+          /(?:^|[.,] )switch your opponent's active pok[eé]mon with 1 of their benched pok[eé]mon/.test(lower)
         ? 'switchOpponent'
         : null;
     // The follow-up comes after the player's own switch only when one is printed before "If
@@ -1062,9 +1064,12 @@ export function parseAbility(text = '') {
       lower.match(/from your discard pile to (your [^.]*?pok[eé]mon) in any way you like/)?.[1] ||
       null;
     const handAttach = fromDiscard || triggeredByAttach ? null : parseHandAttach(lower);
+    // customhb Larvesta Carry The Flame: "… from your discard pile to this Pokémon".
+    const selfOnly = fromDiscard && /from your discard pile to this pok[eé]mon/.test(lower);
     steps.push({
       type: 'attachAbility',
       fromDiscard,
+      ...(selfOnly ? { selfOnly: true } : {}),
       ...(handAttach ? { fromHand: true, ...handAttach } : {}),
       energy: energySearchWhat({ basic, energyType }),
       target,

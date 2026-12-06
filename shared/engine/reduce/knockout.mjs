@@ -42,6 +42,7 @@ import {
 import { trainerEffectText } from './trainer.mjs';
 import { parseTrainerEffect } from '../rules/trainer-effects.mjs';
 import { executeTrainer } from '../effects/trainer.mjs';
+import { drawCards } from '../effects/trainer-steps.mjs';
 
 // The command's rng, for Knock Outs resolved by callers that do not carry `activeRng` (Poison at
 // Checkup, recoil, evolve-in-place): bound by reduce.mjs for the draft it clones, never stored on it.
@@ -762,6 +763,29 @@ export function settlePromotionChoices(draft, { events }) {
     });
     events.push({ type: 'promotionChoiceRequested', playerId });
     return;
+  }
+}
+
+// customhb Ivysaur Blooming Flower (set.json record customhb-089, from cardback).
+const HEAL_DRAW_CLAUSE = /whenever you heal damage from this pok[eé]mon, draw a card/;
+
+/**
+ * "Whenever you heal damage from this Pokémon, draw a card": one draw for each Pokémon of the
+ * holder's side whose damage went down during this command. Runs before `stampHealedPokemon`,
+ * which clears the `__counterMoveOnly` flag that keeps a counter move from reading as a heal.
+ */
+export function settleHealDraws(prev, draft, { events }) {
+  for (const [playerId, player] of Object.entries(draft.players || {})) {
+    const zones = player?.zones || {};
+    for (const card of [...(zones.active || []), ...(zones.bench || [])]) {
+      if (isAttached(card) || !isPokemon(card) || card.__counterMoveOnly) continue;
+      const before = findCard(prev, card.instanceId)?.card;
+      if (!before || (card.damage || 0) >= (before.damage || 0)) continue;
+      const view = inPlayView(draft, card);
+      if (!HEAL_DRAW_CLAUSE.test(cardAbilityText(view))) continue;
+      if (isAbilitySuppressed(view, abilitySideContext(draft, playerId))) continue;
+      drawCards(player, 1, events);
+    }
   }
 }
 

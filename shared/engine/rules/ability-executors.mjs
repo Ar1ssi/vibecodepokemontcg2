@@ -142,6 +142,17 @@ export function powerConditionRestriction(card) {
   return match[1].startsWith('asleep') ? 'rotation' : 'any';
 }
 
+// customhb Sneasel Ambush: "You can use this Ability only during your first turn if you went second."
+// Turn 2 is the second player's first turn (see requiresFirstTurn's caller).
+export function requiresWentSecondFirstTurn(card) {
+  return /you can use this ability only during your first turn if you went second/.test(textOf(card));
+}
+
+// customhb Charmeleon Heat Up: "You can use this Ability only if this Pokémon has any damage counters on it."
+export function requiresDamagedHolder(card) {
+  return /you can use this ability only if this pok[eé]mon has any damage counters on it/.test(textOf(card));
+}
+
 // Ditto Transformative Start, Fan Call, Abnormal Outbreak: "Once during your first turn, …".
 export function requiresFirstTurn(card) {
   return /once during your first turn\b/.test(textOf(card));
@@ -218,8 +229,9 @@ export function isEvolvePlayedTrigger(card) {
 // (Meowth ex Last Ditch Catch) is a one-shot trigger: legal only while the
 // Pokémon is still on the Bench the turn it was played there from hand.
 // Azelf Time Walk prints "when you put Azelf from your hand onto your Bench".
+// customhb Larvesta Carry The Flame: "When this Pokémon is put into play, …" (a Basic goes onto the Bench).
 const BENCH_PLAYED_CLAUSE =
-  /when you (?:play this pok[eé]mon|put [a-z0-9é' -]+?) from your hand (?:on)?to your bench\b/;
+  /when you (?:play this pok[eé]mon|put [a-z0-9é' -]+?) from your hand (?:on)?to your bench\b|when this pok[eé]mon is put into play\b/;
 
 export function isBenchPlayedTrigger(card) {
   if (isLegacyPlayedTrigger(card) && isBasicPokemon(card)) return true;
@@ -231,7 +243,7 @@ export function isBenchPlayedTrigger(card) {
 // Out…", "Whenever your opponent attaches…") that must never run from the ability button.
 // Checked over the full corpus (S266): every non-matching text is a passive or trigger.
 const ACTIVATED_ABILITY_CLAUSE =
-  /once during your turn|during your (?:first )?turn\b[^.]*?\byou may\b|at any time during your turn|once during a game on your turn|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand|you may move [^.]*energy[^.]*from your opponent's active pok[eé]mon to this pok[eé]mon/;
+  /once during your turn|during your (?:first )?turn\b[^.]*?\byou may\b|at any time during your turn|once during a game on your turn|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand|you may move [^.]*energy[^.]*from your opponent's active pok[eé]mon to this pok[eé]mon|when this pok[eé]mon is put into play, you may|you can use this ability only/;
 
 export function isActivatedAbility(card, abilityIndex = 0) {
   const ability = Array.isArray(card?.abilities) ? card.abilities[abilityIndex] : null;
@@ -314,6 +326,13 @@ const DISCOUNT_CONDITIONS = [
     const own = rootsIn(ctx.ownSideCards).map((p) => lower(p.name));
     return names.every((n) => own.some((o) => o.includes(n)));
   },
+  // customhb Corvisquire Squire's Resolve: "If your opponent's Active Pokémon has an Ability".
+  // Callers without `opponentActive` fail closed.
+  (c, ctx) => {
+    if (!/^your opponent's active pok[eé]mon has an ability$/.test(c)) return undefined;
+    if (!Array.isArray(ctx.opponentActive)) return false;
+    return viewsIn(ctx.opponentActive).some((p) => Array.isArray(p.abilities) && p.abilities.length > 0);
+  },
   // The Tool naming itself ("As long as <Tool> is attached to a Pokémon") always holds here.
   (c) => (/is attached to a pok[eé]mon$/.test(c) ? true : undefined),
   // A host filter, checked by discountCoversAttacker.
@@ -338,6 +357,10 @@ function discountUnits(sentence, ctx) {
   }
   if (/your opponent's benched pok[eé]mon/.test(each)) {
     return opp.filter((p) => !(ctx.opponentActive || []).includes(p)).length;
+  }
+  // customhb Deino Irate: "for each damage counter on it" — the attacker's own damage.
+  if (/^damage counters? on (?:it|this pok[eé]mon)$/.test(each)) {
+    return ctx.attacker ? Math.floor((ctx.attacker.damage || 0) / 10) : null;
   }
   if (/prize card your opponent has taken/.test(each)) {
     return ctx.opponentPrizesLeft == null ? null : prizesTakenFor(ctx.opponentPrizesLeft, ctx.opponentDeckFormat);
@@ -898,6 +921,12 @@ function retreatPerEachCount(unit, card, board) {
     if (!bench) return null;
     const name = lower(card?.name);
     return viewsIn(bench).filter((b) => lower(b.name) === name).length;
+  }
+  // customhb Metang Dual Joining: "for each Beldum on your Bench" — a named Pokémon.
+  const namedBench = u.match(/^([^.,]+?) on your bench$/);
+  if (namedBench) {
+    if (!bench) return null;
+    return viewsIn(bench).filter((b) => lower(b.name) === namedBench[1].trim()).length;
   }
   return null;
 }
