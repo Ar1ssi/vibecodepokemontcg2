@@ -13402,7 +13402,7 @@
    "name": "Muk & Alolan Muk-GX",
    "attack": "Poison Absorption",
    "family": "status-poisoned",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "poison breath#7h0cib": {
    "name": "Dragalge",
