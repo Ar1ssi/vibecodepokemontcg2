@@ -24,7 +24,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import {
   abilityEnergyAttachCounters, healBlockedByAbility, abilityAttachMakesSelfAsleep, abilityDoubleHandAttach,
-  abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide,
+  abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
@@ -304,7 +304,7 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
     endsTurn = requiresTurnEndOnEvolve(
       picked,
       { attachedCards: [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => c.attachedTo === host.instanceId) },
-      draft.stadium
+      stadiumFor(draft, token.initiatorPlayerId)
     );
     attachToRoot(player, picked, host, events);
     watchStacks(draft);
@@ -603,7 +603,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         (c) => c.attachedTo === hostRef.card.instanceId
       );
       if (
-        requiresTurnEndOnEvolve(cardRef.card, { attachedCards }, evolveStadium)
+        requiresTurnEndOnEvolve(cardRef.card, { attachedCards }, stadiumFor(draft, playerId))
       ) {
         if (forestOffered && draft.pendingChoice?.resumeToken?.effectType === STADIUM_EVOLVE_SEARCH_EFFECT) {
           draft.pendingChoice.resumeToken.endTurnInstanceId = payload.instanceId;

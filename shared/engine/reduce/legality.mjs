@@ -37,7 +37,7 @@ import {
 import {
   parseStadiumOncePerTurn, isStadiumCard, isStadiumRetreatPrevention, isStadiumToolNegation,
   isRepeatableStadiumAction, stadiumCostDiscountFor, getStadiumAttackCostIncreaseFor,
-  stadiumAbilityBlockedFor, stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, stadiumAttackLockReason,
+  stadiumAbilityBlockedFor, stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, evolvedThisTurn, stadiumAttackLockReason,
 } from '../rules/stadium-effects.mjs';
 import {
   isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
@@ -1183,7 +1183,7 @@ export function validateLegality(state, command) {
           }) ||
           stadiumAllowsSameTurnMegaEvolution(stadiumFor(state, playerId), {
             evolution: cardRef.card,
-            evolvedThisTurn: targetRoot.lastEvolvedTurn === state.turn?.number,
+            evolvedThisTurn: evolvedThisTurn(targetZoneCards, targetRoot, state.turn?.number),
           });
         if (
           !evolvePermission &&

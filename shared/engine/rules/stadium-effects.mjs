@@ -1129,7 +1129,7 @@ export function parseStadiumOncePerTurn(card) {
   // Mega Evolution Pokémon ex in play. If they do, they may switch that Pokémon to the Active Spot."
   // Its "Evolution" is not an evolve: it must beat the search-evolve reading below.
   const megaEnergy = t.match(
-    /search (?:their|his or her|your) deck for an? (basic )?energy card and attach it to 1 of (?:their|his or her|your) mega evolution pokémon ex in play/
+    /search (?:their|his or her|your) deck for an? (basic )?energy card and attach it to 1 of (?:their|his or her|your) mega evolution pok[eé]mon ex in play/
   );
   if (megaEnergy) {
     return {
@@ -1137,7 +1137,7 @@ export function parseStadiumOncePerTurn(card) {
       kind: 'energy-to-mega',
       n: 1,
       ...(megaEnergy[1] ? { basicOnly: true } : {}),
-      switchIn: /may switch that pokémon to the active spot/.test(t),
+      switchIn: /may switch that pok[eé]mon to the active spot/.test(t),
     };
   }
   if (/search/.test(t) && /evolv/.test(t)) {
@@ -1890,9 +1890,9 @@ export function stadiumAllowsSameTurnEvolution(stadiumCard, { playerId, pokemon,
 // their Pokémon on the same turn that Pokémon evolved. If a player Mega Evolves their Pokémon
 // while this Stadium is in play, that player's turn does not end."
 const SAME_TURN_MEGA_RE =
-  /can mega evolve (?:their|your|his or her) pokémon (?:on|during) the same turn (?:that|the) pokémon evolved/;
+  /can mega evolve (?:their|your|his or her) pok[eé]mon (?:on|during) the same turn (?:that|the) pok[eé]mon evolved/;
 const MEGA_KEEPS_TURN_RE =
-  /mega evolves? (?:their|your|his or her) pokémon while this stadium is in play, (?:that player|they|you)['’]?s? turn does not end/;
+  /mega evolves? (?:their|your|his or her) pok[eé]mon while this stadium is in play, (?:that player|they|you)['’]?s? turn does not end/;
 
 const isMegaEvolutionCard = (card) => isMegaCard(card) || isHomebrewMegaCard(card);
 
@@ -1908,6 +1908,19 @@ export function stadiumAllowsSameTurnMegaEvolution(stadiumCard, { evolution, evo
   const card = stadiumCard?.card || stadiumCard;
   if (!card || !evolvedThisTurn || !isMegaEvolutionCard(evolution)) return false;
   return SAME_TURN_MEGA_RE.test(textOf(card));
+}
+
+/**
+ * Whether the Pokémon evolved this turn and is still evolved: a root that evolved, left play and was
+ * put back this turn keeps its stale `lastEvolvedTurn` but has no Evolution card on it.
+ * @param {object[]} zoneCards Cards in the zone holding the root
+ * @param {object} root The in-play Pokémon (a card with no attachedTo)
+ * @param {number|undefined} turnNumber
+ * @returns {boolean}
+ */
+export function evolvedThisTurn(zoneCards, root, turnNumber) {
+  if (!root || turnNumber == null || root.lastEvolvedTurn !== turnNumber) return false;
+  return topPokemonCard(zoneCards, root) !== root;
 }
 
 /** Whether the Stadium waives the Mega Evolution turn end (Ange Floette). */

@@ -11,6 +11,8 @@ import { createGameState } from '../state.mjs';
 import { createCard } from '../cards.mjs';
 import { applyCommand } from '../reduce.mjs';
 import { createRng } from '../rng.mjs';
+import { rulesState, startGame, beginTurn } from '../rules/rules-state.mjs';
+import { canEvolve } from '../rules/evolution.mjs';
 import {
   parseStadiumOncePerTurn,
   stadiumAllowsSameTurnMegaEvolution,
@@ -166,4 +168,77 @@ test('the switch is optional: picking nothing keeps the Active', () => {
   const p1 = kept.state.players.p1;
   assert.equal(p1.zones.active.find((c) => c.attachedTo == null)?.instanceId, active.instanceId);
   assert.ok(p1.zones.bench.some((c) => c.instanceId === benchRoot.instanceId));
+});
+
+test('a Pokémon put back into play this turn keeps no stale evolved mark: its Mega Evolution is refused', () => {
+  // Evolved, scooped up and replayed this turn: the root still carries lastEvolvedTurn, nothing on it.
+  const { state, mega, rng } = setup();
+  const p1 = state.players.p1;
+  p1.zones.hand = p1.zones.hand.filter((c) => c !== mega);
+  const replayed = mon('Dragalge', { stage: 'Stage1', evolvesFrom: 'Skrelp', enteredPlayTurn: 3, lastEvolvedTurn: 3 });
+  p1.zones.bench.push(replayed);
+  p1.zones.hand.push(mega);
+  const res = evolve(state, mega.instanceId, replayed.instanceId, rng);
+  assert.match(res.error, /just played this turn/);
+});
+
+// Salvatore (pkmn corpus, Temporal Forces 160): lifts only the just-played gate by its own print.
+const SALVATORE =
+  'Search your deck for a card that has no Abilities and evolves from 1 of your Pokémon, and put it onto that Pokémon to evolve it. Then, shuffle your deck. You can use this card on a Pokémon you put down when you were setting up to play or on a Pokémon that was put into play this turn.';
+
+test('a Trainer that puts the Mega in from the deck may Mega Evolve a Pokémon that evolved this turn', () => {
+  for (const withStadium of [true, false]) {
+    const { state, skrelp, stage1, mega, rng } = setup(withStadium ? {} : { stadium: null });
+    const p1 = state.players.p1;
+    p1.zones.hand = p1.zones.hand.filter((c) => c !== mega);
+    p1.zones.deck.push(mega);
+    const salvatore = card({ name: 'Salvatore', type: 'Trainer', trainerType: 'Supporter', subtypes: ['Supporter'], text: SALVATORE });
+    p1.zones.hand.push(salvatore);
+    const evolved = evolve(state, stage1.instanceId, skrelp.instanceId, rng);
+    const played = play(evolved.state, 'p1', 'moveCard', { instanceId: salvatore.instanceId, from: 'hand', to: 'board' }, rng);
+    assert.equal(played.error, null);
+    const offered = (played.state.pendingChoice?.options || []).some((o) => o.instanceId === mega.instanceId);
+    assert.equal(offered, withStadium, withStadium ? 'Ange Floette offers the Mega' : 'no Stadium, no same-turn Mega');
+  }
+});
+
+test('the client mirror lets a Pokémon that evolved this turn Mega Evolve only with the Stadium', async () => {
+  startGame();
+  for (let i = 0; i < 4; i++) beginTurn(i % 2 ? 'opp' : 'self');
+  rulesState.enabled = true;
+  const evolvedNow = { name: 'Dragalge', stage: 'Stage 1', evolvesFrom: 'Skrelp', category: 'Pokemon' };
+  const mega = { name: 'Mega Dragalge ex', stage: 'MEGAHB', evolvesFrom: 'Dragalge', category: 'Pokemon' };
+  try {
+    rulesState.stadium = null;
+    assert.equal((await canEvolve('self', evolvedNow, mega, true)).allowed, false);
+    rulesState.stadium = { user: 'self', card: angeFloette() };
+    assert.equal((await canEvolve('self', evolvedNow, mega, true)).allowed, true);
+    // A Basic played this turn has not evolved.
+    const skrelp = { name: 'Dragalge', stage: 'Basic', category: 'Pokemon' };
+    assert.equal((await canEvolve('self', skrelp, mega, true)).allowed, false);
+  } finally {
+    rulesState.stadium = null;
+    rulesState.enabled = false;
+  }
+});
+
+test('the switch is skipped when the Mega Evolution Pokémon ex is already Active', () => {
+  const { state, rng } = setup();
+  const p1 = state.players.p1;
+  p1.zones.hand = [];
+  const root = p1.zones.active[0];
+  const stage1 = dragalge();
+  const mega = megaDragalge();
+  Object.assign(stage1, { attachedTo: root.instanceId, enteredPlayTurn: 2 });
+  Object.assign(mega, { attachedTo: root.instanceId, enteredPlayTurn: 2 });
+  p1.zones.active.push(stage1, mega);
+  p1.zones.bench.push(mon('Pikachu', { enteredPlayTurn: 1 }));
+  const dark = energy();
+  p1.zones.deck.push(dark);
+  const opened = play(state, 'p1', 'stadium-effect', {}, rng);
+  const done = choose(opened, [dark.instanceId], rng);
+  assert.equal(done.error, null);
+  assert.equal(done.state.pendingChoice, null);
+  assert.equal(done.state.players.p1.zones.active.find((c) => c.instanceId === dark.instanceId)?.attachedTo, root.instanceId);
+  assert.equal(done.state.players.p1.zones.active.find((c) => c.attachedTo == null)?.instanceId, root.instanceId);
 });

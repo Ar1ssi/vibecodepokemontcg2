@@ -34,7 +34,13 @@ import {
   markerFromTurn,
   markerUntilTurn,
 } from '../rules/attack-markers.mjs';
-import { classifyStadiumEffect, stadiumAllowsSameTurnEvolution, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
+import {
+  classifyStadiumEffect,
+  evolvedThisTurn,
+  stadiumAllowsSameTurnEvolution,
+  stadiumAllowsSameTurnMegaEvolution,
+  stadiumBlocksHealing,
+} from '../rules/stadium-effects.mjs';
 import { rareCandyOptions, evolvableBasics, stage2EvolvesFromBasic, ownedCards } from '../rules/evolved-pokemon.mjs';
 import {
   activeOf,
@@ -67,6 +73,7 @@ import {
   pokemonBarredFromPlay,
   sideContextFor,
   stadiumEffectsPrevented,
+  stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { TYPE_LETTER, holderSwitchOutLocked } from '../rules/tool-combat.mjs';
 import { attachedTools, isPokemonToolCard, toolCapacity } from '../rules/ability-executors.mjs';
@@ -1132,7 +1139,7 @@ function evolveInPlay(ctx, evolution, base) {
   const endsTurn = requiresTurnEndOnEvolve(
     evolution,
     { attachedCards: attachedCards(player, base.instanceId) },
-    ctx.draft?.stadium
+    stadiumFor(ctx.draft, player.playerId)
   );
   attachTo(player, evolution, base, ctx.events);
   watchStacks(ctx.draft);
@@ -2364,7 +2371,12 @@ function searchEvolve(ctx) {
       (root) =>
         (!step.ontoSource || root.instanceId === sourceRoot(ctx)?.instanceId) &&
         (!evolvedOrPlayedThisTurn(root) ||
-          stadiumAllowsSameTurnEvolution(ctx.draft?.stadium, { playerId: player.playerId, pokemon: root, evolution: card }))
+          stadiumAllowsSameTurnEvolution(ctx.draft?.stadium, { playerId: player.playerId, pokemon: root, evolution: card }) ||
+          // Ange Floette: a Pokémon that evolved this turn may Mega Evolve, whatever puts the Mega in.
+          stadiumAllowsSameTurnMegaEvolution(stadiumFor(ctx.draft, player.playerId), {
+            evolution: card,
+            evolvedThisTurn: evolvedThisTurn(zoneOfRoot(player, root) || [], root, gameTurn),
+          }))
     );
   };
 
