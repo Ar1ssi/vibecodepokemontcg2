@@ -594,7 +594,8 @@ export function preventsToolEffects(pokemon, zoneCards = []) {
   const stack = (zoneCards || []).filter(
     (c) => pokemon.instanceId != null && c.attachedTo === pokemon.instanceId && isPokemon(c)
   );
-  return [pokemon, ...stack].some((card) => TOOL_EFFECT_PREVENTION.test(textOf(card)));
+  // Each card of the stack is read as itself: the Basic under an Evolution prints Crafty too.
+  return [pokemon, ...stack].some((card) => TOOL_EFFECT_PREVENTION.test(textOf(cardItself(card))));
 }
 
 /** Tools attached to a Pokémon whose effects apply to it (a Crafty holder has none). */

@@ -98,9 +98,6 @@ function pokemonMatcher(phrase) {
     .replace(/\bpokémon-ex\b/, 'pokémon-ex')
     .trim();
   if (text === 'pokémon') return () => true;
-  // Rockruff Stampede (customhb-831): "for each {F} Pokémon you have on your Bench".
-  const typed = /^\{([a-z])\} pokémon$/.exec(text);
-  if (typed) return (entry) => list(entry.types).some((t) => sameType(t, LETTER_TYPES[typed[1]]));
   // Relicanth Fossil Beatdown (customhb-890): 'Pokémon that has "Antique" in its name'.
   const inName = /^pokémon (?:that (?:has|have)|with) ["“”]([^"“”]+)["“”] in (?:its|their) name$/.exec(text);
   if (inName) return (entry) => lower(entry.name).includes(inName[1]);
