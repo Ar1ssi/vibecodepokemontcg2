@@ -63,6 +63,7 @@ import {
   abilityPoisonHeal,
   benchLimitOfSide,
   abilityKoDeniesPrizes,
+  abilityAttackStatuses,
 } from '../../shared/engine/rules/ability-combat.mjs';
 import {
   inPlayEntries,
@@ -86,6 +87,7 @@ import {
 } from '../../shared/engine/rules/ability-triggers.mjs';
 import {
   parseToolCap,
+  preventsToolEffects,
   parseUnlimitedHandEnergyAcceleration,
   costDiscountRead,
   teamNoRetreatCostForActive,
@@ -310,6 +312,10 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       );
       // Scizor GX Danger Perception: "If this Pokémon's remaining HP is 70 or less, …" needs a nearly KO'd holder.
       ask(`damageBonusLowHp:${card.name}`, () => abilityDamageBonus({ ...card, damage: Math.max(0, (card.hp || 0) - 10) }, p2Active, ctx));
+      // Hisuian Zorua Crafty: Tools on the holder's stack have no effect on it.
+      ask(`toolEffectsPrevented:${card.name}`, () => preventsToolEffects(card, ctx.sideCards));
+      // Hisuian Sneasel Tipped Claws / Fezandipiti Toxic Chain: the holder's attacks add a status.
+      ask(`attackStatuses:${card.name}`, () => abilityAttackStatuses(card, ctx));
       // Tyranitar GX Lost Out: the holder's Knock Outs go to the Lost Zone.
       ask(`lostZoneKnockouts:${card.name}`, () => abilityLostZoneKnockouts(card, ctx));
       // Hydreigon ex Greedy Eater: the holder's own Knock Outs pay more Prize cards (knockout.mjs).

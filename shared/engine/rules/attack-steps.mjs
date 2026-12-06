@@ -206,6 +206,16 @@ const TEMPLATES = [
     /^move the pokémon tool attached to this pokémon to your opponent's active pokémon(?:\. if that pokémon already has a pokémon tool attached to it, discard that pokémon tool and attach the moved pokémon tool to it instead)?$/,
     () => ({ type: 'atkMoveToolToOpponent' }),
   ],
+  // Kleavor V Stone Axe (customhb-1214).
+  [
+    /^if your opponent's active pokémon is knocked out, their new active pokémon takes (\d+) damage when moving to the active spot$/,
+    (m) => ({ type: 'atkPromotionDamage', amount: Number(m[1]) }),
+  ],
+  // Hisuian Zorua Trick (customhb-749).
+  [
+    /^switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card$/,
+    () => ({ type: 'atkSwapTools' }),
+  ],
   // Cofagrigus Slap of Misfortune, Unown E Hidden Power.
   [
     /^(?:whenever your opponent flips a coin during their next turn|during your opponent's next turn, whenever your opponent flips a coin), treat it as tails$/,
@@ -843,7 +853,7 @@ const TEMPLATES = [
 
   // Attach from the discard pile / hand
   [
-    new RegExp(String.raw`^attach (an?|up to \d+|\d+|any number of) ${ENERGY_TYPE}energy cards? from your (discard pile|hand) to (this pokémon|1 of your (?:benched )?pokémon|your (?:benched )?pokémon(-ex)? in any way you like)$`),
+    new RegExp(String.raw`^attach (an?|up to \d+|\d+|any number of) ${ENERGY_TYPE}energy(?: cards?)? from your (discard pile|hand) to (this pokémon|1 of your (?:benched )?pokémon|your (?:benched )?pokémon(-ex)? in any way you like)$`),
     (m, s) => {
       if (attachDiscardToBenchSpread(s)) return null;
       const target = m[4];
@@ -1678,6 +1688,11 @@ const BLOCKS = [
           ]
         : []),
     ],
+  ],
+  // Sprigatito Cat's Eye (customhb-702): both sentences are one reveal-and-take step.
+  [
+    /your opponent reveals an item card from their hand\. you may put that card into your hand\./g,
+    () => ({ type: 'atkRevealItemTake' }),
   ],
   // Brock's Mankey [Gym Heroes 68] Fidget: "Shuffle your deck." as the whole effect. Anchored on
   // the whole text: the same sentence after a deck search is that search's own shuffle.
@@ -2542,6 +2557,9 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     // Keeps the Weakness order of timed damage changes as a token each sentence lifts off.
     // customhb Yveltal Coccoon / Arcanine Growl print "(before applying Weakness or Resistance.)".
     .replace(/\s*\((before|after) applying weakness (?:and|or) resistance\.?\)/g, ' <wr:$1>')
+    // Printed after the sentence's full stop ("… from attacks. (Before applying Weakness and Resistance.)"):
+    // the order belongs to the sentence before it.
+    .replace(/\.\s*<wr:(before|after)>/g, ' <wr:$1>.')
     // Devoluter's "(excluding Pokémon LV.X)" limits the target, so it survives the strip below.
     .replace(/evolved pokémon \(excluding pokémon lv\.x\)/g, 'evolved pokémon but not pokémon lv.x')
     // Lt. Surge's Raticate Focus Energy: the "(base damage and damage to itself)" note widens the

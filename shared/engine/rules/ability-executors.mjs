@@ -595,8 +595,8 @@ export function isPokemonToolCard(card) {
   return false;
 }
 
-/** Tools attached to a Pokémon in a zone array. */
-export function attachedTools(pokemon, zoneCards = []) {
+/** Tool cards sitting on a Pokémon in a zone array, whether or not their effects apply to it. */
+export function attachedToolCards(pokemon, zoneCards = []) {
   if (!pokemon) return [];
   return (zoneCards || []).filter((c) => {
     if (!isPokemonToolCard(c)) return false;
@@ -605,6 +605,25 @@ export function attachedTools(pokemon, zoneCards = []) {
     if (pokemon.image && c.image?.relative === pokemon.image) return true;
     return false;
   });
+}
+
+// Hisuian Zorua Crafty (customhb-749): "Prevent all effects of Pokémon Tool cards done to this
+// Pokémon and to any Pokémon that evolve from this Pokémon." The Pokémon, or a card of its stack.
+const TOOL_EFFECT_PREVENTION = /prevent all effects of pok[eé]mon tool cards done to this pok[eé]mon/;
+
+/** Whether a Pokémon (or any Pokémon card under it) prints that Tool shield. */
+export function preventsToolEffects(pokemon, zoneCards = []) {
+  if (!pokemon) return false;
+  const stack = (zoneCards || []).filter(
+    (c) => pokemon.instanceId != null && c.attachedTo === pokemon.instanceId && isPokemon(c)
+  );
+  // Each card of the stack is read as itself: the Basic under an Evolution prints Crafty too.
+  return [pokemon, ...stack].some((card) => TOOL_EFFECT_PREVENTION.test(textOf(cardItself(card))));
+}
+
+/** Tools attached to a Pokémon whose effects apply to it (a Crafty holder has none). */
+export function attachedTools(pokemon, zoneCards = []) {
+  return preventsToolEffects(pokemon, zoneCards) ? [] : attachedToolCards(pokemon, zoneCards);
 }
 
 /** Damage prevention from Pokémon + attached Tools (optional tool block). */
@@ -1279,7 +1298,7 @@ const TOOL_GRANTED_SLOT = /can have (\d+|an|1) (?:more|extra) pok[eé]mon tools?
 
 /** How many Pokémon Tools a host may hold: 1, plus its own Ability and its attached Tools' extra slots. */
 export function toolCapacity(host, zoneCards = []) {
-  const granted = attachedTools(host, zoneCards).reduce((sum, tool) => {
+  const granted = attachedToolCards(host, zoneCards).reduce((sum, tool) => {
     const m = textOf(tool).replace(/[‘’]/g, "'").match(TOOL_GRANTED_SLOT);
     return sum + (m ? Number(m[1]) || 1 : 0);
   }, 0);

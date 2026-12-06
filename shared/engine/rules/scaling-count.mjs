@@ -213,6 +213,10 @@ function inPlayCount(unit, ctx) {
       label: 'your Pokémon in the Lost Zone',
     };
   }
+  // Hisuian Samurott V Slice and Dice (customhb-1198): "for each Pokémon on your opponent's Bench".
+  if ((m = /^(.+?) on your opponent's bench$/.exec(unit))) {
+    return count(opp.filter((e) => e.bench), m[1], `${m[1]} on the opponent's Bench`);
+  }
   if ((m = /^your opponent's benched (.+)$/.exec(unit))) return count(opp.filter((e) => e.bench), m[1], `opponent's Benched ${m[1]}`);
   if ((m = /^your opponent's (.+?)(?: in play)?$/.exec(unit))) return count(opp, m[1], `opponent's ${m[1]}`);
   if ((m = /^your benched (.+)$/.exec(unit))) return count(own.filter((e) => e.bench), m[1], `benched ${m[1]}`);
@@ -221,7 +225,7 @@ function inPlayCount(unit, ctx) {
     return { count: own.filter((e) => e.delta).length, label: 'δ Pokémon in play' };
   }
   if ((m = /^(.+?) you have in play$/.exec(unit))) return count(own, m[1], `${m[1]} in play`);
-  if ((m = /^(.+?) on your bench$/.exec(unit))) return count(own.filter((e) => e.bench), m[1], `${m[1]} on your Bench`);
+  if ((m = /^(.+?)(?: you have)? on your bench$/.exec(unit))) return count(own.filter((e) => e.bench), m[1], `${m[1]} on your Bench`);
   if (/^trainer cards? your opponent has in play$/.test(unit) && typeof ctx.opponentTrainersInPlay === 'number') {
     return { count: ctx.opponentTrainersInPlay, label: "opponent's Trainer cards in play" };
   }

@@ -13,8 +13,9 @@ import {
   drawCount, parseAttackDamage, allBenchDamage, eachPokemonDamage, ownBenchDamage,
   computedCounterClause, targetClauseGate, parseAttackSearchClause, parsePrizeOnKo,
   prizeFilterMatches, discardEnergyScaling, deckMillScaling, deckRevealScaling,
-  attachDiscardToBenchSpread, returnEnergyBonusClause,
+  attachDiscardToBenchSpread, returnEnergyBonusClause, eachDamageReduction,
 } from '../rules/damage-parser.mjs';
+import { countUnit, normalizeUnit } from '../rules/scaling-count.mjs';
 import { optionalCostBonusClause } from '../rules/optional-cost-bonus.mjs';
 import {
   attachedTrainerDamageReduction, hasAttachedTrainerEffect,
@@ -31,6 +32,7 @@ import {
   abilityDamagedOwnBenchCounters,
   abilityDamagedReturnsAttackerEnergy,
   abilityLostZoneKnockouts,
+  abilityAttackStatuses,
 } from '../rules/ability-combat.mjs';
 import { isExCard, isGxCard } from '../rules/card-classify.mjs';
 import { parseOnDamageAbilities, parseOnDamageStatus, parseOnAttackedSwitch } from '../rules/ability-triggers.mjs';
@@ -1354,6 +1356,13 @@ export function resolveAttackEffectPhase(draft, ctx) {
                 : statusConditionsMet[statusBranches.findIndex((branch) => branch.when?.condition === condition)] === true,
           });
 
+      // Hisuian Sneasel Tipped Claws / Fezandipiti Toxic Chain: the attacker's Ability adds a status.
+      if (defender && attackerView) {
+        for (const cond of abilityAttackStatuses(attackerView, abilitySideContext(draft, playerId))) {
+          if (!defenderConditions.includes(cond)) defenderConditions.push(cond);
+        }
+      }
+
       if (defenderConditions.length > 0 && defender) {
         // Only apply condition if defender survived the attack (not KO'd)
         const defRef = findCard(draft, defender.instanceId);
@@ -1573,6 +1582,15 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // Chingling Uproar: "If heads, this attack does 10 damage to each of your opponent's Pokémon."
       // Garchomp ex Surf: "For each Energy you discard, this attack does 30 damage to each …".
       if (eachDamage?.perDiscard) eachDamage.amount *= energyDiscarded || 0;
+      // Slice and Dice: "This attack does 10 less damage for each Pokémon on your opponent's Bench."
+      const eachReduction = eachDamage ? eachDamageReduction(attack.text) : null;
+      if (eachReduction) {
+        const counted = countUnit(
+          normalizeUnit(eachReduction.unit, attackerView?.name),
+          statusConditionCtx(draft, { attacker, defender, attackerView, playerId, defenderPlayerId, coin, headsCount, attack })
+        );
+        eachDamage.amount = Math.max(0, eachDamage.amount - eachReduction.per * (counted?.count ?? 0));
+      }
       if (eachDamage && eachDamage.amount > 0 && (!eachDamage.gate || coin === eachDamage.gate)) {
         const victimPlayer = draft.players[defenderPlayerId];
         const zones = victimPlayer?.zones || {};
@@ -1899,7 +1917,7 @@ export function grantPrizeOnKoBonus(draft, { playerId, attack, events, paid }) {
 
 /**
  * "During your opponent's turn, if this Pokémon is attacked, switch this Pokémon with 1 of your
- * Benched Pokémon" (Golisopod ex Emergency Exit). Applies at once with one Benched Pokémon;
+ * Benched Pokémon" (Golisopod ex Emergency Exit; Dwebble Retreat's marker). Applies at once with one Benched Pokémon;
  * with several, asks the defender and returns true (the attack's end waits for the answer).
  * A Knocked Out holder is no longer in the Active Spot, so nothing happens.
  */
@@ -1908,7 +1926,11 @@ function raiseAttackedSwitch(draft, { defenderId, defenderPlayerId, playerId, op
   if (!ref || ref.playerId !== defenderPlayerId || ref.zoneId !== 'active') return false;
   const side = draft.players[defenderPlayerId];
   const holderView = inPlayView(draft, ref.card);
-  if (!parseOnAttackedSwitch(holderView, { ...abilitySideContext(draft, defenderPlayerId), isActive: true })) return false;
+  // Dwebble Retreat (customhb-826): the attack's own "If your opponent attacks this Pokémon, switch …" marker.
+  const markedSwitch = activeAttackMarkers(draft, defenderPlayerId, ref.card).some((m) => m.kind === 'switchWhenAttacked');
+  if (!markedSwitch && !parseOnAttackedSwitch(holderView, { ...abilitySideContext(draft, defenderPlayerId), isActive: true })) {
+    return false;
+  }
   const bench = benchTargets(side);
   if (bench.length === 0) return false;
   if (bench.length === 1) {
@@ -1918,7 +1940,7 @@ function raiseAttackedSwitch(draft, { defenderId, defenderPlayerId, playerId, op
   draft.pendingChoice = createPendingChoice({
     player: defenderPlayerId,
     source: 'ability',
-    prompt: `${holderView?.name || 'Your Pokémon'}: Emergency Exit — switch it with 1 of your Benched Pokémon.`,
+    prompt: `${holderView?.name || 'Your Pokémon'}: ${markedSwitch ? 'attacked' : 'Emergency Exit'} — switch it with 1 of your Benched Pokémon.`,
     options: bench,
     min: 1,
     max: 1,

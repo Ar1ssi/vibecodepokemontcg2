@@ -388,11 +388,11 @@ function cardKindWhat(phrase) {
 }
 
 // "Item cards that have the word “Ball” in their name", "a Pokémon with the word "Rotom" in the name",
-// "a Pokémon with Team Aqua in its name",
+// "a Pokémon with Team Aqua in its name", "a Pokémon that has "Hisuian" in its name" (Hisuian Heavy Ball, customhb-1209),
 // "cards named Looker": the kind before the clause plus the name needle. The text arrives
 // lowercased, so the needle is title-cased back; the executor compares case-insensitively.
 const NAME_CLAUSE_RE =
-  /^((?:different )?(?:cards?|pokémon|trainer cards?|item cards?|evolution cards?|pokémon tool cards?)) (?:that have|with) (?:the word )?["“]?([^"”]+?)["”]? in (?:its|their|the) names?/;
+  /^((?:different )?(?:cards?|pokémon|trainer cards?|item cards?|evolution cards?|pokémon tool cards?)) (?:that (?:have|has)|with) (?:the word )?["“]?([^"”]+?)["”]? in (?:its|their|the) names?/;
 const NAMED_CARDS_RE = /^cards? named ([a-z0-9' .-]+?)(?=,|\.| and| that)/;
 
 function nameClause(phrase) {

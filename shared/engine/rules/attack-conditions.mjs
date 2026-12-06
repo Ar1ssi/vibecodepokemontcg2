@@ -251,6 +251,11 @@ const CLAUSES = [
     /^you don't have (\d+) or more cards? in the lost zone$/,
     (m) => ({ desc: { kind: 'lostZoneCount', op: 'gte', n: Number(m[1]) }, printedNegated: true }),
   ],
+  // Hisuian Overqwil Dirty Press (customhb-1208): "If you have at least 5 cards in the Lost Zone".
+  [
+    /^you have (?:at least )?(\d+)(?: or more)? cards? in the lost zone$/,
+    (m) => ({ desc: { kind: 'lostZoneCount', op: 'gte', n: Number(m[1]) }, printedNegated: false }),
+  ],
   [
     /^you don't have (\d+) cards? in the lost zone$/,
     (m) => ({ desc: { kind: 'lostZoneCount', op: 'gte', n: Number(m[1]) }, printedNegated: true }),

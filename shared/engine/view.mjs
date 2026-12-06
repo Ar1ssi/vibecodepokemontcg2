@@ -7,6 +7,7 @@
 
 import { cloneCard, isAttached } from './cards.mjs';
 import { choiceForChooser } from './choice-zone-view.mjs';
+import { parseStadiumPrizeReveal } from './rules/stadium-prizes.mjs';
 
 /**
  * Strips all hidden card information, returning only identity.
@@ -64,6 +65,22 @@ function prizeCards(player) {
   const prizes = player?.zones?.prizes || [];
   const faceUp = Boolean(player?.flags?.prizesFaceUp);
   return prizes.map((c) => (faceUp || c.revealed ? sanitizeCard(c) : redactCard(c)));
+}
+
+/**
+ * While a Prize-revealing Stadium is in play (Mount Coronet) both players' Prize cards are face up:
+ * the state the views read carries that as each player's `prizesFaceUp` flag.
+ *
+ * @param {object} state GameState
+ * @returns {object} `state`, or a shallow copy with the flag set
+ */
+function withStadiumPrizesFaceUp(state) {
+  if (!state?.stadium || !parseStadiumPrizeReveal(state.stadium)) return state;
+  const players = {};
+  for (const [id, player] of Object.entries(state.players || {})) {
+    players[id] = { ...player, flags: { ...(player.flags || {}), prizesFaceUp: true } };
+  }
+  return { ...state, players };
 }
 
 /**
@@ -201,6 +218,7 @@ function ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor) {
  */
 export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor } = {}) {
   if (!state) return null;
+  state = withStadiumPrizesFaceUp(state);
   // How many Pokémon each player may bench (Eternal Zone, Sky Field…): the board lays the Bench out
   // for it (board3d bench grid). Injected like the readers above; absent, the view omits it.
   const benchLimitOf = (id) => (typeof benchLimitFor === 'function' ? { benchLimit: benchLimitFor(state, id) } : {});
@@ -341,6 +359,7 @@ export function deckPeekFor(state, playerId, request = {}) {
  */
 export function viewForSolo(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor } = {}) {
   if (!state || !nearId || !state.players?.[nearId]) return null;
+  state = withStadiumPrizesFaceUp(state);
 
   const view = viewFor(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor });
   const farId = Object.keys(state.players).find((id) => id !== nearId) || null;

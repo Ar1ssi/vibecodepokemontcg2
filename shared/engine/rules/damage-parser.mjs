@@ -1840,6 +1840,18 @@ export function eachPokemonDamage(attackText) {
     : { amount: Number(amount), activeOnly: false, filter, ...(bothSides ? { bothSides } : {}), ...gated };
 }
 
+/**
+ * Hisuian Samurott V Slice and Dice (customhb-1198): "This attack does 70 damage to each of your
+ * opponent's Pokémon. This attack does 10 less damage for each Pokémon on your opponent's Bench."
+ * The reduction is read off the each-damage amount (the printed header has no number to reduce).
+ * @returns {{ per: number, unit: string }|null}
+ */
+export function eachDamageReduction(attackText) {
+  const text = String(attackText || '').replace(/[‘’]/g, "'").toLowerCase();
+  const m = /this attack does (\d+) less damage for each ([^.(]+)/.exec(text);
+  return m ? { per: Number(m[1]), unit: m[2].trim() } : null;
+}
+
 // Damage the attack also does to each of the ATTACKER's own Benched Pokémon (recoil). Pure.
 export function ownBenchDamage(attackText) {
   return benchSpreadClauses(attackText).find((c) => c.own)?.amount || 0;

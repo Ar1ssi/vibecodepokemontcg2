@@ -45,6 +45,7 @@ import {
 } from './reduce/turn.mjs';
 import { retreatCommand } from './reduce/retreat.mjs';
 import { attachCardCommand, settleQueuedStadiumEvolves } from './reduce/attach.mjs';
+import { settlePrizeStadium } from './rules/stadium-prizes.mjs';
 import { promoteTrainerPlay, playTrainerCommand, stadiumEffectCommand } from './reduce/trainer.mjs';
 import { promoteSelfAttachDrop, useAbilityCommand, useVStarGXCommand } from './reduce/ability.mjs';
 import {
@@ -509,6 +510,9 @@ function applyCommandToState(state, command, rng) {
   settleToolEnergyBenchMoves(draft);
   settleAttackerEnergyToHand(draft, { events });
   settlePromotionChoices(draft, { events });
+  // Damage a promoted Pokémon took on arrival (Stone Axe) can Knock it Out in turn.
+  resolveDamageCounterKnockouts(draft, { events });
+  settlePromotionChoices(draft, { events });
   settleKoHandDiscards(draft, { events });
   settleKoToolCounters(draft);
   settlePrizeEntitlements(draft, { events });
@@ -521,6 +525,7 @@ function applyCommandToState(state, command, rng) {
   clearFaceDownOffBoard(draft);
   clearDetachedCardMarkers(draft);
   syncStadiumNegation(draft);
+  settlePrizeStadium(draft, { rng: activeRng, events });
   returnOffBoardCardsToOwners(draft);
   settleFossilCards(draft);
   settleOpeningDraw(draft, { events });
