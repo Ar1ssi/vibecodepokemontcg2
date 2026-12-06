@@ -34,6 +34,7 @@ import {
   markerFromTurn,
   markerUntilTurn,
 } from '../rules/attack-markers.mjs';
+import { queueStadiumEvolve } from './stadium-evolve-queue.mjs';
 import {
   classifyStadiumEffect,
   evolvedThisTurn,
@@ -1136,6 +1137,7 @@ function evolveInPlay(ctx, evolution, base) {
   const { player } = ctx;
   // Gen 6 Mega Evolution / Primal Reversion ends the turn however the evolution arrives; the
   // matching Spirit Link, read before the evolution joins the stack, exempts it.
+  const fromHand = (player.zones.hand || []).includes(evolution);
   const endsTurn = requiresTurnEndOnEvolve(
     evolution,
     { attachedCards: attachedCards(player, base.instanceId) },
@@ -1153,6 +1155,8 @@ function evolveInPlay(ctx, evolution, base) {
   if (!player.flags.evolved) player.flags.evolved = {};
   player.flags.evolved[base.instanceId] = true;
   ctx.events.push({ type: 'pokemonEvolved', playerId: player.playerId, instanceId: evolution.instanceId, targetInstanceId: base.instanceId });
+  // Forest of Vitality, Po Town and other Stadium evolve hooks run once the effect has resolved.
+  queueStadiumEvolve(ctx.draft, { hostInstanceId: base.instanceId, playerId: player.playerId, evolvingInstanceId: evolution.instanceId, fromHand });
   if (endsTurn) ctx.requestTurnEnd?.();
 }
 
