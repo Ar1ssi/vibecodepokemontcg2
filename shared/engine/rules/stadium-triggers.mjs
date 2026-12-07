@@ -96,22 +96,22 @@ const SEARCH_ENERGY_TYPES = {
 
 /**
  * "If a player evolves a {G} Pokémon, that player may search their deck for a Basic {G} Energy
- * card and attach it to that Pokémon" (Forest of Vitality, customhb-117). Returns the lowercase
+ * card and attach it to that Pokémon" (Forest of Vitality, customhb-030). Returns the lowercase
  * Energy type the evolving player may fetch, or null when the Stadium has no such text or the
- * evolved Pokémon is not of the named type.
+ * Pokémon that evolved was not of the named type before it evolved.
  *
  * @param {object} stadiumCard
- * @param {{ hostTop?: object }} ctx
+ * @param {{ evolvedFrom?: object }} ctx `evolvedFrom`: the card that was on top before the evolve
  * @returns {string|null}
  */
-export function stadiumEvolveSearchEnergy(stadiumCard, { hostTop } = {}) {
+export function stadiumEvolveSearchEnergy(stadiumCard, { evolvedFrom } = {}) {
   const m = /evolves an? \{(\w)\} pok[ée]mon[^.]*?search their deck for a basic \{(\w)\} energy card and attach it/.exec(
     textOf(stadiumCard)
   );
-  if (!m || !hostTop) return null;
+  if (!m || !evolvedFrom) return null;
   const pokemonType = SEARCH_ENERGY_TYPES[m[1]];
   const energyType = SEARCH_ENERGY_TYPES[m[2]];
-  return pokemonType && energyType && hasType(hostTop, pokemonType) ? energyType : null;
+  return pokemonType && energyType && hasType(evolvedFrom, pokemonType) ? energyType : null;
 }
 
 /**

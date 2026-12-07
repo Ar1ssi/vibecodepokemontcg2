@@ -355,7 +355,11 @@ function endTurnAfterMegaEvolve(draft, { playerId, instanceId, activeRng, events
  * turn end waits for the answer (`endTurnInstanceId` in the token).
  */
 function offerStadiumEvolveSearch(draft, { stadium, hostRef, playerId, evolvingInstanceId, endTurnInstanceId, events }) {
-  const energyType = stadiumEvolveSearchEnergy(stadium, { hostTop: inPlayView(draft, hostRef.card) });
+  // "If a player evolves a {G} Pokémon": the type is the Pokémon's before it evolved, so a {G}
+  // Basic evolving into a non-{G} Evolution still gets the offer.
+  const zone = draft.players[hostRef.playerId]?.zones?.[hostRef.zoneId] || [];
+  const evolvedFrom = cardItself(topPokemonCard(zone.filter((c) => c.instanceId !== evolvingInstanceId), hostRef.card));
+  const energyType = stadiumEvolveSearchEnergy(stadium, { evolvedFrom });
   if (!energyType) return false;
   const options = (draft.players[hostRef.playerId]?.zones?.deck || []).filter(
     (c) => isBasicEnergy(c) && energyOfType(c, energyType)

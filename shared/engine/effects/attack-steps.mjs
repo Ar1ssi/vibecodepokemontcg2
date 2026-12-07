@@ -160,11 +160,14 @@ function energyTypeMatches(card, letter) {
   const wanted = ENERGY_LETTER_WORDS[String(letter || '').toUpperCase()];
   if (!wanted) return false;
   // TCGdex stores `energyType` as 'Normal'/'Special' and the element in `types`; the engine's
-  // own fixtures use the element directly. Check the element sources, then the printed name.
+  // own fixtures use the element directly. Check the element sources, then the printed name
+  // (custom-set Energy carries only its name, "Basic Water Energy").
   const candidates = [
     card?.energyType,
     ...(Array.isArray(card?.types) ? card.types : []),
-    String(card?.name || '').replace(/\s*Energy.*/i, ''),
+    String(card?.name || '')
+      .replace(/\s*Energy.*/i, '')
+      .replace(/^basic\s+/i, ''),
   ];
   return candidates.some((value) => {
     const raw = String(value || '').toLowerCase();

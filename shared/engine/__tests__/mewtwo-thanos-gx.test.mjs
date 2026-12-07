@@ -137,11 +137,17 @@ test('Soul Gem: the opponent taking their last Prize wins them the game', () => 
   assert.equal(res.state.winner, 'p2');
 });
 
-function decimationBoard({ stones }) {
+// Custom-set Energy (the user's game log, customhb-383 "Basic Water Energy"): a name and `type: 'Energy'`,
+// no energyType, types or supertype.
+const namedEnergy = (type, attachedTo = null) =>
+  createCard({ instanceId: nextId++, name: `Basic ${type} Energy`, type: 'Energy', supertype: '', subtypes: [], attachedTo });
+
+function decimationBoard({ stones, nameOnly = false }) {
+  const stone = nameOnly ? namedEnergy : energy;
   return game((p1, p2) => {
     const attacker = thanos();
-    p1.zones.active.push(attacker, energy('Psychic', attacker.instanceId));
-    if (stones) for (const type of ['Water', 'Fire', 'Fighting', 'Lightning']) p1.zones.active.push(energy(type, attacker.instanceId));
+    p1.zones.active.push(attacker, stone('Psychic', attacker.instanceId));
+    if (stones) for (const type of ['Water', 'Fire', 'Fighting', 'Lightning']) p1.zones.active.push(stone(type, attacker.instanceId));
     const benched = mon('Own Bench');
     p1.zones.bench.push(benched, energy('Psychic', benched.instanceId), energy('Psychic', benched.instanceId));
     const defender = mon('Defender');
@@ -165,6 +171,15 @@ test('Decimation GX with {W}{R}{F}{L} beyond its cost: halves deck, hand, Bench 
   assert.equal(attachedTo(p1, root(p1.zones.bench)).length, 1);
   assert.equal(attachedTo(p2, root(p2.zones.active)).length, 2);
   assert.ok(!res.events.some((e) => e.type === 'pokemonKnockedOut'));
+});
+
+test('Decimation GX reads the four Energy from custom-set cards that carry only their name', () => {
+  const res = runAttack(decimationBoard({ stones: true, nameOnly: true }), 2);
+  const { p1, p2 } = res.state.players;
+  assert.ok(!res.events.some((e) => e.type === 'effectStepSkipped' && e.reason === 'extra_energy_unmet'));
+  assert.equal(p2.zones.deck.length, 7, '15 → 8, then the turn-start draw');
+  assert.equal(p2.zones.bench.filter((c) => !c.attachedTo).length, 3, '5 → 3');
+  assert.equal(p1.zones.prizes.length, 3, '6 → 3');
 });
 
 test('Decimation GX without the four Energy only halves the Energy on each Pokémon', () => {

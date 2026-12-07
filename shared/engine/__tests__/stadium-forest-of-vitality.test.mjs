@@ -1,4 +1,4 @@
-// Forest of Vitality (customhb-117, homebrew text from client/src/assets/custom-sets/customhb/set.json):
+// Forest of Vitality (customhb-030, homebrew text from client/src/assets/custom-sets/customhb/set.json):
 // "During either player's turn, if a player evolves a {G} Pokémon, that player may search their deck
 // for a Basic {G} Energy card and attach it to that Pokémon. Then, that player must shuffle their deck."
 import { test } from 'node:test';
@@ -58,10 +58,10 @@ const choose = (res, selection, rng) =>
   );
 
 test('stadiumEvolveSearchEnergy reads the Pokémon and Energy types from the printed text', () => {
-  assert.equal(stadiumEvolveSearchEnergy(forest(), { hostTop: mon('Ivysaur', { types: ['Grass'] }) }), 'grass');
-  assert.equal(stadiumEvolveSearchEnergy(forest(), { hostTop: mon('Charmeleon', { types: ['Fire'] }) }), null);
+  assert.equal(stadiumEvolveSearchEnergy(forest(), { evolvedFrom: mon('Bulbasaur', { types: ['Grass'] }) }), 'grass');
+  assert.equal(stadiumEvolveSearchEnergy(forest(), { evolvedFrom: mon('Charmander', { types: ['Fire'] }) }), null);
   assert.equal(stadiumEvolveSearchEnergy(forest(), {}), null);
-  assert.equal(stadiumEvolveSearchEnergy(card({ name: 'Other', text: 'Heal 10 damage.' }), { hostTop: mon('X', { types: ['Grass'] }) }), null);
+  assert.equal(stadiumEvolveSearchEnergy(card({ name: 'Other', text: 'Heal 10 damage.' }), { evolvedFrom: mon('X', { types: ['Grass'] }) }), null);
 });
 
 test('the homebrew text no longer relaxes the evolve gate and adds no evolve damage/heal trigger', () => {
@@ -100,6 +100,21 @@ test('declining the search attaches nothing and does not shuffle', () => {
 
 test('a non-{G} evolution gets no offer', () => {
   const b = setup({ types: ['Fire'] });
+  const res = evolve(b);
+  assert.equal(res.error, null);
+  assert.equal(res.state.pendingChoice ?? null, null);
+});
+
+// "if a player evolves a {G} Pokémon": the Pokémon's type before it evolves decides, not the Evolution's.
+test('a {G} Pokémon evolving into a non-{G} Pokémon still gets the offer', () => {
+  const b = setup({ types: ['Grass'], evolveTypes: ['Fire'] });
+  const res = evolve(b);
+  assert.equal(res.error, null);
+  assert.deepEqual(res.state.pendingChoice?.options.map((o) => o.instanceId), [b.grass.instanceId]);
+});
+
+test('a non-{G} Pokémon evolving into a {G} Pokémon gets no offer', () => {
+  const b = setup({ types: ['Fire'], evolveTypes: ['Grass'] });
   const res = evolve(b);
   assert.equal(res.error, null);
   assert.equal(res.state.pendingChoice ?? null, null);
@@ -163,11 +178,11 @@ test('Salvatore putting a {G} Evolution in from the deck gets the Forest offer t
   assert.match(res.state.pendingChoice?.prompt || '', /Forest of Vitality/);
 });
 
-test('Rare Candy onto a non-{G} evolution gets no Forest offer', () => {
-  const { res } = trainerEvolve({ trainer: { name: 'Rare Candy', kind: 'Item', text: RARE_CANDY }, stage2Types: ['Fire'] });
+test('Rare Candy from a {G} Basic onto a non-{G} Stage 2 still gets the Forest offer', () => {
+  const { res, grass } = trainerEvolve({ trainer: { name: 'Rare Candy', kind: 'Item', text: RARE_CANDY }, stage2Types: ['Fire'] });
   assert.equal(res.error, null);
-  assert.equal(res.state.pendingChoice, null);
-  assert.equal(res.state.queuedStadiumEvolves, undefined);
+  assert.match(res.state.pendingChoice?.prompt || '', /Forest of Vitality/);
+  assert.deepEqual(res.state.pendingChoice.options.map((o) => o.instanceId), [grass.instanceId]);
 });
 
 test('Po Town counts Rare Candy (played from the hand) but not Salvatore (from the deck)', () => {
