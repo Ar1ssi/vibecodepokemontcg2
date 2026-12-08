@@ -1829,7 +1829,12 @@ export function eachPokemonDamage(attackText) {
     text
   );
   if (!m) return null;
-  const [, gate, perDiscard, amount, scope, rawTail, both] = m;
+  const [, gate, leadingPerDiscard, amount, scope, fullTail, both] = m;
+  // customhb Tapu Lele GX Expanding Force: "… does 20 damage to each of your opponent's Pokémon for
+  // each Energy you discard in this way." The per-discard phrase after the target, as Surf's before it.
+  const trailing = /\s+for each (?:\{[a-z]\} )?(?:basic )?energy (?:card )?you discard(?:ed)?(?: in this way)?\s*$/.exec(fullTail);
+  const perDiscard = leadingPerDiscard || trailing;
+  const rawTail = trailing ? fullTail.slice(0, trailing.index) : fullTail;
   const gated = { ...(gate ? { gate } : {}), ...(perDiscard ? { perDiscard: true } : {}) };
   const tail = rawTail.trimEnd();
   if (scope === 'defending pokémon') return tail ? null : { amount: Number(amount), activeOnly: true, filter: {}, ...gated };

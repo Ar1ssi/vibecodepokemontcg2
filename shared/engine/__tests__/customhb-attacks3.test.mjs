@@ -325,6 +325,21 @@ test('HB 497 Garchomp ex Surf does 30 to each opposing Pokémon per Energy disca
   assert.deepEqual(zone(none.state, 'p2', 'bench').map((c) => c.damage), [0, 0]);
 });
 
+// customhb-1232 Tapu Lele GX Expanding Force (card text from the user's game log, build 8aed8fe8, sv 77):
+// the per-discard phrase follows the target. That game discarded 8 Energy and did 0.
+test('HB 1232 Tapu Lele GX Expanding Force does 20 to each opposing Pokémon per Energy discarded', () => {
+  const { state } = board(
+    "Discard all Energy attached to this Pokémon. This attack does 20 damage to each of your opponent's Pokémon for each Energy you discard in this way. (Do not apply Weakness or Resistance to Benched Pokémon.)",
+    { damage: 0, setup: (s, { attacker }) => s.players.p1.zones.active.push(...[0, 1, 2].map(() => energy('Psychic', attacker.instanceId))) }
+  );
+  const res = resolveAll(attack(state));
+  assert.equal(res.error, null);
+  assert.equal(root(res.state, 'p2', 'active').damage, 60);
+  assert.deepEqual(zone(res.state, 'p2', 'bench').map((c) => c.damage), [60, 60]);
+  assert.deepEqual(zone(res.state, 'p1', 'bench').map((c) => c.damage), [0, 0], 'only the opponent\'s Pokémon');
+  assert.equal(attachedTo(res.state, 'p1', root(res.state, 'p1', 'active')).length, 0, 'all Energy discarded');
+});
+
 test('HB 644 Genesect ex Rapid Blaster ("Metal Energy") does 20 more per Energy discarded', () => {
   const { state } = board(
     'Discard as many Metal Energy attached to this Pokémon as you like. This attack does 20 more damage for each Energy card discarded in this way.',
