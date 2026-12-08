@@ -39,6 +39,7 @@ import {
   toolRetreatDeltaFor,
 } from './tool-conditions.mjs';
 import { isAttached, isRoot } from '../pokemon-in-play.mjs';
+import { hasCondition } from './special-conditions.mjs';
 
 const lower = (v) =>
   String(v ?? '')
@@ -282,7 +283,8 @@ function bonusForTool(
     isRuleBoxPokemon(attacker)
   )
     return 0;
-  const attackerPoisoned = (attacker?.conditions || []).includes('Poisoned');
+  // Game state stores Poison as `poisoned: true` (special-conditions.mjs), not a `conditions` list.
+  const attackerPoisoned = hasCondition(attacker, 'Poisoned') || (attacker?.conditions || []).includes('Poisoned');
   // Binding Mochi: "Attacks used by the Poisoned Pokémon this card is attached to" — the holder.
   const holderMustBePoisoned =
     /this pokémon is poisoned|pokémon this card is attached to is poisoned|poisoned pok[eé]mon this card is attached to/i.test(t);

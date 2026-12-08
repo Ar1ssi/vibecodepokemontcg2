@@ -33,13 +33,15 @@ function attack({ attackerPoisoned, defenderPoisoned = false, evolved = false })
     );
   }
   p1.zones.active.push(card({ name: 'Binding Mochi', type: 'Trainer', trainerType: 'Tool', subtypes: ['Tool'], text: MOCHI, attachedTo: base.instanceId }));
-  if (attackerPoisoned) base.conditions = ['Poisoned'];
+  // As the engine stores it (special-conditions.mjs; the user's log, sv 156): a flag on the in-play root.
+  if (attackerPoisoned) base.poisoned = true;
   const defender = mon('Defender', { types: ['Colorless'] });
-  if (defenderPoisoned) defender.conditions = ['Poisoned'];
+  if (defenderPoisoned) defender.poisoned = true;
   p2.zones.active.push(defender);
   const res = applyCommand(state, { type: 'attack', playerId: 'p1', payload: { attackIndex: 0 } }, createRng(3));
   assert.equal(res.error, null, res.reason);
-  return res.state.players.p2.zones.active.find((c) => c.instanceId === defender.instanceId).damage;
+  // The attack's own damage: a Poisoned Defending Pokémon also takes Checkup damage afterwards.
+  return res.events.find((e) => e.type === 'attackExecuted').damage;
 }
 
 test('a Poisoned holder does 40 more damage', () => {
