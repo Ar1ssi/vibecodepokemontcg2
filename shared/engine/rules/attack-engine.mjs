@@ -103,6 +103,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     // already read abilities, so the internal ability reads are skipped to
     // avoid double-counting; Tools and Special Energy still apply.
     abilityBonusBeforeWR: readBonusBeforeWR = 0,
+    // Strong Jaw: an Ability bonus printed "after applying Weakness and Resistance".
+    abilityBonusAfterWR: readBonusAfterWR = 0,
     abilityReductionBeforeWR: readReductionBeforeWR,
     abilityReductionAfterWR: readReductionAfterWR,
     abilityPrevention: readPrevention,
@@ -117,6 +119,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     readPrevention !== undefined ||
     ignoreAbilities;
   const abilityBonusBeforeWR = ignoreAbilities ? 0 : readBonusBeforeWR;
+  const abilityBonusAfterWR = ignoreAbilities ? 0 : readBonusAfterWR;
   const abilityReductionBeforeWR = ignoreAbilities ? 0 : readReductionBeforeWR;
   const abilityReductionAfterWR = ignoreAbilities ? 0 : readReductionAfterWR;
   const abilityPrevention = ignoreAbilities ? undefined : readPrevention;
@@ -231,7 +234,9 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
 
   let multiplier = 1;
   let flat = 0;
-  const weaknessType = weaknessOverride?.type || defender?.weakness?.type;
+  // Tapu Fini GX Soak: "is now weak to {W}" gives the Defending Pokémon a x2 Weakness of that type.
+  const weaknessSetType = defenderEffects.findLast((m) => m.kind === 'weaknessSet')?.type;
+  const weaknessType = weaknessSetType || weaknessOverride?.type || defender?.weakness?.type;
   const weaknessValue =
     weaknessOverride?.multiplier ?? defender?.weakness?.value;
   const weaknessApplies =
@@ -242,15 +247,15 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     // Coating Metal / Weakness Guard / Flash / Holon FF Energy (audit SE7).
     !(!ignoreDefenderEffects && hasSpecialEnergyNoWeakness(defender, defenderZoneCards, defenderStadium));
   // An ability can give a Weakness the card does not print (Klefki Fairy Lock).
-  if (attacker?.types?.length && (defender?.weakness || weaknessOverride?.type) && weaknessType && weaknessApplies) {
+  if (attacker?.types?.length && (defender?.weakness || weaknessOverride?.type || weaknessSetType) && weaknessType && weaknessApplies) {
     // Any of a dual-typed attacker's types triggers Weakness (audit A-5). A
     // weaknessOverride marker (Oranguru) swaps the type and keeps the amount.
-    const markerType = defenderEffects.findLast((m) => m.kind === 'weaknessOverride')?.type;
+    const markerType = weaknessSetType || defenderEffects.findLast((m) => m.kind === 'weaknessOverride')?.type;
     const hasWeakness = markerType
       ? attacker.types.some((t) => String(t).toLowerCase() === markerType)
       : attacker.types.includes(weaknessType);
     if (hasWeakness) {
-      const v = defender?.weakness ? weaknessValue : 2; // a Weakness only an ability gives is ×2
+      const v = defender?.weakness && !weaknessSetType ? weaknessValue : 2; // a Weakness only an ability or Soak gives is ×2
       if (weaknessOverride?.multiplier != null) {
         multiplier = Math.max(1, weaknessOverride.multiplier);
       } else if (stadiumCard && isStadiumWeaknessTimesTwo(stadiumCard)) {
@@ -323,9 +328,11 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     damageAfterWR > 0 && defenderIsActive && !ignoreAttackerBoosts
       ? markerSum(attackerMarkers, (m) => m.kind === 'outgoingBonus' && m.afterWR)
       : 0;
+  const abilityBonusAfterWRApplied =
+    damageAfterWR > 0 && defenderIsActive && !ignoreAttackerBoosts ? abilityBonusAfterWR || 0 : 0;
   damageAfterWR = Math.max(
     0,
-    damageAfterWR + incomingBonusAfterWR + specialEnergyBonusAfterWR + outgoingBonusAfterWR -
+    damageAfterWR + incomingBonusAfterWR + specialEnergyBonusAfterWR + outgoingBonusAfterWR + abilityBonusAfterWRApplied -
       specialEnergyReduction - markerReductionAfterWR - specialEnergyPenaltyAfterWR
   );
 
@@ -421,7 +428,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     attackerBonus: attackerBonus + stadiumBonus + outgoingBonusAfterWR,
     specialEnergyBonus: specialEnergyBonus + specialEnergyBonusAfterWR,
     specialEnergyPenalty: specialEnergyPenalty + specialEnergyPenaltyAfterWR,
-    abilityBonus: ignoreAttackerBoosts ? 0 : abilityBonusBeforeWR || 0,
+    abilityBonus: ignoreAttackerBoosts ? 0 : (abilityBonusBeforeWR || 0) + abilityBonusAfterWRApplied,
     abilityReduction:
       (abilityReductionBeforeWR || 0) + (abilityReductionAfterWR || 0),
     multiplier,

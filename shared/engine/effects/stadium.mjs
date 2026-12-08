@@ -427,6 +427,8 @@ export function executeStadium(draft, {
           : {}),
         ...(opt.basicOnly ? { basicOnly: true } : {}),
       });
+    } else if (opt.kind === 'prize-swap') {
+      steps.push({ type: 'prizeSwap' });
     } else if (opt.kind === 'hand-to-deck-top') {
       steps.push({ type: 'putHandOnTop', count: opt.n || 1 });
     } else if (opt.kind === 'switch-type') {

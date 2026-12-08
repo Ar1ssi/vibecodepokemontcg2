@@ -128,6 +128,15 @@ function enrich(state, costPool) {
     trainer('Discard Stadium', 'Stadium'),
     mk({ name: 'Discard Tool', supertype: 'Trainer', subtypes: ['Pokémon Tool'], type: 'Pokémon Tool' })
   );
+  // "Put all Electropower cards from your discard pile into your hand" (Ampharos-GX Power Recharge)
+  // names a card the stock pile lacks: seed one so the recover has something to move.
+  const holderAttacks = z.active.find((c) => !c.attachedTo)?.attacks || [];
+  for (const attack of holderAttacks) {
+    const named = /put all ([a-z0-9' -]+?) cards? from your discard pile into your hand/i.exec(attack?.text || '')?.[1];
+    if (named && !/^(?:basic )?(?:energy|trainer|item|supporter|stadium|pok[eé]mon)$/i.test(named)) {
+      z.discard.push(trainer(named.trim(), 'Item'));
+    }
+  }
   // A Pokémon with an attack in the Lost Zone, so "choose 1 of your Pokémon's attacks from the Lost
   // Zone and use it as this attack" (Mew Lost Link) has something to copy, and "for each card in the
   // Lost Zone" scaling has cards to count.
@@ -158,6 +167,13 @@ function enrich(state, costPool) {
     // A real Retreat Cost so "{C} in the Retreat Cost"-scaling attacks have data.
     // createCard defaults retreatCost to [], so set it unconditionally.
     oppActive.retreatCost = 2;
+  }
+  // "Discard a Special Energy from your opponent's Active Pokémon" (Incineroar GX Crushing Punch): the
+  // stock opposing Active carries Basic Energy only, so seed one Special Energy for that wording.
+  if (oppActive && holderAttacks.some((a) => /special energy[^.]*from your opponent's active pok[eé]mon/i.test(a?.text || ''))) {
+    state.players.p2.zones.active.push(
+      mk({ name: 'Probe Special Energy', supertype: 'Energy', subtypes: ['Special'], type: 'Energy', attachedTo: oppActive.instanceId })
+    );
   }
   // A Pokémon ex, a GX and a V on the opposing Bench, so "for each Pokémon ex and Pokémon-GX your
   // opponent has in play" (Gengar VMAX Fear and Panic) counts something.

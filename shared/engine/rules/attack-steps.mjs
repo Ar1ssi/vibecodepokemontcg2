@@ -20,6 +20,7 @@ import { parseEachFilter } from './each-filter.mjs';
 import { normalizeAttackText } from './attack-text.mjs';
 import { optionalCostBonusClause } from './optional-cost-bonus.mjs';
 import { rewriteLegacyAttackWording } from './legacy-attack-wording.mjs';
+import { TYPE_LETTER } from './tool-combat.mjs';
 
 const WORD_COUNTS = { a: 1, an: 1, one: 1, two: 2, three: 3 };
 
@@ -187,7 +188,7 @@ const TEMPLATES = [
     () => ({ type: 'atkGust', chooser: 'self' }),
   ],
   [
-    /^(?:switch out your opponent's active pokémon(?: to the bench)?|have your opponent switch (?:their|your opponent's) active pokémon with 1 of their benched pokémon|your opponent switches (?:their|your opponent's) active pokémon with 1 of their benched pokémon(?:, if any)?)$/,
+    /^(?:switch out your opponent's (?:active )?pokémon(?: to the bench)?|have your opponent switch (?:their|your opponent's) active pokémon with 1 of their benched pokémon|your opponent switches (?:their|your opponent's) active pokémon with 1 of their benched pokémon(?:, if any)?)$/,
     () => ({ type: 'atkGust', chooser: 'opponent' }),
   ],
   // Older wordings ("1 of the Defending Pokémon" is the Active Pokémon): Kabutops Luring Antenna,
@@ -220,6 +221,11 @@ const TEMPLATES = [
   [
     /^(?:whenever your opponent flips a coin during their next turn|during your opponent's next turn, whenever your opponent flips a coin), treat it as tails$/,
     () => ({ type: 'atkOppCoinsTails' }),
+  ],
+  // customhb Drednaw VMAX G-Max Stonesurge (effects/attack-steps.mjs atkOppAttachTrap).
+  [
+    /^during your opponent's next turn, whenever your opponent attaches an? energy(?: card)? to (?:a|1 of their) pokémon, put (\d+) damage counters? on that pokémon$/,
+    (m) => ({ type: 'atkOppAttachTrap', count: Number(m[1]) }),
   ],
   // Torterra Land Shake.
   [
@@ -1132,6 +1138,17 @@ const TEMPLATES = [
   [
     /^if your opponent's active pokémon has a weakness, you may change it to a type of your choice other than colorless$/,
     () => ({ type: 'atkChangeType', what: 'weakness', target: 'opponentActive', mayDecline: true }),
+  ],
+  // customhb Tapu Fini GX Soak: the Defending Pokémon's Weakness becomes the named type (x2) until it
+  // is Benched or evolves, whether or not it printed a Weakness.
+  [
+    /^your opponent's active pokémon is now weak to \{([a-z])\}$/,
+    (m) => ({
+      type: 'atkAddMarker',
+      target: 'opponentActive',
+      window: 'whileActive',
+      marker: { kind: 'weaknessSet', type: String(TYPE_LETTER[m[1]] || '').toLowerCase() },
+    }),
   ],
   [
     // The possessive self name stays in place ("porygon's").

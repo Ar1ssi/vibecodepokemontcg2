@@ -222,7 +222,13 @@ export function cardEffectiveHp(state, card, playerId) {
   const sideCards = [...(zones.active || []), ...(zones.bench || [])];
   // The view, not the root: +HP gates read the Pokémon in play (Growing Grass on an evolved
   // {G} Pokémon whose Basic is another type, audit SE13e).
-  return effectiveHp(baseHp, playerId, view, zoneCards, stadiumFor(state, playerId), sideCards);
+  const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
+  const opponentPrizesLeft = state.players?.[opponentId]?.zones?.prizes?.length;
+  return effectiveHp(baseHp, playerId, view, zoneCards, stadiumFor(state, playerId), sideCards, {
+    ownPrizesLeft: zones.prizes?.length,
+    opponentPrizesLeft,
+    turnNumber: state.turn?.number,
+  });
 }
 
 export function markerCount(markers, kind, field) {

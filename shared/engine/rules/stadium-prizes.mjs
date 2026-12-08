@@ -11,8 +11,10 @@
 import { shuffleInPlace } from '../rng.mjs';
 
 const FACE_UP = /for as long as this stadium is in play, each player turns all of their prize cards face up/;
+// Two printed wordings: "shuffles their Prize cards …, then replaces them with the top cards" and
+// "shuffles all of their Prize cards …. Then, each player puts that many cards from the top of their deck as Prize cards".
 const RESHUFFLE =
-  /when this stadium is removed from play, each player shuffles their prize cards into their deck, then replaces them with the top cards from their deck/;
+  /when this stadium is removed from play, each player shuffles (?:all of )?their prize cards into their deck(?:, then replaces them with the top cards from their deck|\.\s*then,? each player puts that many cards from the top of their deck as prize cards)/;
 
 const textOf = (card) =>
   [card?.text, card?.effect, card?.cardText]

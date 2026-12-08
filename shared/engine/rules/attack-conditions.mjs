@@ -838,6 +838,11 @@ const CLAUSES = [
     /^you have (?:exactly|only) (\d+) prize cards? (?:remaining|left)$/,
     (m) => ({ desc: { kind: 'ownPrizes', op: 'eq', n: Number(m[1]) }, printedNegated: false }),
   ],
+  // customhb Poipole Last Scene: "If each player has exactly 1 Prize card remaining".
+  [
+    /^each player has (?:exactly|only) (\d+) prize cards? (?:remaining|left)$/,
+    (m) => ({ desc: { kind: 'eachPlayerPrizes', op: 'eq', n: Number(m[1]) }, printedNegated: false }),
+  ],
   [
     /^you have more prize cards (?:remaining|left) than your opponent$/,
     () => ({ desc: { kind: 'prizesVsOpponent', op: 'gt' }, printedNegated: false }),
@@ -914,6 +919,11 @@ const CLAUSES = [
   [
     /^(?:your opponent's active pokémon|the defending pokémon) has no energy(?: cards?)? attached(?: to it)?$/,
     () => ({ desc: { kind: 'defenderEnergyCount', op: 'eq', n: 0 }, printedNegated: false }),
+  ],
+  // customhb Tapu Lele GX Tapu's Wrath GX: "If your opponent's Active Pokémon has 4 or more Energy attached".
+  [
+    /^(?:your opponent's active pokémon|the defending pokémon) has (\d+) or (more|fewer) energy(?: cards?)? attached(?: to it)?$/,
+    (m) => ({ desc: { kind: 'defenderEnergyCount', op: m[2] === 'more' ? 'gte' : 'lte', n: Number(m[1]) }, printedNegated: false }),
   ],
   [
     /^you don't have (\d+) or more (basic )?(.+?) energy cards? in your discard pile$/,
@@ -1254,6 +1264,8 @@ const CHECKS = {
   opponentPrizesTaken: (cond, ctx) =>
     compare(prizesTakenFor(ctx.opponentPrizes, ctx.opponentDeckFormat), cond.op, cond.n),
   ownPrizes: (cond, ctx) => compare(num(ctx.ownPrizes), cond.op, cond.n),
+  eachPlayerPrizes: (cond, ctx) =>
+    compare(num(ctx.ownPrizes), cond.op, cond.n) && compare(num(ctx.opponentPrizes), cond.op, cond.n),
   opponentHandCount: (cond, ctx) => compare(num(ctx.opponentHandCount), cond.op, cond.n),
   attackerEnergyType: (cond, ctx) => energyCheck(cond, ctx),
   discardEnergyCount: (cond, ctx) => compare(discardEnergyCount(ctx, cond), cond.op, cond.n),

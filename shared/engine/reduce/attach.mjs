@@ -13,7 +13,7 @@ import {
 import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
 import {
   inPlayEntries, parseOnOpponentEvolveAbilities, parseOnEnergyAttachAbilities,
-  parseAlphaGrowthAttach, parseAttachBenchSearch,
+  parseAlphaGrowthAttach, parseAttachBenchSearch, parseAttachSelfCounters,
 } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
 import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
@@ -146,6 +146,67 @@ function applyGnawingCurseCounters(draft, { host, energy, playerId, events }) {
         damage: host.damage,
       });
     }
+  }
+}
+
+/** Puts `counters` damage counters on `target`; a lethal total becomes a Knock Out in the reducer's post-command sweep. */
+function placeAttachCounters(draft, { target, targetPlayerId, creditedPlayerId, counters, source, events }) {
+  target.damage = (target.damage || 0) + counters * 10;
+  events.push({ type: 'damageUpdated', instanceId: target.instanceId, damage: target.damage, dealt: counters * 10, source });
+  events.push({
+    type: 'damageCountersPlaced',
+    instanceId: target.instanceId,
+    victimPlayerId: targetPlayerId,
+    attackerPlayerId: creditedPlayerId,
+    damage: target.damage,
+  });
+}
+
+/**
+ * Damage counters an Energy attachment earns, read off the `cardAttached` events of the command so a
+ * hand attach, an Ability, a Trainer and an attack all count:
+ *  - Tapu Lele GX Psychic Charge (`parseAttachSelfCounters`): the Energy went to the holder, so the
+ *    opponent's Active takes the counters.
+ *  - Drednaw VMAX G-Max Stonesurge (`attachTraps`, effects/attack-steps.mjs atkOppAttachTrap): the
+ *    trapped player attached an Energy, so the Pokémon it went to takes the counters.
+ */
+export function settleAttachCounters(draft, { events }) {
+  const turnNumber = draft.turn?.number || 1;
+  for (const attach of events.filter((e) => e.type === 'cardAttached')) {
+    const energyRef = findCard(draft, attach.instanceId);
+    const hostRef = findCard(draft, attachmentHostId(draft, attach.targetInstanceId));
+    if (!energyRef || !hostRef || !isEnergy(energyRef.card)) continue;
+    if (energyRef.card.attachedTo !== hostRef.card.instanceId) continue;
+    const attacherId = attach.playerId;
+    for (const trap of draft.players[attacherId]?.attachTraps || []) {
+      if (trap.fromTurn > turnNumber || trap.untilTurn < turnNumber) continue;
+      placeAttachCounters(draft, {
+        target: hostRef.card,
+        targetPlayerId: hostRef.playerId,
+        creditedPlayerId: Object.keys(draft.players || {}).find((id) => id !== attacherId),
+        counters: trap.count,
+        source: trap.source,
+        events,
+      });
+    }
+    if (hostRef.playerId !== attacherId) continue;
+    const counters = parseAttachSelfCounters(
+      inPlayView(draft, hostRef.card),
+      energyRef.card,
+      abilitySideContext(draft, hostRef.playerId)
+    );
+    if (!counters) continue;
+    const opponentId = Object.keys(draft.players || {}).find((id) => id !== hostRef.playerId);
+    const target = (draft.players[opponentId]?.zones?.active || []).find(isRoot);
+    if (!target) continue;
+    placeAttachCounters(draft, {
+      target,
+      targetPlayerId: opponentId,
+      creditedPlayerId: hostRef.playerId,
+      counters: counters.counters,
+      source: counters.source,
+      events,
+    });
   }
 }
 

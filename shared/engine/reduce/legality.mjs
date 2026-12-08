@@ -58,6 +58,10 @@ import {
 } from './shared.mjs';
 import { attackViewFor } from './attack.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
+import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
+import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
+import { normalizeAttackText } from '../rules/attack-text.mjs';
+import { titleTypeForSymbol } from '../rules/energy-symbols.mjs';
 import { energyAttachPlanMatch } from './attach.mjs';
 import { callEnergyStep, callEnergyBlockReason } from './ability.mjs';
 
@@ -586,7 +590,51 @@ export function passiveCostDiscountReads(state, playerId, active) {
   if (!isStadiumToolNegation(state.stadium?.card || state.stadium || null)) {
     for (const tool of attachedTools(active, zoneCards)) reads.push(costDiscountRead(tool, discountCtx));
   }
+  reads.push(...attackTextCostReads(state, playerId, active));
   return reads.filter((read) => read?.count > 0);
+}
+
+const ATTACK_COSTS_LESS = /^if (.+?), this attack costs (?:(d+)s+)?((?:{[a-z]})+) less$/i;
+
+/**
+ * Tapu Lele GX Tapu's Wrath GX (customhb): "If your opponent's Active Pokémon has 4 or more Energy
+ * attached, this attack costs 3 {P} less." One discount read per attack printing it whose condition holds,
+ * tagged with the attack's name so it prices that attack alone (as costDiscountRead's named reads do).
+ */
+function attackTextCostReads(state, playerId, active) {
+  const attackerView = inPlayView(state, active);
+  const reads = [];
+  for (const attack of attackerView?.attacks || []) {
+    const sentences = String(attack?.text || '')
+      .replace(/[‘’]/g, "'")
+      .replace(/([^)]*)/g, '')
+      .split(/(?<=.)s+/)
+      .map((sentence) => sentence.trim().replace(/.$/, ''));
+    for (const sentence of sentences) {
+      const m = ATTACK_COSTS_LESS.exec(sentence);
+      if (!m) continue;
+      const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
+      const defender = state.players?.[opponentId]?.zones?.active?.find(isRoot) || null;
+      const desc = parseConditionClause(normalizeAttackText(m[1].toLowerCase(), attackerView.name));
+      if (!desc || !defender) continue;
+      const ctx = buildServerAttackContext(state, {
+        attackerPlayerId: playerId,
+        defenderPlayerId: opponentId,
+        attacker: active,
+        defender,
+        attackerView,
+        defenderView: inPlayView(state, defender),
+      });
+      if (!attackConditionMet(desc, ctx)) continue;
+      const letters = m[3].match(/[a-z]/gi);
+      reads.push({
+        count: m[2] ? Number(m[2]) : letters.length,
+        symbol: letters[0].toLowerCase() === 'c' ? null : titleTypeForSymbol(letters[0]),
+        attackName: attack.name,
+      });
+    }
+  }
+  return reads;
 }
 
 const FREE_BY_RETREAT_COST =
@@ -697,7 +745,10 @@ export function attackCostPayable(state, playerId, active, attack) {
   // cost modifier, then ability cost ignores, then Nighttime Mine-style
   // increases. Checking the raw printed cost rejected legally payable attacks.
   const activeView = inPlayView(state, active);
-  const discounts = passiveCostDiscountReads(state, playerId, active);
+  // A read naming one attack (Bloodmoon Ursaluna Seasoned Skill) prices only that attack.
+  const discounts = passiveCostDiscountReads(state, playerId, active).filter(
+    (read) => !read.attackName || String(read.attackName).toLowerCase() === String(attack?.name || '').toLowerCase()
+  );
   const stadiumDiscount = stadiumCard ? stadiumCostDiscountFor(activeView, stadiumCard) : null;
   if (stadiumDiscount) discounts.push(stadiumDiscount);
   let effectiveCost = attack?.cost || [];
@@ -716,7 +767,7 @@ export function attackCostPayable(state, playerId, active, attack) {
   const increase =
     getStadiumAttackCostIncreaseFor(activeView, playerId, stadiumCard, stadiumUser) +
     markerIncrease +
-    abilityOpponentAttackCostIncrease(sideContextFor(state, playerId));
+    abilityOpponentAttackCostIncrease({ ...sideContextFor(state, playerId), attacker: activeView });
   if (increase > 0) {
     effectiveCost = [
       ...effectiveCost,

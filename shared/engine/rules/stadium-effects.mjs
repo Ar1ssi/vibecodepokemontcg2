@@ -859,6 +859,11 @@ export function parseStadiumOncePerTurn(card) {
       !/heal \d+ damage/.test(t));
   if (UNMODELED_GATE) return null;
 
+  // Mount Coronet (customhb-1216): "that player may put 1 of their Prize cards into their hand, then put
+  // 1 card from their hand as a Prize card" — the face-up Prize cards are swapped for a hand card.
+  if (/put 1 of (?:their|your|his or her) prize cards into (?:their|your|his or her) hand, then put 1 card from (?:their|your|his or her) hand as a prize card/.test(t)) {
+    return { ...base, kind: 'prize-swap', n: 1 };
+  }
   // PokéStop: mill the top N cards; the Item cards among them go to hand.
   const millItems = t.match(
     /discard (\d+) cards? from the top of (?:their|your|his or her) deck/
@@ -1794,7 +1799,8 @@ export function effectiveHp(
   pokemon = null,
   zoneCards = null,
   stadiumOverride = null,
-  sideCards = null
+  sideCards = null,
+  prizeCtx = null
 ) {
   const base = baseHp || 0;
   if (!base) return 0;
@@ -1821,6 +1827,8 @@ export function effectiveHp(
     total += abilityHpBonus(pokemon, {
       sideCards: abilityCards,
       inPlayCards: abilityCards,
+      // Stakataka Wall of Stone reads the opponent's remaining Prize cards.
+      ...(prizeCtx || {}),
     });
   }
   return Math.max(1, total);
