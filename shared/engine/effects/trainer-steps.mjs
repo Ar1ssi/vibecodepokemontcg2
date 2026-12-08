@@ -2510,6 +2510,44 @@ function prizeBargain(ctx) {
   });
 }
 
+// Mount Coronet (customhb-1216): put 1 of your Prize cards into your hand, then put 1 card from your hand
+// as a Prize card. The Prize count never changes, so no Prize is "taken" (no win check, no prize event).
+function prizeSwap(ctx) {
+  const { player } = ctx;
+  const prizes = player.zones.prizes || [];
+  if (ctx.memo?.prizeTakenId != null) {
+    const [back] = pickById(player.zones.hand, ctx.selection || []);
+    if (!back) return skip(ctx, 'no_card_chosen');
+    removeFromZones(player, back);
+    delete back.revealed;
+    player.zones.prizes.push(back);
+    ctx.events.push({ type: 'cardMoved', instanceId: back.instanceId, from: 'hand', to: 'prizes', playerId: player.playerId });
+    return null;
+  }
+  if (ctx.selection) {
+    const [prize] = pickById(prizes, ctx.selection);
+    if (!prize) return skip(ctx, 'no_prize_chosen');
+    prizes.splice(prizes.indexOf(prize), 1);
+    delete prize.revealed;
+    player.zones.hand.push(prize);
+    ctx.events.push({ type: 'cardMoved', instanceId: prize.instanceId, from: 'prizes', to: 'hand', playerId: player.playerId });
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Stadium')}: Choose a card from your hand to put as a Prize card`,
+      options: player.zones.hand,
+      min: 1,
+      max: 1,
+      memo: { prizeTakenId: prize.instanceId },
+    });
+  }
+  if (prizes.length === 0) return skip(ctx, 'no_prize_cards');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Stadium')}: Choose a Prize card to put into your hand`,
+    options: prizes,
+    min: 1,
+    max: 1,
+  });
+}
+
 // Janine's Secret Art: for each chosen Pokémon, attach a matching Basic Energy from the deck.
 function searchAttachEach(ctx) {
   const { player, step } = ctx;
@@ -6845,6 +6883,7 @@ export const EXTRA_STEP_HANDLERS = {
   opponentDraw,
   putHandOnBottom,
   putHandOnTop,
+  prizeSwap,
   opponentShuffleHandDraw,
   opponentCountShuffleDraw,
   countShuffleDrawPlus,

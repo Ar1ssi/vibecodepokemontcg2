@@ -267,7 +267,17 @@ const ATTACK_COST_REDUCTION = [
   /\battacks?\b[^.]*?\bcosts?\b[^.]*?\b(?:less|fewer)\b/,
   /\bcosts? of [^.]*?\battacks?\b[^.]*?\b(?:reduced|less|fewer|lower|decreased)\b/,
   /\breduce the (?:energy )?cost of [^.]*?\battacks?\b/,
+  // customhb Bloodmoon Ursaluna Seasoned Skill: "Blood Moon used by this Pokémon costs {F} less …".
+  /\bused by this pok[eé]mon costs?\b[^.]*?\b(?:less|fewer)\b/,
 ];
+
+// The one attack a "<Attack> used by this Pokémon costs … less" sentence prices, as the holder prints it.
+function namedAttackOf(sentence, source) {
+  const named = sentence.match(/^\s*(.+?) used by this pok[eé]mon costs?\b/)?.[1];
+  if (!named || /\battacks?\b/.test(named)) return null;
+  const printed = (source?.attacks || []).find((a) => lower(a?.name) === named.trim());
+  return printed?.name || named.trim();
+}
 
 const COST_SYMBOL_TYPE = {
   g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic',
@@ -417,7 +427,8 @@ export function costDiscountRead(source, ctx = {}) {
     const by = sentence.match(/\bby\s*(\d+)/) || sentence.match(/(\d+)\s+(?:energy\s+)?(?:less|fewer)/);
     if (by) per = parseInt(by[1], 10) || 1;
   }
-  return { count: per * units, symbol };
+  const attackName = namedAttackOf(sentence, source);
+  return { count: per * units, symbol, ...(attackName ? { attackName } : {}) };
 }
 
 /** The discount `card` grants as a symbol count (see `costDiscountRead`); 0 when none applies. */

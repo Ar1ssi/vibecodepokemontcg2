@@ -3231,7 +3231,11 @@ function maxHp(ctx, owner, root) {
   const ref = findCard(ctx.draft, root.instanceId);
   const zoneCards = ref?.player?.zones?.[ref.zoneId] || [];
   // The Stadium and Ability HP bonuses read the Pokémon in play (Darkest Day: Pokémon VMAX).
-  return effectiveHp(base, owner.playerId, evolvedView(zoneCards, root), zoneCards, ctx.draft.stadium);
+  const opponentId = Object.keys(ctx.draft.players || {}).find((id) => id !== owner.playerId);
+  return effectiveHp(base, owner.playerId, evolvedView(zoneCards, root), zoneCards, ctx.draft.stadium, null, {
+    ownPrizesLeft: owner.zones?.prizes?.length,
+    opponentPrizesLeft: ctx.draft.players?.[opponentId]?.zones?.prizes?.length,
+  });
 }
 
 function remainingHp(ctx, owner, root) {
@@ -4947,6 +4951,21 @@ function atkOppBenchTrap(ctx) {
   return null;
 }
 
+// Drednaw VMAX G-Max Stonesurge: "During your opponent's next turn, whenever your opponent attaches an
+// Energy card to a Pokémon, put 4 damage counters on that Pokémon." reduce/attach.mjs
+// settleAttachCounters reads the trap off the `cardAttached` events.
+function atkOppAttachTrap(ctx) {
+  const { opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const turn = (ctx.draft.turn?.number || 1) + 1;
+  opponent.attachTraps = [
+    ...(opponent.attachTraps || []).filter((trap) => trap.untilTurn >= turn - 1),
+    { count: step.count, fromTurn: turn, untilTurn: turn, source: attackName(ctx) },
+  ];
+  ctx.events.push({ type: 'attachTrapSet', playerId: opponent.playerId, count: step.count });
+  return null;
+}
+
 const GUESS_KINDS = ['Pokémon', 'Trainer', 'Energy'];
 
 // Unown Hidden Power (Unseen Forces): "Choose a card from your hand and put it face down. Your
@@ -5654,6 +5673,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDiscardOwnEnergy,
   atkDiscardSelfEnergyEither,
   atkOppBenchTrap,
+  atkOppAttachTrap,
   atkOppCoinsTails,
   atkDevolveOwnBench,
   atkMoveToolToOpponent: moveToolToOpponent,

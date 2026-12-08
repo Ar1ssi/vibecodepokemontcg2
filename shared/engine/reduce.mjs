@@ -44,7 +44,7 @@ import {
   applyStadiumStatusImmunity,
 } from './reduce/turn.mjs';
 import { retreatCommand } from './reduce/retreat.mjs';
-import { attachCardCommand, settleQueuedStadiumEvolves } from './reduce/attach.mjs';
+import { attachCardCommand, settleAttachCounters, settleQueuedStadiumEvolves } from './reduce/attach.mjs';
 import { settlePrizeStadium } from './rules/stadium-prizes.mjs';
 import { promoteTrainerPlay, playTrainerCommand, stadiumEffectCommand } from './reduce/trainer.mjs';
 import { promoteSelfAttachDrop, useAbilityCommand, useVStarGXCommand } from './reduce/ability.mjs';
@@ -500,6 +500,7 @@ function applyCommandToState(state, command, rng) {
     applyStadiumStatusImmunity(draft, { events });
     discardBenchedAttachedTrainers(draft, { events });
     discardEvolutionHeldTools(draft, { events });
+    settleAttachCounters(draft, { events });
   }
   // Stadium evolve hooks an effect queued (Rare Candy, Salvatore): their damage counts for the KO checks below.
   if (draft.rulesEnabled) settleQueuedStadiumEvolves(draft, { phase: 'triggers', events });

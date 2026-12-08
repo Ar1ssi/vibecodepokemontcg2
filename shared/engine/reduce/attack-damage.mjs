@@ -22,6 +22,7 @@ import {
   abilityIgnoresDefenderEffects, abilityExtraTypes, isAbilitySuppressed,
   abilityIgnoresResistance, abilityIgnoresWeakness, abilityIgnoresDefenderAbilities, abilityIgnoresAttackerBoosts, abilityFlipPreventsAttackDamage, abilityDisguiseHolds,
   abilityEnergyAttackerShield, healBlockedByAbility, benchShieldTypeLetters, stadiumEffectsPrevented,
+  abilityRetreatCostDamageBonus,
 } from '../rules/ability-combat.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import {
@@ -29,6 +30,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import { isEnergy } from '../cards.mjs';
 import { getEnergyValue } from '../rules/retreat.mjs';
+import { computeEffectiveRetreatCost } from './retreat.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
 import { flipCoin } from '../rng.mjs';
 import { parseOnDamageAbilities } from '../rules/ability-triggers.mjs';
@@ -783,6 +785,7 @@ export function defendingPokemonDamage(draft, { playerId, defenderPlayerId, atta
     // Gyarados Dragon DNA: a borrowed Basic attack does 30 more to the Defending Pokémon
     // (design 049). computeAttackDamage drops every bonus when the attack does no damage.
     abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR + (Number(attack?.bonusBeforeWR) || 0),
+    abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
     abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
     abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
     abilityPrevention: abilityReads.abilityPrevention,
@@ -838,6 +841,7 @@ function activeTargetDamage(draft, { ref, clause, attackerPlayerId, attackName }
       ignoreResistance: Boolean(clause.immunity?.ignoreResistance) || abilityReads.ignoreResistance,
       ignoreAttackerBoosts: abilityReads.ignoresAttackerBoosts,
       abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
+      abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
       abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
       abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
       abilityPrevention: abilityReads.abilityPrevention,
@@ -912,11 +916,19 @@ export function attackAbilityReads(
     : abilityDamageReduction(defender, attackerView, defenderCtx);
   // Quagsire Unaware: the defender ignores the attacker's Ability damage increases.
   const ignoresAttackerBoosts = abilityIgnoresAttackerBoosts(defender, defenderCtx);
+  // Drednaw V Strong Jaw: a bonus per {C} in the Defending Pokémon's Retreat Cost.
+  const retreatBonus =
+    ignoresAttackerBoosts || !defenderIsActive || !/retreat cost/i.test(cardAbilityText(attackerView))
+      ? { beforeWR: 0, afterWR: 0 }
+      : abilityRetreatCostDamageBonus(attackerView, {
+          ...attackerCtx,
+          defenderRetreatCost: computeEffectiveRetreatCost(draft, defender, defenderPlayerId),
+        });
   return {
     attacker: attackerView,
-    abilityBonusBeforeWR: ignoresAttackerBoosts
-      ? 0
-      : abilityDamageBonus(attackerView, defender, attackerCtx),
+    abilityBonusBeforeWR:
+      (ignoresAttackerBoosts ? 0 : abilityDamageBonus(attackerView, defender, attackerCtx)) + retreatBonus.beforeWR,
+    abilityBonusAfterWR: retreatBonus.afterWR,
     abilityReductionBeforeWR: reduction.beforeWR,
     abilityReductionAfterWR: reduction.afterWR,
     abilityPrevention: ignoresDefenderAbilities
@@ -1047,6 +1059,7 @@ function retaliationAttackDamage(draft, { marker, striker, strikerView, strikerP
       ignoreDefenderEffects: abilityReads.ignoreDefenderEffects,
       ignoreResistance: abilityReads.ignoreResistance,
       abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
+      abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
       abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
       abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
       abilityPrevention: abilityReads.abilityPrevention,

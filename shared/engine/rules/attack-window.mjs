@@ -112,7 +112,9 @@ export function listAttacks(card, opts = {}) {
 
   return attacks.map((atk, i) => {
     // A read tagged with an attack name (Metagross V Bullet Punch's free cost) prices only that attack.
-    const reads = passiveReads.filter((read) => !read?.attackName || read.attackName === atk.name);
+    const reads = passiveReads.filter(
+      (read) => !read?.attackName || String(read.attackName).toLowerCase() === String(atk.name || '').toLowerCase()
+    );
     const passiveDiscount = reads.reduce((sum, read) => sum + (read?.count || 0), 0);
     const discounts = [...reads, { count: stadiumDiscount, symbol: stadiumCostSymbol }];
     const rawCost = atk.cost || [];

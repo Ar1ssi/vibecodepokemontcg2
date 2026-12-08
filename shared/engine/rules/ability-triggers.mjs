@@ -370,6 +370,24 @@ export function parseAttachBenchSearch(host, energy, ctx = {}) {
   return { name: m[4].trim(), source: host.name };
 }
 
+// customhb Tapu Lele GX Psychic Charge: "Whenever you attach a {P} Energy to this Pokémon, put a damage
+// counter on your opponent's Active Pokémon." Any attach counts (hand, Ability, Trainer, attack).
+const ATTACH_SELF_COUNTERS =
+  /(?:^|\.\s)whenever you attach an? (?:\{([a-z])\} )?(basic )?energy(?: card)? to this pokémon, put (a|an|\d+) damage counters? on your opponent's active pokémon\.?(?:\s|$)/;
+
+/**
+ * The damage counters an Energy attached to `host` puts on the opponent's Active Pokémon
+ * (`{ counters, source }`), or null when the holder's wording or the Energy's kind does not match.
+ */
+export function parseAttachSelfCounters(host, energy, ctx = {}) {
+  if (!host || !energy || !holderCanTrigger(host, ctx)) return null;
+  const m = selfNamedText(host).replace(/[’‘]/g, "'").match(ATTACH_SELF_COUNTERS);
+  if (!m) return null;
+  if (m[1] && lower(TYPE_LETTER[m[1]]) !== lower(resolveAttachedEnergyType(energy))) return null;
+  if (m[2] && !isBasicEnergy(energy)) return null;
+  return { counters: /^an?$/.test(m[3]) ? 1 : Number(m[3]), source: host.name };
+}
+
 // The printed α marker identifies the trait (D72); marker-less wording is a real Ability
 // and is not this trait. `effect` is TCGdex's field name for `text`.
 function firstNamedAbility(card) {

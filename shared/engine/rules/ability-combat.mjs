@@ -707,6 +707,23 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
   return total + inPlayEnergyBonus(attacker, ctx) - toolGatedAttackPenalty(attacker, ctx);
 }
 
+/**
+ * Drednaw V Strong Jaw (customhb): "This Pokémon's attacks do 10 more damage for each {C} in your
+ * opponent's Active Pokémon's Retreat Cost. (after applying Weakness and Resistance)." `ctx.
+ * defenderRetreatCost` is the Defending Pokémon's current Retreat Cost. `{ beforeWR, afterWR }`.
+ */
+export function abilityRetreatCostDamageBonus(attacker, ctx = {}) {
+  const out = { beforeWR: 0, afterWR: 0 };
+  if (!attacker || !(Number(ctx.defenderRetreatCost) > 0)) return out;
+  const t = selfNamedText(attacker);
+  const m = t.match(
+    /this pok[eé]mon's attacks do (\d+) more damage for each \{c\} in your opponent's active pok[eé]mon's retreat cost\.?(?: \((before|after) applying weakness and resistance\))?/
+  );
+  if (!m || isAbilitySuppressed(attacker, ctx)) return out;
+  out[m[2] === 'after' ? 'afterWR' : 'beforeWR'] = Number(m[1]) * Number(ctx.defenderRetreatCost);
+  return out;
+}
+
 // Aegislash Stance Change (customhb): "As long as this Pokémon has a Pokémon Tool attached, … its
 // attacks do 50 less damage."
 function toolGatedAttackPenalty(attacker, ctx) {
@@ -1340,6 +1357,16 @@ export function abilityHpBonus(pokemon, ctx = {}) {
     const setHp = t.match(/the maximum hp of each of your (.+?) in play is (\d+)/);
     if (setHp && !isAbilitySuppressed(holder, ctx) && lower(pokemon.name).includes(setHp[1].trim())) {
       total += Math.max(0, Number(setHp[2]) - (Number(pokemon.hp) || 0));
+      continue;
+    }
+    // customhb Stakataka Wall of Stone: "If your opponent has 3 or fewer Prize cards remaining, this
+    // Pokémon's maximum HP is 180." Only the holder's own maximum, read as the difference from its printed HP.
+    const ownMax = sameCard(holder, pokemon) && t.match(/(?:^|\.\s)(?:if ([^,]+), )?this pok[eé]mon's maximum hp is (\d+)/);
+    if (ownMax && !isAbilitySuppressed(holder, ctx)) {
+      const verdicts = ownMax[1] ? BONUS_CONDITIONS.map((check) => check(ownMax[1], holder, ctx)) : [true];
+      if (verdicts.some((v) => v === true) && !verdicts.some((v) => v === false)) {
+        total += Number(ownMax[2]) - (Number(pokemon.hp) || 0);
+      }
       continue;
     }
     if (!t || !parseHpBonus(holder).bonus) continue;
@@ -3177,10 +3204,13 @@ export function abilityOpponentAttackCostIncrease(ctx = {}) {
   for (const holder of dedupe(opponentInPlay(ctx))) {
     const t = cardAbilityText(holder);
     // Goomy Sticky Membrane (sm6-91): "your opponent's Pokémon's attacks cost {C} more".
-    const m = t.match(/your opponent's (?:pok[eé]mon's )?attacks cost ((?:\{c\})+) more/);
+    // customhb Aerodactyl GX Primal Winds: "your opponent's Basic Pokémon's attacks cost Colorless more"
+    // taxes only a Basic attacker, and "Colorless" in words is one symbol.
+    const m = t.match(/your opponent's (?:(basic) )?(?:pok[eé]mon's )?attacks cost ((?:\{c\})+|colorless) more/);
     if (!m || isAbilitySuppressed(holder, opponentHolderCtx(ctx))) continue;
+    if (m[1] && !(ctx.attacker && isBasicPokemon(ctx.attacker))) continue;
     if (!holderPositionMet(t, holder, ctx)) continue;
-    total += (m[1].match(/\{c\}/g) || []).length;
+    total += m[2] === 'colorless' ? 1 : (m[2].match(/\{c\}/g) || []).length;
   }
   return total;
 }

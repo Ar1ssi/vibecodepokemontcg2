@@ -830,7 +830,12 @@ function parseSearchDeckKind(lower) {
   let count = 1;
   let destination = 'hand';
   const reveal = /\breveal\b/.test(lower);
-  if (/shuffle your deck,? (?:then|and) put (?:those cards|that card) on top of (?:it|your deck)/.test(lower)) {
+  if (
+    /shuffle your deck,? (?:then|and) put (?:those cards|that card) on top of (?:it|your deck)/.test(lower) ||
+    // customhb Stakataka GX Assembly Line GX: "Search your deck for 5 cards and put them on top of your deck
+    // in any way you like. Shuffle your deck afterwards." — the rest is shuffled, the picks sit on top.
+    /search your deck for [^.]*?\band put (?:it|them|those cards|that card) on top of your deck/.test(lower)
+  ) {
     // Mallow, Ciphermaniac's Codebreaking, Reserved Ticket: the picks go back on top after the shuffle.
     destination = 'deckTop';
   } else if (
