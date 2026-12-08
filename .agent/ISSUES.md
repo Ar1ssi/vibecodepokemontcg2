@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I310). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I312). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,8 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I311 2026-12-08 P3 [rules] customhb-1077 Heatran GX Flash Fire (PR 355 text) is unconsumed: +40 after an Active with {R} Energy damages Heatran; how long the bonus lasts is unruled (user's call). customhb-pr355.test.mjs pins it inert
+- I310 2026-12-08 P3 [rules] customhb-1268 Distortion World (PR 355 text) unimplemented: Actives can't attack/be attacked unless the attack targets any Pokémon; Benched Pokémon may attack and target Benched. Cross-cutting legality + targeting change; needs feature.md
 - I309 2026-12-05 P2 [rules] "Search your deck for a card that evolves from this Pokémon and put it onto this Pokémon" does not evolve: Grand Bloom-GX, Super Growth (attacks), Pupate, Emerge, Resonant/Spiritborne/Emergency Evolution (Abilities); audit clause search-to-evolve
 - I308 2026-12-05 P3 [rules] A deck search for a named Energy ("a Plasma Energy card", "a Holon Energy card") parses as what:'Pokémon': Colress Machine, Rayquaza Delta Search, Sunny Castform Holon Search (knownKindWhat, parseAttackSearchClause); their evolved:outcome flags are baselined
 - I307 2026-12-05 P2 [tooling] audit:abilities and audit:trainers were red on main (0a68864a) before CI ran them; baselines refreshed (D263) with: look-at-top dead 7/67 (was 1), prize-modify unconsumed 34/52 (was 20), search runs 215/295 (was 218), status dead 11/501, end-of-turn dead 2/17. Bisect.

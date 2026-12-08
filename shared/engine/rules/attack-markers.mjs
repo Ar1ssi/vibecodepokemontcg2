@@ -208,8 +208,10 @@ export function parseDamageImmunity(text) {
     // Dawn Wings / Dusk Mane Necrozma-GX (customhb): "This attack ignores all Abilities in play and Resistance."
     ...lower.matchAll(/this attack ignores ([^.]*)/g),
   ].map((m) => m[1]);
-  // Tyranitar-GX Beatdown GX (customhb): every protection of the Defending Pokémon is skipped.
-  const bypassAll = /this attack bypasses all forms of immunity and damage reduction/.test(lower);
+  // Tyranitar-GX Beatdown GX (customhb): every protection of the Defending Pokémon is skipped. Tapu Lele GX
+  // Tapu's Wrath GX (customhb-1232) prints "This attack's damage bypasses all forms of damage reduction and immunity".
+  const bypassAll =
+    /this attack(?:'s damage)? bypasses all forms of (?:immunity and damage reduction|damage reduction and immunity)/.test(lower);
   if (clauses.length === 0 && !bypassAll) return null;
   const immunity = {
     ignoreWeakness: clauses.some((c) => /\bweakness\b/.test(c)),

@@ -594,7 +594,7 @@ export function passiveCostDiscountReads(state, playerId, active) {
   return reads.filter((read) => read?.count > 0);
 }
 
-const ATTACK_COSTS_LESS = /^if (.+?), this attack costs (?:(d+)s+)?((?:{[a-z]})+) less$/i;
+const ATTACK_COSTS_LESS = /^if (.+?), this attack costs (?:(\d+)\s+)?((?:\{[a-z]\})+) less$/i;
 
 /**
  * Tapu Lele GX Tapu's Wrath GX (customhb): "If your opponent's Active Pokémon has 4 or more Energy
@@ -607,9 +607,9 @@ function attackTextCostReads(state, playerId, active) {
   for (const attack of attackerView?.attacks || []) {
     const sentences = String(attack?.text || '')
       .replace(/[‘’]/g, "'")
-      .replace(/([^)]*)/g, '')
-      .split(/(?<=.)s+/)
-      .map((sentence) => sentence.trim().replace(/.$/, ''));
+      .replace(/\([^)]*\)/g, '')
+      .split(/(?<=\.)\s+/)
+      .map((sentence) => sentence.trim().replace(/\.$/, ''));
     for (const sentence of sentences) {
       const m = ATTACK_COSTS_LESS.exec(sentence);
       if (!m) continue;
