@@ -283,18 +283,13 @@ function bonusForTool(
   )
     return 0;
   const attackerPoisoned = (attacker?.conditions || []).includes('Poisoned');
-  if (
-    /this pokémon is poisoned|pokémon this card is attached to is poisoned/i.test(
-      t
-    ) &&
-    !attackerPoisoned
-  )
-    return 0;
+  // Binding Mochi: "Attacks used by the Poisoned Pokémon this card is attached to" — the holder.
+  const holderMustBePoisoned =
+    /this pokémon is poisoned|pokémon this card is attached to is poisoned|poisoned pok[eé]mon this card is attached to/i.test(t);
+  if (holderMustBePoisoned && !attackerPoisoned) return 0;
   if (
     /poisoned pokémon|poisoned pokemon/i.test(t) &&
-    !/this pokémon is poisoned|pokémon this card is attached to is poisoned/i.test(
-      t
-    ) &&
+    !holderMustBePoisoned &&
     !defenderPoisoned
   ) {
     return 0;
