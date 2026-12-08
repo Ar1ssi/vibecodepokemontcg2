@@ -361,6 +361,15 @@ const TEMPLATES = [
     new RegExp(String.raw`^(?:you may )?move (?:an?|1) ${ENERGY_TYPE}energy(?: card)? (?:from|attached to) your opponent's active pokémon to this pokémon$`),
     (m, s) => ({ type: 'atkMoveEnergy', from: 'opponentActive', to: 'self', count: 1, ...energyFilter(m[1], s) }),
   ],
+  // customhb Zweilous Split the difference (sv02-139 reprint): across the two sides, one Energy each way.
+  [
+    new RegExp(String.raw`^move (?:an?|1) ${ENERGY_TYPE}energy(?: card)? (?:from|attached to) 1 of your opponent's pokémon to 1 of your pokémon$`),
+    (m, s) => ({ type: 'atkMoveEnergy', from: 'opponentToOwn', count: 1, ...energyFilter(m[1], s) }),
+  ],
+  [
+    new RegExp(String.raw`^move (?:an?|1) ${ENERGY_TYPE}energy(?: card)? (?:from|attached to) 1 of your pokémon to 1 of your opponent's pokémon$`),
+    (m, s) => ({ type: 'atkMoveEnergy', from: 'ownToOpponent', count: 1, ...energyFilter(m[1], s) }),
+  ],
   // Opponent Energy between their own Pokémon.
   [
     new RegExp(String.raw`^move (?:an?|1) ${ENERGY_TYPE}energy(?: card)? (?:from|attached to) your opponent's active pokémon to (?:1 of (?:their|your opponent's) benched pokémon|another of (?:their|your opponent's) pokémon)$`),

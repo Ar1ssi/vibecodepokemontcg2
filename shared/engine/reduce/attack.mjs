@@ -16,7 +16,7 @@ import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { parseGrantedAttacks, toolGrantsAttackTo } from '../rules/tool-attacks.mjs';
 import { attachedTools, isTeraCard } from '../rules/tool-combat.mjs';
 import {
-  isAbilitySuppressed, abilityAttackFlipGate, abilityVictoryStar, stadiumFor,
+  isAbilitySuppressed, abilityAttackFlipGate, coinRerollAbility, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import { replaceSelfName, symbolizeTypeWords } from '../rules/attack-text.mjs';
@@ -701,10 +701,11 @@ function flipAndResolveAttack(draft, ctx) {
   const glimwood =
     isStadiumGlimwoodReFlip(draft.stadium?.card || draft.stadium) &&
     !attackerPlayer?.flags?.glimwoodUsedThisTurn;
-  const victoryStar =
-    !glimwood &&
-    !attackerPlayer?.flags?.victoryStarUsedThisTurn &&
-    abilityVictoryStar(abilitySideContext(draft, playerId));
+  // Victory Star / Serene Grace: "can't use more than 1 <name> Ability each turn" is per ability name.
+  const rerollAbility = glimwood
+    ? null
+    : coinRerollAbility(abilitySideContext(draft, playerId), attackerPlayer?.flags?.coinRerollAbilitiesUsed || []);
+  const victoryStar = Boolean(rerollAbility);
   // Sabrina's ESP (gym1-117): "If that Pokémon uses and attack that involves flipping coins,
   // Sabrina's ESP lets you re-flip those coins once. If you do, re-flip all the coins."
   const esp =
@@ -715,7 +716,7 @@ function flipAndResolveAttack(draft, ctx) {
       : null;
   if (flips.length > 0 && !preset && (glimwood || victoryStar || esp)) {
     const reflipSource = glimwood ? 'glimwood' : victoryStar ? 'victoryStar' : 'sabrinasEsp';
-    const sourceLabel = glimwood ? 'Glimwood Tangle' : victoryStar ? 'Victory Star' : esp.name;
+    const sourceLabel = glimwood ? 'Glimwood Tangle' : victoryStar ? titleCase(rerollAbility.name) : esp.name;
     draft.pendingChoice = createPendingChoice({
       player: playerId,
       source: glimwood ? 'stadium' : victoryStar ? 'ability' : 'trainer',
@@ -731,6 +732,7 @@ function flipAndResolveAttack(draft, ctx) {
       resumeToken: {
         effectType: 'glimwood',
         reflipSource,
+        ...(victoryStar ? { rerollAbilityName: rerollAbility.name } : {}),
         ...(esp ? { reflipCardId: esp.instanceId } : {}),
         initiatorPlayerId: playerId,
         attackIndex: atkIdx,
@@ -744,6 +746,8 @@ function flipAndResolveAttack(draft, ctx) {
 
   resolveAttackEffectPhase(draft, { ...ctx, coin, headsCount, flips });
 }
+
+const titleCase = (words) => String(words).replace(/(^| )[a-z]/g, (c) => c.toUpperCase());
 
 /** Where a copy attack looks for attacks to use (design 031). */
 function copySourceCards(draft, { copy, playerId, oppId, attacker, deckTopCard }) {

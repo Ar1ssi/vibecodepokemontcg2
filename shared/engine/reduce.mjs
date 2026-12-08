@@ -61,6 +61,7 @@ import {
   lostZoneBoardCommand, discardFossilCommand,
 } from './reduce/board.mjs';
 import { resolveChoiceCommand } from './reduce/choice.mjs';
+import { recordPrizesTakenFromEvents } from './rules/prize-history.mjs';
 
 // The engine's public surface: applyCommand (below), validateLegality, attackExtrasFor, costDiscountsFor
 // and actionVerdictsFor (the view's Retreat / attack verdicts).
@@ -516,6 +517,7 @@ function applyCommandToState(state, command, rng) {
   settleKoHandDiscards(draft, { events });
   settleKoToolCounters(draft);
   settlePrizeEntitlements(draft, { events });
+  recordPrizesTakenFromEvents(draft, events);
   // Forest of Vitality's offer for those evolves: after any promotion or Prize choice.
   if (draft.rulesEnabled) settleQueuedStadiumEvolves(draft, { phase: 'offers', events });
   if (draft.rulesEnabled) settleBenchLimits(draft);

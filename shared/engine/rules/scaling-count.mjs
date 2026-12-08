@@ -462,6 +462,12 @@ function handCount(unit, ctx) {
 // Banette ex Poltergeist (customhb-177, set.json record): "for each Trainer card your opponent played
 // during their last turn" — the opponent's flags keep that turn's count until their next turn starts.
 function lastTurnPlaysCount(unit, ctx) {
+  // Hydreigon Dragon Counter (customhb-1221, set.json record): "for each Prize card your opponent
+  // took during their last turn".
+  if (/^prize cards? your opponent took during their last turn$/.test(unit)) {
+    if (typeof ctx.opponentPrizesTakenLastTurn !== 'number') return null;
+    return { count: ctx.opponentPrizesTakenLastTurn, label: 'Prize cards the opponent took last turn' };
+  }
   if (!/^trainer cards? your opponent played during their last turn$/.test(unit)) return null;
   if (typeof ctx.opponentTrainersPlayedLastTurn !== 'number') return null;
   return { count: ctx.opponentTrainersPlayedLastTurn, label: 'Trainer cards the opponent played last turn' };

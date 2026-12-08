@@ -2241,6 +2241,15 @@ export function abilityActivationBlockReason(card, ctx = {}) {
       return `You need exactly ${sameNameCount} Pokémon with the same name in play to use this Ability.`;
     }
   }
+  // customhb Deino Find a Friend: "You can use this Ability only if this Pokémon is your only Pokémon in play."
+  if (
+    rulesEnabled &&
+    Array.isArray(ctx.sideCards) &&
+    /you can use this ability only if this pok[eé]mon is your only pok[eé]mon in play/.test(lower(cardAbilityText(card))) &&
+    sideTops(ctx.sideCards).length > 1
+  ) {
+    return 'This Pokémon must be your only Pokémon in play to use this Ability.';
+  }
   // Legacy powers are off while the holder has the printed Special Conditions. Callers
   // without `holderConditions` (presence-only pickers) fail open.
   const restriction = powerConditionRestriction(card);
@@ -2942,19 +2951,34 @@ export function abilityAttackFlipGate(attacker, ctx = {}) {
   );
 }
 
+const COIN_REROLL_TEXT =
+  /after you flip any coins for an attack, you may ignore all (?:results|effects) of those coin flips and begin flipping those coins again/;
+
 /**
- * Victini Victory Star: "after you flip any coins for an attack, you may ignore all results of
- * those coin flips and begin flipping those coins again." True when one of the attacker's side
- * has it; the caller enforces "can't use more than 1 Victory Star Ability each turn".
+ * Victini Victory Star / customhb Jirachi ex Serene Grace: "after you flip any coins for an attack,
+ * you may ignore all results of those coin flips and begin flipping those coins again." The first
+ * live holder on the attacker's side that is not yet spent: Serene Grace also needs "this Pokémon
+ * has any {M} Energy attached", and "You can't use more than 1 <name> Ability each turn" is per
+ * ability name (`usedNames`, lowercase). Returns `{ name }` (lowercase limit name) or null.
  */
+export function coinRerollAbility(ctx = {}, usedNames = []) {
+  for (const root of standingIn(ctx.sideCards).filter(isPokemon)) {
+    const top = topPokemonCard(ctx.sideCards, root);
+    if (isAbilitySuppressed(top, ctx)) continue;
+    const text = cardAbilityText(top);
+    if (!COIN_REROLL_TEXT.test(text)) continue;
+    const energyLetter = text.match(/if this pok[eé]mon has any \{([a-z])\} energy attached/)?.[1];
+    if (energyLetter && !hasEnergyOfType(root, ctx.sideCards, TYPE_LETTER[energyLetter])) continue;
+    const name =
+      text.match(/can't use more than (?:1|one) ([^.]+?) ability each turn/)?.[1] || abilityNamesOf(top)[0] || 'coin re-flip';
+    if (!usedNames.includes(name)) return { name };
+  }
+  return null;
+}
+
+/** True when `coinRerollAbility` finds a usable holder. */
 export function abilityVictoryStar(ctx = {}) {
-  return sideTops(ctx.sideCards).some(
-    (top) =>
-      !isAbilitySuppressed(top, ctx) &&
-      /after you flip any coins for an attack, you may ignore all (?:results|effects) of those coin flips and begin flipping those coins again/.test(
-        cardAbilityText(top)
-      )
-  );
+  return Boolean(coinRerollAbility(ctx));
 }
 
 // --- setup / Prize placement (design 034 slice 6) ------------------------

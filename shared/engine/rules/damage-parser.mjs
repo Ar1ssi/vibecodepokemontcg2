@@ -2260,7 +2260,7 @@ function discardEnergyScalingClause(attackText) {
   // Homebrew Dragapult ex Phantom Dive: "Discard as many Energy cards as you like from this
   // Pokémon." (the "as you like" follows the noun, unlike the "attached to" prints above).
   const asManyFrom =
-    /discard\s+as\s+many\s+(basic\s+)?(?:\{([A-Z])\}\s+)?Energy(?:\s+cards?)?\s+as\s+you\s+like\s+from\s+(this\s+Pok[ée]mon|(?:among\s+)?your\s+Benched\s+Pok[ée]mon|(?:among\s+)?your\s+Pok[ée]mon)/i.exec(
+    /discard\s+as\s+(?:many|much)\s+(basic\s+)?(?:\{([A-Z])\}\s+)?Energy(?:\s+cards?)?\s+as\s+you\s+like\s+from\s+(this\s+Pok[ée]mon|(?:among\s+)?your\s+Benched\s+Pok[ée]mon|(?:among\s+)?your\s+Pok[ée]mon)/i.exec(
       text
     );
   if (asManyFrom) {

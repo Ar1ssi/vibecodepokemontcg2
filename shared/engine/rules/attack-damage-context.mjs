@@ -8,6 +8,7 @@
 
 import { isEnergy, isPokemon, isTrainer, isBasicPokemon, getRetreatCostCount } from '../cards.mjs';
 import { serverEnergyDescriptor } from './server-energy.mjs';
+import { prizesTakenOnTurn } from './prize-history.mjs';
 import { expandEnergyEntries } from './attack-engine.mjs';
 import { normalizeStage } from './evolution.mjs';
 import { evolvedView, isRoot, priorEvolutionCards } from '../pokemon-in-play.mjs';
@@ -434,6 +435,8 @@ export function buildServerAttackContext(
     // Banette ex Poltergeist: the opponent's flags are rebuilt when their turn starts, so during
     // this turn they still hold what they played in their last one.
     opponentTrainersPlayedLastTurn: opponent?.flags?.trainersPlayedCount || 0,
+    // Hydreigon Dragon Counter: the Prize cards the opponent took on the turn before this one.
+    opponentPrizesTakenLastTurn: prizesTakenOnTurn(opponent, turnNumber - 1),
     supporterPlayedThisTurn: Boolean(own?.flags?.supporterPlayed),
     supporterNamesThisTurn: own?.flags?.supporterNamesThisTurn || (own?.flags?.lastSupporterName ? [own.flags.lastSupporterName] : []),
     koLastOpponentTurnVictims: own?.flags?.koedLastOppTurnVictims || [],
