@@ -1,5 +1,5 @@
 # 094: Distortion World — a Stadium that swaps the Bench and the Active Spot
-Status: approved (user, 2026-12-09) · building
+Status: shipped (2026-12-09) · R19 awaits the user's confirmation · the card is inert until the set text is published (I310)
 Date: 2026-12-09 · Session: S-cloud (branch claude/optimistic-clarke-2iv4hq)
 
 Source text (directive 7: unreleased Homebrew card, the user's second scan of 2026-12-09, verbatim):

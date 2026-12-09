@@ -6,8 +6,12 @@
 # Pruned, folded or shortened lines, verbatim: .agent/archive/DECISIONS-pruned-2026-11-13.md, DECISIONS-pruned-2026-10-15.md (grep the D-number).
 # Full pre-2026-09-24 wording of every line: .agent/archive/DECISIONS-full-2026-09-24.md (grep it).
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
-#   Next id = highest D number in this file and the archives + 1 (next: D265).
+#   Next id = highest D number in this file and the archives + 1 (next: D269).
 
+- D268 2026-12-09 [tooling] `pnpm audit:distorted` replays each corpus attack, Ability and Trainer on a swapped twin board (lib/distorted-twin.mjs); a different outcome fails. Not in CI (~20 min). Limits: 094 Deviations.
+- D267 2026-12-09 [rules] Distortion World rulings (user; 094 R1–R19): "onto your Bench" goes to the Active Spot, fails if full; conditions clear on a flip; Cloud Nine reads the physical Active Spot (R19, unconfirmed).
+- D266 2026-12-09 [rules] With several Actives the engine derives which one an effect means, asking only when the answer changes the outcome; an attack always asks its target; no cancel after a coin or hidden read.
+- D265 2026-12-09 [rules] Distortion World (094): rules run on a per-command frame that exchanges a swapped side's active/bench arrays; stored state, views and the wire stay physical (`state.zoneRoles`, zone-roles.mjs).
 - D264 2026-12-05 [rules] A Pokémon in play is read through pokemon-in-play.mjs: state off the root, what it is off its view; in test runs a printed field read off an evolved root throws (stack-guard.mjs, 093).
 - D263 2026-12-05 [tooling] audit:attacks/abilities/trainers replay each card on an evolved twin (decoy Basic under every Pokémon, lib/evolved-twin.mjs); a different outcome or a prompt naming the decoy fails. In CI.
 - D262 2026-12-03 [custom-sets] An attack cost may print a hybrid symbol "A|B" (two types, not Colorless) paid by one Energy of either; schema exports HYBRID_COST_SEPARATOR for cardback's guard (hybrid-cost.mjs).

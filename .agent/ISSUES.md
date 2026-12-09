@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I312). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I317). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,8 +14,13 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I316 2026-12-09 P3 [rules] Under Distortion World a "which Active?" question that follows a look-only read (a card looked at, none moved, no coin) can still be cancelled, keeping what was seen (`readHidden`, reduce/zone-focus.mjs; 094 § Deviations)
+- I315 2026-12-09 P2 [rules] Pokémon Catcher ("Flip a coin. If heads, switch…", Perfect Order 082, Crown Zenith 138) never flips: trainer-behaviour-baseline.json records it as switchOpponent; the parser drops the coin gate
+- I314 2026-12-09 P3 [engine] `leaveAllCommand` (reduce/board.mjs) moves Pokémon with no Bench- or Active-capacity check (found in 094; the other placements go through benchLimitOfSide/activeLimitOfSide)
+- I313 2026-12-09 P2 [tooling] `pnpm audit:oracle` exits 1 on main: ko-prevention 54/61 < 56/63, status 370/501 < 376/507, next-turn-lock 669/720 < 673/720, per-energy 568/635 < 573/635 (same before and after 094). Not in CI. Bisect or refresh
+- I312 2026-12-09 P3 [tooling] scripts/e2e/test-card-inspector-e2e.mjs fails on main (seen while building 094; playtest-bot's setup timeout is I284)
 - I311 2026-12-08 P3 [rules] customhb-1077 Heatran GX Flash Fire (PR 355 text) is unconsumed: +40 after an Active with {R} Energy damages Heatran; how long the bonus lasts is unruled (user's call). customhb-pr355.test.mjs pins it inert
-- I310 2026-12-08 P3 [rules] customhb-1268 Distortion World (PR 355 text) unimplemented: Actives can't attack/be attacked unless the attack targets any Pokémon; Benched Pokémon may attack and target Benched. Cross-cutting legality + targeting change; needs feature.md
+- I310 2026-12-08 P2 [custom-sets] Distortion World is built (094, D265–D268) but inert in play: customhb-1268 still carries the PR 355 text and the recognizer keys on the 2026-12-09 scan wording (094 header). Publish the new text; its art is a stand-in
 - I309 2026-12-05 P2 [rules] "Search your deck for a card that evolves from this Pokémon and put it onto this Pokémon" does not evolve: Grand Bloom-GX, Super Growth (attacks), Pupate, Emerge, Resonant/Spiritborne/Emergency Evolution (Abilities); audit clause search-to-evolve
 - I308 2026-12-05 P3 [rules] A deck search for a named Energy ("a Plasma Energy card", "a Holon Energy card") parses as what:'Pokémon': Colress Machine, Rayquaza Delta Search, Sunny Castform Holon Search (knownKindWhat, parseAttackSearchClause); their evolved:outcome flags are baselined
 - I307 2026-12-05 P2 [tooling] audit:abilities and audit:trainers were red on main (0a68864a) before CI ran them; baselines refreshed (D263) with: look-at-top dead 7/67 (was 1), prize-modify unconsumed 34/52 (was 20), search runs 215/295 (was 218), status dead 11/501, end-of-turn dead 2/17. Bisect.
