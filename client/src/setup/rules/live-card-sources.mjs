@@ -60,6 +60,21 @@ export function liveActiveCard(zoneCards, deps) {
 }
 
 /**
+ * The visible card of one in-play Pokémon, by its root's instance id: the top of its stack, through
+ * the registry. A swapped side's fighters (design 094) glow on this card. null when absent.
+ *
+ * @param {object[]} zoneCards
+ * @param {number} rootId
+ * @param {{authoritative?: boolean, registry?: Map}} [deps]
+ * @returns {object|null}
+ */
+export function livePokemonCard(zoneCards, rootId, deps) {
+  const cards = Array.isArray(zoneCards) ? zoneCards : [];
+  const root = cards.find((card) => card?.instanceId === rootId && card.attachedTo == null) || null;
+  return root ? liveCardFor(topPokemonCard(cards, root), deps) : null;
+}
+
+/**
  * The node a glow paints: the registry's holo wrapper (the <img> lives inside it
  * once hydrated), else its element, else the legacy `wrapper || image`.
  *

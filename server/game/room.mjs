@@ -14,6 +14,7 @@ import { deckFormatMismatch } from '../../shared/engine/setup.mjs';
 import { deckPeekFor, viewFor, viewForSolo } from '../../shared/engine/view.mjs';
 import { actionVerdictsFor, applyCommand, attackExtrasFor, costDiscountsFor } from '../../shared/engine/reduce.mjs';
 import { benchLimitFor } from '../../shared/engine/rules/ability-combat.mjs';
+import { framedReader } from '../../shared/engine/zone-roles.mjs';
 import { PROTOCOL_VERSION } from '../../shared/engine/commands.mjs';
 import { NO_JOURNAL } from '../log/journal.mjs';
 import {
@@ -44,8 +45,15 @@ export const TURN_ORDER_CHOICE_TIMEOUT_MS = 25000;
 
 const SOLO_SEATS = ['p1', 'p2'];
 
-// The injected readers `viewFor` projects the owner's attack extras and cost discounts with.
-const VIEW_READERS = { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor };
+// The injected readers `viewFor` projects the owner's attack extras and cost discounts with. The
+// ones that read roles run under the role frame (design 094); the Bench limit and the zones the
+// view sends stay physical.
+export const VIEW_READERS = {
+  attackExtrasFor: framedReader(attackExtrasFor),
+  costDiscountsFor: framedReader(costDiscountsFor),
+  benchLimitFor,
+  actionVerdictsFor: framedReader(actionVerdictsFor),
+};
 
 const BAD_SEAT = 'bad_seat';
 

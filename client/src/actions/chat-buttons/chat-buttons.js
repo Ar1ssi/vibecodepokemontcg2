@@ -61,6 +61,32 @@ export const attack = (user, emitOrIndex = true, attackIndexOrRng = 0, maybeEmit
   return sendCommand('attack', actingUser, emit, [attackIndex, rngBundle]);
 };
 
+/**
+ * Design 094: an attack that names its attacker — a Pokémon on the Bench row of a side Distortion
+ * World swaps (any of them is an Active Pokémon), or the reserve's attack usable from the Bench.
+ * The server asks for the target when there are several.
+ *
+ * @param {'self'|'opp'} user
+ * @param {number} attackIndex
+ * @param {{ attackerInstanceId?: number, targetInstanceId?: number }} focus
+ * @returns {boolean}
+ */
+export const attackWith = (user, attackIndex, focus = {}) => {
+  const actingUser =
+    rulesState.enabled && !systemState.isTwoPlayer && rulesState.turnPlayer ? rulesState.turnPlayer : user;
+  return sendCommand('attack', actingUser, true, [attackIndex, {}, focus]);
+};
+
+/**
+ * Design 094: a retreat on a swapped side names the Active Pokémon that retreats (`ownActiveId`) and,
+ * when known, the reserve that comes onto the Bench row (`benchInstanceId`).
+ *
+ * @param {'self'|'opp'} user
+ * @param {{ ownActiveId?: number, benchInstanceId?: number }} focus
+ * @returns {boolean}
+ */
+export const retreatWith = (user, focus = {}) => sendCommand('retreat', user, true, [focus]);
+
 // targetBenchImage: optional bench <img> the player dragged the active Pokémon onto
 // (drag-to-retreat). A relayed call carries a bench index instead (see parseRetreatArgs);
 // only the live element can name a server card, and the server picks otherwise.

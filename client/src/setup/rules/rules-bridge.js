@@ -53,10 +53,12 @@
       getAuthoritativeZoneArray,
       getAuthoritativeStadiumArray,
       getAuthoritativeCostDiscounts,
+      getAuthoritativeSideVerdicts,
+      isZoneSwapped,
     } from '../netcode/apply-view.js';
     import { isBasicPokemon, isEnergy, isTrainer } from '/shared/engine/cards.mjs';
     import { attachedEnergiesFor, stadiumCardFor, abilityUsedFor } from './attack-preview-sources.mjs';
-    import { liveActiveCard, liveCardFor, glowNodeFor } from './live-card-sources.mjs';
+    import { liveActiveCard, liveCardFor, livePokemonCard, glowNodeFor } from './live-card-sources.mjs';
     import { isPlayedToBenchTriggerCard, isEvolvePlayedTriggerCard } from './action-affordances.mjs';
     import { computeCardGlows } from './card-glow-model.mjs';
     import { glowColorFor } from './card-glow-colors.mjs';
@@ -1101,6 +1103,7 @@
           let glows = null;
           let activeCard = null;
           let stadiumCard = null;
+          let benchZoneCards = [];
           if (isTurn) {
             try {
               // Design 023 slice 5: every zone read goes through `liveZoneArray`,
@@ -1113,7 +1116,8 @@
               const handCards = user === localUser ? liveZoneArray(user, 'hand') : [];
               // Registry-backed so `attachedCards`/`abilityUsed` are present on
               // each card under authoritative rendering (no-op in legacy mode).
-              const benchCards = liveZoneArray(user, 'bench').map((card) => liveCardFor(card));
+              benchZoneCards = liveZoneArray(user, 'bench');
+              const benchCards = benchZoneCards.map((card) => liveCardFor(card));
               const other = user === 'self' ? 'opp' : 'self';
               const prizes = liveZoneArray(user, 'prizes');
               const discard = liveZoneArray(user, 'discard');
@@ -1152,22 +1156,31 @@
                 },
                 stadiumName: stadiumCard?.name || null,
                 deckList,
+                // Design 094: under Distortion World the Bench row's fighters are the Active
+                // Pokémon; the server's per-Pokémon verdicts say which of them may attack.
+                zoneSwapped: isZoneSwapped(user),
+                verdicts: getAuthoritativeSideVerdicts(user),
               });
             } catch {
               /* engine not ready — leave this side dim rather than lie */
             }
           }
-          scored.push({ box, isTurn, glows, activeCard, stadiumCard });
+          scored.push({ box, isTurn, glows, activeCard, stadiumCard, benchZoneCards });
           if (gen !== generation) return; // a newer refresh took over mid-await
         }
         const next = new Map();
-        for (const { box, isTurn, glows, activeCard, stadiumCard } of scored) {
-          box.attackButton?.classList.toggle('attacks-available', !!glows?.activeCanAttack);
+        for (const { box, isTurn, glows, activeCard, stadiumCard, benchZoneCards } of scored) {
+          const fighters = glows?.fightersCanAttack || [];
+          box.attackButton?.classList.toggle('attacks-available', !!glows?.activeCanAttack || fighters.length > 0);
           box.attackButton?.classList.toggle('turn-disabled', !isTurn);
           if (!glows) continue;
           for (const [card, color] of glows.handPlayable) collectGlow(next, card, { color });
           for (const { card } of glows.abilityCards) collectGlow(next, card, { ability: true });
           if (glows.activeCanAttack) collectGlow(next, activeCard, { color: glows.activeColor });
+          for (const rootId of fighters) {
+            const fighter = livePokemonCard(benchZoneCards, rootId);
+            if (fighter) collectGlow(next, fighter, { color: glowColorFor(fighter) });
+          }
           if (glows.stadiumUsable) {
             collectGlow(next, stadiumCard, { node: stadiumNode(), color: glows.stadiumColor });
           }
@@ -1188,6 +1201,10 @@
         // hydrate-holo.js: a card gained/lost its .mat-holo wrapper, so the glow
         // node glowNodeFor resolves has moved.
         'holo-wrapper-changed',
+        // apply-view.js, once `lastAppliedView` holds the new view. 'rules-turn-view-applied' fires
+        // before that, so a refresh it starts reads the previous view; a view that changes what may
+        // be played (Distortion World's roles, design 094) would otherwise keep the stale glows.
+        'board-view-applied',
       ].forEach((name) => document.addEventListener(name, () => refresh()));
       refresh();
     };

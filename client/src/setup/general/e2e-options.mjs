@@ -102,6 +102,40 @@ function trainerTargetCountsOf(handCards, targets, attachedCardsOf, deckList) {
   };
 }
 
+// The role a physical zone plays on a swapped side (design 094).
+const SWAPPED_ROLE = { active: 'bench', bench: 'active' };
+
+/**
+ * Attacks and retreats on a side a role-swap Stadium swaps (design 094), read from the server's
+ * per-Pokémon verdicts: every fighter's allowed attacks, naming it as `attackerInstanceId`; the
+ * reserve's attack usable from the Bench (R15); and each fighter's allowed retreat, naming it as
+ * `ownActiveId` and the reserve as `benchInstanceId`. Without verdicts nothing is offered: the
+ * client cannot judge several Active Pokémon on its own.
+ */
+function swappedSideOptions({ user, active, benchCards, verdicts, statusKey, idOf }) {
+  if (!verdicts) return [];
+  const options = [];
+  const reserveId = verdicts.activeId ?? idOf(active);
+  const cardOf = (id) => [active, ...benchCards].find((card) => idOf(card) === id) || null;
+  const fighters = Object.entries(verdicts.pokemon || {}).map(([id, verdict]) => [Number(id), verdict]);
+  const attackers = verdicts.activeId != null ? [...fighters, [verdicts.activeId, verdicts]] : fighters;
+  if (canPerformAction({ user, action: 'attack' }).allowed) {
+    for (const [attackerInstanceId, verdict] of attackers) {
+      // As on a normal board, a coin-flip status (Asleep, Confused) is not attacked through.
+      const card = cardOf(attackerInstanceId);
+      if (card && !canAct(user, statusKey(card)).can) continue;
+      (verdict.attacks || []).forEach((attack, attackIndex) => {
+        if (attack?.allowed) options.push({ kind: 'attack', attackIndex, attackerInstanceId });
+      });
+    }
+  }
+  for (const [ownActiveId, verdict] of fighters) {
+    if (!verdict.retreat?.allowed) continue;
+    options.push({ kind: 'retreat', ownActiveId, ...(reserveId != null ? { benchInstanceId: reserveId } : {}) });
+  }
+  return options;
+}
+
 function inPlayTargets(active, bench) {
   const targets = [];
   if (active) targets.push({ card: active, targetZone: 'active', targetIndex: 0 });
@@ -126,6 +160,11 @@ function inPlayTargets(active, bench) {
  * @param {(card) => string} [board.statusKey]
  * @param {(card) => Array} [board.attachedCardsOf]
  * @param {Array} [board.deckList] every card of the player's own 60 (traces Rare Candy lines)
+ * @param {boolean} [board.zoneSwapped] a role-swap Stadium (Distortion World, design 094) swaps
+ *   `user`'s side: `active` is the reserve (its one Benched Pokémon) and `bench` holds its Active
+ *   Pokémon (the fighters)
+ * @param {object|null} [board.verdicts] the side's server `actionVerdicts`; on a swapped side its
+ *   attacks and retreats are read from these, each naming the Pokémon it is for
  * @returns {Promise<Array<object>>}
  */
 export async function enumerateOptions({
@@ -140,6 +179,8 @@ export async function enumerateOptions({
   prizeCounts = null,
   stadiumName = null,
   deckList = [],
+  zoneSwapped = false,
+  verdicts = null,
 } = {}) {
   const options = [];
   // Server card identity, when the authoritative view is what we are reading. Under that
@@ -191,7 +232,9 @@ export async function enumerateOptions({
           targetZone: 'active',
           instanceId: idOf(card),
         });
-      } else if (benchCards.length < BENCH_LIMIT) {
+      } else if (!zoneSwapped && benchCards.length < BENCH_LIMIT) {
+        // A swapped side's Bench row holds its Active Pokémon: nothing is put onto it from hand
+        // (design 094 R5), so the only place a Basic goes is an empty Active Spot.
         options.push({
           kind: 'playBasic',
           handIndex,
@@ -239,7 +282,7 @@ export async function enumerateOptions({
         !canPerformAction({
           user,
           action: 'attachEnergy',
-          targetZoneId: target.targetZone,
+          targetZoneId: zoneSwapped ? SWAPPED_ROLE[target.targetZone] : target.targetZone,
         }).allowed
       ) {
         continue;
@@ -293,7 +336,7 @@ export async function enumerateOptions({
   // ── abilities (once per turn, interactive steps only) ─────────────────
   if (canMove) {
     const usable = filterUsableAbilities(
-      collectUsableAbilityCandidates(active, benchCards, handCards),
+      collectUsableAbilityCandidates(active, benchCards, handCards, { zoneSwapped }),
       {
         rulesEnabled: rulesState.enabled,
         isUsed: isAbilityUsed,
@@ -312,6 +355,12 @@ export async function enumerateOptions({
         instanceId: idOf(entry.card),
       });
     }
+  }
+
+  if (zoneSwapped) {
+    options.push(...swappedSideOptions({ user, active, benchCards, verdicts, statusKey, idOf }));
+    options.push({ kind: 'pass' });
+    return options;
   }
 
   // ── attack ────────────────────────────────────────────────────────────

@@ -77,15 +77,19 @@ export function benchCardHasAbility(card) {
  * (hand-activated abilities like Luxray Swelling Flash). The zone gate in
  * `filterUsableAbilities` rejects every hand card whose ability is not
  * hand-activated, so the caller can pass the whole hand safely.
+ *
+ * `zoneSwapped` (design 094): a role-swap Stadium swaps the side, so the Pokémon on the Bench row
+ * are its Active Pokémon and the one in the Active Spot its Benched Pokémon. `zone` stays the
+ * physical zone (where the card is found); `roleZone` is the one position gates read.
  */
-export function collectUsableAbilityCandidates(activeCard, benchCards = [], handCards = []) {
+export function collectUsableAbilityCandidates(activeCard, benchCards = [], handCards = [], { zoneSwapped = false } = {}) {
   const candidates = [];
   if (activeCard) {
-    candidates.push({ card: activeCard, zone: 'active', index: 0 });
+    candidates.push({ card: activeCard, zone: 'active', roleZone: zoneSwapped ? 'bench' : 'active', index: 0 });
   }
   benchCards.forEach((card, index) => {
     if (card?.type === 'Pokémon') {
-      candidates.push({ card, zone: 'bench', index });
+      candidates.push({ card, zone: 'bench', roleZone: zoneSwapped ? 'active' : 'bench', index });
     }
   });
   handCards.forEach((card, index) => {
@@ -98,7 +102,7 @@ export function collectUsableAbilityCandidates(activeCard, benchCards = [], hand
 
 /**
  * Filter enriched candidates to usable abilities.
- * @param {Array<{ card, zone, index }>} candidates
+ * @param {Array<{ card, zone, roleZone?, index }>} candidates
  * @param {{ rulesEnabled?: boolean, isUsed?: (card) => boolean,
  *           koedLastOppTurn?: boolean }} opts
  *   Extra keys (sideCards/opponentSideCards/sideActive/…) pass through to
@@ -117,7 +121,7 @@ export function filterUsableAbilities(
         ...ctx,
         rulesEnabled,
         used: isUsed(card),
-        zone,
+        zone: entry.roleZone ?? zone,
         koedLastOppTurn,
       })
     ) {

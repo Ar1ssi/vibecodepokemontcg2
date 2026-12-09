@@ -405,6 +405,9 @@ export function buildInspectorModel(card, ctx = {}) {
     readOnly = false,
     abilityUsed = false,
     zone = 'active',
+    // Design 094: the zone the Pokémon plays as. Under Distortion World a Pokémon on the Bench row
+    // is an Active Pokémon and the one in the Active Spot a Benched Pokémon; elsewhere it is `zone`.
+    roleZone = zone,
     attackWindow,
     frameKey = frameKeyFor(card),
     // The server's own verdict on this Active Pokémon's Retreat and attacks (apply-view.js
@@ -488,12 +491,17 @@ export function buildInspectorModel(card, ctx = {}) {
   // A benched Pokémon cannot attack, so its panels are inert — but they are NOT receded and the
   // card does NOT dim. Greying them or dimming the card would report an energy problem that does
   // not exist; the reason is positional, and it says so.
-  const attackable = interactive && zone === 'active';
+  const attackable = interactive && roleZone === 'active';
 
   const attacks = renderedAttacks.map((raw, i) => {
     const { base, printed } = splitDamageLabel(raw?.damage);
     const entry = window[i] ?? byName.get(raw?.name) ?? null;
-    const server = zone === 'active' ? serverVerdicts?.attacks?.[i] ?? null : null;
+    // A benched Pokémon's verdict counts only where the server allows the attack to the reserve of
+    // a side Distortion World swaps (its role differs from its spot): an attack that "can be used
+    // even if this Pokémon is on the Bench" (R15). A normal Bench ignores verdicts, as before.
+    const judged = serverVerdicts?.attacks?.[i] ?? null;
+    const server = roleZone === 'active' ? judged : roleZone !== zone && judged?.allowed ? judged : null;
+    const usableHere = attackable || Boolean(interactive && server);
     const payable = server ? Boolean(server.energy) : entry ? Boolean(entry.payable) : true;
     const onceUsed = entry ? Boolean(entry.onceUsed) : false;
 
@@ -559,11 +567,11 @@ export function buildInspectorModel(card, ctx = {}) {
         (server && !server.allowed ? server.reason : '') ||
         entry?.reason ||
         statusBlockReason ||
-        (zone === 'bench' ? 'A benched Pokémon cannot attack.' : null),
+        (roleZone === 'bench' ? 'A benched Pokémon cannot attack.' : null),
       // The renderer wires clicks off `usable` alone, so every gate lives here rather than being
       // re-derived in the DOM layer.
-      usable: attackable && payable && !onceUsed && !statusBlockReason && (server ? server.allowed : true),
-      recede: attackable && (onceUsed || !payable || (server ? !server.allowed : false)),
+      usable: usableHere && payable && !onceUsed && !statusBlockReason && (server ? server.allowed : true),
+      recede: usableHere && (onceUsed || !payable || (server ? !server.allowed : false)),
     };
   });
 
@@ -574,7 +582,7 @@ export function buildInspectorModel(card, ctx = {}) {
   const abilityInfo = rawAbility
     ? (listAbilities(
         { ability: rawAbility },
-        { abilityUsed, rulesEnabled, zone }
+        { abilityUsed, rulesEnabled, zone: roleZone }
       )[0] ?? null)
     : null;
   // Only an ability the player can activate is ever greyed or clickable; a passive one is printed
@@ -593,12 +601,12 @@ export function buildInspectorModel(card, ctx = {}) {
     : null;
 
   const printedRetreat = normalizeRetreatSymbols(card?.retreatCost);
-  const serverRetreat = zone === 'active' ? serverVerdicts?.retreat ?? null : null;
+  const serverRetreat = roleZone === 'active' ? serverVerdicts?.retreat ?? null : null;
   // The cost after every reduction the server applied (Dark Aura, Float Stone, Abilities…).
   const retreatSymbols = Number.isInteger(serverRetreat?.cost)
     ? Array.from({ length: Math.max(0, serverRetreat.cost) }, () => 'Colorless')
     : printedRetreat;
-  const retreatable = interactive && zone === 'active';
+  const retreatable = interactive && roleZone === 'active';
   const retreatGate = !retreatable
     ? { allowed: true, reason: null }
     : serverRetreat
@@ -689,9 +697,10 @@ export function buildInspectorModel(card, ctx = {}) {
     bandHeightPct: bounds?.heightPct ?? null,
     footH: frame.footH,
     ...sideInsetsOf(frame),
-    // AttackOverlay.HideAttacksForBenchedPokemon: a Benched Pokémon's overlay lists no attacks.
-    bench: zone === 'bench',
-    dimLevel: readOnly || zone === 'bench' ? 'none' : dimLevelFor(attacks),
+    // AttackOverlay.HideAttacksForBenchedPokemon: a Benched Pokémon's overlay lists no attacks —
+    // unless the server lets it attack from there (R15 under Distortion World).
+    bench: roleZone === 'bench' && !attacks.some((attack) => attack.usable),
+    dimLevel: readOnly || roleZone === 'bench' ? 'none' : dimLevelFor(attacks),
     interactive,
     attackable,
     // Retreat is a positional action: only the Active Spot can retreat, and only when there is
@@ -705,13 +714,14 @@ export function buildInspectorModel(card, ctx = {}) {
     retreatUsable: retreatable && retreatGate.allowed,
     retreatRecede: retreatable && !retreatGate.allowed,
     retreatReason:
-      zone === 'bench'
+      roleZone === 'bench'
         ? 'A benched Pokémon cannot retreat.'
         : (retreatGate.reason ?? null),
     retreatCorner: frame.retreatCorner ?? null,
     retreatInline: Boolean(frame.retreatInline),
     compactStack: Boolean(frame.compactStack),
     zone,
+    roleZone,
     readOnly,
   };
 }

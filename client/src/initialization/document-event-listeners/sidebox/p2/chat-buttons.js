@@ -7,7 +7,10 @@ import { wireButtonCues } from '../../../../setup/netcode/mat-fx/ui-cue.mjs';
 import { rulesState } from '/shared/engine/rules/rules-state.mjs';
 import { getZone } from '../../../../setup/zones/get-zone.js';
 import { getActivePokemonCard } from '/shared/engine/zones/active-pokemon.mjs';
-import { openActiveAttackOverlay } from '../../../../setup/image-logic/click-events.js';
+import {
+  openActiveAttackOverlay,
+  openSwappedAttackOverlay,
+} from '../../../../setup/image-logic/click-events.js';
 
 export const initializeP2ChatButtons = () => {
   const getP2User = () => (systemState.isTwoPlayer ? systemState.initiator : 'opp');
@@ -18,6 +21,8 @@ export const initializeP2ChatButtons = () => {
     // Design 074 A3: rules mode opens the same TCG Live AttackOverlay a tap on the Active opens,
     // rather than attacking directly. One surface, one gesture.
     if (rulesState.enabled) {
+      // Design 094: under Distortion World the Active Spot holds the reserve; a fighter attacks.
+      if (openSwappedAttackOverlay(user, getP2User())) return;
       const active = getActivePokemonCard(getZone(user, 'active'));
       if (active?.image && openActiveAttackOverlay(active, getP2User())) return;
     }

@@ -41,7 +41,9 @@ import {
   getAuthoritativeActionVerdicts,
   getAuthoritativeCostDiscounts,
   getAuthoritativeOncePerGame,
+  inPlayRootOf,
 } from '../netcode/apply-view.js';
+import { roleZoneOf } from '../netcode/zone-roles-view.mjs';
 import { computeContentBox } from './attack-zone-geometry.js';
 import { buildInspectorModel } from './card-inspector-model.mjs';
 import { damagePreviewAgainst } from './attack-ui-model.mjs';
@@ -429,10 +431,15 @@ const retreatBoardContext = () => ({
 // Damage counters on the attacker, for attacks that scale with them.
 const attackerDamageOf = (card) => Math.max(0, Math.round(Number(card?.damage) || 0) / 10);
 
+// Design 094: the zone the Pokémon plays as — under Distortion World the Bench row is the Active
+// role and the Active Spot the Bench role. `zone` stays physical: it is where its cards are read.
+const roleZoneFor = (card, zone) => roleZoneOf(zone, inPlayRootOf(card?.instanceId).swapped);
+
 const stampContextFor = (card, zone = 'active') => ({
   energyTypes: stampEnergyTypes(card),
   attacker: card,
   zone,
+  roleZone: roleZoneFor(card, zone),
   serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
   ...retreatBoardContext(),
   damageCtx: {
@@ -457,19 +464,22 @@ export const stackViewModelFor = (card, zone = 'active') => {
 
 /**
  * BenchController.CanShowActionSelection for one of your Benched Pokémon: whether it has anything
- * usable from the Bench — an Ability, since a Benched Pokémon cannot attack (design 074 A1).
+ * usable from the Bench — an Ability, since a Benched Pokémon cannot attack (design 074 A1), or the
+ * attack a role-swap Stadium's reserve may use from the Bench (design 094 R15).
  *
  * @param {object} card a preview card
+ * @param {string} [zone] the card's physical zone: 'active' for the reserve of a swapped side
  * @returns {boolean}
  */
-export const benchHasUsableAction = (card) => {
+export const benchHasUsableAction = (card, zone = 'bench') => {
   const context = {
-    ...stampContextFor(card, 'bench'),
+    ...stampContextFor(card, zone),
     rulesEnabled: Boolean(rulesState.enabled),
     abilityUsed: abilityUsedFor(card, abilityUsed('self', card), rulesState.flags?.self?.abilitiesUsed),
   };
   const model = buildInspectorModel(card, context);
-  return Boolean(model.ability?.usable || model.fossilDiscard?.usable);
+  // The reserve's attack usable from the Bench (R15 under Distortion World) counts too.
+  return Boolean(model.ability?.usable || model.fossilDiscard?.usable || model.attacks.some((attack) => attack.usable));
 };
 
 /**
@@ -493,7 +503,9 @@ export const stadiumContextFor = ({
 // as TCG Live's AttackOption.SetAttackDamageValue does (design 074 A6) — tinted, so a Weakness hit
 // is told apart from the printed number. A benched Pokémon cannot attack, so it gets none.
 const damagePreviewFor = async (card, zoneId, stadiumCard) => {
-  if (zoneId !== 'active') return null;
+  // Under Distortion World the server's verdicts carry the preview: the Defending Pokémon is picked
+  // after the attack, and the Active Spot read here would be the opponent's reserve.
+  if (zoneId !== 'active' || inPlayRootOf(card?.instanceId).swapped) return null;
   const defenderZone = liveZoneArray('opp', 'active');
   // The Defending Pokémon's Weakness / Resistance come from its card data.
   await Promise.all(defenderZone.map((c) => ensureCardData(c).catch(() => {})));
@@ -581,6 +593,7 @@ async function resolveLiveContext(card, zone = 'active') {
     oncePerGame: getAuthoritativeOncePerGame(),
     attacker: card,
     zone,
+    roleZone: roleZoneFor(card, zone),
     ...retreatBoardContext(),
     damageCtx: {
       attackerDamage: attackerDamageOf(card),

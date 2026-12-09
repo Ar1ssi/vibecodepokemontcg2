@@ -22,6 +22,7 @@ import { glowColorFor } from './card-glow-colors.mjs';
 import { stadiumActivationStatus } from '../../../../shared/engine/rules/stadium-effects.mjs';
 import { rulesState } from '../../../../shared/engine/rules/rules-state.mjs';
 import { specialEnergyBoard } from '../../../../shared/engine/rules/special-energy-parse.mjs';
+import { fightersThatCanAttack } from '../netcode/zone-roles-view.mjs';
 
 // Hand-move kinds that make a hand card glow. `moveCard` is NOT included:
 // `enumerateOptions` emits `playTrainer` (not `moveCard`) for every Trainer,
@@ -43,6 +44,7 @@ const stadiumUsedFlagFor = (user) => {
  *   handPlayable: Map<object, {tone:string, rgb:number[]}>,
  *   activeCanAttack: boolean,
  *   activeColor: {tone:string, rgb:number[]},
+ *   fightersCanAttack: number[],
  *   abilityCards: Array<{card:object, zone:string, index:number, family:string, abilityName:string}>,
  *   stadiumUsable: boolean,
  *   stadiumColor: {tone:string, rgb:number[]},
@@ -76,6 +78,11 @@ export async function computeCardGlows({
   // The on-promotion window compares a card's `movedToActiveTurn` stamp with the
   // current turn, so the authoritative glow only lights on the promotion turn.
   turnNumber = rulesState.turnNumber,
+  // Design 094: a role-swap Stadium swaps this side. `activeCard` is then the reserve (its one
+  // Benched Pokémon) and the fighters on the Bench row are its Active Pokémon; who may attack is
+  // read from the server's per-Pokémon `verdicts` (the side's `actionVerdicts`).
+  zoneSwapped = false,
+  verdicts = null,
 } = {}) {
   // 1. Attack + in-play abilities reuse the exact affordability path the sidebox uses.
   //    Gated on the turn so a direct call for the other player returns no glows
@@ -101,6 +108,7 @@ export async function computeCardGlows({
         // Fezandipiti-style KO-window ability must not glow (server refuses it).
         koedLastOppTurn: !!flags.koedLastOppTurn,
         turnNumber,
+        zoneSwapped,
       })
     : { attackAvailable: false, usableAbilities: [] };
 
@@ -117,6 +125,8 @@ export async function computeCardGlows({
     prizeCounts,
     stadiumName,
     deckList,
+    zoneSwapped,
+    verdicts,
   });
   const handPlayable = new Map();
   for (const option of options) {
@@ -135,9 +145,13 @@ export async function computeCardGlows({
       })
     : { usable: false, reason: 'No Stadium in play.' };
 
+  // On a swapped side the reserve glows only for an attack the server lets it use from the Bench
+  // (R15); the fighters that may attack glow instead.
+  const reserveCanAttack = Boolean(yourTurn && (verdicts?.attacks || []).some((attack) => attack?.allowed));
   return {
     handPlayable, // Map<Card, {tone, rgb}>
-    activeCanAttack: affordance.attackAvailable,
+    activeCanAttack: zoneSwapped ? reserveCanAttack : affordance.attackAvailable,
+    fightersCanAttack: zoneSwapped && yourTurn ? fightersThatCanAttack(verdicts) : [],
     activeColor: glowColorFor(activeCard), // Pokémon → default cyan (C8)
     abilityCards: affordance.usableAbilities, // [{card, zone, index, family, abilityName}]
     stadiumUsable: stadium.usable,

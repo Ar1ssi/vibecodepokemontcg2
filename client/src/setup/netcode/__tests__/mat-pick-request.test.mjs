@@ -309,3 +309,30 @@ test('a Pokémon or Stadium pick is a mat pick only for the Lost Vacuum step', (
   );
   assert.equal(buildMatPickerRequest(LOST_VACUUM, registryOf([record(1, 'active'), { instanceId: 41, zone: 'stadium' }])), null, 'a missing element');
 });
+
+test("design 094: a zoneFocus choice (the attack's target among the opponent's fighters) is a cancellable mat pick", async () => {
+  const { createPendingChoice } = await import('../../../../../shared/engine/effects/pending-choice.mjs');
+  // As zone-focus.mjs openFocusChoice builds it: the candidates are the opponent's Active Pokémon,
+  // which under Distortion World sit on their Bench row.
+  const zoneFocus = createPendingChoice({
+    player: 'p1',
+    source: 'zoneFocus',
+    prompt: 'Choose the Pokémon to attack',
+    options: [
+      { instanceId: 21, name: 'Pikachu' },
+      { instanceId: 22, name: 'Budew' },
+    ],
+    min: 0,
+    max: 1,
+    cancellable: true,
+    stateVersion: 7,
+    resumeToken: { effectType: 'zoneFocus', side: 'opponent', command: { type: 'attack', playerId: 'p1', payload: { attackIndex: 0 } } },
+  });
+  const registry = registryOf([record(21, 'bench', 'Pikachu'), record(22, 'bench', 'Budew'), record(30, 'active', 'Swinub')]);
+  const req = buildMatPickerRequest(zoneFocus, registry);
+  assert.equal(req.title, 'Choose the Pokémon to attack');
+  assert.equal(req.cancellable, true, 'min 0: Cancel declines and the attack never happens');
+  assert.equal(req.min, 0);
+  assert.equal(req.max, 1);
+  assert.deepEqual(req.candidates.map((c) => c.instanceId), [21, 22]);
+});

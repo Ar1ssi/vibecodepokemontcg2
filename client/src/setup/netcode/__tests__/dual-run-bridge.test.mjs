@@ -761,3 +761,29 @@ test('VSTARGXFunction tolerates a missing/non-array parameter list and defaults 
     payload: { kind: 'vstar' },
   });
 });
+
+// Design 094 (Distortion World): the role focus rides on the command, and the server's shape check
+// (commands.mjs) accepts what the bridge builds.
+test('attack: forwards attackerInstanceId / targetInstanceId / ownActiveId / opponentActiveId', () => {
+  const cmd = translateActionToCmd('attack', [1, {}, { attackerInstanceId: 14, targetInstanceId: 31, ownActiveId: 14, opponentActiveId: 31, junk: 5 }]);
+  assert.deepEqual(cmd, {
+    type: 'attack',
+    payload: { attackIndex: 1, attackerInstanceId: 14, targetInstanceId: 31, ownActiveId: 14, opponentActiveId: 31 },
+  });
+  assert.equal(validateCommandShape(cmd).valid, true);
+});
+
+test('attack: a normal-board attack carries only attackIndex; a malformed focus id is dropped', () => {
+  assert.deepEqual(translateActionToCmd('attack', [0, {}]), { type: 'attack', payload: { attackIndex: 0 } });
+  assert.deepEqual(translateActionToCmd('attack', [0, {}, { attackerInstanceId: '14', targetInstanceId: 1.5 }]), {
+    type: 'attack',
+    payload: { attackIndex: 0 },
+  });
+});
+
+test('retreat: a focus object names the retreating Active (ownActiveId) and the reserve', () => {
+  const cmd = translateActionToCmd('retreat', [{ ownActiveId: 14, benchInstanceId: 9 }]);
+  assert.deepEqual(cmd, { type: 'retreat', payload: { benchInstanceId: 9, ownActiveId: 14 } });
+  assert.equal(validateCommandShape(cmd).valid, true);
+  assert.deepEqual(translateActionToCmd('retreat', [{ ownActiveId: 14 }]), { type: 'retreat', payload: { ownActiveId: 14 } });
+});

@@ -163,3 +163,14 @@ export function translateEventZones(events, sidesAtEmit) {
 export function withZoneFrame(state, fn) {
   return fn(frameState(state));
 }
+
+/**
+ * A view reader `(state, ...args)` that reads roles: it runs under `withZoneFrame`. With no swapped
+ * side the frame is the state itself, so the reader's answer is unchanged.
+ * @template {(state: object, ...args: any[]) => any} F
+ * @param {F} reader
+ * @returns {F}
+ */
+export function framedReader(reader) {
+  return (state, ...args) => withZoneFrame(state, (framed) => reader(framed, ...args));
+}

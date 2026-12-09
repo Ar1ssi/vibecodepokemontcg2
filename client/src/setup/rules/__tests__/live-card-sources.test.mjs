@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { glowNodeFor, liveActiveCard, liveCardFor } from '../live-card-sources.mjs';
+import { glowNodeFor, liveActiveCard, liveCardFor, livePokemonCard } from '../live-card-sources.mjs';
 
 const pokemon = (over = {}) => ({ type: 'Pokémon', name: 'Squirtle', ...over });
 const energy = (over = {}) => ({ type: 'Energy', name: 'Water Energy', ...over });
@@ -78,4 +78,15 @@ test('glowNodeFor: falls back to the legacy wrapper/image, null when neither', (
   assert.equal(glowNodeFor({ image }, deps(false)), image);
   assert.equal(glowNodeFor({ instanceId: 9 }, deps(true)), null);
   assert.equal(glowNodeFor(null, deps(false)), null);
+});
+
+test('livePokemonCard (094): a fighter on the Bench row by its root id, as the top of its stack', () => {
+  const root = pokemon({ instanceId: 11, name: 'Squirtle', attachedTo: null });
+  const evo = pokemon({ instanceId: 12, name: 'Wartortle', stage: 'Stage 1', attachedTo: 11 });
+  const other = pokemon({ instanceId: 13, name: 'Psyduck', attachedTo: null });
+  const record = { card: { ...evo, attachedCards: [] } };
+  assert.equal(livePokemonCard([root, evo, other], 11, deps(true, [[12, record]])), record.card);
+  assert.equal(livePokemonCard([root, evo, other], 13, deps(true)).name, 'Psyduck');
+  assert.equal(livePokemonCard([root, evo, other], 12, deps(true)), null, 'an Evolution card is not a root');
+  assert.equal(livePokemonCard([], 11, deps(true)), null);
 });

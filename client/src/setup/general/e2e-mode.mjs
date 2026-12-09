@@ -28,7 +28,22 @@ export function isE2eMode(search = '', storage = null, allowed = undefined) {
   }
 }
 
-/** Skip live TCGdex enrichment so fixture Pokémon count as Basics. */
+// Fixture Trainers whose printed text an e2e spec needs, by card name: the server reads a Trainer's
+// text from the client's card stats, and a fixture row has none. Distortion World (design 094) is an
+// unreleased Homebrew card: its text is the user's second scan of 2026-12-09 (design 094 header),
+// verbatim. Penny is the out/pkmn-trainer-cards.json row for Paldean Fates 239.
+const E2E_TRAINER_TEXT = {
+  Penny: {
+    trainerType: 'Supporter',
+    text: 'Put 1 of your Basic Pokémon and all attached cards into your hand.',
+  },
+  'Distortion World': {
+    trainerType: 'Stadium',
+    text: "While this Stadium is in play, each player's Bench is treated as their Active Spot, and each player's Active Spot is treated as their Bench. Any of a player's Benched Pokémon can attack any of their opponent's Benched Pokémon. Apply Weakness and Resistance for Benched Pokémon.\n\nIf this card is played and either player has only 1 Pokémon in play, that player moves that Pokémon to their Bench.\n\nWhen this card leaves play and a player's Active Spot is empty, that player moves 1 of their Pokémon to the Active Spot.",
+  },
+};
+
+/** Skip live TCGdex enrichment so fixture Pokémon count as Basics; give fixture Trainers their text. */
 export function stampE2eCard(card) {
   if (!card) return card;
   card.hp = card.hp || 60;
@@ -36,6 +51,12 @@ export function stampE2eCard(card) {
   if (card.weakness === undefined) card.weakness = null;
   if (!Array.isArray(card.attacks) || card.attacks.length === 0) {
     card.attacks = [{ name: 'Tackle', damage: '10', text: '' }];
+  }
+  const trainer = E2E_TRAINER_TEXT[card.name];
+  if (trainer) {
+    card.text = trainer.text;
+    card.trainerType = trainer.trainerType;
+    card.subtypes = [trainer.trainerType];
   }
   return card;
 }

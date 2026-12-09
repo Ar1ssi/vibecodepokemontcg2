@@ -4,7 +4,7 @@
 import { closePopups } from '../../actions/general/close-popups.js';
 import { moveCardBundle } from '../../actions/move-card-bundle/move-card-bundle.js';
 import { moveToDeckTop } from '../../actions/zones/deck-actions.js';
-import { retreat } from '../../actions/chat-buttons/chat-buttons.js';
+import { retreat, retreatWith } from '../../actions/chat-buttons/chat-buttons.js';
 import { mouseClick, systemState } from '../../state.js';
 import { rulesState } from '/shared/engine/rules/rules-state.mjs';
 import { isEnergy, isPokemon, isTrainer } from '/shared/engine/cards.mjs';
@@ -19,20 +19,39 @@ import {
   refuseManualDeckAction,
 } from '../image-logic/drag.js';
 import { uiCue } from '../netcode/mat-fx/ui-cue.mjs';
+import { inPlayRootOf, isZoneSwapped, swappedReserveId } from '../netcode/apply-view.js';
 
-const CALLS = { retreat, deckTop: moveToDeckTop, move: moveCardBundle };
+// A held card is the top of its Pokémon's stack; a focus field names the in-play root (design 094).
+const rootFocus = (focus) =>
+  Object.fromEntries(Object.entries(focus).map(([field, id]) => [field, inPlayRootOf(id).rootId ?? id]));
+
+const CALLS = {
+  retreat,
+  retreatFocus: (user, focus) => retreatWith(user, rootFocus(focus)),
+  deckTop: moveToDeckTop,
+  move: moveCardBundle,
+};
 
 /** drag.js `notSpectator` (:288-291). */
 const isSpectating = () =>
   Boolean(document.getElementById('spectatorModeCheckbox')?.checked && systemState.isTwoPlayer);
 
 /** @returns {import('./drop-router.mjs').DragState} */
-const dragState = () => ({
-  initiator: systemState.initiator === 'opp' ? 'opp' : 'self',
-  isSpectator: isSpectating(),
-  rulesEnabled: Boolean(rulesState.enabled),
-  solo: Boolean(systemState.solo),
-});
+const dragState = () => {
+  const state = {
+    initiator: systemState.initiator === 'opp' ? 'opp' : 'self',
+    isSpectator: isSpectating(),
+    rulesEnabled: Boolean(rulesState.enabled),
+    solo: Boolean(systemState.solo),
+  };
+  const swapped = { self: isZoneSwapped('self'), opp: isZoneSwapped('opp') };
+  if (!swapped.self && !swapped.opp) return state;
+  return {
+    ...state,
+    swapped,
+    reserve: { self: swappedReserveId('self'), opp: swappedReserveId('opp') },
+  };
+};
 
 /**
  * Picks the card up as dragStart does: closes popups, identifies it into `mouseClick`, lights
@@ -85,7 +104,7 @@ const targetIndexOf = (image, side, zone) => findZoneCardIndex(getZone(side, zon
 /**
  * Runs a routed drop (drop-router.mjs `routeDrop`): its rules gates, then the cue and the call;
  * a refused drop only says why.
- * @param {{ kind: 'retreat'|'deckTop'|'move'|'refuse', args: any[], gates: string[] }} route
+ * @param {{ kind: 'retreat'|'retreatFocus'|'deckTop'|'move'|'refuse', args: any[], gates: string[] }} route
  * @returns {boolean} whether the call went out
  */
 const perform = (route) => {
@@ -96,7 +115,7 @@ const perform = (route) => {
   const call = CALLS[route?.kind];
   if (!call) return false;
   if ((route.gates ?? []).some((action) => refuseManualDeckAction(action))) return false;
-  if (route.kind !== 'retreat') uiCue('card-place');
+  if (route.kind !== 'retreat' && route.kind !== 'retreatFocus') uiCue('card-place');
   call(...route.args);
   return true;
 };

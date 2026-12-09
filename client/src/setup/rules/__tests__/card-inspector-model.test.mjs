@@ -1102,3 +1102,80 @@ test('fossil: no Discard row for an opponent’s Fossil, with rules off, or on a
   assert.ok(fossilOrigin);
   assert.equal(buildInspectorModel(plain, { attackWindow: [] }).fossilDiscard, null);
 });
+
+// ── Distortion World (design 094): the role, not the spot, decides ─────────────────────────────
+// A swapped side's Pokémon on the Bench row is an Active Pokémon (a fighter); the one in the Active
+// Spot is its Benched Pokémon (the reserve). `zone` stays physical, `roleZone` is the role.
+
+test('model: a fighter on the Bench row gets live attacks and Retreat from its own verdict (094)', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: [],
+    zone: 'bench',
+    roleZone: 'active',
+    serverVerdicts: {
+      activeId: 7,
+      retreat: { allowed: true, cost: 1 },
+      attacks: [{ allowed: true, energy: true }, { allowed: false, reason: 'Not enough energy attached.', energy: false }],
+    },
+  });
+  assert.equal(m.attackable, true);
+  assert.equal(m.attacks[0].usable, true);
+  assert.equal(m.attacks[1].usable, false);
+  assert.equal(m.retreatable, true);
+  assert.equal(m.retreatUsable, true);
+  assert.equal(m.bench, false);
+  assert.equal(m.roleZone, 'active');
+});
+
+test('model: the reserve in the Active Spot has no attacks and no Retreat (094)', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    zone: 'active',
+    roleZone: 'bench',
+    serverVerdicts: {
+      activeId: 3,
+      retreat: { allowed: false, reason: "A Benched Pokémon can't retreat.", cost: 3 },
+      attacks: [{ allowed: false, reason: "A Benched Pokémon can't attack.", energy: true }, { allowed: false, reason: "A Benched Pokémon can't attack.", energy: true }],
+    },
+  });
+  assert.equal(m.attackable, false);
+  assert.ok(m.attacks.every((attack) => !attack.usable));
+  assert.equal(m.retreatable, false);
+  assert.equal(m.bench, true);
+  assert.equal(m.dimLevel, 'none');
+});
+
+test('model: the reserve may use an attack the server allows from the Bench (R15, Alakazam ex Paldean Fates 215)', () => {
+  // Alakazam ex, Paldean Fates 215 — Dimensional Hand: "This attack can be used even if this Pokémon is on the Bench."
+  const alakazam = {
+    name: 'Alakazam ex',
+    supertype: 'Pokémon',
+    types: ['Psychic'],
+    hp: 310,
+    attacks: [{ name: 'Mind Jack', cost: ['Psychic'], damage: '90+', text: '' }, { name: 'Dimensional Hand', cost: ['Psychic', 'Psychic'], damage: 120, text: 'This attack can be used even if this Pokémon is on the Bench.' }],
+  };
+  const m = buildInspectorModel(alakazam, {
+    energyTypes: ['Psychic', 'Psychic'],
+    zone: 'active',
+    roleZone: 'bench',
+    serverVerdicts: {
+      activeId: 3,
+      retreat: { allowed: false, reason: "A Benched Pokémon can't retreat.", cost: 0 },
+      attacks: [{ allowed: false, reason: "A Benched Pokémon can't attack.", energy: true }, { allowed: true, energy: true }],
+    },
+  });
+  assert.equal(m.attacks[0].usable, false);
+  assert.equal(m.attacks[1].usable, true);
+  assert.equal(m.bench, false, 'a usable attack lifts the Bench stamp');
+  assert.equal(m.retreatable, false);
+});
+
+test('model: on a normal Bench an allowed verdict is still ignored (094 leaves the normal board alone)', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    zone: 'bench',
+    serverVerdicts: { retreat: { allowed: true, cost: 0 }, attacks: [{ allowed: true, energy: true }, { allowed: true, energy: true }] },
+  });
+  assert.ok(m.attacks.every((attack) => !attack.usable));
+  assert.equal(m.roleZone, 'bench');
+});

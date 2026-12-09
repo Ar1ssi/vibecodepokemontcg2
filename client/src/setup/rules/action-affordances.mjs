@@ -83,6 +83,9 @@ export async function computeActionAffordances({
   // Current turn number, so the on-promotion window can be read against the
   // card's `movedToActiveTurn` stamp (callers without it fail open, as before).
   turnNumber = null,
+  // Design 094: a role-swap Stadium swaps this side, so position-gated Abilities read the Bench
+  // row as the Active role and the Active Spot as the Bench role.
+  zoneSwapped = false,
 } = {}) {
   let attackAvailable = false;
   if (activeCard) {
@@ -124,7 +127,7 @@ export async function computeActionAffordances({
     attackAvailable = attacks.some((a) => a.usable);
   }
 
-  const candidates = collectUsableAbilityCandidates(activeCard, benchCards, handCards);
+  const candidates = collectUsableAbilityCandidates(activeCard, benchCards, handCards, { zoneSwapped });
   for (const { card } of candidates) {
     try {
       await ensureCardData(card);

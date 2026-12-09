@@ -48,6 +48,7 @@ import {
 } from '../../../../shared/engine/rules/special-conditions.mjs';
 import { board3dActive as board3dFlagActive } from '../board3d/board3d.js';
 import { PLAY_ZONES, damageOf, userOfSide, sideOfUser } from './view-card-vocabulary.mjs';
+import { seatSwapped, verdictsForPokemon } from './zone-roles-view.mjs';
 
 let lastRenderedVersion = -1;
 const cardRegistry = new Map(); // instanceId -> { instanceId, element, card, side, zone, container }
@@ -439,7 +440,9 @@ export function getAuthoritativeCostDiscounts(instanceId) {
  * The server's verdict on the Retreat and attacks of the Active Pokémon `instanceId` belongs to
  * (reduce/action-verdicts.mjs): `{ retreat: { allowed, reason?, cost }, attacks: [{ allowed,
  * reason?, energy }] }`, attacks in attackIndex order. Your seat's, or the far seat's in a solo
- * room. null when the view sent none or the card is not that Active Pokémon.
+ * room. On a side Distortion World swaps (design 094) every Pokémon on the Bench row has its own,
+ * and the one in the Active Spot (the reserve) keeps the top-level verdict. null when the view sent
+ * none or the card is not a Pokémon the server judged.
  *
  * @param {number} instanceId any card of the Pokémon (its root or its top Evolution)
  * @returns {object|null}
@@ -448,9 +451,61 @@ export function getAuthoritativeActionVerdicts(instanceId) {
   for (const side of ['you', 'them']) {
     const verdicts = lastAppliedView?.[side]?.actionVerdicts;
     if (!verdicts) continue;
-    if (pokemonRootId(side, instanceId) === verdicts.activeId) return verdicts;
+    const found = verdictsForPokemon(verdicts, pokemonRootId(side, instanceId));
+    if (found) return found;
   }
   return null;
+}
+
+/**
+ * The server's verdicts for one side's Pokémon (`actionVerdicts`), or null.
+ *
+ * @param {'self'|'opp'} user
+ * @returns {object|null}
+ */
+export function getAuthoritativeSideVerdicts(user) {
+  return lastAppliedView?.[sideOfUser(user)]?.actionVerdicts ?? null;
+}
+
+/**
+ * Design 094: whether a role-swap Stadium (Distortion World) swaps `user`'s side in the last view:
+ * its Bench row holds its Active Pokémon and its Active Spot its one Benched Pokémon. False without
+ * an authoritative view.
+ *
+ * @param {'self'|'opp'} user
+ * @returns {boolean}
+ */
+export function isZoneSwapped(user) {
+  return seatSwapped(lastAppliedView, sideOfUser(user));
+}
+
+/**
+ * The in-play root (the Basic) of the Pokémon a card belongs to, on either side, and whether that
+ * side is swapped by a role-swap Stadium (design 094). `rootId` is null when the card is not in play.
+ *
+ * @param {number} instanceId any card of the Pokémon (its root or its top Evolution)
+ * @returns {{ rootId: number|null, swapped: boolean }}
+ */
+export function inPlayRootOf(instanceId) {
+  for (const side of ['you', 'them']) {
+    const rootId = pokemonRootId(side, instanceId);
+    if (rootId != null) return { rootId, swapped: seatSwapped(lastAppliedView, side) };
+  }
+  return { rootId: null, swapped: false };
+}
+
+/**
+ * The reserve of `user`'s side under a role-swap Stadium (design 094): the root of the Pokémon in
+ * its Active Spot, its one Benched Pokémon. null when the side is not swapped or the spot is empty.
+ *
+ * @param {'self'|'opp'} user
+ * @returns {number|null}
+ */
+export function swappedReserveId(user) {
+  const side = sideOfUser(user);
+  if (!seatSwapped(lastAppliedView, side)) return null;
+  const card = getAuthoritativeZoneArray(side, 'active').find((c) => c?.instanceId != null);
+  return card ? pokemonRootId(side, card.instanceId) : null;
 }
 
 // The in-play root (the Basic) of one of your Pokémon cards: an evolved Pokémon's clickable card is

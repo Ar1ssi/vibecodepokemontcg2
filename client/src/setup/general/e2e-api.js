@@ -4,8 +4,10 @@ import { loadDeckData } from '../deck-constructor/import.js';
 import {
   getLastRenderedVersion,
   getCardRegistry,
+  getAuthoritativeSideVerdicts,
   hasAuthoritativeView,
   isChoiceWaitingOnEffects,
+  isZoneSwapped,
 } from '../netcode/apply-view.js';
 import { rulesState, ensureCardData } from '/shared/engine/rules/rules-state.mjs';
 import { hashBoardSnapshot } from '/shared/engine/zones/zone-hash.mjs';
@@ -76,6 +78,8 @@ function zoneSnapshot(user, zoneId) {
 function serializePokemonCard(card, attachedCards = []) {
   if (!card) return null;
   return {
+    // The in-play root's server id: an attack option on a swapped side names its attacker by it.
+    instanceId: card.instanceId ?? null,
     name: card.name || '',
     hp: card.hp ?? null,
     damage: getCardDamage(card),
@@ -188,6 +192,8 @@ function serializePlayerObservation(user) {
     hand: liveZoneArray(user, 'hand').map((card, index) => serializeHandCard(card, index)),
     active: serializePokemonCard(active, attachedCardsFor(user, 'active', active)),
     bench,
+    // Design 094: Distortion World swaps this side — its Bench row holds its Active Pokémon.
+    zoneSwapped: isZoneSwapped(user),
     prizeCount: liveZoneArray(user, 'prizes').length,
     deckCount: liveZoneCount(user, 'deck'),
     discardCount: liveZoneArray(user, 'discard').length,
@@ -272,6 +278,8 @@ export function installE2eApi() {
         },
         stadiumName: liveZoneArray('self', 'stadium')[0]?.name || null,
         deckList: user === 'self' ? systemState.ownDeckCards || [] : [],
+        zoneSwapped: isZoneSwapped(user),
+        verdicts: getAuthoritativeSideVerdicts(user),
       });
     },
     // Design 004 slice 3: drives a single option (as returned by options()) through the
@@ -335,11 +343,24 @@ export function installE2eApi() {
           );
           return { ok: ok !== false };
         }
+        if (kind === 'attack' && option.attackerInstanceId != null) {
+          // Design 094: on a swapped side the option names which Active Pokémon attacks.
+          const { attackWith } = await import('../../actions/chat-buttons/chat-buttons.js');
+          const ok = await attackWith(user, option.attackIndex, { attackerInstanceId: option.attackerInstanceId });
+          return { ok: ok !== false };
+        }
         if (kind === 'attack') {
           const { attack: attackAction } = await import(
             '../../actions/chat-buttons/chat-buttons.js'
           );
           const ok = await attackAction(user, true, option.attackIndex);
+          return { ok: ok !== false };
+        }
+        if (kind === 'retreat' && option.ownActiveId != null) {
+          const { retreatWith } = await import('../../actions/chat-buttons/chat-buttons.js');
+          const focus = { ownActiveId: option.ownActiveId };
+          if (option.benchInstanceId != null) focus.benchInstanceId = option.benchInstanceId;
+          const ok = await retreatWith(user, focus);
           return { ok: ok !== false };
         }
         if (kind === 'retreat') {

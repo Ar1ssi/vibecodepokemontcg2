@@ -39,9 +39,13 @@ import { isStackViewOpen, openStackView } from '../rules/stack-view.mjs';
 import { liveZoneArray } from '../zones/live-zone-array.js';
 import {
   attack,
+  attackWith,
   retreat,
+  retreatWith,
   stadiumEffect,
 } from '../../actions/chat-buttons/chat-buttons.js';
+import { getAuthoritativeSideVerdicts, inPlayRootOf, isZoneSwapped } from '../netcode/apply-view.js';
+import { fightersThatCanAttack, roleZoneOf } from '../netcode/zone-roles-view.mjs';
 import { uiCue } from '../netcode/mat-fx/ui-cue.mjs';
 import { resolvePreviewCard } from './preview-card.mjs';
 import { visualRectOf } from '../board3d/board-rects.js';
@@ -227,14 +231,17 @@ export const openCardContextMenu = (event) => {
 
 // The card's Buff / Debuff split for the focus HUD and the stack view (design 074). Timed attack
 // effects only count while the Pokémon is Active; the other player's Active is where a
-// presence-scoped effect's source sits.
-const statusesOf = (card, zone, user) =>
-  statusEffectsFor(card, {
+// presence-scoped effect's source sits. Under a role-swap Stadium (design 094) "Active" is the role:
+// a swapped side's Active Pokémon are on its Bench row.
+const statusesOf = (card, zone, user) => {
+  const other = user === 'self' ? 'opp' : 'self';
+  return statusEffectsFor(card, {
     turnNumber: rulesState.turnNumber,
     zoneCards: liveZoneArray(user, zone),
-    sourceZoneCards: liveZoneArray(user === 'self' ? 'opp' : 'self', 'active'),
-    active: zone === 'active',
+    sourceZoneCards: liveZoneArray(other, isZoneSwapped(other) ? 'bench' : 'active'),
+    active: roleZoneOf(zone, isZoneSwapped(user)) === 'active',
   });
+};
 
 // The stack view's carousel, left to right: the Pokémon, its evolution line (highest stage first),
 // then its Tools, then its Energy — the carousel order read the other way round.
@@ -246,35 +253,45 @@ const openStackFor = (card, zone, user) =>
 // The TCG Live AttackOverlay for one of your Pokémon (designs 067, 074). The HUD's Stack button
 // closes it and opens the stack view. On the Bench it lists no attacks and Retreat does nothing
 // (AttackOverlay.HideAttacksForBenchedPokemon); an attack or retreat closes the focus at once,
-// because it fires at the slot the card would otherwise be flying back to.
+// because it fires at the slot the card would otherwise be flying back to. On a side a role-swap
+// Stadium swaps (design 094) the roles decide: every Pokémon on the Bench row attacks and retreats,
+// naming itself, and the one in the Active Spot attacks only where its attack says it may from the
+// Bench (the inspector shows that attack only when the server allows it).
 const openPokemonFocus = (card, zone, retreatUser = systemState.initiator) => {
-  const active = zone === 'active';
+  const { rootId, swapped } = inPlayRootOf(card?.instanceId);
+  const roleZone = roleZoneOf(zone, swapped);
+  const named = swapped && rootId != null;
+  const sendAttack = (attacker, index) =>
+    named ? attackWith(attacker, index, { attackerInstanceId: rootId }) : attack(attacker, true, index);
+  const sendRetreat = () => (named ? retreatWith(retreatUser, { ownActiveId: rootId }) : retreat(retreatUser));
   return openCardFocus({
     card,
     zone,
     statuses: statusesOf(card, zone, 'self'),
-    onAttack: active
-      ? (index) => {
-          closeCardFocus({ immediate: true });
-          const attacker = overlayAttacker({
-            owner: retreatUser,
-            turnPlayer: rulesState.turnPlayer,
-            isTwoPlayer: systemState.isTwoPlayer,
-            solo: systemState.solo,
-          });
-          if (!attacker) {
-            appendMessage(retreatUser, "⛔ It's not your turn.", 'announcement', false);
-            return;
+    onAttack:
+      roleZone === 'active' || named
+        ? (index) => {
+            closeCardFocus({ immediate: true });
+            const attacker = overlayAttacker({
+              owner: retreatUser,
+              turnPlayer: rulesState.turnPlayer,
+              isTwoPlayer: systemState.isTwoPlayer,
+              solo: systemState.solo,
+            });
+            if (!attacker) {
+              appendMessage(retreatUser, "⛔ It's not your turn.", 'announcement', false);
+              return;
+            }
+            sendAttack(attacker, index);
           }
-          attack(attacker, true, index);
-        }
-      : null,
-    onRetreat: active
-      ? () => {
-          closeCardFocus({ immediate: true });
-          retreat(retreatUser);
-        }
-      : null,
+        : null,
+    onRetreat:
+      roleZone === 'active'
+        ? () => {
+            closeCardFocus({ immediate: true });
+            sendRetreat();
+          }
+        : null,
     onFossilDiscard: () => {
       closeCardFocus({ immediate: true });
       dispatchDiscardFossil(card?.instanceId, retreatUser === 'opp' ? 'opp' : 'self');
@@ -293,15 +310,43 @@ const openPokemonFocus = (card, zone, retreatUser = systemState.initiator) => {
 export const openActiveAttackOverlay = (card, retreatUser = systemState.initiator) =>
   isCardFocusOpen() || openPokemonFocus(card, 'active', retreatUser);
 
+// A swapped side's fighters on its Bench row (roots only), the ones the server lets attack first.
+const fightersOf = (user) => {
+  const roots = liveZoneArray(user, 'bench').filter(
+    (card) => card?.image && card.instanceId != null && inPlayRootOf(card.instanceId).rootId === card.instanceId
+  );
+  const ready = new Set(fightersThatCanAttack(getAuthoritativeSideVerdicts(user)));
+  return [...roots.filter((card) => ready.has(card.instanceId)), ...roots.filter((card) => !ready.has(card.instanceId))];
+};
+
+/**
+ * The sidebox Attack button on a side a role-swap Stadium swaps (design 094): the Pokémon in the
+ * Active Spot is the reserve, so the overlay opens for a fighter on the Bench row instead, one that
+ * may attack when there is one. Returns false when `user`'s side is not swapped or has no fighter,
+ * so the caller keeps its normal path.
+ *
+ * @param {'self'|'opp'} user the side whose Attack button was pressed
+ * @param {string} [retreatUser] who retreats from its Retreat button
+ * @returns {boolean}
+ */
+export const openSwappedAttackOverlay = (user, retreatUser = systemState.initiator) => {
+  if (!isZoneSwapped(user)) return false;
+  if (isCardFocusOpen()) return true;
+  const [fighter] = fightersOf(user);
+  return Boolean(fighter) && openPokemonFocus(fighter, 'bench', retreatUser);
+};
+
 // PlayerCardOwner.OnCardClicked for an in-play Pokémon (design 074 A1): your Active, or a Benched
 // Pokémon of yours with something usable, opens the overlay; any other in-play Pokémon the stack
-// view. Returns whether the tap was handled.
+// view. Returns whether the tap was handled. Under a role-swap Stadium (design 094) the route
+// follows the role: a Bench-row fighter is Active.
 const routeInPlayTap = (card, zoneId, cardUser) => {
+  const roleZone = roleZoneOf(zoneId, inPlayRootOf(card?.instanceId).swapped);
   const route = tapRoute({
-    zoneId,
+    zoneId: roleZone,
     cardUser,
     card,
-    hasUsableAction: zoneId === 'bench' && cardUser === 'self' && benchHasUsableAction(card),
+    hasUsableAction: roleZone === 'bench' && cardUser === 'self' && benchHasUsableAction(card, zoneId),
   });
   if (route === 'overlay') return isCardFocusOpen() || openPokemonFocus(card, zoneId);
   if (route === 'stack') return isStackViewOpen() || openStackFor(card, zoneId, cardUser);

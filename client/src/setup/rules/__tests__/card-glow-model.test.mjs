@@ -361,3 +361,101 @@ test('parity: handPlayable keys are exactly the enumerated hand-move cards', asy
   );
   assert.deepEqual(new Set(glows.handPlayable.keys()), expected);
 });
+
+// Design 094 (Distortion World): on a swapped side the fighters glow from the server's per-Pokémon
+// verdicts, the reserve in the Active Spot does not, and a Basic in hand only glows for an empty
+// Active Spot.
+const SWAPPED_VERDICTS = {
+  activeId: 10,
+  attacks: [{ allowed: false, reason: "A Benched Pokémon can't attack." }],
+  retreat: { allowed: false, cost: 1 },
+  pokemon: {
+    11: { attacks: [{ allowed: true, energy: true }], retreat: { allowed: true, cost: 0 } },
+    12: { attacks: [{ allowed: false, energy: false }], retreat: { allowed: true, cost: 0 } },
+  },
+};
+
+test('swapped side (094): the fighters that may attack glow, the reserve does not', async () => {
+  resetRules();
+  const glows = await computeCardGlows({
+    user: 'self',
+    activeCard: pokemon('Reserve', { instanceId: 10 }),
+    attachedEnergyCards: [energy(), energy()],
+    benchCards: [pokemon('Fighter A', { instanceId: 11 }), pokemon('Fighter B', { instanceId: 12 })],
+    prizeCounts: PRIZES,
+    zoneSwapped: true,
+    verdicts: SWAPPED_VERDICTS,
+  });
+  assert.deepEqual(glows.fightersCanAttack, [11]);
+  assert.equal(glows.activeCanAttack, false, 'the reserve could pay for Tackle, but it is a Benched Pokémon');
+});
+
+test('swapped side (094): the reserve glows for an attack the server allows from the Bench (R15)', async () => {
+  resetRules();
+  const glows = await computeCardGlows({
+    user: 'self',
+    activeCard: pokemon('Reserve', { instanceId: 10 }),
+    benchCards: [pokemon('Fighter A', { instanceId: 11 })],
+    zoneSwapped: true,
+    verdicts: { ...SWAPPED_VERDICTS, attacks: [{ allowed: true, energy: true }] },
+  });
+  assert.equal(glows.activeCanAttack, true);
+});
+
+test('swapped side (094): a Basic in hand glows only for an empty Active Spot', async () => {
+  resetRules();
+  const charmander = pokemon('Charmander', { instanceId: 40 });
+  const withReserve = await computeCardGlows({
+    user: 'self',
+    handCards: [charmander],
+    activeCard: pokemon('Reserve', { instanceId: 10 }),
+    benchCards: [pokemon('Fighter A', { instanceId: 11 })],
+    zoneSwapped: true,
+    verdicts: SWAPPED_VERDICTS,
+  });
+  assert.equal(withReserve.handPlayable.size, 0, 'the Bench row holds Active Pokémon: nothing goes onto it from hand');
+  const emptySpot = await computeCardGlows({
+    user: 'self',
+    handCards: [charmander],
+    activeCard: null,
+    benchCards: [pokemon('Fighter A', { instanceId: 11 })],
+    zoneSwapped: true,
+    verdicts: { pokemon: SWAPPED_VERDICTS.pokemon },
+  });
+  assert.deepEqual([...emptySpot.handPlayable.keys()], [charmander]);
+});
+
+// Mega Greninja ex, Chaos Rising 122 (out/pkmn-pokemon-cards.json), Ability text verbatim.
+const MORTAL_SHURIKEN = {
+  name: 'Mortal Shuriken',
+  text: 'Once during your turn, if this Pokémon is in the Active Spot, you may discard a Basic {W} Energy card from your hand in order to use this Ability. Place 6 damage counters on 1 of your opponent\'s Pokémon.',
+};
+
+test('swapped side (094): an Ability usable "in the Active Spot" glows on a fighter, not on the reserve', async () => {
+  resetRules();
+  const reserve = pokemon('Mega Greninja ex', { instanceId: 10, ability: MORTAL_SHURIKEN });
+  const fighter = pokemon('Mega Greninja ex', { instanceId: 11, ability: MORTAL_SHURIKEN });
+  const board = { user: 'self', activeCard: reserve, benchCards: [fighter], handCards: [energy()] };
+  const swapped = await computeCardGlows({ ...board, zoneSwapped: true, verdicts: SWAPPED_VERDICTS });
+  assert.deepEqual(
+    swapped.abilityCards.map(({ card, zone }) => [card.instanceId, zone]),
+    [[11, 'bench']],
+    'the fighter on the Bench row is in the Active Spot by role; `zone` stays where the card is found'
+  );
+  const normal = await computeCardGlows(board);
+  assert.deepEqual(normal.abilityCards.map(({ card }) => card.instanceId), [10]);
+});
+
+test('normal board (094): no fighter glows and the Active keeps its own attack glow', async () => {
+  resetRules();
+  const glows = await computeCardGlows({
+    user: 'self',
+    activeCard: pokemon('Squirtle', { instanceId: 10 }),
+    attachedEnergyCards: [energy(), energy()],
+    benchCards: [pokemon('Psyduck', { instanceId: 11 })],
+    prizeCounts: PRIZES,
+    verdicts: { activeId: 10, attacks: [{ allowed: true, energy: true }], retreat: { allowed: true, cost: 1 } },
+  });
+  assert.deepEqual(glows.fightersCanAttack, []);
+  assert.equal(glows.activeCanAttack, true);
+});

@@ -43,14 +43,16 @@ function parseDamage(attack) {
   return match ? Number(match[0]) : 0;
 }
 
-function bestAttackIndex(active, attackOptions) {
-  const attacksByIndex = new Map((active?.attacks || []).map((a) => [a.index, a]));
-  let best = -Infinity;
-  for (const option of attackOptions) {
-    const dmg = parseDamage(attacksByIndex.get(option.attackIndex));
-    if (dmg > best) best = dmg;
-  }
-  return best;
+// The Pokémon an attack option attacks with: the one it names (design 094 — on a side Distortion
+// World swaps, any fighter on the Bench row), else the Active Pokémon.
+function attackerOf(self, option) {
+  if (option.attackerInstanceId == null) return self?.active || null;
+  return [self?.active, ...(self?.bench || [])].find((card) => card?.instanceId === option.attackerInstanceId) || null;
+}
+
+function optionDamage(self, option) {
+  const attack = (attackerOf(self, option)?.attacks || []).find((a) => a.index === option.attackIndex);
+  return parseDamage(attack);
 }
 
 // Whether `active` still needs more Energy to pay for at least one of its
@@ -89,10 +91,16 @@ export function createHeuristicScorer({ rng = Math.random } = {}) {
 
       const attaches = byKind('attach');
       if (attaches.length) {
-        const active = observation?.self?.active;
-        const preferred = activeHasUnmetCost(active)
-          ? attaches.filter((option) => option.targetZone === 'active')
-          : [];
+        const self = observation?.self;
+        // Prefer an Active Pokémon that still cannot pay for an attack. On a swapped side
+        // (design 094) the Active Pokémon are the fighters on the Bench row.
+        const preferred = self?.zoneSwapped
+          ? attaches.filter((option) =>
+              activeHasUnmetCost((self.bench || []).find((card) => card?.instanceId === option.targetInstanceId))
+            )
+          : activeHasUnmetCost(self?.active)
+            ? attaches.filter((option) => option.targetZone === 'active')
+            : [];
         return pickRandom(preferred.length ? preferred : attaches, rng);
       }
 
@@ -101,12 +109,9 @@ export function createHeuristicScorer({ rng = Math.random } = {}) {
 
       const attacks = byKind('attack');
       if (attacks.length) {
-        const active = observation?.self?.active;
-        const best = bestAttackIndex(active, attacks);
-        const attacksByIndex = new Map((active?.attacks || []).map((a) => [a.index, a]));
-        const bestOptions = attacks.filter(
-          (option) => parseDamage(attacksByIndex.get(option.attackIndex)) === best
-        );
+        const self = observation?.self;
+        const best = Math.max(...attacks.map((option) => optionDamage(self, option)));
+        const bestOptions = attacks.filter((option) => optionDamage(self, option) === best);
         return pickRandom(bestOptions, rng);
       }
 

@@ -397,3 +397,72 @@ test('e2e options: Rare Candy is offered only when a Stage 2 in hand evolves fro
   assert.equal(offered(await enumerateOptions(board)), false);
   assert.equal(offered(await enumerateOptions({ ...board, active: pokemon('Gastly') })), true);
 });
+
+// Design 094 (Distortion World): on a swapped side `active` is the reserve (its one Benched Pokémon)
+// and `bench` holds the fighters (its Active Pokémon). Attacks and retreats come from the server's
+// per-Pokémon verdicts, each naming its Pokémon; a Basic only goes to an empty Active Spot.
+const SWAPPED_VERDICTS = {
+  activeId: 10,
+  attacks: [{ allowed: false, reason: "A Benched Pokémon can't attack." }],
+  retreat: { allowed: false, reason: "A Benched Pokémon can't retreat.", cost: 1 },
+  pokemon: {
+    11: { attacks: [{ allowed: true, energy: true }], retreat: { allowed: true, cost: 0 } },
+    12: { attacks: [{ allowed: false, reason: 'Not enough energy attached.', energy: false }], retreat: { allowed: false, reason: 'Not enough energy to retreat (costs 1)', cost: 1 } },
+  },
+};
+const swappedBoard = () => ({
+  user: 'self',
+  active: pokemon('Reserve', { instanceId: 10 }),
+  bench: [pokemon('Fighter A', { instanceId: 11 }), pokemon('Fighter B', { instanceId: 12 })],
+  hand: [pokemon('Squirtle', { instanceId: 40 })],
+  zoneSwapped: true,
+  verdicts: SWAPPED_VERDICTS,
+});
+
+test('e2e options (094): a swapped side attacks and retreats per fighter, naming it', async () => {
+  resetRules();
+  const options = await enumerateOptions(swappedBoard());
+  assert.deepEqual(
+    options.filter((o) => o.kind === 'attack'),
+    [{ kind: 'attack', attackIndex: 0, attackerInstanceId: 11 }]
+  );
+  assert.deepEqual(
+    options.filter((o) => o.kind === 'retreat'),
+    [{ kind: 'retreat', ownActiveId: 11, benchInstanceId: 10 }]
+  );
+  assert.equal(kinds(options).at(-1), 'pass');
+});
+
+test('e2e options (094): the reserve attacks only with an attack the server allows from the Bench (R15)', async () => {
+  resetRules();
+  const verdicts = { ...SWAPPED_VERDICTS, attacks: [{ allowed: false }, { allowed: true, energy: true }] };
+  const options = await enumerateOptions({ ...swappedBoard(), verdicts });
+  assert.deepEqual(
+    options.filter((o) => o.kind === 'attack').map((o) => [o.attackerInstanceId, o.attackIndex]),
+    [[11, 0], [10, 1]]
+  );
+});
+
+test('e2e options (094): a Basic goes only to an empty Active Spot, never onto the fighters’ row', async () => {
+  resetRules();
+  const withReserve = await enumerateOptions(swappedBoard());
+  assert.equal(kinds(withReserve).includes('playBasic'), false);
+  const emptySpot = await enumerateOptions({ ...swappedBoard(), active: null, verdicts: { pokemon: SWAPPED_VERDICTS.pokemon } });
+  assert.deepEqual(
+    emptySpot.filter((o) => o.kind === 'playBasic'),
+    [{ kind: 'playBasic', handIndex: 0, targetZone: 'active', instanceId: 40 }]
+  );
+  assert.deepEqual(
+    emptySpot.filter((o) => o.kind === 'retreat'),
+    [{ kind: 'retreat', ownActiveId: 11 }],
+    'no reserve: the retreat names only the fighter'
+  );
+});
+
+test('e2e options (094): with no server verdicts a swapped side offers no attack or retreat, and never attacks unnamed', async () => {
+  resetRules();
+  const options = await enumerateOptions({ ...swappedBoard(), verdicts: null });
+  assert.equal(kinds(options).includes('attack'), false);
+  assert.equal(kinds(options).includes('retreat'), false);
+  assert.ok(kinds(options).includes('pass'));
+});

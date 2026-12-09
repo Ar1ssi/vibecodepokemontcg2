@@ -13,7 +13,9 @@ import { identifyCard } from './click-events.js';
 import { findZoneCardIndex } from './zone-card-lookup.js';
 import { readCardInstanceId } from '../netcode/authoritative-dispatch.js';
 import { appendMessage } from '../chatbox/append-message.js';
-import { retreat } from '../../actions/chat-buttons/chat-buttons.js';
+import { retreat, retreatWith } from '../../actions/chat-buttons/chat-buttons.js';
+import { inPlayRootOf, isZoneSwapped, swappedReserveId } from '../netcode/apply-view.js';
+import { swappedRetreatFor } from '../netcode/zone-roles-view.mjs';
 import { manualDeckActionAllowed } from '/shared/engine/rules/rules-state.mjs';
 import { boardRefuses, playsOntoBoard, zoneOf } from './drop-zone.mjs';
 import { endDragAvatar, startDragAvatar } from './drag-avatar.js';
@@ -386,6 +388,26 @@ export const drop = (event) => {
       refuseBoardDrop();
       event.stopPropagation();
       return;
+    }
+
+    // Design 094: on a side Distortion World swaps, a fighter dropped on the Active Spot, or the
+    // reserve dropped on the Bench row, is the retreat that exchanges them.
+    if (isZoneSwapped(mouseClick.cardUser)) {
+      const droppedOnCard = event.target.tagName === 'IMG' ? event.target : null;
+      const rootOf = (id) => (id == null ? null : (inPlayRootOf(id).rootId ?? id));
+      const focus = swappedRetreatFor({
+        fromZone: mouseClick.zoneId,
+        toZone: dZoneId,
+        draggedId: rootOf(mouseClick.cardInstanceId),
+        targetId: droppedOnCard ? rootOf(readCardInstanceId(droppedOnCard)) : null,
+        reserveId: swappedReserveId(mouseClick.cardUser),
+        attached: Boolean(draggedImage.attached),
+      });
+      if (focus) {
+        retreatWith(mouseClick.cardUser, focus);
+        event.stopPropagation();
+        return;
+      }
     }
 
     // Dragging the active Pokémon onto the bench is a retreat, not a plain move:

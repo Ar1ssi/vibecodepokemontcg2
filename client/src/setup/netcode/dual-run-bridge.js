@@ -321,6 +321,20 @@ export function translateActionToCmd(action, parameters = [], { seat } = {}) {
 
 const isIndex = (value) => Number.isInteger(value) && value >= 0;
 
+// Role focus (design 094): which Active Pokémon a command acts for or against.
+const FOCUS_FIELDS = ['ownActiveId', 'opponentActiveId'];
+const ATTACK_FOCUS_FIELDS = ['attackerInstanceId', 'targetInstanceId', ...FOCUS_FIELDS];
+
+function focusFields(source, fields) {
+  if (!source || typeof source !== 'object') return {};
+  const out = {};
+  for (const field of fields) {
+    const id = source[field];
+    if (Number.isInteger(id) && id >= 0) out[field] = id;
+  }
+  return out;
+}
+
 function translateAction(action, parameters) {
   if (!action || typeof action !== 'string') return null;
 
@@ -401,8 +415,8 @@ function translateAction(action, parameters) {
     }
 
     case 'attack': {
-      // parameters: [attackIndex]
-      const [attackIndex] = parameters;
+      // parameters: [attackIndex, rngBundle, focus]
+      const [attackIndex, , focus] = parameters;
       if (!isIndex(attackIndex)) {
         console.warn(
           'translateActionToCmd: attack without a valid attackIndex',
@@ -412,7 +426,7 @@ function translateAction(action, parameters) {
       }
       return {
         type: 'attack',
-        payload: { attackIndex },
+        payload: { attackIndex, ...focusFields(focus, ATTACK_FOCUS_FIELDS) },
       };
     }
 
@@ -471,7 +485,7 @@ function translateAction(action, parameters) {
       }
       return {
         type: 'retreat',
-        payload,
+        payload: { ...payload, ...focusFields(target, FOCUS_FIELDS) },
       };
     }
 
