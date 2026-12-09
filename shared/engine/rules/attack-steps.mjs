@@ -1264,6 +1264,12 @@ const BLOCKS = [
     /choose a card from your hand and put it face down\. your opponent guesses if the card is a pokémon, trainer, or energy card\. reveal the card\. if your opponent guessed wrong, draw (\d+) cards\. put the card back into your hand\./g,
     (m) => ({ type: 'atkGuessHandCard', draw: Number(m[1]) }),
   ],
+  // Banette Ghost Head (Secret Wonders 23, TCGdex dp3-23). Printed, the cap is Banette's remaining
+  // HP; the errata (ruling 727) must leave Banette at least 10 HP (`keepAlive`).
+  [
+    /put as many damage counters as you like on this pokémon\.( <noselfko>)? put that many damage counters on your opponent's active pokémon\./g,
+    (m) => ({ type: 'atkSelfCountersToDefender', keepAlive: Boolean(m[1]) }),
+  ],
   // Unown Z Hidden Power (Secret Wonders 72).
   [
     /remove as many damage counters as you like from each (unown) you have in play\. put that many damage counters on your opponent's active pokémon\./g,
@@ -1833,6 +1839,8 @@ export function parseAttackSteps(text, { selfName = '' } = {}) {
     // Lt. Surge's Raticate Focus Energy: the "(base damage and damage to itself)" note widens the
     // doubling to the recoil, so it survives the strip below.
     .replace(/attack's damage \(base damage and damage to itself\) is doubled/g, "attack's base damage and damage to itself are doubled")
+    // Banette Ghost Head's errata (ruling 727) lives in its reminder text, so it survives the strip.
+    .replace(/\s*\(you can't knock out this pokémon\.\)/g, ' <noselfko>')
     // Reminder text never carries an effect ("(Your opponent chooses the new Active Pokémon.)").
     .replace(/\s*\([^)]*\)/g, '');
   normalized = rewriteLegacyAttackWording(normalized);

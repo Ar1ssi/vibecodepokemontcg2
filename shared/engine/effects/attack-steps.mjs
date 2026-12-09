@@ -3465,6 +3465,31 @@ function atkMoveCountersFromNamed(ctx) {
   return null;
 }
 
+// Banette Ghost Head: the attacker picks a count, places it on itself, then on the Defending
+// Pokémon. `keepAlive` (ruling 727) caps the count so Banette keeps at least 10 HP.
+function atkSelfCountersToDefender(ctx) {
+  const { player, opponent, step } = ctx;
+  const self = activeOf(player);
+  const defender = activeOf(opponent);
+  if (!self) return skip(ctx, 'attacker_left_play');
+  if (!ctx.selection) {
+    const left = Math.ceil(remainingHp(ctx, player, self) / 10);
+    const max = Math.max(0, step.keepAlive ? left - 1 : left);
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Put how many damage counters on ${topPokemonCard(player, self)?.name || 'this Pokémon'}?`,
+      options: Array.from({ length: max + 1 }, (_, k) => ({ instanceId: k + 1, name: String(k), type: 'option' })),
+      min: 1,
+      max: 1,
+    });
+  }
+  const count = Math.max(0, Number(ctx.selection[0]) - 1);
+  if (count === 0) return skip(ctx, 'nothing_moved');
+  placeCounters(ctx, self, player.playerId, count * 10);
+  if (!defender) return skip(ctx, 'no_opponent_active');
+  placeCounters(ctx, defender, opponent.playerId, count * 10);
+  return null;
+}
+
 // Unown I Hidden Power: an Energy on the Defending Pokémon goes face down and provides only {C}
 // until the end of the opponent's next turn (reduce.mjs turns it face up; serverEnergyDescriptor
 // reads `asEnergy`).
@@ -3933,6 +3958,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDevolveOwnBench,
   atkFaceDownOppEnergy,
   atkMoveCountersFromNamed,
+  atkSelfCountersToDefender,
   atkGuessHandCard,
   atkDiscardBenchEnergy,
   atkApplyCondition: optional(atkApplyCondition, (step) => `Leave your opponent's Active Pokémon ${step.condition}`),

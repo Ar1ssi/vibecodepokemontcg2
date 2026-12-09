@@ -615,6 +615,14 @@ export function parseOnKoAbilities(entries = [], ctx = {}) {
 const BY_OPPONENT_ATTACK =
   "knocked out by damage from (?:an attack from your opponent[’']s pok[eé]mon|an opponent[’']s attack)";
 
+// Fainting Spell family: Gengar ex (30th Celebration 154), Chandelure (Phantom Forces 43), Weezing
+// Let's Have a Blast (151 110), Galarian Cursola Perish Body (Shining Fates SV050), Froslass Drag
+// Along (Generations RC8), and Stormfront Gengar (dp7-18) as errata'd by ruling 725 ("if Gengar
+// would be Knocked Out by damage from an attack, you may flip a coin"). Flipping never costs the
+// holder anything, so the "you may" is always taken. Group 1 marks the Active-only wordings.
+const FAINTING_SPELL =
+  /(?:if|when) [^,.]+? (?:(is in the active spot|is your active pok[eé]mon) and )?(?:is|would be) knocked out by damage from (?:an attack from your opponent[’']s pok[eé]mon|an opponent[’']s attack|an attack), (?:you may )?flip a coin\. if heads, the attacking pok[eé]mon is knocked out/;
+
 /**
  * The Knocked Out Pokémon's own on-KO Ability (design 075 slice 21, rulings 1990, 2308).
  * Both clauses need a Knock Out by damage from the opponent's attack:
@@ -636,8 +644,10 @@ export function parseVictimKoAbility(view, ctx = {}) {
     )
   );
   const search = searchMatch ? { upTo: Number(searchMatch[2]) || 1, activeOnly: Boolean(searchMatch[1]) } : null;
-  if (!toHand && !search) return null;
-  return { toHand, search, source: view.name };
+  const spellMatch = text.match(FAINTING_SPELL);
+  const flipKoAttacker = spellMatch ? { activeOnly: Boolean(spellMatch[1]) } : null;
+  if (!toHand && !search && !flipKoAttacker) return null;
+  return { toHand, search, flipKoAttacker, source: view.name };
 }
 
 /**

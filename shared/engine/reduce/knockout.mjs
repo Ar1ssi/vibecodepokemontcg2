@@ -559,6 +559,10 @@ export function handleKnockout(
     ruleBoxes: prizeRuleBoxes(victimView),
   });
 
+  if (victimKo?.flipKoAttacker && (wasActive || !victimKo.flipKoAttacker.activeOnly)) {
+    faintingSpell(draft, { victimPlayerId, attackerPlayerId, attacker: attackerActive, source: victimKo.source, activeRng, events });
+  }
+
   // Promotion of a new Active is NOT done here. `settlePromotionChoices` runs at the
   // end of every command: a single Benched Pokémon is promoted automatically, while 2+
   // raise a `PendingChoice` so the KO'd player clicks which one promotes (server
@@ -580,6 +584,26 @@ export function handleKnockout(
     );
     if (benchRoots.length > 0) victimPlayer.promotionPending = true;
   }
+}
+
+// Fainting Spell family (ruling 725): the Knocked Out holder's owner flips; heads Knocks Out the
+// Attacking Pokémon — an Ability's Knock Out, not attack damage, so it never chains another
+// Fainting Spell. The win check is the holder's own (or its batch's), which sees both KOs.
+function faintingSpell(draft, { victimPlayerId, attackerPlayerId, attacker, source, activeRng, events }) {
+  const face = flipCoin(activeRng);
+  events.push({ type: 'coinFlipped', playerId: victimPlayerId, face, source });
+  if (face !== 'heads' || !attacker) return;
+  const stillActive = rootsIn(draft.players[attackerPlayerId]?.zones?.active).some((c) => c.instanceId === attacker.instanceId);
+  if (!stillActive) return;
+  handleKnockout(draft, {
+    victimPlayerId: attackerPlayerId,
+    attackerPlayerId: victimPlayerId,
+    victim: attacker,
+    events,
+    byAttack: false,
+    activeRng,
+    deferWin: true,
+  });
 }
 
 /**

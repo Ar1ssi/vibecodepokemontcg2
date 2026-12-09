@@ -3,6 +3,8 @@
  * Strictly DOM-free; holds no HTMLImageElement or DOM references.
  */
 
+import { applyErrata } from './rules/errata.mjs';
+
 /**
  * Mint a new integer instanceId stable for the life of the game.
  *
@@ -74,7 +76,8 @@ export function createCard(props = {}) {
     }
   }
 
-  return card;
+  // Official errata replace printed wording by TCGdex id (design 075 slice 24).
+  return applyErrata(card);
 }
 
 /**

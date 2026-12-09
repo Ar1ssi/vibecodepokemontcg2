@@ -10,6 +10,7 @@ import { createCard, mintInstanceId } from '../cards.mjs';
 import { DECK_FORMAT_TCG, isDeckFormat } from '../formats.mjs';
 import { deckFormatMismatch, setupGame } from '../setup.mjs';
 import { legacyTrainerType } from '../rules/legacy-trainer-type.mjs';
+import { applyErrata } from '../rules/errata.mjs';
 import {
   legacyAttachedTrainer, attachedTrainerTurnEnd,
 } from '../rules/legacy-attached-trainer.mjs';
@@ -982,6 +983,8 @@ export function cardStatsCommand({ draft, playerId, payload, events }) {
       card.trainerType = entry.trainerType;
     if (Array.isArray(entry.subtypes))
       card.subtypes = entry.subtypes.map(String);
+    // Errata outrank the printed wording, and its Trainer typing (ruling 1104).
+    Object.assign(card, applyErrata(card));
     if (!card.trainerType) {
       const derived = legacyTrainerType(card);
       if (derived) card.trainerType = derived;
