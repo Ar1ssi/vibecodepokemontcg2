@@ -968,6 +968,8 @@ export function returnAttackerToHand(draft, { playerId, attacker, oppId, events 
     playerId,
     reason: 'attack-return-self',
   });
+  // Design 094 R8: another Active Pokémon still in play means nothing needs replacing.
+  if (active.some((c) => isRoot(c) && isPokemon(c))) return;
   const benchRoots = (player.zones.bench || []).filter(
     (c) => isRoot(c) && isPokemon(c)
   );

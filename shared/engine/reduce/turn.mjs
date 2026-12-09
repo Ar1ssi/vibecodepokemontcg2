@@ -30,7 +30,7 @@ import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attac
 import { isEvolutionCard } from '../rules/tool-combat.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { stampCanEvolve } from '../rules/evolved-pokemon.mjs';
-import { activeOf, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, forEachActive, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import { cardEffectShielded, pokemonHasType } from '../effects/trainer-steps.mjs';
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,
@@ -58,11 +58,12 @@ import { settleKnockOutWins, handleKnockout } from './knockout.mjs';
  */
 export function applyAbilitySleepLocks(draft, { events }) {
   for (const playerId of Object.keys(draft.players || {})) {
-    const active = activeOf(draft.players[playerId]);
-    if (!active || !hasCondition(active, 'Asleep')) continue;
-    if (!abilitySleepLock(sideContextFor(draft, playerId))) continue;
-    removeCondition(active, 'Asleep', { force: true });
-    events.push({ type: 'statusCleared', condition: 'Asleep', instanceId: active.instanceId, playerId, reason: 'ability' });
+    forEachActive(draft.players[playerId], (active) => {
+      if (!active || !hasCondition(active, 'Asleep')) return;
+      if (!abilitySleepLock(sideContextFor(draft, playerId))) return;
+      removeCondition(active, 'Asleep', { force: true });
+      events.push({ type: 'statusCleared', condition: 'Asleep', instanceId: active.instanceId, playerId, reason: 'ability' });
+    });
   }
 }
 
@@ -213,36 +214,40 @@ function resolveDeferredKnockouts(draft, { events }) {
   }
   for (const pid of Object.keys(draft.players || {})) {
     if (applyDeferredActiveDamage(draft, pid, { events })) continue;
-    const active = activeOf(draft.players[pid]);
-    // Wobbuffet Shadow Tag: "Put 7 damage counters on the Defending Pokémon at the end of your
-    // opponent's next turn."
-    const counters = activeAttackMarkers(draft, pid, active).find(
-      (m) => m.kind === 'deferredCounters' && m.untilTurn === draft.turn?.number
-    );
-    if (counters) {
-      active.damage = (active.damage || 0) + counters.count * 10;
-      events.push({ type: 'damageUpdated', instanceId: active.instanceId, damage: active.damage });
-      const hp = cardEffectiveHp(draft, active, pid);
-      if (hp > 0 && active.damage >= hp) {
-        handleKnockout(draft, {
-          victimPlayerId: pid,
-          attackerPlayerId: Object.keys(draft.players).find((id) => id !== pid),
-          victim: active,
-          events,
-        });
-        continue;
-      }
-    }
-    const marker = activeAttackMarkers(draft, pid, active).find((m) => m.kind === 'deferredKnockOut');
-    if (!marker || marker.untilTurn !== draft.turn?.number) continue;
-    events.push({ type: 'deferredKnockOut', instanceId: active.instanceId, playerId: pid, sourceAttack: marker.sourceAttack });
-    handleKnockout(draft, {
-      victimPlayerId: pid,
-      attackerPlayerId: Object.keys(draft.players).find((id) => id !== pid),
-      victim: active,
-      events,
-    });
+    // The markers sit on the Pokémon they name: each Active is checked (design 094 R12).
+    forEachActive(draft.players[pid], (active) => resolveDeferredMarkers(draft, pid, active, { events }));
   }
+}
+
+function resolveDeferredMarkers(draft, pid, active, { events }) {
+  // Wobbuffet Shadow Tag: "Put 7 damage counters on the Defending Pokémon at the end of your
+  // opponent's next turn."
+  const counters = activeAttackMarkers(draft, pid, active).find(
+    (m) => m.kind === 'deferredCounters' && m.untilTurn === draft.turn?.number
+  );
+  if (counters) {
+    active.damage = (active.damage || 0) + counters.count * 10;
+    events.push({ type: 'damageUpdated', instanceId: active.instanceId, damage: active.damage });
+    const hp = cardEffectiveHp(draft, active, pid);
+    if (hp > 0 && active.damage >= hp) {
+      handleKnockout(draft, {
+        victimPlayerId: pid,
+        attackerPlayerId: Object.keys(draft.players).find((id) => id !== pid),
+        victim: active,
+        events,
+      });
+      return;
+    }
+  }
+  const marker = activeAttackMarkers(draft, pid, active).find((m) => m.kind === 'deferredKnockOut');
+  if (!marker || marker.untilTurn !== draft.turn?.number) return;
+  events.push({ type: 'deferredKnockOut', instanceId: active.instanceId, playerId: pid, sourceAttack: marker.sourceAttack });
+  handleKnockout(draft, {
+    victimPlayerId: pid,
+    attackerPlayerId: Object.keys(draft.players).find((id) => id !== pid),
+    victim: active,
+    events,
+  });
 }
 
 // Giratina ex Shadow Force (customhb): "At the end of your opponent's next turn, their Active Pokémon
@@ -256,8 +261,17 @@ function applyDeferredActiveDamage(draft, pid, { events }) {
   const later = pending.filter((entry) => entry.atTurn > turn);
   if (later.length > 0) player.deferredActiveDamage = later;
   else delete player.deferredActiveDamage;
-  const active = activeOf(player);
-  if (!active || due.length === 0) return false;
+  if (due.length === 0) return false;
+  // "Their Active Pokémon" with nobody to choose: every Active (design 094 R12).
+  let knockedOut = false;
+  forEachActive(player, (active) => {
+    if (active && takeDeferredActiveDamage(draft, pid, active, due, { events })) knockedOut = true;
+  });
+  return knockedOut;
+}
+
+// True when it was Knocked Out.
+function takeDeferredActiveDamage(draft, pid, active, due, { events }) {
   const doomed = due.find((entry) => entry.knockOut);
   if (doomed) {
     events.push({ type: 'deferredKnockOut', instanceId: active.instanceId, playerId: pid, sourceAttack: doomed.sourceAttack });
@@ -287,8 +301,11 @@ function applyDeferredActiveDamage(draft, pid, { events }) {
 // Spot, heal 20 damage from it." Resolves as the turn ends, before Pokémon Checkup.
 function applyEndOfTurnToolHeals(draft, { endingPlayerId, events }) {
   const player = draft.players?.[endingPlayerId];
+  forEachActive(player, (active) => healWithEndOfTurnTools(draft, { endingPlayerId, player, active, events }));
+}
+
+function healWithEndOfTurnTools(draft, { endingPlayerId, player, active, events }) {
   const zone = player?.zones?.active || [];
-  const active = activeOf(player);
   if (!active || !(active.damage > 0)) return;
   const shown = stadiumFor(draft, endingPlayerId);
   const stadium = shown?.card || shown || null;
@@ -314,17 +331,18 @@ function applyEndOfTurnAbilityHeals(draft, { endingPlayerId, ctx, events }) {
   if (!endingPlayerId) return;
   const entries = inPlayEntries(draft).filter((entry) => entry.playerId === endingPlayerId);
   for (const heal of parseEndOfTurnHealAbilities(entries, ctx)) {
-    const active = activeOf(draft.players?.[endingPlayerId]);
-    if (!active || !(active.damage > 0) || !(heal.amount > 0)) continue;
-    if (stadiumBlocksHealing(draft.stadium?.card || draft.stadium || null) || healBlockedByAbility(draft, active)) continue;
-    const before = active.damage;
-    active.damage = Math.max(0, before - heal.amount);
-    events.push({
-      type: 'damageUpdated',
-      instanceId: active.instanceId,
-      damage: active.damage,
-      healed: before - active.damage,
-      source: heal.source,
+    forEachActive(draft.players?.[endingPlayerId], (active) => {
+      if (!active || !(active.damage > 0) || !(heal.amount > 0)) return;
+      if (stadiumBlocksHealing(draft.stadium?.card || draft.stadium || null) || healBlockedByAbility(draft, active)) return;
+      const before = active.damage;
+      active.damage = Math.max(0, before - heal.amount);
+      events.push({
+        type: 'damageUpdated',
+        instanceId: active.instanceId,
+        damage: active.damage,
+        healed: before - active.damage,
+        source: heal.source,
+      });
     });
   }
 }
@@ -340,17 +358,19 @@ function applyDeferredActiveHeal(draft, { endingPlayerId, events }) {
   const later = pending.filter((entry) => entry.atTurn > turn);
   if (later.length > 0) player.deferredActiveHeal = later;
   else delete player.deferredActiveHeal;
-  const active = activeOf(player);
-  if (!active || due.length === 0 || !(active.damage > 0)) return;
-  if (stadiumBlocksHealing(draft.stadium?.card || draft.stadium || null) || healBlockedByAbility(draft, active)) return;
-  const before = active.damage;
-  active.damage = Math.max(0, before - due.reduce((sum, entry) => sum + (entry.amount || 0), 0));
-  events.push({
-    type: 'damageUpdated',
-    instanceId: active.instanceId,
-    damage: active.damage,
-    healed: before - active.damage,
-    source: due[0].sourceAttack,
+  if (due.length === 0) return;
+  forEachActive(player, (active) => {
+    if (!active || !(active.damage > 0)) return;
+    if (stadiumBlocksHealing(draft.stadium?.card || draft.stadium || null) || healBlockedByAbility(draft, active)) return;
+    const before = active.damage;
+    active.damage = Math.max(0, before - due.reduce((sum, entry) => sum + (entry.amount || 0), 0));
+    events.push({
+      type: 'damageUpdated',
+      instanceId: active.instanceId,
+      damage: active.damage,
+      healed: before - active.damage,
+      source: due[0].sourceAttack,
+    });
   });
 }
 
@@ -591,25 +611,30 @@ function applyCheckupAbilities(draft, { events, ctx, betweenEffects = [], checku
 function applyCheckupCounterMarkers(draft, { events }) {
   for (const pid of Object.keys(draft.players || {})) {
     if (isGameConcluded(draft)) return;
-    const active = activeOf(draft.players[pid]);
-    const marker = activeAttackMarkers(draft, pid, active).find((m) => m.kind === 'checkupCounters');
-    if (!marker) continue;
-    const view = inPlayView(draft, active);
-    const stage = normalizeStage(view.stage);
-    const evolved = (stage && stage !== 'Basic') || isEvolutionCard(view);
-    const counters = evolved ? marker.evolution : marker.basic;
-    if (!(counters > 0)) continue;
-    active.damage = (active.damage || 0) + counters * 10;
-    events.push({ type: 'checkupDamage', instanceId: active.instanceId, condition: marker.sourceAttack, damage: counters * 10, playerId: pid });
-    const hp = cardEffectiveHp(draft, active, pid);
-    if (hp > 0 && active.damage >= hp) {
-      handleKnockout(draft, {
-        victimPlayerId: pid,
-        attackerPlayerId: Object.keys(draft.players).find((id) => id !== pid),
-        victim: active,
-        events,
-      });
-    }
+    forEachActive(draft.players[pid], (active) => {
+      if (!isGameConcluded(draft)) applyCheckupCounterMarker(draft, pid, active, { events });
+    });
+  }
+}
+
+function applyCheckupCounterMarker(draft, pid, active, { events }) {
+  const marker = activeAttackMarkers(draft, pid, active).find((m) => m.kind === 'checkupCounters');
+  if (!marker) return;
+  const view = inPlayView(draft, active);
+  const stage = normalizeStage(view.stage);
+  const evolved = (stage && stage !== 'Basic') || isEvolutionCard(view);
+  const counters = evolved ? marker.evolution : marker.basic;
+  if (!(counters > 0)) return;
+  active.damage = (active.damage || 0) + counters * 10;
+  events.push({ type: 'checkupDamage', instanceId: active.instanceId, condition: marker.sourceAttack, damage: counters * 10, playerId: pid });
+  const hp = cardEffectiveHp(draft, active, pid);
+  if (hp > 0 && active.damage >= hp) {
+    handleKnockout(draft, {
+      victimPlayerId: pid,
+      attackerPlayerId: Object.keys(draft.players).find((id) => id !== pid),
+      victim: active,
+      events,
+    });
   }
 }
 
@@ -650,7 +675,6 @@ function applyAttackedLastTurnBurns(draft, { rng, events, endingPlayerId, ctx })
   const entries = inPlayEntries(draft).filter((entry) => entry.playerId === endingPlayerId);
   for (const burn of parseAttackedLastTurnBurns(entries, ctx)) {
     const opponentId = Object.keys(draft.players || {}).find((id) => id !== burn.playerId);
-    const target = activeOf(draft.players[opponentId]);
     const face = flipCoin(rng);
     events.push({
       type: 'coinFlipped',
@@ -659,13 +683,107 @@ function applyAttackedLastTurnBurns(draft, { rng, events, endingPlayerId, ctx })
       source: burn.source,
       instanceId: burn.holder.instanceId,
     });
-    if (face !== 'heads' || !target) continue;
-    if (!addConditionInPlay(draft, target, 'Burned')) continue;
+    if (face !== 'heads') continue;
+    // "The opponent's Active Pokémon" with nobody to choose: every Active (design 094 R12).
+    forEachActive(draft.players[opponentId], (target) => {
+      if (!target || !addConditionInPlay(draft, target, 'Burned')) return;
+      events.push({
+        type: 'specialConditionUpdated',
+        instanceId: target.instanceId,
+        condition: 'Burned',
+        conditions: listConditions(target),
+      });
+    });
+  }
+}
+
+function checkupActivePokemon(draft, pid, active, { rng, events, endingPlayerId, sleepLocks, abilityAsleepFlips }) {
+  if (!active || !hasAnyCondition(active)) return;
+
+  // Every condition resolves, in rules order, and the Knockout check runs once after
+  // all Checkup damage (audit A-1: this used to be an else-if chain over one string).
+  // Checkup flips are reported like any other, so the client's coin ceremony shows them.
+  const flip = (condition) => {
+    const face = (rng ? rng.next() : 0.5) < 0.5 ? 'heads' : 'tails';
+    events.push({ type: 'coinFlipped', playerId: pid, face, source: condition, instanceId: active.instanceId });
+    return face;
+  };
+  // A statusLock Pokémon (Dead End GX) recovers from nothing: the flip happens, the condition stays.
+  const cleared = (condition) => {
+    if (!removeCondition(active, condition)) return;
     events.push({
-      type: 'specialConditionUpdated',
-      instanceId: target.instanceId,
-      condition: 'Burned',
-      conditions: listConditions(target),
+      type: 'statusCleared',
+      condition,
+      instanceId: active.instanceId,
+      playerId: pid,
+    });
+  };
+  const checkupDamage = (condition, damage) => {
+    active.damage = (active.damage || 0) + damage;
+    events.push({
+      type: 'checkupDamage',
+      instanceId: active.instanceId,
+      condition,
+      damage,
+      playerId: pid,
+    });
+  };
+
+  const checkupShown = stadiumFor(draft, pid);
+  const checkupStadium = checkupShown?.card || checkupShown;
+  if (hasCondition(active, 'Poisoned')) {
+    const poisonHeal = abilityPoisonHeal(inPlayView(draft, active), sideContextFor(draft, pid));
+    if (!poisonHeal) {
+      // Perilous Jungle / Virbank City Gym: more counters on each Poisoned Pokémon at Checkup.
+      const stadiumExtra = checkupStadium
+        ? stadiumCheckupPoisonBonusFor(checkupStadium, inPlayView(draft, active))
+        : 0;
+      checkupDamage('Poisoned', poisonCheckupDamage(active) + stadiumExtra);
+    } else if (poisonHeal.heal > 0 && (active.damage || 0) > 0 && !healBlockedByAbility(draft, active)) {
+      const before = active.damage;
+      active.damage = Math.max(0, before - poisonHeal.heal);
+      events.push({
+        type: 'damageUpdated',
+        instanceId: active.instanceId,
+        damage: active.damage,
+        healed: before - active.damage,
+        source: 'Poison Heal',
+      });
+    }
+  }
+  if (hasCondition(active, 'Burned')) {
+    checkupDamage('Burned', burnCheckupDamage(active));
+    // Wela Volcano Park: the Burned flip happens but can't remove the condition.
+    const burnedMods = stadiumCheckupCoinModifiers(checkupStadium, { condition: 'Burned' });
+    if (flip('Burned') === 'heads' && !burnedMods?.burnedPersists) cleared('Burned');
+  }
+  if (hasCondition(active, 'Asleep') && !sleepRecoveryBlocked(active, sleepLocks)) {
+    // Slumbering Forest: 2 coins instead of 1; either tails keeps it Asleep.
+    // Stir and Snooze (Snorlax / Slaking) grants the same from the holder (I163).
+    const asleepMods = stadiumCheckupCoinModifiers(checkupStadium, { condition: 'Asleep' });
+    const asleepFlips = asleepMods?.asleepFlips ?? (abilityAsleepFlips(active) || 1);
+    let asleepHeads = 0;
+    for (let i = 0; i < asleepFlips; i++) {
+      if (flip('Asleep') === 'heads') asleepHeads++;
+    }
+    if (asleepHeads === asleepFlips) cleared('Asleep');
+  }
+  // Under official Pokémon TCG rules, Paralysis is only cured at the end of that player's turn.
+  if (
+    hasCondition(active, 'Paralyzed') &&
+    (!endingPlayerId || pid === endingPlayerId)
+  ) {
+    cleared('Paralyzed');
+  }
+
+  const activeHp = cardEffectiveHp(draft, active, pid);
+  if (activeHp && active.damage >= activeHp) {
+    const oppId = Object.keys(draft.players).find((id) => id !== pid);
+    handleKnockout(draft, {
+      victimPlayerId: pid,
+      attackerPlayerId: oppId,
+      victim: active,
+      events,
     });
   }
 }
@@ -699,97 +817,11 @@ export function resolveCheckup(
     return flips;
   };
 
+  // Each Active Pokémon has its own Checkup; under a role swap, every one in Bench-row order (design 094 R7, R12).
   for (const pid of Object.keys(draft.players || {})) {
-    const player = draft.players[pid];
-    const active = activeOf(player);
-    if (!active || !hasAnyCondition(active)) continue;
-
-    // Every condition resolves, in rules order, and the Knockout check runs once after
-    // all Checkup damage (audit A-1: this used to be an else-if chain over one string).
-    // Checkup flips are reported like any other, so the client's coin ceremony shows them.
-    const flip = (condition) => {
-      const face = (rng ? rng.next() : 0.5) < 0.5 ? 'heads' : 'tails';
-      events.push({ type: 'coinFlipped', playerId: pid, face, source: condition, instanceId: active.instanceId });
-      return face;
-    };
-    // A statusLock Pokémon (Dead End GX) recovers from nothing: the flip happens, the condition stays.
-    const cleared = (condition) => {
-      if (!removeCondition(active, condition)) return;
-      events.push({
-        type: 'statusCleared',
-        condition,
-        instanceId: active.instanceId,
-        playerId: pid,
-      });
-    };
-    const checkupDamage = (condition, damage) => {
-      active.damage = (active.damage || 0) + damage;
-      events.push({
-        type: 'checkupDamage',
-        instanceId: active.instanceId,
-        condition,
-        damage,
-        playerId: pid,
-      });
-    };
-
-    const checkupShown = stadiumFor(draft, pid);
-    const checkupStadium = checkupShown?.card || checkupShown;
-    if (hasCondition(active, 'Poisoned')) {
-      const poisonHeal = abilityPoisonHeal(inPlayView(draft, active), sideContextFor(draft, pid));
-      if (!poisonHeal) {
-        // Perilous Jungle / Virbank City Gym: more counters on each Poisoned Pokémon at Checkup.
-        const stadiumExtra = checkupStadium
-          ? stadiumCheckupPoisonBonusFor(checkupStadium, inPlayView(draft, active))
-          : 0;
-        checkupDamage('Poisoned', poisonCheckupDamage(active) + stadiumExtra);
-      } else if (poisonHeal.heal > 0 && (active.damage || 0) > 0 && !healBlockedByAbility(draft, active)) {
-        const before = active.damage;
-        active.damage = Math.max(0, before - poisonHeal.heal);
-        events.push({
-          type: 'damageUpdated',
-          instanceId: active.instanceId,
-          damage: active.damage,
-          healed: before - active.damage,
-          source: 'Poison Heal',
-        });
-      }
-    }
-    if (hasCondition(active, 'Burned')) {
-      checkupDamage('Burned', burnCheckupDamage(active));
-      // Wela Volcano Park: the Burned flip happens but can't remove the condition.
-      const burnedMods = stadiumCheckupCoinModifiers(checkupStadium, { condition: 'Burned' });
-      if (flip('Burned') === 'heads' && !burnedMods?.burnedPersists) cleared('Burned');
-    }
-    if (hasCondition(active, 'Asleep') && !sleepRecoveryBlocked(active, sleepLocks)) {
-      // Slumbering Forest: 2 coins instead of 1; either tails keeps it Asleep.
-      // Stir and Snooze (Snorlax / Slaking) grants the same from the holder (I163).
-      const asleepMods = stadiumCheckupCoinModifiers(checkupStadium, { condition: 'Asleep' });
-      const asleepFlips = asleepMods?.asleepFlips ?? (abilityAsleepFlips(active) || 1);
-      let asleepHeads = 0;
-      for (let i = 0; i < asleepFlips; i++) {
-        if (flip('Asleep') === 'heads') asleepHeads++;
-      }
-      if (asleepHeads === asleepFlips) cleared('Asleep');
-    }
-    // Under official Pokémon TCG rules, Paralysis is only cured at the end of that player's turn.
-    if (
-      hasCondition(active, 'Paralyzed') &&
-      (!endingPlayerId || pid === endingPlayerId)
-    ) {
-      cleared('Paralyzed');
-    }
-
-    const activeHp = cardEffectiveHp(draft, active, pid);
-    if (activeHp && active.damage >= activeHp) {
-      const oppId = Object.keys(draft.players).find((id) => id !== pid);
-      handleKnockout(draft, {
-        victimPlayerId: pid,
-        attackerPlayerId: oppId,
-        victim: active,
-        events,
-      });
-    }
+    forEachActive(draft.players[pid], (active) =>
+      checkupActivePokemon(draft, pid, active, { rng, events, endingPlayerId, sleepLocks, abilityAsleepFlips })
+    );
   }
 
   // Volcarona Flame Body burns after this Checkup's own conditions, so the Burn's damage starts
@@ -829,20 +861,25 @@ export function resolveCheckup(
 function applyOpponentTurnStartBarriers(draft, { rng, events, ctx, endingPlayerId }) {
   if (isGameConcluded(draft) || !endingPlayerId) return;
   const entries = inPlayEntries(draft).filter((entry) => entry.playerId === endingPlayerId);
-  const zone = draft.players[endingPlayerId]?.zones?.active || [];
-  const root = activeOf(draft.players[endingPlayerId]);
+  const player = draft.players[endingPlayerId];
+  const zone = player?.zones?.active || [];
+  // "Its Active Pokémon" with nobody to choose: every Active (design 094 R12).
+  const roots = [];
+  forEachActive(player, (root) => root && roots.push(root));
   for (const { playerId, source } of parseOpponentTurnStartBarriers(entries, ctx)) {
     const face = (rng ? rng.next() : 0.5) < 0.5 ? 'heads' : 'tails';
-    events.push({ type: 'coinFlipped', playerId, face, source, instanceId: root?.instanceId });
-    if (face !== 'heads' || !root) continue;
+    events.push({ type: 'coinFlipped', playerId, face, source, instanceId: roots[0]?.instanceId });
+    if (face !== 'heads') continue;
     const turn = draft.turn?.number || 1;
-    addAttackMarker(root, {
-      kind: 'effectPrevent',
-      filter: null,
-      fromTurn: markerFromTurn('opponentNextTurn', turn),
-      untilTurn: markerUntilTurn('opponentNextTurn', turn),
-      topId: topPokemonCard(zone, root).instanceId,
-    });
+    for (const root of roots) {
+      addAttackMarker(root, {
+        kind: 'effectPrevent',
+        filter: null,
+        fromTurn: markerFromTurn('opponentNextTurn', turn),
+        untilTurn: markerUntilTurn('opponentNextTurn', turn),
+        topId: topPokemonCard(zone, root).instanceId,
+      });
+    }
   }
 }
 

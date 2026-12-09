@@ -28,7 +28,8 @@ import {
   isStadiumToolNegation, isStadiumGlimwoodReFlip, stadiumExtraAttacks, mergeAttacks,
 } from '../rules/stadium-effects.mjs';
 import { isRuleBoxPokemon } from '../rules/card-classify.mjs';
-import { activeOf, isRoot, priorEvolutionCards, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, isRoot, priorEvolutionCards, rootsIn, setActiveFocus, topPokemonCard } from '../pokemon-in-play.mjs';
+import { hasSwappedSide } from '../zone-roles.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { isBabyPokemon } from '../rules/baby-rule.mjs';
 import { clearConditions, listConditions } from '../rules/special-conditions.mjs';
@@ -1075,6 +1076,18 @@ export function resumeCopiedAttack(draft, { token, selection, activeRng, events 
   });
 }
 
+// Design 094: under a role swap "your Active Pokémon" in the attack is the attacker and "your
+// opponent's Active Pokémon" is the target (the Defending Pokémon, R4/R10). The focus lasts for the
+// attack and any choice chain it opens; the frame drops it when the chain closes.
+function focusAttackSides(draft, { attackerPlayer, attacker, defenderPlayer, targetId }) {
+  if (!hasSwappedSide(draft)) return;
+  if (attacker && attackerPlayer?.zones?.active?.includes(attacker)) setActiveFocus(attackerPlayer, attacker.instanceId);
+  const target = targetId != null
+    ? defenderPlayer?.zones?.active?.find((c) => c.instanceId === targetId && isRoot(c))
+    : activeOf(defenderPlayer);
+  if (target) setActiveFocus(defenderPlayer, target.instanceId);
+}
+
 export function attackCommand({ draft, playerId, payload, activeRng, events }) {
   const attackerPlayer = draft.players[playerId];
   const attacker = resolveAttacker(draft, playerId, payload);
@@ -1090,6 +1103,7 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
   const oppId = Object.keys(draft.players || {}).find(
     (id) => id !== playerId
   );
+  focusAttackSides(draft, { attackerPlayer, attacker, defenderPlayer: draft.players[oppId], targetId: payload?.targetInstanceId });
   if (babyRuleStopsAttack(draft, { playerId, oppId, attacker, attack, activeRng, events })) return;
 
   // Memory Berry (Aquapolis 128, Crystal Guardians 80): "discard this card at the end of any

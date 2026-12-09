@@ -382,7 +382,7 @@ below; "in the Active Spot" (341 / 173) and "on your Bench" (37 / 17; Zoroark, 3
 | # | Case | Expected behavior | Covered by |
 |---|---|---|---|
 | 1 | No Stadium, or a Stadium that is not a role swap | `zoneRoles` empty; `applyCommand` takes today's path; full suite and oracle audit unchanged | [x] covered: distortion-world-transitions.test.mjs 'row 1: a Stadium that is not a role swap…'; full `pnpm test` green |
-| 2 | Malformed focus fields (`targetInstanceId: 'x'`, an id on the wrong side, an id in the Active Spot, a card that is not a root) | command rejected: `bad_command` (shape check) for non-integers; the legality gate's existing illegal-action result with new reason `invalid_focus_target` otherwise; state unchanged | [ ] |
+| 2 | Malformed focus fields (`targetInstanceId: 'x'`, an id on the wrong side, an id in the Active Spot, a card that is not a root) | command rejected: `bad_command` (shape check) for non-integers; the legality gate's existing illegal-action result with new reason `invalid_focus_target` otherwise; state unchanged | [x] covered: distortion-world-attack.test.mjs 'row 2: malformed focus fields are rejected…' |
 | 3 | Stadium played; a player has exactly 1 Pokémon (in the Active Spot) | it moves to the Bench row automatically; Active Spot empty; no prompt (paragraph 2) | [x] covered: distortion-world-transitions.test.mjs 'rows 3 and 4: Distortion World played…' |
 | 4 | Stadium played; a player has Active + 1 Benched | no move: the Benched one is the only fighter, the old Active is the reserve and is cleaned | [x] covered: distortion-world-transitions.test.mjs 'rows 3 and 4: Distortion World played…' |
 | 5 | Stadium played; a player has Active + 5 Benched | five fighters, one reserve, nothing discarded | [x] covered: distortion-world-transitions.test.mjs 'row 5: Active + 5 Benched…' |
@@ -392,31 +392,31 @@ below; "in the Active Spot" (341 / 173) and "on your Bench" (37 / 17; Zoroark, 3
 | 9 | Stadium leaves; Active Spot empty; 2+ on the Bench | owner gets the `promote` choice; the game waits on it | [x] covered: distortion-world-transitions.test.mjs 'row 9: … the owner gets the promote choice' |
 | 10 | Stadium leaves; both players need to pick | two sequential `promote` choices, in the order the existing double `settlePromotionChoices` produces for a double Knock Out | [x] covered: distortion-world-transitions.test.mjs 'row 10: … two promote choices in player order' |
 | 11 | Stadium replaced by another Stadium | leave transition, then the new Stadium's own effects | [x] covered: distortion-world-transitions.test.mjs 'rows 7 and 11: replaced by another Stadium…' |
-| 12 | Stadium discarded by an attack's effect mid-attack | the attack finishes under swapped roles; transition runs in the tail (R16) | [ ] |
+| 12 | Stadium discarded by an attack's effect mid-attack | the attack finishes under swapped roles; transition runs in the tail (R16) | [x] covered: distortion-world-attack.test.mjs 'row 12: Great Tusk ex Bedrock Breaker (Scarlet & Violet 123)…' |
 | 13 | Stadium discarded while a pending choice is open | transition deferred until the chain closes | [x] covered: distortion-world-transitions.test.mjs 'rows 13 and 51: roles stay frozen while a choice is open…'; zone-roles.test.mjs 'settleZoneRoles waits while a choice is open (R16)' |
-| 14 | Dragonite ex Not For You holder in play | the shielded side keeps normal roles; the other side is swapped; attacks between them use each side's own roles (R17) | [x] covered: distortion-world-transitions.test.mjs 'row 14: a Not For You holder in play…' (roles only; attacks between the sides are slice 3) |
+| 14 | Dragonite ex Not For You holder in play | the shielded side keeps normal roles; the other side is swapped; attacks between them use each side's own roles (R17) | [x] covered: distortion-world-transitions.test.mjs 'row 14: a Not For You holder in play…' ; distortion-world-attack.test.mjs 'R17: a shielded side keeps one Active…' (attacks between the sides) |
 | 15 | Not For You holder Knocked Out or its Ability switched off | the shielded side enters roles in the same tail (rows 3–6 apply) | [x] covered: distortion-world-transitions.test.mjs 'row 15: the Not For You holder leaves play…' (leave-play path; see Deviations) |
 | 16 | Not For You holder arrives while roles are swapped | the newly shielded side leaves roles (rows 7–9 apply) | [x] covered: distortion-world-transitions.test.mjs 'rows 16 and 51: a Not For You holder arrives…' |
 | 17 | Rules disabled, or disabled mid-game | no roles; turning rules off runs the leave transition | [x] covered: distortion-world-transitions.test.mjs 'row 17: with rules disabled…' |
-| 18 | Attack with 1 fighter vs 1 fighter | no prompt; plays as a normal attack | [ ] |
-| 19 | Attack, opponent has 3 fighters, no target sent | `zoneFocus` choice to the attacker with 3 options; cancellable; nothing has happened yet | [ ] |
-| 20 | Attack prompt cancelled | choice cleared; no events; the player may still attack this turn | [ ] |
-| 21 | Attack by a second fighter in the same turn | rejected by the existing `attackerAttacked` gate (`reduce/legality.mjs:1337`; extra-attack Abilities still open it) (R3) | [ ] |
-| 22 | Attack declared by the Active Spot Pokémon | rejected unless its attack carries the from-the-Bench clause (R15) | [ ] |
-| 23 | Target weak to the attacker (60 damage, ×2) / resistant (−30) | 120 / 30 | [ ] |
-| 24 | Attack with bench damage ("…and 20 to each of your opponent's Benched Pokémon") | the target takes the main damage; only the reserve takes 20, flat; other fighters take nothing | [ ] |
-| 25 | Opponent has no fighters but has a reserve when a turn starts | cannot occur: the promotion settle moves the reserve the moment the last fighter leaves | [ ] |
-| 26 | Last fighter Knocked Out, reserve present | reserve promoted automatically after prizes are taken | [ ] |
-| 27 | Last fighter Knocked Out, no reserve | that player loses (no Pokémon in play) | [ ] |
-| 28 | One of several fighters Knocked Out | no promotion, no prompt; play continues | [ ] |
-| 29 | Attacker Asleep / Paralyzed / Confused | only that Pokémon is stopped or flips; another fighter may attack instead | [ ] |
-| 30 | Checkup with two Poisoned fighters and one Burned | each resolves in Bench-row order; the reserve is untouched | [ ] |
+| 18 | Attack with 1 fighter vs 1 fighter | no prompt; plays as a normal attack | [x] covered: distortion-world-attack.test.mjs 'row 18: 1 fighter against 1 fighter…' |
+| 19 | Attack, opponent has 3 fighters, no target sent | `zoneFocus` choice to the attacker with 3 options; cancellable; nothing has happened yet | [x] covered: distortion-world-attack.test.mjs 'rows 19 and 20: no target against 3 fighters…', 'row 19: the answer attacks the chosen fighter…' |
+| 20 | Attack prompt cancelled | choice cleared; no events; the player may still attack this turn | [x] covered: distortion-world-attack.test.mjs 'rows 19 and 20: …cancelling leaves the player free to attack' |
+| 21 | Attack by a second fighter in the same turn | rejected by the existing `attackerAttacked` gate (`reduce/legality.mjs:1337`; extra-attack Abilities still open it) (R3) | [x] covered: distortion-world-attack.test.mjs 'row 21: a second fighter cannot attack…' |
+| 22 | Attack declared by the Active Spot Pokémon | rejected unless its attack carries the from-the-Bench clause (R15) | [x] covered: distortion-world-attack.test.mjs 'row 22: the Pokémon in the Active Spot (the reserve) cannot attack…' (Alakazam ex Paldean Fates 215 can) |
+| 23 | Target weak to the attacker (60 damage, ×2) / resistant (−30) | 120 / 30 | [x] covered: distortion-world-attack.test.mjs 'row 23: Weakness and Resistance apply to the target — Sand Pulse…' |
+| 24 | Attack with bench damage ("…and 20 to each of your opponent's Benched Pokémon") | the target takes the main damage; only the reserve takes 20, flat; other fighters take nothing | [x] covered: distortion-world-attack.test.mjs 'row 24: Sand Pulse (Sandaconda VMAX, Chilling Reign 090)…' |
+| 25 | Opponent has no fighters but has a reserve when a turn starts | cannot occur: the promotion settle moves the reserve the moment the last fighter leaves | [x] covered: distortion-world-attack.test.mjs 'rows 25 and 26: the last fighter Knocked Out with a reserve…' |
+| 26 | Last fighter Knocked Out, reserve present | reserve promoted automatically after prizes are taken | [x] covered: distortion-world-attack.test.mjs 'rows 25 and 26: the last fighter Knocked Out with a reserve…' |
+| 27 | Last fighter Knocked Out, no reserve | that player loses (no Pokémon in play) | [x] covered: distortion-world-attack.test.mjs 'row 27: the last fighter Knocked Out with no reserve…' |
+| 28 | One of several fighters Knocked Out | no promotion, no prompt; play continues | [x] covered: distortion-world-attack.test.mjs 'row 28: one of several fighters Knocked Out…', 'row 28: Meowth ex Tuck Tail (Perfect Order 121)…' |
+| 29 | Attacker Asleep / Paralyzed / Confused | only that Pokémon is stopped or flips; another fighter may attack instead | [x] covered: distortion-world-attack.test.mjs 'row 29: an Asleep or Paralyzed fighter cannot attack…' |
+| 30 | Checkup with two Poisoned fighters and one Burned | each resolves in Bench-row order; the reserve is untouched | [x] covered: distortion-world-attack.test.mjs 'row 30: Checkup resolves every Poisoned and Burned fighter…' |
 | 31 | Retreat with 2+ fighters | the dragged / named fighter pays its own cost and swaps with the reserve; once per turn | [ ] |
 | 32 | Retreat with an empty Active Spot | rejected by the existing no-Benched-Pokémon retreat gate | [ ] |
 | 33 | Self-switch attack with an empty Active Spot | attack resolves, the switch is skipped | [ ] |
 | 34 | Gust attack/Trainer when the opponent has no reserve | attack: no switch; Trainer: unplayable | [ ] |
 | 35 | Effect switches the focus out and then acts on "the new Active" | acts on the newcomer (derived focus) | [ ] |
-| 36 | Effect removes the focus and nothing replaces it | later "Active" steps are skipped, as with an empty Active Spot today | [ ] |
+| 36 | Effect removes the focus and nothing replaces it | later "Active" steps are skipped, as with an empty Active Spot today | [x] covered: zone-focus.test.mjs 'derived focus: vacated…' |
 | 37 | Trainer names "your Active"; 3 fighters; outcomes identical | no prompt | [ ] |
 | 38 | Trainer names "your Active"; outcomes differ for 2 of 3 | prompt with all 3 non-error candidates | [ ] |
 | 39 | Trainer legal for one fighter only (Switch Cart with one Basic fighter) | playable; applied to that fighter without a prompt | [ ] |
@@ -430,12 +430,12 @@ below; "in the Active Spot" (341 / 173) and "on your Bench" (37 / 17; Zoroark, 3
 | 47 | Gale Thrust by a Pokémon that was already on the Bench when the Stadium arrived | 60 (not moved); by a Pokémon that came from the Active Spot this turn → 230 | [ ] |
 | 48 | Opponent disconnects / never answers a `zoneFocus` or `promote` choice | handled exactly as any open pending choice is today; no new waiting state | [ ] |
 | 49 | Crash between probe and committed run | none possible: probe and dry-runs are pure and discarded; one state replaces another atomically | [ ] |
-| 50 | Repeated identical command (double click) | second attack rejected by the `attackerAttacked` gate; second focus answer rejected `no_pending_choice` (`reduce.mjs:238`) | [ ] |
+| 50 | Repeated identical command (double click) | second attack rejected by the `attackerAttacked` gate; second focus answer rejected `no_pending_choice` (`reduce.mjs:238`) | [x] covered: distortion-world-attack.test.mjs 'row 50: a repeated attack and a repeated focus answer are both rejected' (see Deviations) |
 | 51 | Events for a swapped side | `from` / `to` / `zone` name physical zones; ids unchanged; FX anchor on ids | [x] covered: distortion-world-transitions.test.mjs 'rows 13 and 51…', 'rows 16 and 51…', 'row 15…'; zone-roles.test.mjs 'translateEventZones…' |
 | 52 | Old client (no `zoneRoles` handling) | renders the physical board correctly; can answer choices; cannot start a Bench-row attack (no button) | [ ] |
 | 53 | Bot on a swapped board | lists every fighter's attacks, answers `zoneFocus` | [ ] |
-| 54 | Stack guard: evolved fighters and an evolved reserve | no guard report; reads go through the top card | [ ] |
-| 55 | Never-prompt command reads "the Active" of a multi-Active side unfocused | test runs throw; fixed by pluralising that loop | [ ] |
+| 54 | Stack guard: evolved fighters and an evolved reserve | no guard report; reads go through the top card | [x] covered: distortion-world-attack.test.mjs 'row 54: evolved fighters and an evolved reserve…' |
+| 55 | Never-prompt command reads "the Active" of a multi-Active side unfocused | test runs throw; fixed by pluralising that loop | [x] covered: zone-focus.test.mjs 'step 2: a never-prompt command that reads a multi-Active side unfocused throws…' |
 | 56 | The published set still carries the PR 355 wording for this card name | not recognised → the card is inert until its text is updated; I310 tracks the data update | [ ] |
 | 57 | Setup phase | struck: a Stadium cannot be in play before the first turn | n/a |
 | 58 | Two role-swap Stadiums in succession | struck as a separate case: roles are derived from the Stadium in play at each tail, so it is row 11 with no net change | n/a |
@@ -496,6 +496,17 @@ Banned in a slice row: "decide", "TBD", "as needed", "appropriate", "handle edge
 - Slice 2: `isRoleSwapStadium` reads `cardPrintedText` (a Cloud Nine–negated Stadium is inert) and requires Stadium typing or "this Stadium" in the text.
 - Slice 2: row 15 is covered by the holder leaving play (`moveCard` → discard); manual damage counters do not Knock Out, and an attack KO is slice 3 work. Row 13 starts from a state whose Stadium is already gone and opens a retreat Energy choice in the same command.
 - Slice 2: the PR 355 wording is not in the repo verbatim (set.json renumbered, I310 holds a summary); the recognizer test uses the opening sentence quoted in the design header.
+- Slice 3: the `zoneFocus` choice has `min: 0, max: 1`: an empty answer cancels, the reducer's convention for every optional pick (the mat picker offers Cancel only when `min === 0`, `client/src/setup/netcode/mat-pick-request.mjs:108`).
+- Slice 3: `reduce/choice.mjs` only puts `suspended` back; the deferred command is re-applied by `resolveFocusChoice` in `reduce/zone-focus.mjs` (it needs the reducer). The answer is checked by a run on a cloned RNG; the log keeps the `resolveChoice` (it replaces the deferred command's entry), so a replay asks and answers again.
+- Slice 3: the ledger records sides by `playerId`, not `zones.active` arrays (`armActiveLedger()` / `disarmActiveLedger(ledger)`); `forEachActive(player, visit)` is the R12 helper; the guard's mode is `focusGuardMode` / `setFocusGuardMode` in `stack-guard.mjs` (env `FOCUS_GUARD`; throws only in test runs, after the run).
+- Slice 3: `attackFocusReason` (`reduce/legality.mjs`) runs in `validateReferences`, the first gate (same result shape as a legality rejection), whenever the attacker's or the opponent's side is swapped; with neither swapped `targetInstanceId` keeps its old any-card meaning.
+- Slice 3: step 3 with no legal target returns the default run's error (or the first target's dry-run error should the default run not fail); one legal target among several is filled in without a prompt.
+- Slice 3: `attackCommand` sets focus only when a side is swapped (no swapped side: no `activeFocus`, today's state and hash).
+- Slice 3: loops made plural with `forEachActive` (R12; the guard reports the unconditional reads on any `pass` — sleep locks, deferred markers, tool heals, Checkup, counter markers, turn-start barriers — the others are their conditional siblings in the same Checkup): `reduce/turn.mjs:59` applyAbilitySleepLocks, `:202` resolveDeferredKnockouts, `:255` applyDeferredActiveDamage, `:302` applyEndOfTurnToolHeals, `:330` applyEndOfTurnAbilityHeals, `:352` applyDeferredActiveHeal, `:611` applyCheckupCounterMarkers, `:673` applyAttackedLastTurnBurns (one flip, every Active Burned), `:791` resolveCheckup, `:861` applyOpponentTurnStartBarriers (one flip, every Active marked).
+- Slice 3: `returnAttackerToHand` (`reduce/attack-steps.mjs`, Tuck Tail) ended the game when the attacker left with no reserve even with other fighters in play; it now returns while another Active remains (R8).
+- Slice 3: pending choices are not translated at the frame boundary. Their options carry instance ids only (`createPendingChoice` keeps `instanceId/name/src/type`); zone names live only inside resume tokens (`hostZoneId`, …), which are read back under the same frame because roles never change while a choice is open (R16) — translating them would break the resume.
+- Slice 3: row 50's repeated attack is rejected "It's not your turn." (the first attack ended the turn); the `attackerAttacked` gate itself is row 21.
+- Slice 3: the reducer reads `weakness: { type, value }` / `resistance: { type, value }` (`rules/attack-engine.mjs:239,283`); the tests use that shape.
 
 ---
 Self-approval checklist (only when the user is unreachable):

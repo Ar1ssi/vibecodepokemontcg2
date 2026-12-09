@@ -47,7 +47,7 @@ import {
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
-import { activeOf, isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, activesOf, isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isNextStage, isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
@@ -340,6 +340,8 @@ export function validateReferences(state, command) {
     }
 
     case 'attack': {
+      const focusReason = attackFocusReason(state, playerId, payload);
+      if (focusReason) return { valid: false, error: focusReason };
       const active = resolveAttacker(state, playerId, payload);
       if (!active) {
         return { valid: false, error: 'stale_view' };
@@ -540,18 +542,41 @@ export function validateReferences(state, command) {
 // (the cardback homebrew wording says "on your Bench").
 const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on (?:the|your) Bench/i;
 
-// The Pokémon an attack command names. No `attackerInstanceId` (or the Active's own id) means
-// the Active. A Benched Pokémon qualifies only for an attack that prints the Bench clause;
-// anything else returns null.
+// The Pokémon an attack command names. No `attackerInstanceId` means the Active; the id may name
+// any Active Pokémon (design 094 R2: under a role swap a side has several). A Benched Pokémon
+// qualifies only for an attack that prints the Bench clause (R15); anything else returns null.
 export function resolveAttacker(state, playerId, payload) {
-  const zones = state.players?.[playerId]?.zones;
-  const active = activeOf(state.players?.[playerId]);
+  const player = state.players?.[playerId];
   const requestedId = payload?.attackerInstanceId;
-  if (requestedId == null || requestedId === active?.instanceId) return active;
-  const benched = zones?.bench?.find((c) => c.instanceId === requestedId && isRoot(c));
+  if (requestedId == null) return activeOf(player);
+  const active = player?.zones?.active?.find((c) => c.instanceId === requestedId && isRoot(c));
+  if (active) return active;
+  const benched = player?.zones?.bench?.find((c) => c.instanceId === requestedId && isRoot(c));
   if (!benched) return null;
   const attack = attackViewFor(state, benched)?.attacks?.[payload?.attackIndex ?? 0];
   return BENCH_ATTACK_CLAUSE.test(String(attack?.text || '')) ? benched : null;
+}
+
+/**
+ * Design 094: what is wrong with the Pokémon an attack names when a side it touches is swapped —
+ * `attacker_required` (no attacker named while the side has 2+ Active Pokémon) or
+ * `invalid_focus_target` (the attacker cannot attack, or the target is not one of the opponent's
+ * Active Pokémon) — else null. With no swapped side the names keep their old meaning.
+ */
+export function attackFocusReason(state, playerId, payload) {
+  const roles = state.zoneRoles || {};
+  const oppId = Object.keys(state.players || {}).find((id) => id !== playerId);
+  if (!roles[playerId] && !roles[oppId]) return null;
+  const attackerId = payload?.attackerInstanceId;
+  if (roles[playerId]) {
+    if (attackerId == null && activesOf(state.players?.[playerId]).length >= 2) return 'attacker_required';
+    if (attackerId != null && !resolveAttacker(state, playerId, payload)) return 'invalid_focus_target';
+  }
+  const targetId = payload?.targetInstanceId;
+  if (targetId != null && !activesOf(state.players?.[oppId]).some((c) => c.instanceId === targetId)) {
+    return 'invalid_focus_target';
+  }
+  return null;
 }
 
 /**

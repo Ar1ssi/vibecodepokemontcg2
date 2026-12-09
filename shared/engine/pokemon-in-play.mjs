@@ -26,9 +26,104 @@ export function rootsIn(cards) {
   return (cards || []).filter((card) => isRoot(card) && isPokemon(card));
 }
 
-/** The player's Active Pokémon, as its root; null when there is none. */
+// Design 094 § Focus: under a role swap a side may have several Active Pokémon. `activeFocus`
+// (`{ id, among }`, `among` = the Active ids when it was set) says which one "the Active Pokémon"
+// means: the focus while it is Active; else a newcomer (an Active not in `among` — "the new Active
+// Pokémon"); else none (vacated). Unfocused reads of a side with 2+ Actives are noted in the open
+// ledgers (innermost last), so the caller can tell whether the choice of Active mattered.
+const ledgers = [];
+
+/** The player's Active Pokémon, as its root; null when there is none (see the focus note above). */
 export function activeOf(player) {
-  return (player?.zones?.active || []).find(isRoot) || null;
+  const zone = player?.zones?.active;
+  if (!zone) return null;
+  const focus = player.activeFocus;
+  if (focus) return focusedActive(zone, focus);
+  const first = zone.find(isRoot) || null;
+  if (first && ledgers.length > 0) noteUnfocusedRead(player, zone);
+  return first;
+}
+
+function focusedActive(zone, focus) {
+  let newcomer = null;
+  for (const card of zone) {
+    if (!isRoot(card)) continue;
+    if (card.instanceId === focus.id) return card;
+    if (!newcomer && !(focus.among || []).includes(card.instanceId)) newcomer = card;
+  }
+  return newcomer;
+}
+
+function noteUnfocusedRead(player, zone) {
+  let roots = 0;
+  for (const card of zone) if (isRoot(card)) roots += 1;
+  if (roots < 2) return;
+  const ledger = ledgers.at(-1);
+  const side = player.playerId ?? null;
+  if (ledger.misses.has(side)) return;
+  ledger.misses.add(side);
+  if (!ledger.firstSite) ledger.firstSite = String(new Error().stack || '').split('\n').slice(2, 5).join('\n');
+}
+
+/** Makes `id` "the Active Pokémon" of `player` for the effect being resolved (design 094). */
+export function setActiveFocus(player, id) {
+  if (!player?.zones) return;
+  player.activeFocus = { id, among: (player.zones.active || []).filter(isRoot).map((card) => card.instanceId) };
+}
+
+/** Removes the player's focus: "the Active Pokémon" is the first Active again. */
+export function clearActiveFocus(player) {
+  if (player && 'activeFocus' in player) delete player.activeFocus;
+}
+
+/**
+ * Runs `visit(root)` for each Active Pokémon of `player` (R12: an automatic effect naming "the
+ * Active Pokémon" with nobody to choose applies to every one), each with the focus on it, and puts
+ * the focus back as it was. With fewer than two Actives it is one `visit` of the Active (or null),
+ * whatever the focus says: a lone remaining Active is still Active.
+ * @param {object} player
+ * @param {(root: object|null) => void} visit
+ */
+export function forEachActive(player, visit) {
+  const zone = player?.zones?.active || [];
+  const roots = zone.filter(isRoot);
+  if (roots.length < 2) {
+    visit(roots[0] || null);
+    return;
+  }
+  const hadFocus = 'activeFocus' in player;
+  const previous = player.activeFocus;
+  try {
+    for (const root of roots) {
+      if (!zone.includes(root)) continue;
+      setActiveFocus(player, root.instanceId);
+      visit(root);
+    }
+  } finally {
+    if (hadFocus) player.activeFocus = previous;
+    else delete player.activeFocus;
+  }
+}
+
+/**
+ * Opens a ledger of unfocused "the Active Pokémon" reads of sides with 2+ Actives. Close it with
+ * `disarmActiveLedger`.
+ * @returns {{ misses: Set<string|null>, firstSite: string|null }}
+ */
+export function armActiveLedger() {
+  const ledger = { misses: new Set(), firstSite: null };
+  ledgers.push(ledger);
+  return ledger;
+}
+
+/**
+ * Closes a ledger opened by `armActiveLedger`.
+ * @returns {{ misses: (string|null)[], firstSite: string|null }} the sides read unfocused, by playerId
+ */
+export function disarmActiveLedger(ledger) {
+  const index = ledgers.lastIndexOf(ledger);
+  if (index >= 0) ledgers.splice(index, 1);
+  return { misses: [...(ledger?.misses || [])], firstSite: ledger?.firstSite || null };
 }
 
 /** The player's Active Pokémon, as their roots: [] or one today; several under a role swap (design 094). */

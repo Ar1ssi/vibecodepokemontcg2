@@ -74,6 +74,26 @@ export function setStackGuardMode(next) {
   return previous;
 }
 
+// Design 094: an unfocused singular "the Active Pokémon" read of a side with several Active Pokémon,
+// inside a command that may never prompt (turn boundaries), is a bug. FOCUS_GUARD picks the mode;
+// unset, it throws inside `node --test` and is off everywhere else (pokemon-in-play.mjs reads it).
+let focusMode = [GUARD_OFF, GUARD_THROW].includes(env.FOCUS_GUARD)
+  ? env.FOCUS_GUARD
+  : env.NODE_TEST_CONTEXT
+    ? GUARD_THROW
+    : GUARD_OFF;
+
+export function focusGuardMode() {
+  return focusMode;
+}
+
+/** Sets the focus guard's mode (`GUARD_OFF` or `GUARD_THROW`) and returns the previous one. */
+export function setFocusGuardMode(next) {
+  const previous = focusMode;
+  focusMode = next;
+  return previous;
+}
+
 /** Runs `read` with the guard lifted: for code that means the stored card, not the Pokémon. */
 export function unguarded(read) {
   sanctionDepth += 1;

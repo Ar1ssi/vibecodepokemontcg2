@@ -45,6 +45,7 @@ import {
   CALL_ENERGY_EFFECT, resumeCallEnergy, endTurnAfterAbility, settleAbilityOutcomes,
 } from './ability.mjs';
 import { activeOf, isRoot } from '../pokemon-in-play.mjs';
+import { ZONE_FOCUS_EFFECT } from './zone-focus.mjs';
 
 /**
  * The attacker left the Active Spot (or its attack no longer exists) while the attack waited on a
@@ -514,6 +515,10 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       events,
     });
     draft.pendingChoice = null;
+  } else if (token.effectType === ZONE_FOCUS_EFFECT) {
+    // Design 094: which Active a deferred command means. The suspended choice comes back; the
+    // deferred command itself is re-applied by reduce/zone-focus.mjs, which holds the reducer.
+    draft.pendingChoice = token.suspended ?? null;
   } else if (token.effectType === 'promote') {
     // Active-KO promotion: the player clicked the Benched Pokémon to promote.
     // `settlePromotionChoices` in the command tail continues any prize settlement.
