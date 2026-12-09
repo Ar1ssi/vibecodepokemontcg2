@@ -78,7 +78,7 @@ import {
 import { handleKnockout } from './knockout.mjs';
 import { resolveCheckup, advanceTurn } from './turn.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
-import { isRoot, rootsIn } from '../pokemon-in-play.mjs';
+import { activeOf, isRoot, rootsIn } from '../pokemon-in-play.mjs';
 
 /**
  * Charity's choices for `damage`: no reduction, every multiple of 10 below it, and all of it
@@ -658,8 +658,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
       if (!done || isGameConcluded(draft)) return;
     }
     if (attackSteps.before.some((step) => step.type === 'atkGust')) {
-      defender =
-        draft.players[defenderPlayerId]?.zones?.active?.find(isRoot) || null;
+      defender = activeOf(draft.players[defenderPlayerId]);
     }
   }
   // Cards a before-damage Lost Zone cost moved (Rotom V Scrap Short). The cost is those
@@ -1864,7 +1863,7 @@ function attackPoisonCounters(draft, attackerPlayer, attacker, attack) {
 // Beast Game-GX's "… take 3 more Prize cards instead" condition, read against the attacker.
 function prizeInsteadHolds(draft, playerId, attack, instead) {
   const condition = parseConditionClause(instead.condition);
-  const attacker = (draft.players[playerId]?.zones?.active || []).find(isRoot);
+  const attacker = activeOf(draft.players[playerId]);
   if (!condition || !attacker) return false;
   const defenderPlayerId = Object.keys(draft.players).find((id) => id !== playerId);
   return (
@@ -1874,7 +1873,7 @@ function prizeInsteadHolds(draft, playerId, attack, instead) {
         attackerPlayerId: playerId,
         defenderPlayerId,
         attacker,
-        defender: (draft.players[defenderPlayerId]?.zones?.active || []).find(isRoot) || null,
+        defender: activeOf(draft.players[defenderPlayerId]),
         attackerView: inPlayView(draft, attacker),
         attack,
       })

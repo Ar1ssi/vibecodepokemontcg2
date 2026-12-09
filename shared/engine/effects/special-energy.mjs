@@ -23,7 +23,7 @@ import {
   getSpecialEnergyStatusImmunity,
 } from '../rules/special-energy-parse.mjs';
 import { clearConditions, cureConditions, hasCondition, removeCondition } from '../rules/special-conditions.mjs';
-import { evolvedView, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, evolvedView, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { isEnergy } from '../cards.mjs';
@@ -88,8 +88,7 @@ function moveStackToZone(draft, playerId, root, toZoneId, events) {
 
 /** Swaps a player's Active with the given Benched root (attachments follow). */
 function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn = true } = {}) {
-  const zones = draft.players[playerId].zones;
-  const active = zones.active.find(isRoot);
+  const active = activeOf(draft.players[playerId]);
   if (!active || active === benchRoot) return;
   benchRoot.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
   moveStackToZone(draft, playerId, benchRoot, 'active', events);

@@ -1361,7 +1361,7 @@ function devolve(ctx) {
 function energyRemovable(ctx, owner, card) {
   if (owner !== ctx.opponent || !isEnergy(card)) return true;
   // Blissey Happiness Protector guards its Active's Energy from Abilities too.
-  const activeId = owner.zones?.active?.[0]?.instanceId;
+  const activeId = activeOf(owner)?.instanceId;
   if (isAttached(card) && card.attachedTo === activeId && abilityGuardsActiveEnergy(sideContextFor(ctx.draft, owner.playerId))) return false;
   if (ctx.effectType === 'ability') return true;
   const zone = [...(owner.zones?.active || []), ...(owner.zones?.bench || [])];

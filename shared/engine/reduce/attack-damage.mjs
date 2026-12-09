@@ -15,7 +15,7 @@ import { countUnit, normalizeUnit } from '../rules/scaling-count.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { evaluateToolKoPrevention, isExCard, isTeraCard, attackerTypes, TYPE_LETTER } from '../rules/tool-combat.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
-import { isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import {
   abilityDamageBonus, abilityDamageReduction, abilityDamagePrevention, abilityLegacyDamageModifiers, isTeamWideDamageShield,
   abilityPreventsAttackEffects, sideContextFor, powersOffActive, abilityWeaknessOverride,
@@ -100,7 +100,7 @@ export function damageBenchedPokemon(
   const benchStadium = stadiumEffectsPrevented(draft, victimPlayerId) ? null : draft.stadium?.card || draft.stadium || null;
   if (benchStadium && !countersPlaced) {
     const benchView = inPlayView(draft, victim) || victim;
-    const striker = (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot);
+    const striker = activeOf(draft.players[attackerPlayerId]);
     if (
       stadiumPreventsAttackDamage(benchStadium, {
         defender: benchView,
@@ -131,7 +131,7 @@ export function damageBenchedPokemon(
 
   // Fantina / Jasmine's Gaze: "all of your Pokémon take N less damage" reaches the Bench too.
   if (!ownAttack && !countersPlaced) {
-    const striker = (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot);
+    const striker = activeOf(draft.players[attackerPlayerId]);
     const strikerView = striker ? inPlayView(draft, striker) : null;
     const teamCut = teamDamageReductionMarkers(draft, victimPlayerId, victim)
       .filter((marker) => attackerMatchesFilter(marker.filter, strikerView))
@@ -170,7 +170,7 @@ export function damageBenchedPokemon(
 
   // Orthworm Earth Eater (custom set): the shield that holds while the attacker has {F} Energy
   // attached covers the holder on the Bench too.
-  const striker = (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot);
+  const striker = activeOf(draft.players[attackerPlayerId]);
   if (
     !ownAttack &&
     striker &&
@@ -276,7 +276,7 @@ export function damageBenchedPokemon(
 
   // Mega Zeraora ex Volt Absorb: a Benched holder heals instead of taking the attack's damage.
   if (!ownAttack && !countersPlaced) {
-    const striker = (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot);
+    const striker = activeOf(draft.players[attackerPlayerId]);
     if (striker && energyAttackerShieldPrevents(draft, victim, victimPlayerId, striker, attackerPlayerId, events, true)) {
       events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability' });
       return;
@@ -447,7 +447,7 @@ function benchedThornsCounters(draft, victimView, victimPlayerId) {
 
 function thornsOnBenchDamage(draft, { counters, victimPlayerId, attackerPlayerId, activeRng, events }) {
   if (!(counters > 0)) return;
-  const attacker = rootsIn(draft.players[attackerPlayerId]?.zones?.active)[0];
+  const attacker = activeOf(draft.players[attackerPlayerId]);
   if (!attacker) return;
   attacker.damage = (attacker.damage || 0) + counters * 10;
   events.push({
@@ -476,7 +476,7 @@ function thornsOnBenchDamage(draft, { counters, victimPlayerId, attackerPlayerId
 function counterEffectShielded(draft, victim, zoneCards) {
   if (hasSpecialEnergyEffectShield(inPlayView(draft, victim), zoneCards, draft.stadium)) return true;
   const ref = findCard(draft, victim.instanceId);
-  const attacker = rootsIn(draft.players[draft.turn?.player]?.zones?.active)[0];
+  const attacker = activeOf(draft.players[draft.turn?.player]);
   const attackerView = attacker ? inPlayView(draft, attacker) : null;
   const markers = ref ? activeAttackMarkers(draft, ref.playerId, victim) : [];
   return markersPreventEffects(markers, attackerView) || abilityEffectShield(draft, ref, attackerView);
@@ -656,7 +656,7 @@ export const targetPlayerOf = (clause, attackerPlayerId, defenderPlayerId) =>
 // Armor, Relaxing Scent, Unown D, …). The Attacking Pokémon is the turn player's Active.
 export function legacyModifiedDamage(draft, { victim, victimPlayerId, amount }) {
   if (!(amount > 0)) return amount;
-  const attacker = rootsIn(draft.players[draft.turn?.player]?.zones?.active)[0];
+  const attacker = activeOf(draft.players[draft.turn?.player]);
   const specs = abilityLegacyDamageModifiers(
     inPlayView(draft, victim),
     attacker ? inPlayView(draft, attacker) : null,
@@ -799,9 +799,7 @@ export function defendingPokemonDamage(draft, { playerId, defenderPlayerId, atta
 // A chosen-target clause's damage to the opponent's Active after Weakness,
 // Resistance and the other attack modifiers computeAttackDamage applies.
 function activeTargetDamage(draft, { ref, clause, attackerPlayerId, attackName }) {
-  const attacker = (draft.players[attackerPlayerId]?.zones?.active || []).find(
-    (c) => isRoot(c)
-  );
+  const attacker = activeOf(draft.players[attackerPlayerId]);
   // No Attacking Pokémon to compute from: the flat amount, still through the WotC Powers.
   if (!attacker) {
     return clause.immunity?.ignoreDefenderEffects
@@ -956,7 +954,7 @@ export function attackAbilityReads(
 // exact enough to reach the Bench. Bench damage has no Weakness or Resistance, so a before- and an
 // after-W/R reduction both come off.
 function benchAbilityShieldedDamage(draft, { victim, victimPlayerId, attackerPlayerId, dealt }) {
-  const striker = rootsIn(draft.players[attackerPlayerId]?.zones?.active)[0];
+  const striker = activeOf(draft.players[attackerPlayerId]);
   if (!striker) return dealt;
   const reads = attackAbilityReads(draft, {
     attacker: inPlayView(draft, striker),
@@ -976,14 +974,14 @@ function benchAbilityShieldedDamage(draft, { victim, victimPlayerId, attackerPla
 function benchMarkerPrevents(draft, victim, victimBench, attackerPlayerId) {
   const markers = liveAttackMarkers(victim, { turnNumber: draft.turn?.number || 1, zoneCards: victimBench });
   if (!markers.some((m) => m.kind === 'incomingPrevent')) return false;
-  const attacker = (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot);
+  const attacker = activeOf(draft.players[attackerPlayerId]);
   const attackerView = attacker ? inPlayView(draft, attacker) : null;
   return markers.some((m) => m.kind === 'incomingPrevent' && attackerMatchesFilter(m.filter, attackerView));
 }
 
 function sideMarkerPrevents(draft, victimPlayerId, attackerPlayerId) {
-  const guard = (draft.players[victimPlayerId]?.zones?.active || []).find(isRoot);
-  const attacker = (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot);
+  const guard = activeOf(draft.players[victimPlayerId]);
+  const attacker = activeOf(draft.players[attackerPlayerId]);
   if (!guard || !attacker) return false;
   const attackerView = inPlayView(draft, attacker);
   return activeAttackMarkers(draft, victimPlayerId, guard).some(
@@ -1002,7 +1000,7 @@ export function applyRetaliation(
     const onAttacker = marker.mode === 'counters' || marker.mode === 'fixedCounters';
     const target = onAttacker
       ? attacker
-      : (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot);
+      : activeOf(draft.players[attackerPlayerId]);
     const ref = target && findCard(draft, target.instanceId);
     if (!ref || (ref.zoneId !== 'active' && ref.zoneId !== 'bench')) continue;
     // Dracozolt VMAX Spark Trap: a printed number of counters, whatever the damage was.

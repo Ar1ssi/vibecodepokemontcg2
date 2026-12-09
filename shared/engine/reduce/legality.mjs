@@ -47,7 +47,7 @@ import {
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
-import { isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isNextStage, isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
@@ -214,7 +214,7 @@ function tmAttachBlockReason(state, tool, targetInstanceId) {
 // carries the stage/types; Special Conditions live on the root card.
 function opponentActiveTop(opponent) {
   const active = opponent?.zones?.active || [];
-  const root = active.find(isRoot);
+  const root = activeOf(opponent);
   if (!root) return null;
   const top = topPokemonCard(active, root) || root;
   return top === root ? root : { ...top, specialCondition: root.specialCondition, poisoned: root.poisoned, burned: root.burned };
@@ -354,9 +354,7 @@ export function validateReferences(state, command) {
     }
 
     case 'retreat': {
-      const active = state.players?.[playerId]?.zones?.active?.find(
-        (c) => isRoot(c)
-      );
+      const active = activeOf(state.players?.[playerId]);
       if (!active) {
         return { valid: false, error: 'stale_view' };
       }
@@ -547,7 +545,7 @@ const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on (?:the|y
 // anything else returns null.
 export function resolveAttacker(state, playerId, payload) {
   const zones = state.players?.[playerId]?.zones;
-  const active = zones?.active?.find(isRoot) || null;
+  const active = activeOf(state.players?.[playerId]);
   const requestedId = payload?.attackerInstanceId;
   if (requestedId == null || requestedId === active?.instanceId) return active;
   const benched = zones?.bench?.find((c) => c.instanceId === requestedId && isRoot(c));
@@ -614,7 +612,7 @@ function attackTextCostReads(state, playerId, active) {
       const m = ATTACK_COSTS_LESS.exec(sentence);
       if (!m) continue;
       const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
-      const defender = state.players?.[opponentId]?.zones?.active?.find(isRoot) || null;
+      const defender = activeOf(state.players?.[opponentId]);
       const desc = parseConditionClause(normalizeAttackText(m[1].toLowerCase(), attackerView.name));
       if (!desc || !defender) continue;
       const ctx = buildServerAttackContext(state, {
@@ -647,7 +645,7 @@ const FREE_BY_RETREAT_COST =
  */
 function attackTextFreeReads(state, playerId, active) {
   const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
-  const defender = state.players?.[opponentId]?.zones?.active?.find(isRoot);
+  const defender = activeOf(state.players?.[opponentId]);
   const reads = [];
   for (const attack of inPlayView(state, active)?.attacks || []) {
     const text = String(attack?.text || '').replace(/[‘’]/g, "'").trim();
@@ -1193,9 +1191,7 @@ export function validateLegality(state, command) {
           opponentActiveIsEx: isExCard(
             inPlayView(
               state,
-              Object.values(state.players || {})
-                .find((p) => p.playerId !== playerId)
-                ?.zones?.active?.find(isRoot)
+              activeOf(Object.values(state.players || {}).find((p) => p.playerId !== playerId))
             )
           ),
         };
@@ -1492,7 +1488,7 @@ export function validateLegality(state, command) {
       if (player.retreatLockUntilTurn && player.retreatLockUntilTurn >= (state.turn?.number || 1)) {
         return { allowed: false, reason: "Temporal Freeze — neither player can retreat." };
       }
-      const active = player.zones?.active?.find(isRoot);
+      const active = activeOf(player);
       if (!active) {
         return { allowed: false, reason: 'No active Pokémon to retreat.' };
       }

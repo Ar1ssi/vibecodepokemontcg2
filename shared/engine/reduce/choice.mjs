@@ -44,7 +44,7 @@ import { settleTrainerPrizeWin, endTurnAfterTrainer } from './trainer.mjs';
 import {
   CALL_ENERGY_EFFECT, resumeCallEnergy, endTurnAfterAbility, settleAbilityOutcomes,
 } from './ability.mjs';
-import { isRoot } from '../pokemon-in-play.mjs';
+import { activeOf, isRoot } from '../pokemon-in-play.mjs';
 
 /**
  * The attacker left the Active Spot (or its attack no longer exists) while the attack waited on a
@@ -160,7 +160,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       resumer.flags.glimwoodUsedThisTurn = true;
     }
     const attackIdx = token.attackIndex ?? 0;
-    const attacker = resumer?.zones?.active?.find(isRoot);
+    const attacker = activeOf(resumer);
     const attackerView = attackViewFor(draft, attacker);
     const attack = token.copiedAttack ||
       attackerView?.attacks?.[attackIdx] || {
@@ -178,7 +178,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       defender = targetRef?.card;
       if (targetRef?.playerId) defenderPlayerId = targetRef.playerId;
     } else {
-      defender = defenderPlayer?.zones?.active?.find(isRoot);
+      defender = activeOf(defenderPlayer);
     }
     const coinResult = wantsReflip
       ? flipAttackCoins(attack, activeRng, coinCountReader(draft, { playerId: initiatorPlayerId, attacker, attackerView, targetInstanceId: token.targetInstanceId ?? null }))
@@ -661,8 +661,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       draft.pendingChoice = null;
       events.push({
         type: 'attackExecuted',
-        attackerId: targetPlayer?.zones?.active?.find(isRoot)
-          ?.instanceId,
+        attackerId: activeOf(targetPlayer)?.instanceId,
         attackName: token.effectiveAttack?.name,
         damage: token.damage || 0,
         benchDealt: dealt,
@@ -722,9 +721,8 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     const attachTarget =
       dest === 'attach'
         ? token.attackerId != null
-          ? findCard(draft, token.attackerId)?.card ||
-            player.zones.active?.find(isRoot)
-          : player.zones.active?.find(isRoot)
+          ? findCard(draft, token.attackerId)?.card || activeOf(player)
+          : activeOf(player)
         : null;
 
     const searchedToHand = [];

@@ -12,7 +12,7 @@ import {
 } from '../rules/stadium-effects.mjs';
 import { executeSteps, matchesEnergyTypeFilter, attachToRoot, createPendingChoice } from './executor.mjs';
 import { benchLimitFor } from '../rules/ability-combat.mjs';
-import { isAttached, isRoot, shownName, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, isAttached, isRoot, shownName, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isEnergy as isEnergyCard } from '../cards.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
@@ -29,7 +29,7 @@ function stadiumServerConditionMet(condition, player, opponent = null, draft = n
     ...(player.zones.bench || []),
   ].filter(isRoot);
   if (condition.type === 'active-asleep') {
-    const active = (player.zones.active || []).find(isRoot);
+    const active = activeOf(player);
     return !!active && hasCondition(active, 'Asleep');
   }
   if (condition.type === 'six-pokemon-in-play') {

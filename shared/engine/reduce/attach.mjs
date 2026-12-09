@@ -29,7 +29,7 @@ import {
 import { pokemonNamesMatch } from '../rules/evolution.mjs';
 import { cardPrintedText } from '../rules/trainer-card-text.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
-import { cardItself, isAttached, isRoot, rootsIn, topPokemonCard, watchStacks } from '../pokemon-in-play.mjs';
+import { activeOf, cardItself, isAttached, rootsIn, topPokemonCard, watchStacks } from '../pokemon-in-play.mjs';
 import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import { shuffleInPlace } from '../rng.mjs';
 import { addConditionInPlay, removeCondition, clearConditions, clearConditionsOnEvolve, listConditions } from '../rules/special-conditions.mjs';
@@ -197,7 +197,7 @@ export function settleAttachCounters(draft, { events }) {
     );
     if (!counters) continue;
     const opponentId = Object.keys(draft.players || {}).find((id) => id !== hostRef.playerId);
-    const target = (draft.players[opponentId]?.zones?.active || []).find(isRoot);
+    const target = activeOf(draft.players[opponentId]);
     if (!target) continue;
     placeAttachCounters(draft, {
       target,
@@ -740,7 +740,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
     if (cardRef.zoneId === 'hand' && isPokemonToolCard(cardRef.card) && hostRef.playerId === playerId && draft.turn?.player === playerId) {
       const charm = abilityToolAttachCondition(inPlayView(draft, hostRef.card), abilitySideContext(draft, playerId));
       const opponentActive = charm && String(cardRef.card.name || '').toLowerCase().includes(charm.toolName)
-        ? (Object.values(draft.players).find((p) => p.playerId !== playerId)?.zones?.active || []).find(isRoot)
+        ? activeOf(Object.values(draft.players).find((p) => p.playerId !== playerId))
         : null;
       if (opponentActive && addConditionInPlay(draft, opponentActive, charm.condition)) {
         events.push(conditionsUpdatedEvent(opponentActive, charm.condition));

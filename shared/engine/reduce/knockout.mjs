@@ -33,7 +33,7 @@ import {
 } from '../effects/special-energy.mjs';
 import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
-import { isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,
@@ -141,10 +141,7 @@ function applyToolOnKoEffects(
 
     if (eff.moveEnergyOnKo) {
       const spec = eff.moveEnergyOnKo;
-      const sourceRoot =
-        spec.from === 'attacker'
-          ? attacker?.zones?.active?.find(isRoot)
-          : victim;
+      const sourceRoot = spec.from === 'attacker' ? activeOf(attacker) : victim;
       const srcRef = sourceRoot ? findCard(draft, sourceRoot.instanceId) : null;
       const sourceZone = srcRef?.player?.zones?.[srcRef.zoneId] || [];
       const pool = sourceZone.filter(
@@ -351,7 +348,7 @@ export function handleKnockout(
   }
 
   const attacker = draft.players[attackerPlayerId];
-  const attackerActive = attacker?.zones?.active?.find(isRoot);
+  const attackerActive = activeOf(attacker);
   // On-KO Tool effects run before the discard sweep so Energy still attached to the
   // victim can be moved (Exp. Share, Energy Pouch, Rescue Scarf's return to hand).
   const koToolEffects = byAttack
@@ -414,10 +411,7 @@ export function handleKnockout(
   // takes 1 fewer Prize card"), read from the whole side so a Benched holder
   // covers an Active victim.
   // The attacker as the card on top of its stack: a Pokémon ex is one because its top card says so.
-  const attackerCard = inPlayView(
-    draft,
-    (draft.players[attackerPlayerId]?.zones?.active || []).find(isRoot)
-  );
+  const attackerCard = inPlayView(draft, activeOf(draft.players[attackerPlayerId]));
   prizeCount = Math.max(
     0,
     prizeCount +

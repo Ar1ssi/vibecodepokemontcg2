@@ -16,7 +16,7 @@ import { isEnergy, isPokemon } from '../cards.mjs';
 import { createPendingChoice } from './pending-choice.mjs';
 import { BENCH_LIMIT } from './bench-limit.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
-import { isAttached, isRoot, rootsOf, shownName, topCardOf, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, isAttached, isRoot, rootsOf, shownName, topCardOf, topPokemonCard } from '../pokemon-in-play.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
 import { addConditionInPlay, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
 import { poisonCheckupCounters } from '../rules/attack-status.mjs';
@@ -112,14 +112,14 @@ function targetsOpponentActiveAbilityOnly(step) {
 // Rocky Fighting / Mist / Wash Water / Wonder Energy (audit SE5): "Prevent all effects of
 // attacks used by your opponent's Pokémon done to the Pokémon this card is attached to."
 function opponentActiveEffectShielded(draft, opponent) {
-  const active = (opponent?.zones?.active || []).find(isRoot);
+  const active = activeOf(opponent);
   return Boolean(active) && specialEnergyShielded(opponent, active, 'effect', draft.stadium);
 }
 
 // Fusion Strike Energy: same shape, for the opponent's Abilities; also an Ability shield on that
 // side ("Prevent all effects of your opponent's Pokémon's Abilities done to this Pokémon", I219).
 function opponentActiveAbilityShielded(draft, opponent) {
-  const active = (opponent?.zones?.active || []).find(isRoot);
+  const active = activeOf(opponent);
   if (!active) return false;
   return (
     specialEnergyShielded(opponent, active, 'ability', draft.stadium) ||
@@ -389,7 +389,7 @@ function attackBoardConditionHolds(draft, { playerId, oppId, sourceCard, clause 
   const condition = parseConditionClause(clause);
   if (!condition) return false;
   const attacker = (sourceCard && findCard(draft, sourceCard.instanceId)?.card) || sourceCard || null;
-  const defender = (draft.players[oppId]?.zones?.active || []).find(isRoot) || null;
+  const defender = activeOf(draft.players[oppId]);
   return attackConditionMet(
     condition,
     buildServerAttackContext(draft, {
@@ -1421,7 +1421,7 @@ export function executeSteps(draft, {
               (step.filter !== 'Basic' || !opponentBenchIsEvolved(opponent, c)) &&
               !shieldedTarget(opponent, c)
           );
-          const oppActive = (opponent.zones.active || []).find(isRoot);
+          const oppActive = activeOf(opponent);
           if (!oppActive || oppBench.length === 0) {
             events.push({ type: 'effectStepSkipped', reason: 'no_opponent_bench', step: step.type });
             break;
@@ -1499,7 +1499,7 @@ export function executeSteps(draft, {
         const benchCandidate = (c) =>
           step.switchInAttached ? c.instanceId === context.searchAttachedRootId : step.selfSwap || benchAllowed(c);
         const bench = (player.zones.bench || []).filter((c) => isRoot(c) && benchCandidate(c));
-        const active = (player.zones.active || []).find(isRoot);
+        const active = activeOf(player);
         // Dragonite ex Dragon Transport (customhb): "Switch your Active {N} Pokémon with …" — only
         // an Active of that type switches.
         const activeTop = active ? topPokemonCard(player.zones.active || [], active) || active : null;
@@ -1618,7 +1618,7 @@ export function executeSteps(draft, {
             (step.filter !== 'MegaEx' || isMegaExName(topCardOf(opponent, c))) &&
             !shieldedTarget(opponent, c)
         );
-        const oppActive = (opponent.zones.active || []).find(isRoot);
+        const oppActive = activeOf(opponent);
         if (!oppActive || oppBench.length === 0) {
           // Guzma, Cross Switcher: "If you do, switch your Active Pokémon …" reads this.
           context.opponentSwitchSkipped = true;
@@ -2357,7 +2357,7 @@ export function executeSteps(draft, {
             ? step.conditions
             : [step.condition || 'Poisoned'];
         for (const side of sides) {
-          const targetActive = side?.zones?.active?.find(isRoot);
+          const targetActive = activeOf(side);
           if (!targetActive) continue;
           if (statusTarget === 'bothActiveNonDark' && isDark(topCardOf(side, targetActive))) continue;
           if (shieldedTarget(side, targetActive)) {

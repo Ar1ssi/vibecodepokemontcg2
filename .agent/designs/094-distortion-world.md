@@ -485,6 +485,7 @@ Landing commit also closes I310, adds the DECISIONS lines for Options 1–8, and
 Banned in a slice row: "decide", "TBD", "as needed", "appropriate", "handle edge cases", "etc.".
 
 ## Deviations (Builder appends here during build)
+- Slice 1: the re-taken census found 70 singular reads (60 `reduce/`, 10 `effects/`, 0 `rules/`/top level), incl. 8 multi-line or local-alias forms (`zone.find(isRoot)` after `const zone = …active…`); `single-active-reads.test.mjs` also matches the alias form. All 70 now go through `activeOf`.
 
 ---
 Self-approval checklist (only when the user is unreachable):

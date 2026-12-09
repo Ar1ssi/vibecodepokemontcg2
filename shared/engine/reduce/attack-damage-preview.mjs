@@ -11,7 +11,7 @@ import {
   attackEnergyUnits, defendingPokemonDamage, energyAttackerShieldHeal, holderShieldRead,
 } from './attack-damage.mjs';
 import { inPlayView } from './shared.mjs';
-import { rootsIn } from '../pokemon-in-play.mjs';
+import { activeOf } from '../pokemon-in-play.mjs';
 
 // The attack phase counts this use before it reads "for each time this Pokémon used …" (Rolling
 // Tackle); the preview runs before the use, so it counts it here.
@@ -32,7 +32,7 @@ const withThisUse = (attacker, attackName) => ({
  *   coin and the choices made as the damage lands (Charity, Psychic Protector). The W/R fields are absent when the opponent has no Active Pokémon.
  */
 export function attackDamagePreview(state, playerId, attackIndex) {
-  const attacker = rootsIn(state.players?.[playerId]?.zones?.active)[0];
+  const attacker = activeOf(state.players?.[playerId]);
   if (!attacker) return null;
   const attackerView = attackViewFor(state, attacker);
   const printed = attackerView?.attacks?.[attackIndex];
@@ -40,7 +40,7 @@ export function attackDamagePreview(state, playerId, attackIndex) {
   const { attack } = withSelfNamedAttack({ attacker, attackerView, attack: printed });
 
   const defenderPlayerId = Object.keys(state.players || {}).find((id) => id !== playerId);
-  const defender = rootsIn(state.players?.[defenderPlayerId]?.zones?.active)[0] || null;
+  const defender = activeOf(state.players?.[defenderPlayerId]);
   const defenderView = defender ? inPlayView(state, defender) : null;
 
   const parsed = parseAttackDamage(

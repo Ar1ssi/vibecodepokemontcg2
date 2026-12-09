@@ -24,7 +24,7 @@ import { addConditionInPlay, clearConditions } from '../rules/special-conditions
 import {
   activeAttackMarkers, inPlayView, energyProvisionContext, markerCount, abilitySideContext, conditionsUpdatedEvent,
 } from './shared.mjs';
-import { isRoot } from '../pokemon-in-play.mjs';
+import { activeOf, isRoot } from '../pokemon-in-play.mjs';
 
 // Effective retreat cost including printed base stats, top evolution, attached Tools, Bench abilities, and Stadium modifiers.
 // `zoneId` 'bench' prices a Benched Pokémon: its own zone's Tools/Energy, and none of the
@@ -126,7 +126,7 @@ export function continueRetreat(draft, { playerId, benchInstanceId, discardEnerg
 
 function retreatEnergyUnits(draft, playerId) {
   const player = draft.players[playerId];
-  const active = player?.zones?.active?.find(isRoot);
+  const active = activeOf(player);
   if (!active) return { active: null, costN: 0, units: [] };
   const context = {
     stadiumCard: draft.stadium?.card || draft.stadium || null,
@@ -192,7 +192,7 @@ export function applyRetreatSwap(
   { playerId, benchInstanceId = null, discardEnergyIds = [], events }
 ) {
   const player = draft.players[playerId];
-  const active = player?.zones?.active?.find(isRoot);
+  const active = activeOf(player);
   if (!player || !active) return;
   const costN = computeEffectiveRetreatCost(draft, active, playerId);
   const shownStadium = stadiumFor(draft, playerId);
@@ -305,7 +305,7 @@ export function retreatCommand({ draft, playerId, payload, events, activeRng }) 
   // unable to retreat this turn and no Energy is discarded.
   const mirage = stadiumRetreatCoin(draft.stadium?.card || draft.stadium);
   if (mirage) {
-    const activeMon = (player?.zones?.active || []).find(isRoot);
+    const activeMon = activeOf(player);
     const face = flipCoin(activeRng);
     events.push({ type: 'coinFlipped', playerId, face, source: mirage.source });
     if (face === 'tails') {

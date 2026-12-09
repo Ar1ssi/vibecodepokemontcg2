@@ -31,6 +31,11 @@ export function activeOf(player) {
   return (player?.zones?.active || []).find(isRoot) || null;
 }
 
+/** The player's Active Pokémon, as their roots: [] or one today; several under a role swap (design 094). */
+export function activesOf(player) {
+  return rootsIn(player?.zones?.active);
+}
+
 /** The player's Benched Pokémon, as their roots. */
 export function benchRootsOf(player) {
   return unattachedIn(player?.zones?.bench);

@@ -22,7 +22,7 @@ import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { resolveAbilitySteps } from '../effects/ability.mjs';
 import { isExecutableStepType } from '../effects/executor.mjs';
 import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng, abilitySideContext } from './shared.mjs';
-import { evolvedView, isAttached, isRoot, rootsIn, shownName } from '../pokemon-in-play.mjs';
+import { activeOf, evolvedView, isAttached, isRoot, rootsIn, shownName } from '../pokemon-in-play.mjs';
 import { attackViewFor } from './attack.mjs';
 import { resolveDamageCounterKnockouts } from './knockout.mjs';
 import { applyAttackTargets } from './attack-damage.mjs';
@@ -625,7 +625,7 @@ function costEnergyCards(draft, { playerId, attacker, cost }) {
 function opponentActiveSpecialEnergy(draft, playerId) {
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   const active = draft.players[oppId]?.zones?.active || [];
-  const root = active.find(isRoot);
+  const root = activeOf(draft.players[oppId]);
   if (!root) return [];
   return active.filter((c) => c.attachedTo === root.instanceId && isEnergy(c) && !isBasicEnergy(c));
 }
