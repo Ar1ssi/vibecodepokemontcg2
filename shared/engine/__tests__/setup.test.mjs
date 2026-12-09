@@ -31,6 +31,16 @@ function createTestDeck(hasBasics = true) {
   return cards;
 }
 
+// 60 cards, one Basic Pokémon: most opening hands miss it, so mulligans happen (design 075
+// slice 23 — a deck with no Basic is refused, so mulligan tests need a Basic somewhere).
+function createOneBasicDeck() {
+  const cards = [createCard({ instanceId: 1, name: 'Pikachu', supertype: 'Pokémon', stage: 'Basic' })];
+  for (let i = 2; i <= 60; i++) {
+    cards.push(createCard({ instanceId: i, name: 'Lightning Energy', supertype: 'Energy', type: 'Energy' }));
+  }
+  return cards;
+}
+
 test('setupGame: deals 7 cards to hand and 6 cards to prizes', () => {
   const state = createGameState({
     players: {
@@ -63,17 +73,16 @@ test('setupGame: deals 7 cards to hand and 6 cards to prizes', () => {
 });
 
 test('setupGame: evaluates mulligans when player has no basic Pokemon and awards opponent bonus draws', () => {
-  // p1 has no basic Pokemon (only Stage 2)
-  // p2 has normal basic Pokemon
+  // p1's deck holds a single Basic; p2 has normal basic Pokemon
   const state = createGameState({
     players: {
-      p1: { username: 'NoBasics', zones: { deck: createTestDeck(false) } },
+      p1: { username: 'OneBasic', zones: { deck: createOneBasicDeck() } },
       p2: { username: 'HasBasics', zones: { deck: createTestDeck(true) } },
     },
     seed: 12345,
   });
 
-  const { mulligans, events } = setupGame(state, { maxMulligans: 3 });
+  const { mulligans, events } = setupGame(state);
 
   assert.ok(mulligans.p1 > 0, 'p1 should have taken mulligans');
   assert.equal(mulligans.p2, 0, 'p2 should have 0 mulligans');
@@ -105,18 +114,24 @@ test('mulliganBonusDraws: only the net extra mulligans are owed', () => {
 });
 
 test('setupGame: lockstep mulligans award no bonus draws', () => {
-  const state = createGameState({
-    players: {
-      p1: { username: 'NoBasicsA', zones: { deck: createTestDeck(false) } },
-      p2: { username: 'NoBasicsB', zones: { deck: createTestDeck(false) } },
-    },
-    seed: 321,
-  });
+  // The first seed whose two one-Basic decks mulligan the same number of times.
+  let state;
+  let result;
+  for (let seed = 1; seed < 2000; seed++) {
+    state = createGameState({
+      players: {
+        p1: { username: 'OneBasicA', zones: { deck: createOneBasicDeck() } },
+        p2: { username: 'OneBasicB', zones: { deck: createOneBasicDeck() } },
+      },
+      seed,
+    });
+    result = setupGame(state);
+    if (result.mulligans.p1 > 0 && result.mulligans.p1 === result.mulligans.p2) break;
+  }
+  const { mulligans, events } = result;
 
-  const { mulligans, events } = setupGame(state, { maxMulligans: 2 });
-
-  assert.equal(mulligans.p1, 2);
-  assert.equal(mulligans.p2, 2);
+  assert.ok(mulligans.p1 > 0);
+  assert.equal(mulligans.p1, mulligans.p2);
   const starterBonus = state.turn.player === 'p1' ? [1, 0] : [0, 1];
   assert.equal(state.players.p1.zones.hand.length, 7 + starterBonus[0]);
   assert.equal(state.players.p2.zones.hand.length, 7 + starterBonus[1]);
@@ -198,12 +213,12 @@ test('setupGame: a normal setup clears any stale firstPrizeWins flag', () => {
 test('setupGame: deal, mulligan and bonus-draw events name the cards they put in hand', () => {
   const state = createGameState({
     players: {
-      p1: { username: 'NoBasics', zones: { deck: createTestDeck(false) } },
+      p1: { username: 'OneBasic', zones: { deck: createOneBasicDeck() } },
       p2: { username: 'HasBasics', zones: { deck: createTestDeck(true) } },
     },
     seed: 12345,
   });
-  const { events } = setupGame(state, { maxMulligans: 3 });
+  const { events } = setupGame(state);
   const ids = (event) => event.cards.map((c) => c.instanceId);
   const dealt = events.filter((e) => e.type === 'openingHandDealt');
   assert.equal(dealt.length, 2);

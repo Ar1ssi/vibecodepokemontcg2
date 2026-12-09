@@ -854,6 +854,15 @@ export function setupCommand({ state, draft, payload, activeRng, events }) {
     firstPlayerId: payload?.firstPlayerId,
     rng: activeRng,
   });
+  if (setupResult.error) {
+    return {
+      state,
+      events: [],
+      pendingChoice: state.pendingChoice,
+      error: setupResult.error,
+      reason: `${setupResult.playerId}'s deck has no Basic Pokémon`,
+    };
+  }
   events.push(...setupResult.events);
 }
 

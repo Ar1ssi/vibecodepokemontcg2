@@ -71,8 +71,10 @@ export function deckFormatMismatch(state, roomFormat = null) {
 /**
  * Executes deterministic setup sequence for GameState:
  * 1. Shuffles each player's deck using rng.shuffle().
- * 2. Deals the opening hand and the format's Prize cards (Standard 6, Build & Battle 4).
- * 3. Evaluates mulligans, redrawing hands without Basic Pokémon and awarding opponent bonus draws.
+ * 2. Deals the opening hand; a hand without a Basic Pokémon is shuffled back and redrawn
+ *    until it has one (no cap: every deck holds a Basic, checked first — ruling 821).
+ * 3. Deals the format's Prize cards (Standard 6, Build & Battle 4) after the mulligans, so a
+ *    Prize card can never hide the deck's only Basic; then the opponents' bonus draws.
  * 4. Resolves turn order via rng (or options.firstPlayerId).
  * 5. Sets turn to { player: starter, number: 1, phase: 'main' } and initializes player flags.
  *
@@ -80,19 +82,25 @@ export function deckFormatMismatch(state, roomFormat = null) {
  * @param {object} [options]
  * @param {string} [options.firstPlayerId]
  * @param {object} [options.rng] Seeded PRNG instance
- * @param {number} [options.maxMulligans=10] Guard against infinite loops on decks with no basics
  * @param {boolean} [options.firstPrizeWins=false] Sudden-death tiebreaker: the first
  *   player to take a Prize card wins (sets `state.firstPrizeWins`)
  * @returns {{
  *   state: object,
  *   events: object[],
- *   mulligans: Record<string, number>
- * }}
+ *   mulligans: Record<string, number>,
+ *   error?: 'no_basic_pokemon',
+ *   playerId?: string
+ * }} `error` (state untouched) when a dealt deck holds no Basic Pokémon.
  */
-export function setupGame(state, { firstPlayerId = null, rng = null, maxMulligans = 10, firstPrizeWins = false } = {}) {
+export function setupGame(state, { firstPlayerId = null, rng = null, firstPrizeWins = false } = {}) {
   if (!state || typeof state !== 'object') {
     throw new Error('setupGame requires a valid GameState');
   }
+  const noBasic = Object.keys(state.players || {}).find((pid) => {
+    const deck = state.players[pid]?.zones?.deck || [];
+    return deck.length > 0 && !hasBasicPokemon(deck);
+  });
+  if (noBasic) return { state, events: [], mulligans: {}, error: 'no_basic_pokemon', playerId: noBasic };
 
   const activeRng = rng || createRng(state.seed || 0);
   const events = [];
@@ -103,7 +111,7 @@ export function setupGame(state, { firstPlayerId = null, rng = null, maxMulligan
     mulligans[pid] = 0;
   }
 
-  // Step 1 & 2: Shuffle deck, deal the opening hand and each player's format's Prize cards
+  // Step 1 & 2: Shuffle deck, deal the opening hand
   for (const pid of playerIds) {
     const player = state.players[pid];
     if (!player.zones) continue;
@@ -123,24 +131,15 @@ export function setupGame(state, { firstPlayerId = null, rng = null, maxMulligan
       count: handCount,
       cards: handCards.map((card) => ({ instanceId: card.instanceId })),
     });
-
-    const prizeCount = Math.min(prizeCountForFormat(player.deckFormat), player.zones.deck.length);
-    const prizeCards = player.zones.deck.splice(0, prizeCount);
-    player.zones.prizes.push(...prizeCards);
-    events.push({
-      type: 'prizesSet',
-      playerId: pid,
-      count: prizeCount,
-    });
   }
 
-  // Step 3: Mulligan evaluation
-  let iteration = 0;
-  while (iteration < maxMulligans) {
-    iteration++;
-    const needingMulligan = playerIds.filter(
-      (pid) => !hasBasicPokemon(state.players[pid].zones?.hand)
-    );
+  // Mulligans: terminates because every dealt deck holds a Basic (checked above); a player
+  // with no cards at all (no deck loaded) has nothing to redraw.
+  for (;;) {
+    const needingMulligan = playerIds.filter((pid) => {
+      const zones = state.players[pid].zones;
+      return !hasBasicPokemon(zones?.hand) && hasBasicPokemon([...(zones?.hand || []), ...(zones?.deck || [])]);
+    });
 
     if (needingMulligan.length === 0) {
       break;
@@ -168,6 +167,15 @@ export function setupGame(state, { firstPlayerId = null, rng = null, maxMulligan
         cards: drawn.map((card) => ({ instanceId: card.instanceId })),
       });
     }
+  }
+
+  // Step 3: the Prize cards, from the deck the mulligans left.
+  for (const pid of playerIds) {
+    const player = state.players[pid];
+    if (!player.zones) continue;
+    const prizeCount = Math.min(prizeCountForFormat(player.deckFormat), player.zones.deck.length);
+    player.zones.prizes.push(...player.zones.deck.splice(0, prizeCount));
+    events.push({ type: 'prizesSet', playerId: pid, count: prizeCount });
   }
 
   // Step 3b: net mulligan bonus draws. Each opponent draws one card per
