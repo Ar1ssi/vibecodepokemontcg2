@@ -170,16 +170,16 @@ export function settleHandAttachTriggers(draft, events) {
 function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, events }) {
   applyAttachAbilityEffects(draft, { host, hostPlayerId: playerId, energy, playerId, events });
 
-  // Ancient Trait α Growth (Primal Kyogre-EX, PRC 149): after the normal hand attach the
-  // player may attach up to 2 more Energy cards from hand to this Pokémon. Only the manual
+  // Ancient Trait α Growth (Primal Kyogre-EX, PRC 149): "you may attach 2 Energy cards"
+  // counts the attach that triggered it, so the offer is 1 more (ruling 19). Only the manual
   // attach command reaches this hook — Trainer/Ability/attack attaches never do — which is
   // exactly the printed "(except with an attack, Ability, or Trainer card)" clause.
   const growth = parseAlphaGrowthAttach(hostTop || host);
-  if (!growth) return;
+  if (!growth || growth.count < 2) return;
   const player = draft.players[playerId];
   const handEnergy = (player?.zones?.hand || []).filter((c) => isEnergy(c));
   if (handEnergy.length === 0) return;
-  const count = Math.min(growth.count, handEnergy.length);
+  const count = Math.min(growth.count - 1, handEnergy.length);
   const name = hostTop?.name || host?.name || 'α Growth';
   draft.pendingChoice = createPendingChoice({
     player: playerId,

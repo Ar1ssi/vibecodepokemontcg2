@@ -41,7 +41,8 @@ import {
   activeAttackMarkers, cardEffectiveHp, setGameEnded, isGameConcluded, abilitySideContext,
 } from './shared.mjs';
 import {
-  settleKnockOutWins, handleKnockout, settleKoEnergyMoves, settlePrizeEntitlements, settlePromotionChoices,
+  settleKnockOutWins, handleKnockout, settleKoEnergyMoves, settleKoSearches, settlePrizeEntitlements,
+  settlePromotionChoices,
 } from './knockout.mjs';
 
 /**
@@ -274,6 +275,22 @@ export function discardBenchedAttachedTrainers(draft, { events }) {
 }
 
 /**
+ * "Put 6 damage counters instead of 2" replaces the condition's own counters, so two
+ * replacements of the same counters don't add up: only the largest one applies to each
+ * Pokémon (two Infernape Flaming Fighter, ruling 126). Maps target card → that effect.
+ */
+function largestReplacementPerTarget(effects) {
+  const best = new Map();
+  for (const effect of effects) {
+    if (effect.insteadOf == null) continue;
+    for (const { card } of effect.targets) {
+      if (!best.has(card) || effect.count > best.get(card).count) best.set(card, effect);
+    }
+  }
+  return best;
+}
+
+/**
  * Pokémon Checkup damage from abilities (design 034 slice 4): Froslass, Magmortar,
  * Pecharunt, Team Rocket's Tyranitar, Trevenant. Applied after the per-condition
  * Checkup damage and before between-turns Stadium damage, with a Knockout sweep.
@@ -286,9 +303,11 @@ function applyCheckupAbilities(draft, { events, ctx, betweenEffects = [] }) {
     const targets = resolveBetweenTurnsTargets(effect, entries, effect.playerId);
     if (targets.length > 0) effects.push({ ...effect, targets });
   }
+  const replacement = largestReplacementPerTarget(effects);
   const affected = [];
   for (const effect of effects) {
     for (const target of effect.targets) {
+      if (effect.insteadOf != null && replacement.get(target.card) !== effect) continue;
       // I219: "Prevent all effects of your opponent's Pokémon's Abilities done to this Pokémon."
       if (
         effect.fromAbility &&
@@ -389,6 +408,7 @@ export function turnOrderFrom(draft) {
 }
 
 function knockoutsUnsettled(draft) {
+  if (draft.__koSearches?.length > 0) return true;
   return Object.keys(draft.players || {}).some(
     (pid) =>
       (draft.players[pid].flags?.prizesOwed || 0) > 0 ||
@@ -402,6 +422,7 @@ export function settleKnockoutQueue(draft, { events }) {
     if (isGameConcluded(draft) || draft.pendingChoice) return;
     if (!knockoutsUnsettled(draft)) return;
     settleKoEnergyMoves(draft, { events });
+    settleKoSearches(draft, { events });
     const order = turnOrderFrom(draft);
     settlePrizeEntitlements(draft, { events, order });
     settlePromotionChoices(draft, { events, order });

@@ -27,7 +27,8 @@ import {
 } from './attack-effect.mjs';
 import {
   promoteBenchToActive, koEnergyTargets, moveKoEnergy, PRIZE_CHOICE_EFFECT, resolvePrizeChoice,
-  PRIZE_BENCH_EFFECT, PRIZE_ATTACH_EFFECT, resumePrizeAttach, resumePrizeToBench,
+  PRIZE_BENCH_EFFECT, PRIZE_ATTACH_EFFECT, resumePrizeAttach, resumePrizeToBench, KO_SEARCH_EFFECT,
+  resumeKoSearch,
 } from './knockout.mjs';
 import { beginTurnEnd, endTurnFromEffect } from './turn.mjs';
 import { continueRetreat, isExactRetreatPayment, applyRetreatSwap } from './retreat.mjs';
@@ -498,6 +499,8 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       if (target) moveKoEnergy(player, target, obligation, events);
     }
     draft.__koEnergyMoves = pending;
+  } else if (token.effectType === KO_SEARCH_EFFECT) {
+    resumeKoSearch(draft, { token, selection: payload.selection, activeRng, events });
   } else if (token.effectType === 'stadium') {
     const result = executeStadium(draft, {
       playerId: initiatorPlayerId,

@@ -6,7 +6,7 @@
  */
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
-import { isEnergy, isPokemon } from '../cards.mjs';
+import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { prizeFilterMatches, prizeRuleBoxes } from '../rules/damage-parser.mjs';
 import { prizesForKO } from '../rules/ko-flow.mjs';
@@ -17,7 +17,9 @@ import { parsePrizeModify } from '../rules/ability-executors.mjs';
 import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import { abilityPrizeModify, abilityPrizeToBench } from '../rules/ability-combat.mjs';
-import { inPlayEntries, parseOnKoAbilities } from '../rules/ability-triggers.mjs';
+import {
+  inPlayEntries, parseOnKoAbilities, parseVictimKoAbility, parseAttackerKoAbility,
+} from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
 import {
@@ -33,7 +35,7 @@ import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,
-  abilitySideContext, tiebreakActive, rootsIn,
+  abilitySideContext, tiebreakActive, rootsIn, shuffleDeckWithRng,
 } from './shared.mjs';
 import { trainerEffectText } from './trainer.mjs';
 
@@ -405,6 +407,23 @@ export function handleKnockout(
     .reduce((sum, marker) => sum + (marker.count || 0), 0);
   if (basePrizes > 0) prizeCount += markerBonus;
 
+  // On-KO Abilities (design 075 slice 21): the attacking Pokémon's (Overflow, Greedy Eater,
+  // Lost Out) and the Knocked Out Pokémon's own (Persistent Cells, Entrusted Wishes).
+  const attackerKo =
+    attackerActive && koByAttackDamage && victimPlayerId !== attackerPlayerId && draft.turn?.player === attackerPlayerId
+      ? parseAttackerKoAbility(inPlayView(draft, attackerActive), abilitySideContext(draft, attackerPlayerId))
+      : null;
+  if (attackerKo?.extraPrizes > 0 && basePrizes > 0 && (!attackerKo.basicOnly || isBasicPokemon(victimView))) {
+    prizeCount += attackerKo.extraPrizes;
+  }
+  const victimKo = koByOpponentAttack ? parseVictimKoAbility(victimView, abilitySideContext(draft, victimPlayerId)) : null;
+  if (victimKo?.search && (wasActive || !victimKo.search.activeOnly)) {
+    draft.__koSearches = [
+      ...(draft.__koSearches || []),
+      { playerId: victimPlayerId, upTo: victimKo.search.upTo, source: victimKo.source },
+    ];
+  }
+
   if (attacker) {
     if (!attacker.flags) attacker.flags = {};
     attacker.flags.prizesOwed = (attacker.flags.prizesOwed || 0) + prizeCount;
@@ -428,7 +447,7 @@ export function handleKnockout(
   // Lost City: the Knocked Out Pokémon itself is put in the Lost Zone instead
   // of the discard pile — attached cards are still discarded (card text).
   const lostCity = isStadiumLostCity(draft.stadium?.card || draft.stadium);
-  const attackLostZone = draft.__attackLostZoneKnockouts === victimPlayerId;
+  const attackLostZone = draft.__attackLostZoneKnockouts === victimPlayerId || Boolean(attackerKo?.lostZone);
 
   // Ability energy-move-on-KO: record the victim's Energy an Ability may move
   // before the stack below is discarded (target chosen/executed at the tail).
@@ -474,7 +493,7 @@ export function handleKnockout(
           }
           victimPlayer.zones.lostZone.push(c);
         } else if (
-          (koSpecial.returnToHand || koToolOutcome.returnToHand) &&
+          (koSpecial.returnToHand || koToolOutcome.returnToHand || victimKo?.toHand) &&
           isStackMember
         ) {
           victimPlayer.zones.hand.push(c);
@@ -851,6 +870,62 @@ export function settleKoEnergyMoves(draft, { events }) {
     remaining.shift();
   }
   delete draft.__koEnergyMoves;
+}
+
+export const KO_SEARCH_EFFECT = 'koSearch';
+
+/**
+ * On-KO deck searches from the Knocked Out Pokémon's Ability (Radiant Jirachi Entrusted
+ * Wishes, Gengar Last Gift; design 075 slice 21). `handleKnockout` queues one obligation per
+ * Ability on `draft.__koSearches`; this offers the first as its owner's deck pick at the
+ * command tail, next to the KO Energy moves, and the rest ride the resume token.
+ */
+export function settleKoSearches(draft, { events }) {
+  if (draft.pendingChoice) return;
+  const pending = Array.isArray(draft.__koSearches) ? [...draft.__koSearches] : [];
+  delete draft.__koSearches;
+  while (pending.length > 0) {
+    const obligation = pending.shift();
+    const deck = draft.players?.[obligation.playerId]?.zones?.deck || [];
+    if (deck.length === 0) continue;
+    const max = Math.min(obligation.upTo, deck.length);
+    draft.pendingChoice = createPendingChoice({
+      player: obligation.playerId,
+      source: obligation.source,
+      prompt: `${obligation.source}: search your deck for up to ${max} card${max > 1 ? 's' : ''}`,
+      options: deck,
+      min: 0,
+      max,
+      cancellable: false,
+      stateVersion: draft.stateVersion,
+      resumeToken: {
+        effectType: KO_SEARCH_EFFECT,
+        initiatorPlayerId: obligation.playerId,
+        max,
+        obligations: pending,
+      },
+    });
+    events.push({ type: 'koSearchRequested', playerId: obligation.playerId, source: obligation.source });
+    return;
+  }
+}
+
+/** Resumes an on-KO search: the picks go to the hand, then the deck is shuffled. */
+export function resumeKoSearch(draft, { token, selection, activeRng, events }) {
+  draft.pendingChoice = null;
+  const player = draft.players?.[token.initiatorPlayerId];
+  if (player) {
+    const wanted = new Set(selection || []);
+    const picked = player.zones.deck.filter((c) => wanted.has(c.instanceId)).slice(0, token.max || 0);
+    for (const card of picked) {
+      player.zones.deck.splice(player.zones.deck.indexOf(card), 1);
+      player.zones.hand.push(card);
+      events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'hand', playerId: token.initiatorPlayerId });
+    }
+    shuffleDeckWithRng(player, activeRng);
+    events.push({ type: 'deckShuffled', playerId: token.initiatorPlayerId });
+  }
+  if (Array.isArray(token.obligations) && token.obligations.length > 0) draft.__koSearches = [...token.obligations];
 }
 
 /**

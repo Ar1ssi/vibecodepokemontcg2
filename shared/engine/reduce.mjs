@@ -24,7 +24,7 @@ import { abilitySideContext } from './reduce/shared.mjs';
 import { validateReferences, validateLegality } from './reduce/legality.mjs';
 import { attackCommand } from './reduce/attack.mjs';
 import {
-  settlePromotionChoices, stampHealedPokemon, stampActivePromotions, settleKoEnergyMoves,
+  settlePromotionChoices, stampHealedPokemon, stampActivePromotions, settleKoEnergyMoves, settleKoSearches,
   settlePrizeEntitlements, resolveDamageCounterKnockouts, takePrizesCommand,
   takePrizesByIndexCommand, promoteCommand,
 } from './reduce/knockout.mjs';
@@ -455,6 +455,7 @@ export function applyCommand(state, command, rng = null) {
   // Design 075 slice 7 (rulings 817, 815, 818): Prizes settle before promotions,
   // next-turn player first, then the turn-end sequence resumes/advances.
   settleKoEnergyMoves(draft, { events });
+  settleKoSearches(draft, { events });
   const koOrder = draft.turnEnd ? turnOrderFrom(draft) : undefined;
   settlePrizeEntitlements(draft, { events, ...(koOrder ? { order: koOrder } : {}) });
   settlePromotionChoices(draft, { events, ...(koOrder ? { order: koOrder } : {}) });

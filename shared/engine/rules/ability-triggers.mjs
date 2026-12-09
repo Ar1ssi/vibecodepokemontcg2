@@ -116,6 +116,7 @@ function normalizeCheckup(text) {
   return {
     count,
     more,
+    insteadOf: instead ? Number(instead[1]) : null,
     condition,
     basic,
     type,
@@ -609,6 +610,62 @@ export function parseOnKoAbilities(entries = [], ctx = {}) {
     });
   }
   return out;
+}
+
+const BY_OPPONENT_ATTACK =
+  "knocked out by damage from (?:an attack from your opponent[’']s pok[eé]mon|an opponent[’']s attack)";
+
+/**
+ * The Knocked Out Pokémon's own on-KO Ability (design 075 slice 21, rulings 1990, 2308).
+ * Both clauses need a Knock Out by damage from the opponent's attack:
+ *   toHand — Reuniclus Persistent Cells, Aegislash Durable Blade: "put it into your hand
+ *            instead of the discard pile" (attached cards are still discarded).
+ *   search — Radiant Jirachi Entrusted Wishes, Gengar Last Gift, Spiritomb Cursed Message:
+ *            "search your deck for up to N cards / a card and put them into your hand";
+ *            `activeOnly` for "if this Pokémon is in the Active Spot and is Knocked Out".
+ * `view` is the victim's evolved view; null when it prints neither or is suppressed.
+ */
+export function parseVictimKoAbility(view, ctx = {}) {
+  if (!holderCanTrigger(view, ctx)) return null;
+  const text = cardAbilityText(view);
+  if (!text) return null;
+  const toHand = new RegExp(`${BY_OPPONENT_ATTACK}, put it into your hand instead of the discard pile`).test(text);
+  const searchMatch = text.match(
+    new RegExp(
+      `(?:if|when) this pok[eé]mon (is in the active spot and )?is ${BY_OPPONENT_ATTACK}, search your deck for (?:up to (\\d+) cards|a card) and put (?:them|it) into your hand`
+    )
+  );
+  const search = searchMatch ? { upTo: Number(searchMatch[2]) || 1, activeOnly: Boolean(searchMatch[1]) } : null;
+  if (!toHand && !search) return null;
+  return { toHand, search, source: view.name };
+}
+
+/**
+ * The attacking Pokémon's Ability over a Knock Out its attack caused (design 075 slice 21):
+ *   extraPrizes — Lugia-EX Overflow, Hydreigon ex Greedy Eater: "take 1 more Prize card"
+ *                 (`basicOnly` for "your opponent's Basic Pokémon");
+ *   lostZone    — Tyranitar-GX Lost Out: the Knocked Out Pokémon and its attached cards go
+ *                 to the Lost Zone instead of the discard pile.
+ * Null when the attacker prints neither or its Ability is suppressed.
+ */
+export function parseAttackerKoAbility(view, ctx = {}) {
+  if (!holderCanTrigger(view, ctx)) return null;
+  const text = cardAbilityText(view);
+  if (!text) return null;
+  const prize = text.match(
+    /if your opponent[’']s (basic )?pok[eé]mon is knocked out by damage from an attack (?:of|used by) this pok[eé]mon, take (\d+|a|an|one) more prize cards?/
+  );
+  const lostZone =
+    /if your opponent[’']s pok[eé]mon is knocked out by damage from this pok[eé]mon[’']s attacks?, put that pok[eé]mon and all cards attached to it in the lost zone/.test(
+      text
+    );
+  if (!prize && !lostZone) return null;
+  return {
+    extraPrizes: prize ? Number(prize[2]) || 1 : 0,
+    basicOnly: Boolean(prize?.[1]),
+    lostZone,
+    source: view.name,
+  };
 }
 
 /**

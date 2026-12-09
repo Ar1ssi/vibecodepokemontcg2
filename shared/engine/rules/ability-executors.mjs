@@ -89,6 +89,16 @@ export function requiresFirstTurn(card) {
   return /once during your first turn\b/.test(textOf(card));
 }
 
+// Phantump Spiteful Evolution (CRE 038): "You can't use this Ability during your first turn."
+export function forbidsFirstTurn(card) {
+  return /you can[’']t use this ability during your first turn/.test(textOf(card));
+}
+
+// Scatterbug Abnormal Outbreak (FLI 5): "You can use this Ability only if you go second."
+export function requiresGoingSecond(card) {
+  return /you can use this ability only if you go second/.test(textOf(card));
+}
+
 // Luxray Swelling Flash / Klinklang Emergency Rotation ("if this Pokémon is in your hand"),
 // Charjabug Battery ("attach this card from your hand"): activated from the hand, not play.
 // Beedrill / Greninja-GX Elusive Master: "if this Pokémon is the last card in your hand".

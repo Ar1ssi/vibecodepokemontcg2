@@ -45,6 +45,8 @@ import {
   powerConditionRestriction,
   isHandActivatedAbility,
   requiresFirstTurn,
+  forbidsFirstTurn,
+  requiresGoingSecond,
   requiresKoOnOpponentTurn,
   isEvolvePlayedTrigger,
   isBenchPlayedTrigger,
@@ -1535,6 +1537,13 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   // Turn 1 is the first player's first turn and turn 2 the second player's (reduce.mjs).
   if (rulesEnabled && requiresFirstTurn(card) && turnNumber > 2) {
     return 'This ability can only be used during your first turn.';
+  }
+  if (rulesEnabled && forbidsFirstTurn(card) && turnNumber >= 1 && turnNumber <= 2) {
+    return "This Ability can't be used during your first turn.";
+  }
+  // Turn 1 belongs to the player who went first (ruling 7).
+  if (rulesEnabled && requiresGoingSecond(card) && turnNumber === 1) {
+    return 'This Ability can be used only if you go second.';
   }
   // "If you have any {R} Mega Evolution Pokémon ex in play, you may use this Ability"
   // (Oricorio ex, I164). Callers without `sideCards` fail open.
