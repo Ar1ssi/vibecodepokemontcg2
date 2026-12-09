@@ -6,7 +6,7 @@
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
-import { flipCoin } from '../rng.mjs';
+import { flipCoin, flipCoinOutsideEffects } from '../rng.mjs';
 import { isGxAttack, isVstarPowerAttack } from '../rules/damage-parser.mjs';
 import {
   attachedLegacyTrainers, hasAttachedTrainerEffect,
@@ -1089,7 +1089,8 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
 
   // Check confused condition
   if (attacker && attacker.specialCondition === 'Confused') {
-    const coin = flipCoin(activeRng);
+    // A rules flip, not an effect's: Will can't choose it (ruling 1202).
+    const coin = flipCoinOutsideEffects(activeRng);
     events.push({ type: 'coinFlipped', playerId, face: coin, source: 'Confused', instanceId: attacker.instanceId });
     if (coin === 'tails') {
       attacker.damage = (attacker.damage || 0) + 30;

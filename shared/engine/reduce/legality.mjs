@@ -537,7 +537,13 @@ export function resolveAttacker(state, playerId, payload) {
 export function attackCostPayable(state, playerId, active, attack) {
   // Flapple V Sour Spit: "attacks cost {C} more" also taxes a free attack.
   const markerIncrease = markerCount(activeAttackMarkers(state, playerId, active), 'attackCostIncrease', 'count');
-  if (!(attack?.cost?.length > 0) && markerIncrease === 0) return true;
+  const stadiumCard = state.stadium?.card || state.stadium || null;
+  const stadiumUser = state.stadium?.user ?? state.stadium?.playedBy ?? stadiumCard?.ownerId ?? null;
+  // A printed free attack is still taxed by a Stadium increase (Pokémon League HQ, ruling 2001).
+  const stadiumIncrease = active
+    ? getStadiumAttackCostIncreaseFor(inPlayView(state, active), playerId, stadiumCard, stadiumUser)
+    : 0;
+  if (!(attack?.cost?.length > 0) && markerIncrease === 0 && stadiumIncrease === 0) return true;
   const player = state.players?.[playerId];
   if (!player || !active) return false;
   // The holder's own zone: a Benched holder (Honchkrow Dark Genes, design 049) prices its own
@@ -550,12 +556,6 @@ export function attackCostPayable(state, playerId, active, attack) {
   const attached = activeZoneCards.filter(
     (c) => c.attachedTo === active.instanceId && isEnergy(c)
   );
-  const stadiumCard = state.stadium?.card || state.stadium || null;
-  const stadiumUser =
-    state.stadium?.user ??
-    state.stadium?.playedBy ??
-    stadiumCard?.ownerId ??
-    null;
   const energyContext = {
     stadiumCard,
     ...energyProvisionContext(state, playerId, active),
@@ -623,9 +623,7 @@ export function attackCostPayable(state, playerId, active, attack) {
   }
   // "Ignore all Energy in the attack cost" sets the cost: a later increase (a Stadium, a
   // marker) cannot raise it again (design 075 slice 19, compendium 263).
-  const increase = abilityCost.ignoreAll
-    ? 0
-    : getStadiumAttackCostIncreaseFor(activeView, playerId, stadiumCard, stadiumUser) + markerIncrease;
+  const increase = abilityCost.ignoreAll ? 0 : stadiumIncrease + markerIncrease;
   if (increase > 0) {
     effectiveCost = [
       ...effectiveCost,
@@ -1467,10 +1465,11 @@ export function validateLegality(state, command) {
           typeStr.includes('supporter') || subStr.includes('supporter');
         const supportersPlayed =
           player.flags?.supportersPlayedCount ?? (player.flags?.supporterPlayed ? 1 : 0);
-        if (
-          isSupporter &&
-          supportersPlayed >= abilitySupporterLimit(abilitySideContext(state, playerId))
-        ) {
+        const supporterLimit = Math.max(
+          abilitySupporterLimit(abilitySideContext(state, playerId)),
+          player.flags?.supporterLimitThisTurn || 1
+        );
+        if (isSupporter && supportersPlayed >= supporterLimit) {
           return {
             allowed: false,
             reason: 'Supporter already played this turn.',

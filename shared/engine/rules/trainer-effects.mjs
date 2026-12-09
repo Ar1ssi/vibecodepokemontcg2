@@ -76,6 +76,8 @@ import { parseTurnDamageBonus } from './turn-damage-bonus.mjs';
 import { rewriteLegacyTrainerWording } from './legacy-trainer-wording.mjs';
 
 const POKEMON_TYPE_WORDS = Object.keys(WORD_POKEMON_TYPES).join('|');
+// Grass, Fire, Water, Lightning, Psychic, Fighting, Darkness, Metal, Fairy.
+const BASIC_ENERGY_TYPE_COUNT = 9;
 
 // "Search your deck for a Water Pokémon" / "up to 2 Basic Psychic Pokémon" name
 // the type in words. Without this, the generic Pokémon fallback drops the
@@ -704,6 +706,11 @@ function parseSpecialKindSearch(lower, destination, reveal) {
   const differentTypes = lower.match(/search your deck for up to (\d+) different types of basic pokémon cards/);
   if (differentTypes) {
     return { what: 'Basic Pokémon', count: Number(differentTypes[1]), upTo: true, distinctTypes: true, ...base };
+  }
+  // Energy Search Pro (SSP 176): "any number of Basic Energy cards of different types" — one per
+  // type, so the count is the number of Basic Energy types (ruling 2063).
+  if (/search your deck for any number of basic energy cards of different types/.test(lower)) {
+    return { what: 'Basic Energy', count: BASIC_ENERGY_TYPE_COUNT, upTo: true, distinctTypes: true, ...base };
   }
   return null;
 }
@@ -2077,6 +2084,21 @@ function parseTrainerStepsInner(lower) {
     return { steps, recognizable: true };
   }
 
+  // Flower Shop Lady (UD 74): "3 Pokémon and 3 basic Energy cards" — no "up to", so each kind
+  // takes as many as the discard pile holds, up to its count (ruling 1011). One pick per kind.
+  {
+    const twoKinds = lower.match(
+      /search your discard pile for (\d+) pokémon and (\d+) basic energy cards\. show them to your opponent and shuffle them into your deck/
+    );
+    if (twoKinds) {
+      steps.push(
+        { type: 'shuffleFromDiscard', what: 'Pokémon', count: Number(twoKinds[1]), exact: true },
+        { type: 'shuffleFromDiscard', what: 'Basic Energy', count: Number(twoKinds[2]), exact: true }
+      );
+      return { steps, recognizable: true };
+    }
+  }
+
   // legacy discard → deck — "Search your discard pile for X … shuffle them
   // into your deck." (Energy Returner, Night Maintenance, Palmer's Contribution)
   if (lower.includes('search your discard pile for') && lower.includes('into your deck')) {
@@ -2161,6 +2183,17 @@ function parseTrainerStepsInner(lower) {
       cure: lower.includes('special condition'),
     });
     appendTrailingDraw(steps, lower);
+    return { steps, recognizable: true };
+  }
+
+  // Cheryl (BST 173): every damaged Evolution Pokémon is healed, then each one healed
+  // discards all its Energy (ruling 1518).
+  if (/heal all damage from each of your evolution pokémon/.test(lower)) {
+    steps.push({
+      type: 'heal',
+      target: 'each of your Evolution Pokémon',
+      discardEnergyOfHealed: /discard all energy from the pokémon that were healed/.test(lower),
+    });
     return { steps, recognizable: true };
   }
 
@@ -3396,6 +3429,16 @@ function parseTrainerStepsInner(lower) {
   ) {
     steps.push({ type: 'evolutionAttacksTurn' });
     return { steps, recognizable: true };
+  }
+
+  // Lt. Surge's Strategy (HIF 60): "During this turn, you can play 3 Supporter cards
+  // (including this card)." Its play condition is read by trainerPlayCondition.
+  {
+    const supporters = lower.match(/during this turn, you can play (\d+) supporter cards \(including this card\)/);
+    if (supporters) {
+      steps.push({ type: 'supporterLimitTurn', count: Number(supporters[1]) });
+      return { steps, recognizable: true };
+    }
   }
 
   // Will — choose the first coin flip this turn

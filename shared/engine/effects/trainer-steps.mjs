@@ -363,6 +363,7 @@ export function rootMatchesTarget(player, root, target = '') {
   if (t.includes('stage 2') && stageOf(top) !== 'Stage 2') return false;
   if (/\bbasic (?:\{[a-z]\} )?pok[eé]mon\b/.test(t) && stageOf(top) !== 'Basic') return false;
   if (t.includes('evolved') && top === root) return false;
+  if (/\bevolution pok[eé]mon\b/.test(t) && !t.includes('mega evolution') && stageOf(top) === 'Basic') return false;
   if (t.includes('mega evolution') && !/^mega .* ex$/i.test(top.name || '')) return false;
   if (/\bancient pok[eé]mon\b/.test(t) && !isAncientCard(top)) return false;
   if (/\bfuture pok[eé]mon\b/.test(t) && !isFutureCard(top)) return false;
@@ -5198,6 +5199,14 @@ function chooseFirstCoin(ctx) {
   });
 }
 
+// Lt. Surge's Strategy: this turn's Supporter limit becomes `count` (ruling 1071). Player
+// flags are rebuilt each turn, so the raise ends with the turn.
+function supporterLimitTurn(ctx) {
+  const { player, step } = ctx;
+  player.flags.supporterLimitThisTurn = Math.max(player.flags.supporterLimitThisTurn || 1, step.count || 1);
+  return null;
+}
+
 // Cyrus Prism Star: the opponent keeps 2 Benched Pokémon; the others and all
 // cards attached to them shuffle into their deck.
 function opponentShuffleBenchToDeck(ctx) {
@@ -6223,6 +6232,7 @@ export const EXTRA_STEP_HANDLERS = {
   ignoreDefenderEffectsTurn,
   evolutionAttacksTurn,
   chooseFirstCoin,
+  supporterLimitTurn,
   opponentShuffleBenchToDeck,
   // I154: parsed Trainer step kinds that had no server executor.
   returnStadiumToHand,

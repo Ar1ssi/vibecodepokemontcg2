@@ -610,6 +610,8 @@ export function executeSteps(draft, {
             playerId,
             cards: discarded.map((c) => ({ instanceId: c.instanceId, name: c.name })),
           });
+          // The same card's recovery never takes back what paid for it (rulings 1179, 1056, 981).
+          context.costPaidIds = [...(context.costPaidIds || []), ...discarded.map((c) => c.instanceId)];
           break;
         }
 
@@ -1009,14 +1011,18 @@ export function executeSteps(draft, {
           effectiveMaxCount = Math.min(maxCount, availableBenchSlots);
         }
 
+        // A private-zone search can fail to find a kind of card, but never "a card": any card
+        // qualifies, so one must be taken unless the text says "up to" (ruling 347).
+        const anyCard = what === 'card' && !step.exclude && !nameFilter && !evolvesFrom && !opponentTypes && !ownNames;
+        const minPick = anyCard && !step.upTo ? 1 : 0;
         const choice = createPendingChoice({
           player: playerId,
           prompt: `${sourceCard?.name || 'Search'}: Select up to ${effectiveMaxCount} ${step.distinctNames ? 'different ' : ''}${step.distinctTypes ? 'different-type ' : ''}card${effectiveMaxCount > 1 ? 's' : ''} (${what}) from your deck`,
           source: sourceCard?.name || '',
           options: matches,
-          min: 0, // In PTCG, private zone searches can fail to find
+          min: minPick,
           max: Math.min(effectiveMaxCount, matches.length),
-          cancellable: true,
+          cancellable: minPick === 0,
           stateVersion: draft.stateVersion,
           stepIndex: idx,
           resumeToken: {
@@ -1608,7 +1614,9 @@ export function executeSteps(draft, {
         const count = categories.reduce((sum, c) => sum + (c.count || 1), 0);
         // "Pokémon that have “Hisuian” in their names" (Professor Laventon).
         const nameFilter = step.nameFilter ? String(step.nameFilter).toLowerCase() : '';
-        const nameMatches = (c) => !nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter);
+        const costPaid = new Set(context.costPaidIds || []);
+        const nameMatches = (c) =>
+          !costPaid.has(c?.instanceId) && (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter));
 
         if (stepSelection) {
           const destZone = isShuffle ? player.zones.deck : player.zones.hand;
@@ -1653,12 +1661,13 @@ export function executeSteps(draft, {
 
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Recover'}: Select up to ${count} card${count > 1 ? 's' : ''} from discard`,
+          prompt: `${sourceCard?.name || 'Recover'}: Select ${step.exact ? '' : 'up to '}${count} card${count > 1 ? 's' : ''} from discard`,
           source: sourceCard?.name || '',
           options: candidates,
-          min: 0,
+          // The discard pile is public: a wording without "up to" takes what it can (ruling 1011).
+          min: step.exact ? Math.min(count, candidates.length) : 0,
           max: Math.min(count, candidates.length),
-          cancellable: true,
+          cancellable: !step.exact,
           stateVersion: draft.stateVersion,
           stepIndex: idx,
           resumeToken: {
@@ -1726,7 +1735,17 @@ export function executeSteps(draft, {
         };
 
         if (/each of your/i.test(step.target || '')) {
-          inPlay.forEach(healOne);
+          for (const card of inPlay) {
+            const healed = healOne(card);
+            if (step.discardEnergyOfHealed && healed > 0) {
+              for (const energy of attachedCards(player, card.instanceId).filter(isEnergy)) {
+                removeFromZones(player, energy);
+                energy.attachedTo = null;
+                const to = discardCardToPlayerZone(player, energy);
+                events.push({ type: 'cardMoved', instanceId: energy.instanceId, from: 'inPlay', to, playerId });
+              }
+            }
+          }
           break;
         }
 

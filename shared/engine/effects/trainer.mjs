@@ -86,6 +86,30 @@ export function discardCurrentStadium(draft, events = [], initiatorPlayerId = nu
   return oldStadium;
 }
 
+const SWELL_CLAUSE = /whenever either player plays a stadium card from their hand, discard that stadium card after discarding this one/i;
+
+/**
+ * Puts a Stadium played from the hand into play, discarding the one it replaces. Under
+ * Chaotic Swell (CEC 187) the new Stadium is discarded right after it and has no effect
+ * (ruling 965). Returns true when the new Stadium stays in play.
+ */
+export function placeStadiumFromHand(draft, { card, playerId, events }) {
+  const replaced = draft.stadium && draft.stadium.instanceId !== card.instanceId ? draft.stadium : null;
+  if (replaced) discardCurrentStadium(draft, events, playerId);
+  card.attachedTo = null;
+  card.ownerId = card.ownerId || playerId;
+  if (replaced && SWELL_CLAUSE.test(String(replaced.text || replaced.effect || ''))) {
+    const to = discardCardToPlayerZone(draft.players[playerId], card);
+    events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to, playerId, source: replaced.name });
+    return false;
+  }
+  draft.stadium = card;
+  for (const p of Object.values(draft.players || {})) {
+    if (p.flags) p.flags.stadiumUsedThisTurn = false;
+  }
+  return true;
+}
+
 /**
  * Executes a trainer card effect from hand or resumes a suspended trainer choice.
  *
@@ -182,15 +206,11 @@ export function executeTrainer(draft, {
   if (handIdx >= 0) {
     const [played] = player.zones.hand.splice(handIdx, 1);
     if (isStadium(played)) {
-      if (draft.stadium && draft.stadium.instanceId !== played.instanceId) {
-        discardCurrentStadium(draft, events, playerId);
-      }
-      played.ownerId = played.ownerId || playerId;
-      draft.stadium = played;
       if (!player.flags) player.flags = {};
       player.flags.stadiumPlayedThisTurn = true;
-      for (const p of Object.values(draft.players || {})) {
-        if (p.flags) p.flags.stadiumUsedThisTurn = false;
+      if (!placeStadiumFromHand(draft, { card: played, playerId, events })) {
+        events.push({ type: 'trainerPlayed', playerId, instanceId: played.instanceId, name: played.name, stadium: true });
+        return { pendingChoice: null, completed: true };
       }
       events.push({
         type: 'cardMoved',

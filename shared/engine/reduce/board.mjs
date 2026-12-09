@@ -8,7 +8,7 @@ import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { stadiumOnBenchTriggers } from '../rules/stadium-triggers.mjs';
 import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
-import { discardCurrentStadium } from '../effects/trainer.mjs';
+import { discardCurrentStadium, placeStadiumFromHand } from '../effects/trainer.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
 import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
 import { resolveSpecialEnergyDiscard } from '../effects/special-energy.mjs';
@@ -80,14 +80,18 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
     }
 
     if (payload.to === 'stadium') {
-      if (draft.stadium && draft.stadium.instanceId !== card.instanceId) {
-        discardCurrentStadium(draft, events, playerId);
-      }
-      card.ownerId = card.ownerId || playerId;
-      draft.stadium = card;
-      card.attachedTo = null;
-      for (const p of Object.values(draft.players || {})) {
-        if (p.flags) p.flags.stadiumUsedThisTurn = false;
+      if (payload.from === 'hand') {
+        placeStadiumFromHand(draft, { card, playerId, events });
+      } else {
+        if (draft.stadium && draft.stadium.instanceId !== card.instanceId) {
+          discardCurrentStadium(draft, events, playerId);
+        }
+        card.ownerId = card.ownerId || playerId;
+        draft.stadium = card;
+        card.attachedTo = null;
+        for (const p of Object.values(draft.players || {})) {
+          if (p.flags) p.flags.stadiumUsedThisTurn = false;
+        }
       }
       // Dropping the Stadium onto the Stadium slot is still "playing a
       // Stadium": without this flag a second Stadium could be played in the

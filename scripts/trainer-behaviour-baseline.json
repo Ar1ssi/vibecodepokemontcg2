@@ -359,7 +359,8 @@
   "Archie’s Ace in the Hole#psp7uf": {
    "playCondition": "lastCardInHand",
    "steps": [
-    "draw"
+    "draw",
+    "reviveFromDiscard"
    ]
   },
   "Archie#17munw": {
@@ -984,11 +985,8 @@
    ]
   },
   "Brock’s Protection#hde4lb": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "attachLegacyTrainer"
    ]
   },
   "Brock’s Scouting#ewe069": {
@@ -1343,11 +1341,8 @@
    ]
   },
   "Charity#1w3zd3n": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "attachLegacyTrainer"
    ]
   },
   "Charizard Spirit Link#14ffyle": {
@@ -1979,11 +1974,8 @@
    ]
   },
   "Defender#q6gsrx": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "attachLegacyTrainer"
    ]
   },
   "Defender#r46149": {
@@ -2606,6 +2598,7 @@
   },
   "Engineer’s Adjustments#y9y5fl": {
    "steps": [
+    "discardCost",
     "draw"
    ]
   },
@@ -2944,6 +2937,7 @@
   },
   "Fiery Torch#z4eei9": {
    "steps": [
+    "discardCost",
     "draw"
    ]
   },
@@ -4344,11 +4338,8 @@
    ]
   },
   "Koga’s Ninja Trick#qtp720": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "attachLegacyTrainer"
    ]
   },
   "Koga’s Trap#1a1sexc": {
@@ -4720,12 +4711,9 @@
    ]
   },
   "Lt. Surge’s Strategy#gpy1qj": {
-   "gaps": [
-    "passive-only"
-   ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
-    "passive"
+    "supporterLimitTurn"
    ]
   },
   "Lt. Surge’s Treaty#zmvhbx": {
@@ -4928,11 +4916,8 @@
    ]
   },
   "Magnifier#lvogy8": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "attachLegacyTrainer"
    ]
   },
   "Mail from Bill#3o244v": {
@@ -5095,7 +5080,8 @@
   "Maxie’s Hidden Ball Trick#15n20dk": {
    "playCondition": "lastCardInHand",
    "steps": [
-    "draw"
+    "draw",
+    "reviveFromDiscard"
    ]
   },
   "Maxie#16o75u5": {
@@ -6066,11 +6052,8 @@
    ]
   },
   "PlusPower#b0f68p": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "attachLegacyTrainer"
    ]
   },
   "Po Town#dvwezb": {
@@ -7404,11 +7387,8 @@
    ]
   },
   "Sabrina’s ESP#df7o5q": {
-   "gaps": [
-    "passive-only"
-   ],
    "steps": [
-    "passive"
+    "attachLegacyTrainer"
    ]
   },
   "Sabrina’s Gaze#p2a8t3": {
@@ -8492,6 +8472,7 @@
   },
   "Team Plasma Grunt#k6temf": {
    "steps": [
+    "discardCost",
     "draw"
    ]
   },

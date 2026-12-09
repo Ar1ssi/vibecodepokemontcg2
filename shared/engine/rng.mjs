@@ -202,6 +202,17 @@ export function flipCoin(rng) {
   return rng.forcedCoin;
 }
 
+/**
+ * A flip that is not "for the effect of an attack, Ability, or Trainer card" (the Confusion
+ * check): a one-shot force (Will) neither decides it nor is spent by it (ruling 1202). An
+ * all-flips force underneath (Malamar Contrary) still applies.
+ */
+export function flipCoinOutsideEffects(rng) {
+  if (!rng?.forcedCoinOnce) return flipCoin(rng);
+  const face = rng.next() < 0.5 ? 'heads' : 'tails';
+  return rng.forcedCoinParent?.forcedCoin || face;
+}
+
 /** `rng` with every `flipCoin` result forced to `face`; other draws are unchanged. */
 export function withForcedCoin(rng, face) {
   const forced = Object.create(rng);
