@@ -1,5 +1,5 @@
 # 094: Distortion World — a Stadium that swaps the Bench and the Active Spot
-Status: draft (awaiting user approval — engine-rule change, feature.md gate)
+Status: approved (user, 2026-12-09) · building
 Date: 2026-12-09 · Session: S-cloud (branch claude/optimistic-clarke-2iv4hq)
 
 Source text (directive 7: unreleased Homebrew card, the user's second scan of 2026-12-09, verbatim):
@@ -140,7 +140,7 @@ Facts read this session.
   125: "Each player switches their Active Pokémon…").
 - **Pick C** — it follows the printed 2-on-2 precedent.
 
-### 6 · Where a Pokémon goes when a card says "onto your Bench" — **open, card author's call**
+### 6 · Where a Pokémon goes when a card says "onto your Bench"
 - A — literal: the role-Bench is the Active Spot, so Basics from hand, Nest Ball (Paldean Fates
   084: "…put it onto your Bench.") and every similar effect put the Pokémon in the Active Spot,
   which holds one. The number of fighters on the Bench row never grows while the Stadium stays;
@@ -149,15 +149,17 @@ Facts read this session.
   the row in sentences 2–3 and paragraph 2). New Pokémon arrive as fighters; the Active Spot
   fills only by retreat/switch. Costs one placement helper at 16 sites (slice 5B) and a sentence
   on the card.
-- **Default pick A** (the text as written). 5B is pinned so the answer changes one slice, not the design.
+- **Pick A — user ruling 2026-12-09: "active spot. if the active spot is full, make the effect of that card fail".**
+  A placement effect with the Active Spot occupied does nothing (the existing `bench_full` skip /
+  rejection); the rest of the card still resolves as it does today with a full Bench.
 
-### 7 · What happens to Special Conditions when roles flip — **open, card author's call**
+### 7 · What happens to Special Conditions when roles flip
 - A — a Pokémon that becomes Benched is cleaned as in any move to the Bench (conditions, "can't
   attack/retreat" effects, movement markers): playing the Stadium cures the old Active; its
   departure cures every fighter.
 - B — nothing moved, nothing is cleaned; the reserve can sit Poisoned.
-- **Default pick A**: "Benched Pokémon can't have Special Conditions" stays an invariant the rest
-  of the engine relies on.
+- **Pick A — user ruling 2026-12-09: "yes".** "Benched Pokémon can't have Special Conditions"
+  stays an invariant the rest of the engine relies on.
 
 ### 8 · Automatic effects that name "the Active Pokémon" with nobody to choose
 (Pokémon Checkup, between-turns and end-of-turn heals/damage.)
@@ -174,16 +176,16 @@ Facts read this session.
 - **Frame**: the transient per-command exchange of the two arrays for swapped sides.
 - **Focus**: for one side, which Active is "the Active Pokémon" for the effect being resolved.
 
-### Rulings (each one is a test; "open" ones are asked at the approval gate)
+### Rulings (each one is a test)
 | # | Ruling | Basis |
 |---|---|---|
 | R1 | Every Pokémon on a swapped side's Bench row is an Active Pokémon; the Active Spot Pokémon is its only Benched Pokémon. | sentence 1 |
 | R2 | An attack names its attacker (any Pokémon on your Bench row) and its target (any Pokémon on the opponent's Bench row). The attacker always picks the target; the prompt is skipped only when exactly one target exists. The Active Spot Pokémon can neither attack nor be picked. | sentence 2; user ruling |
 | R3 | One attack per turn per player, as always. Sentence 2 widens who may attack, not how often. | rulebook |
 | R4 | The target is the Defending Pokémon: Weakness, Resistance and every "to your opponent's Active Pokémon" effect apply to it. Damage "to Benched Pokémon" lands on the Active Spot Pokémon with no Weakness/Resistance. Sentence 3 is a reminder of this. | sentences 1, 3 |
-| R5 | Placement: Option 6 pick (default A — the Active Spot, capacity 1). **Open.** | sentence 1 |
+| R5 | Placement: a Pokémon put "onto your Bench" (from hand or by an effect) goes to the Active Spot, which holds one. With the Active Spot occupied that effect fails (nothing is placed). | sentence 1; user ruling 2026-12-09 |
 | R6 | Retreat: once per turn, one Active of the player's choice pays its own Retreat Cost and swaps with the reserve. No reserve → no retreat. | sentence 1; rulebook |
-| R7 | Any Pokémon on the Bench row can be Asleep, Burned, Confused, Paralyzed or Poisoned; Checkup resolves each one. The reserve cannot. A Pokémon that becomes Benched — by moving, or by roles flipping — is cleaned (Option 7 pick A). **Open.** | sentence 1 |
+| R7 | Any Pokémon on the Bench row can be Asleep, Burned, Confused, Paralyzed or Poisoned; Checkup resolves each one. The reserve cannot. A Pokémon that becomes Benched — by moving, or by roles flipping — is cleaned. | sentence 1; user ruling 2026-12-09 |
 | R8 | A Knocked Out Active is replaced only when it was the last one: the reserve then moves to the Bench row automatically. A player with no Pokémon in play loses. Prizes are unchanged. | paragraph 2 generalised; rulebook |
 | R9 | A singular "your Active Pokémon" / "your opponent's Active Pokémon" means one Active, chosen once per effect by the acting player, asked only when the choice changes the outcome. | Switch (HGSS 102); Cyclone Energy (Stormfront 94) |
 | R10 | "Both Active Pokémon" means one per side: in an attack, the attacker and the Defending Pokémon (Jirachi V, Sword & Shield Promos SWSH299, Hypnostrike: "Both Active Pokémon are now Asleep."); in a Trainer, one chosen Active per side (Team Yell Towel, Shining Fates 063). | singular-focus rule applied twice |
@@ -198,8 +200,7 @@ Facts read this session.
 
 Suggested clarifications for the card (the engine does not depend on them):
 "…can attack any of their opponent's Benched Pokémon **(the attacking player chooses)**. A player
-still attacks only once per turn."; and, if Option 6B is chosen, "Players still put Pokémon onto
-their Bench as usual."
+still attacks only once per turn.".
 
 ### Data model
 - `state.zoneRoles: { [playerId]: true }` — sides currently swapped. Absent/empty = none. Stored,
@@ -373,7 +374,7 @@ below; "in the Active Spot" (341 / 173) and "on your Bench" (37 / 17; Zoroark, 3
 | Names your Active (191 / 76) | Full Heal, Champion's Path 051: "Your Active Pokémon recovers from all Special Conditions." | One chosen Active; asked only when two candidates give different outcomes (Full Heal with one Poisoned fighter never asks). |
 | Names the opponent's Active (222 / 118) | Hypnotoxic Laser, Plasma Storm 123: "Your opponent's Active Pokémon is now Poisoned…" | One opposing Active chosen by the acting player. Play conditions on "your opponent's Active" are met if some choice meets them. |
 | Both Actives (28 / 13) | Team Yell Towel, Shining Fates 063: "Heal 50 damage from both Active Pokémon." | R10: one chosen Active per side. |
-| Puts Pokémon onto the Bench (120 / 71) | Nest Ball, Paldean Fates 084 | R5 (open). |
+| Puts Pokémon onto the Bench (120 / 71) | Nest Ball, Paldean Fates 084 | R5: lands in the Active Spot; fails when it is occupied. |
 | Retreat helpers (115 / 66) | Float Stone, BREAKthrough 137 | Apply to the Pokémon they are attached to or name; R6. |
 | Special Energy that switches | Warp Energy, Crimson Invasion 123; Jet Energy, Surging Sparks 252; Cyclone Energy, Skyridge 143 | Same as the matching Trainer row. |
 
@@ -476,8 +477,7 @@ without choosing anything. Writing a row needs a choice? Make it in Options/Desi
 | 2 | create `zone-roles.mjs`, `rules/zone-roles.mjs`, `reduce/zone-focus.mjs` (steps 1–2 of `applyWithFocus` only), `__tests__/zone-roles.test.mjs`, `__tests__/distortion-world-transitions.test.mjs`; modify `reduce.mjs` (wrapper, `settleZoneRoles` before the first `settlePromotionChoices`), `reduce/retreat.mjs` (`benchCleanup(card)` extracted), `reduce/knockout.mjs` (`stampActivePromotions` skip), `state.mjs` (`zoneRoles` in initial state, clone, hash), `view.mjs` (`zoneRoles`), `commands.mjs` (integer checks for the four focus fields) | as in Design: Data model, Recognizer, The frame, Transitions | edge rows 1, 3–11, 13–17, 51, 57–58; recognizer: scan 2 → true, scan 1 → true, PR 355 text → false; `hashState(unframe(frame(s))) === hashState(s)` | source text (user scan 2026-12-09); Dragonite ex Not For You (customhb-500 text, `set.json`) | `pnpm test:changed` |
 | 3 | modify `pokemon-in-play.mjs` (focus-aware `activeOf`, `setActiveFocus`, ledger), `reduce/legality.mjs` (`resolveAttacker`; new reasons `attacker_required`, `invalid_focus_target`), `reduce/attack.mjs` (focus set), `reduce/zone-focus.mjs` (step 3), `reduce/choice.mjs` (`zoneFocus` resume/cancel), `reduce/turn.mjs` (`resolveCheckup` plural); create `__tests__/zone-focus.test.mjs`, `__tests__/distortion-world-attack.test.mjs` | as in Design: Focus, Attack flow, Rules that become plural | edge rows 2, 12, 18–30, 36, 50, 54, 55; row 23 numbers: 60 vs Weakness ×2 → 120, vs Resistance −30 → 30; row 24: target 60, reserve 20, other fighters 0 | R2–R4, R7, R8, R12; Jirachi V (Sword & Shield Promos SWSH299) for R10; Meowth ex (Perfect Order 121) row 28 | `pnpm test:changed`; `pnpm audit:oracle` unchanged |
 | 4 | modify `reduce/zone-focus.mjs` (steps 4–6), `reduce/retreat.mjs` (`ownActiveId`), `effects/executor.mjs` (`switchOpponentOut` raised by the each-player parse asks the owner first), `rules/trainer-effects.mjs` (marks that step `ownerPicksOutgoing: true`); create `__tests__/distortion-world-switching.test.mjs`, `__tests__/distortion-world-trainers.test.mjs` | `applyWithFocus` complete; step field `ownerPicksOutgoing: boolean` | every row of both interaction tables with the corpus row named in the test title; edge rows 31–42, 45–47; row 47: 60 and 230 | R6, R9–R11, R13, R15; rows cited in the two tables | `pnpm test:changed`; `pnpm audit:oracle` unchanged |
-| 5 (ruling 6A) | modify `rules/ability-combat.mjs` (`benchLimitOfSide` → 1 for a swapped side), `reduce/legality.mjs` (`moveCard` row-full check), the five Active push sites (row limit); create `__tests__/distortion-world-placement.test.mjs` | `benchLimitOfSide(ctx)` reads `ctx.state.zoneRoles`; view `benchLimit` stays physical | edge rows 43–44; Nest Ball with a reserve present → unplayable; with an empty Active Spot → the Basic lands in the Active Spot; view `benchLimit` = 5 | R5 (6A), R14; Nest Ball (Paldean Fates 084) | `pnpm test:changed` |
-| 5B (only if the author picks 6B; replaces 5) | create `effects/bench-placement.mjs`; modify the 15 Bench push sites, `putOnBench`, `reduce/legality.mjs` `moveCard` | `benchDestination(player, state)` → the role-`active` array for a swapped side, else `zones.bench`; limit = physical bench limit | Nest Ball with 4 fighters → the Basic joins the Bench row as a fighter; with 5 → unplayable; Active Spot stays empty | R5 (6B); Nest Ball (Paldean Fates 084) | `pnpm test:changed` |
+| 5 | modify `rules/ability-combat.mjs` (`benchLimitOfSide` → 1 for a swapped side), `reduce/legality.mjs` (`moveCard` row-full check), the five Active push sites (row limit); create `__tests__/distortion-world-placement.test.mjs` | `benchLimitOfSide(ctx)` reads `ctx.state.zoneRoles`; view `benchLimit` stays physical | edge rows 43–44; Nest Ball with a reserve present → no Pokémon is placed (effect fails, existing `bench_full` skip); with an empty Active Spot → the Basic lands in the Active Spot; view `benchLimit` = 5 | R5 (6A), R14; Nest Ball (Paldean Fates 084) | `pnpm test:changed` |
 | 6 | modify `reduce/action-verdicts.mjs`, `server/game/room.mjs` (`withZoneFrame` in `VIEW_READERS`), client files named in Design § Client and bot, `bot/bot.mjs`, `e2e-options.mjs`; create `__tests__/distortion-world-view.test.mjs`, one Playwright spec | `actionVerdicts.pokemon` shape as in Data model | edge rows 48, 52, 53; the e2e game in Test plan | R2, R6 | `pnpm test:changed`; the e2e spec |
 | 7 | create `scripts/lib/distorted-twin.mjs`, `scripts/audit-distorted.mjs`, baseline file, `package.json` script `audit:distorted` | flags and twins as in Test plan | audit exits 0 against its committed baseline; every `distorted:flank` and `distorted:error` flag is either fixed with a test or listed in Deviations with its corpus row | n/a | `pnpm audit:distorted`; full `pnpm test`; `TEST_BASE=origin/main pnpm gates`; `pnpm audit:oracle`; review by an agent that did not write the diff |
 | 8 (visual, `fx-designer`) | `stadium-environment-layout.mjs`, `stadium-environment-mesh.js`, mat CSS | a board keyed on the card name "Distortion World"; a swapped-zones cue driven by `view.zoneRoles` and the `zoneRolesChanged` event, queued through `netcode/advisory-animations.js` | visual: user checks on localhost | n/a | lint clean; `fx-preview` capture attached to the PR |
