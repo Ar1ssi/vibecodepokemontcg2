@@ -183,11 +183,15 @@ export function valleySpots(layout) {
   return { table, scene, core, u, hand, centre, island, outline, emblem, discs: discs.filter((disc) => disc.bob !== 0), flowers, islands, tree };
 }
 
-const VALLEY = /* glsl */ `
+/**
+ * The great island's outline in GLSL (`edgeWander` and `islandDistance` above): its middle, half
+ * size, corner radius and wander, and every small slab, for the shadows each throws on the void.
+ * Shared with the Distortion World board (stadium-env-distortion.mjs), whose isles are these.
+ */
+export const ISLAND_GLSL = /* glsl */ `
 // The island (middle x, y, half width, half height) and its corners' radius, its edge's wander.
 uniform vec4 uIsland;
 uniform vec2 uIslandShape;
-uniform vec3 uEmblem;
 uniform vec4 uScene;
 // Every small slab (x, y, radius; 0 radius: none), for the shadows it throws on the void.
 uniform vec4 uSlabs[${MAX_ISLANDS}];
@@ -199,6 +203,11 @@ float islandDistance(vec2 p) {
   vec2 q = abs(p - uIsland.xy) - (uIsland.zw - uIslandShape.x);
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uIslandShape.x - uIslandShape.y * wander(p);
 }
+`;
+
+const VALLEY = /* glsl */ `
+${ISLAND_GLSL}
+uniform vec3 uEmblem;
 // The void's colour across the scene: a rainbow on the left (red, orange, yellow, green), deep
 // violet on the right, its bands swirling slowly.
 vec3 voidColour(vec2 p, float t) {

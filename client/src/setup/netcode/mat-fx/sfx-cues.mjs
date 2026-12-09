@@ -310,6 +310,9 @@ const CUE_PLAYS_FOR_EFFECT = {
   'attack-marker': (plan) => (plan?.markerKind === 'deferredKnockOut' ? [['doom-curse-1', 0]] : []),
   'deferred-ko': () => [['doom-curse-2', 0]],
   'setup-begin': () => single('setup-phase'),
+  // Design 094: the world inverting whooshes as the frames cross (its peak mid-crossing); righting
+  // itself is the short swoosh.
+  'zone-roles': (plan) => (plan?.swapped ? [['discard-whoosh', 220]] : [['card-swoosh', 0]]),
   // Non-fx moments: advisory-animations.js and draw-scene.js sound these directly (design 064).
   'coin-flip': coinPlays,
   'game-over': (plan) => single(sideKey(plan, { self: 'victory', opp: 'defeat' })),

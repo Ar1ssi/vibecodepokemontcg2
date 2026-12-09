@@ -13,6 +13,7 @@ import { darkCityBoard } from './stadium-env-city.mjs';
 import { communityCenterBoard } from './stadium-env-community.mjs';
 import { crystalCaveBoard } from './stadium-env-crystal.mjs';
 import { dimensionValleyBoard } from './stadium-env-dimension.mjs';
+import { distortionWorldBoard } from './stadium-env-distortion.mjs';
 import { fairyGardenBoard } from './stadium-env-fairy.mjs';
 import { fullMetalLabBoard } from './stadium-env-lab.mjs';
 import { grandTreeBoard } from './stadium-env-grandtree.mjs';
@@ -820,6 +821,7 @@ const BOARDS = {
   'crystal-cave': crystalCaveBoard,
   'dark-city': darkCityBoard,
   'dimension-valley': dimensionValleyBoard,
+  'distortion-world': distortionWorldBoard,
   'fairy-garden': fairyGardenBoard,
   'fighting-stadium': fightingStadiumBoard,
   'forest-of-vitality': forestOfVitalityBoard,

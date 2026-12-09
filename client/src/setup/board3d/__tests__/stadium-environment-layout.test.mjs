@@ -27,6 +27,7 @@ import {
   VOLCANO_SEAM_GAP_PX,
   VOLCANO_RISE,
   LAVA_PATH,
+  NAME_ONLY_KEYS,
   craterBowl,
   craterInView,
   craterEmblem,
@@ -127,12 +128,27 @@ test('every board belongs to exactly one Homebrew Stadium in set.json, and no ot
   const stadiums = set.cards.filter((card) => card.trainerType === 'Stadium');
   const keyOf = (card) => environmentKeyFor({ id: card.id, name: card.name });
   const boarded = stadiums.filter(keyOf);
-  assert.deepEqual(boarded.map(keyOf).sort(), [...ENVIRONMENT_KEYS].sort());
+  const setKeys = ENVIRONMENT_KEYS.filter((key) => !NAME_ONLY_KEYS.includes(key));
+  assert.deepEqual(boarded.map(keyOf).sort(), setKeys.sort());
   const boardless = stadiums.filter((card) => !keyOf(card)).map((card) => card.name);
   assert.deepEqual(boardless.sort(), STADIUMS_WITHOUT_A_BOARD);
   for (const card of set.cards.filter((each) => each.trainerType !== 'Stadium')) {
     assert.equal(keyOf(card), null, card.name);
   }
+});
+
+test('Distortion World (design 094) has its board by name from any set, and only by its name', () => {
+  assert.ok(ENVIRONMENT_KEYS.includes('distortion-world'));
+  for (const card of [
+    { id: 'e2e-Far-distortion', set: 'e2e', name: 'Distortion World' },
+    { id: 'customhb-999', name: 'Distortion World' },
+    { name: 'distortion world' },
+  ]) {
+    assert.equal(environmentKeyFor(card), 'distortion-world', JSON.stringify(card));
+  }
+  assert.equal(environmentKeyFor({ id: 'e2e-x', set: 'e2e', name: 'Dimension Valley' }), null);
+  assert.equal(environmentKeyFor({ id: 'pl-1', set: 'pl', name: 'Distortion' }), null);
+  assert.equal(environmentKeyFor(null), null);
 });
 
 test('environmentOverride reads the URL first, then storage, and ignores unknown or unreadable values', () => {

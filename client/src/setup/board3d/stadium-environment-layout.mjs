@@ -41,8 +41,15 @@ export const ENVIRONMENT_KEYS = Object.freeze([
   'grand-tree',
   'neutralization-zone',
   'fairy-garden',
+  'distortion-world',
 ]);
 const ENVIRONMENT_KEY_SET = new Set(ENVIRONMENT_KEYS);
+/**
+ * Design 094: boards keyed on the Stadium's name alone, from any set. Distortion World is the user's
+ * unreleased Homebrew card (their scan): it reaches the client from no fixed set (an upload, the e2e
+ * fixture), and no printed Stadium shares its name.
+ */
+export const NAME_ONLY_KEYS = Object.freeze(['distortion-world']);
 /** Dev check on the real board: `?stadiumEnv=` or `localStorage[ENVIRONMENT_OVERRIDE_KEY]` forces one on. */
 export const ENVIRONMENT_OVERRIDE_KEY = 'ptcg-stadium-env';
 
@@ -60,6 +67,7 @@ const SCENE_MARGINS = {
   'community-center': { side: 0.17, near: 0.2, far: 0.34 },
   'crystal-cave': { side: 0.17, near: 0.2, far: 0.34 },
   'dimension-valley': { side: 0.17, near: 0.2, far: 0.34 },
+  'distortion-world': { side: 0.17, near: 0.2, far: 0.34 },
   'fairy-garden': { side: 0.17, near: 0.2, far: 0.34 },
   'forest-of-vitality': { side: 0.17, near: 0.2, far: 0.34 },
   levincia: { side: 0.17, near: 0.2, far: 0.34 },
@@ -213,14 +221,16 @@ const isHomebrew = (card) =>
 
 /**
  * The environment key for the Stadium in play: the board named after it, when the card is a
- * Homebrew one (by id `customhb-…` or by set). Null for any other Stadium, a Homebrew Stadium
- * without a board, or none.
+ * Homebrew one (by id `customhb-…` or by set) or its board is keyed on the name alone
+ * (NAME_ONLY_KEYS). Null for any other Stadium, a Homebrew Stadium without a board, or none.
  * @param {{ id?: string, set?: string, name?: string }|null|undefined} card
  * @returns {string|null}
  */
 export function environmentKeyFor(card) {
-  if (!card || !isHomebrew(card)) return null;
+  if (!card) return null;
   const key = boardKeyOfName(card.name);
+  if (NAME_ONLY_KEYS.includes(key)) return key;
+  if (!isHomebrew(card)) return null;
   return ENVIRONMENT_KEY_SET.has(key) ? key : null;
 }
 
