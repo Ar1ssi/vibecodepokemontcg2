@@ -592,6 +592,17 @@ function withIfYouDoHalves(lower, parsed) {
     if (kinds.length > 0) attach.excludeKinds = kinds;
   }
 
+  // customhb Coalossal Tar Engine (set.json record customhb-1272, from cardback): "attach a {R} Energy card,
+  // a {F} Energy card, or 1 of each from your discard pile to your Pokémon in any way you like" — up to one
+  // Energy of each named type, so two picks at most and never two of a type.
+  const eachOfType = lower.match(
+    /attach an? \{([a-z])\} energy(?: cards?)?, an? \{([a-z])\} energy(?: cards?)?,? or 1 of each from your discard pile to your pok[eé]mon in any way you like/
+  );
+  const eachTypes = eachOfType ? [eachOfType[1], eachOfType[2]].map((s) => ENERGY_SYMBOL_TYPES[s]?.toLowerCase()) : [];
+  if (attach && eachOfType && eachTypes.every(Boolean)) {
+    Object.assign(attach, { count: 2, upTo: 2, onePerType: true, energyTypes: eachTypes, energyType: null });
+  }
+
   // "Discard … from your hand. If you do, …" (Ninetales Nine Temptations): the discard is the
   // cost, so it runs first (its handler ends the effect when the hand cannot pay).
   const handCost = steps.find((step) => step.type === 'discardCostAbility');

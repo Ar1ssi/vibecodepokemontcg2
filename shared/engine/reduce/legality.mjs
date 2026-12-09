@@ -6,6 +6,7 @@
 
 import { findCard, attachmentHostId } from '../state.mjs';
 import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
+import { distortionWorldInPlay } from '../rules/distortion-world.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
 import { isGxAttack, isVstarPowerAttack } from '../rules/damage-parser.mjs';
@@ -549,6 +550,13 @@ export function resolveAttacker(state, playerId, payload) {
   const zones = state.players?.[playerId]?.zones;
   const active = zones?.active?.find(isRoot) || null;
   const requestedId = payload?.attackerInstanceId;
+  // Distortion World (customhb-1268): the Bench is the Active Spot, so any Benched Pokémon attacks
+  // (the named one, else the first with that attack) and the Pokémon in the Active Spot cannot.
+  if (distortionWorldInPlay(state)) {
+    const benchRoots = (zones?.bench || []).filter(isRoot);
+    if (requestedId != null) return benchRoots.find((c) => c.instanceId === requestedId) || null;
+    return benchRoots.find((c) => attackViewFor(state, c)?.attacks?.[payload?.attackIndex ?? 0]) || benchRoots[0] || null;
+  }
   if (requestedId == null || requestedId === active?.instanceId) return active;
   const benched = zones?.bench?.find((c) => c.instanceId === requestedId && isRoot(c));
   if (!benched) return null;
@@ -1351,7 +1359,12 @@ export function validateLegality(state, command) {
         }
       }
       if (!active) {
-        return { allowed: false, reason: 'No active Pokémon to attack with.' };
+        return {
+          allowed: false,
+          reason: distortionWorldInPlay(state)
+            ? 'Distortion World: only Benched Pokémon can attack.'
+            : 'No active Pokémon to attack with.',
+        };
       }
       if (active.specialCondition === 'Paralyzed') {
         return {

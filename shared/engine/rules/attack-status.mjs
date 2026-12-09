@@ -327,8 +327,10 @@ export function poisonCheckupCounters(text) {
  * many counters each Checkup instead of 2. Poison's "instead of 1" wording is poisonCheckupCounters'.
  */
 export function burnCheckupCounters(text) {
-  const m = /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon(?: instead of 2)?(?!\s+instead of 1)/i.exec(
-    String(text || '')
-  );
+  const t = String(text || '');
+  // customhb Coalossal VMAX G-Max Volcalith: "Put 4 damage counters on that Pokémon instead of 2 during Pokémon Checkup."
+  const m =
+    /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon(?: instead of 2)?(?!\s+instead of 1)/i.exec(t) ??
+    /\b(?:put|place)s? (\d+) damage counters? on that pok[eé]mon instead of 2 during pok[eé]mon checkup/i.exec(t);
   return m ? Number(m[1]) : null;
 }
