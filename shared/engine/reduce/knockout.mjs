@@ -6,6 +6,7 @@
  */
 
 import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
+import { distortionWorldInPlay } from '../rules/distortion-world.mjs';
 import { isEnergy, isPokemon, isAttachedAsEnergy, isAttachedAsTool } from '../cards.mjs';
 import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { prizeFilterMatches, prizeRuleBoxes } from '../rules/damage-parser.mjs';
@@ -678,7 +679,8 @@ export function handleKnockout(
     const benchRoots = victimBench.filter(
       (c) => isRoot(c) && isPokemon(c)
     );
-    if (benchRoots.length > 0) victimPlayer.promotionPending = true;
+    // Distortion World treats the Active Spot as the Bench: nothing needs to fill it.
+    if (benchRoots.length > 0 && !distortionWorldInPlay(draft)) victimPlayer.promotionPending = true;
   }
 }
 
@@ -726,6 +728,7 @@ export function settlePromotionChoices(draft, { events }) {
     if (!player?.promotionPending) continue;
     // `'discarded'`: the Active left play without a Knock Out (a Fossil discarded from play).
     const discarded = player.promotionPending === 'discarded';
+    const distortionLeft = player.promotionPending === 'distortionWorld';
 
     const active = (player.zones?.active || []).filter(isRoot);
     const bench = (player.zones?.bench || []).filter(
@@ -754,7 +757,9 @@ export function settlePromotionChoices(draft, { events }) {
       source: 'promote',
       prompt: discarded
         ? 'Your Active Pokémon was discarded — choose a Benched Pokémon to promote'
-        : 'Your Active Pokémon was Knocked Out — choose a Benched Pokémon to promote',
+        : distortionLeft
+          ? 'Distortion World left play — choose a Pokémon to move to your Active Spot'
+          : 'Your Active Pokémon was Knocked Out — choose a Benched Pokémon to promote',
       options: bench,
       min: 1,
       max: 1,

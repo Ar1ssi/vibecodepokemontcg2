@@ -16,6 +16,7 @@ import { guardStacks, watchStacks } from './pokemon-in-play.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
 import { abilityForcesOpponentTails, syncStadiumNegation } from './rules/ability-combat.mjs';
 import { settleFossilCards } from './rules/fossil.mjs';
+import { settleDistortionWorld } from './rules/distortion-world.mjs';
 import { settleRevealedHandCards } from './rules/revealed-hand.mjs';
 import { settleOpeningDraw } from './rules/opening-draw.mjs';
 import { stampRevealedArt } from './rules/reveal-picks.mjs';
@@ -510,6 +511,7 @@ function applyCommandToState(state, command, rng) {
   settleKoEnergyMoves(draft, { events });
   settleToolEnergyBenchMoves(draft);
   settleAttackerEnergyToHand(draft, { events });
+  settleDistortionWorld(draft, { events });
   settlePromotionChoices(draft, { events });
   // Damage a promoted Pokémon took on arrival (Stone Axe) can Knock it Out in turn.
   resolveDamageCounterKnockouts(draft, { events });

@@ -5,6 +5,7 @@
  */
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
+import { distortionWorldInPlay, distortionBenchRoots } from '../rules/distortion-world.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
 import { flipCoin } from '../rng.mjs';
 import { isGxAttack, isVstarPowerAttack } from '../rules/damage-parser.mjs';
@@ -1075,7 +1076,44 @@ export function resumeCopiedAttack(draft, { token, selection, activeRng, events 
   });
 }
 
-export function attackCommand({ draft, playerId, payload, activeRng, events }) {
+export const DISTORTION_TARGET_EFFECT = 'distortionWorldTarget';
+
+/**
+ * Distortion World: the attacker names one of the opponent's Benched Pokémon as the Defending
+ * Pokémon. A payload target that is not a Benched Pokémon of theirs is ignored; with one Benched
+ * Pokémon it is the target, with several the attacker is asked first (the attack then re-enters
+ * attackCommand with the pick). Returns true when the attack suspended on that question.
+ */
+function chooseDistortionTarget(draft, { playerId, oppId, attacker, atkIdx, payload }) {
+  if (!distortionWorldInPlay(draft) || !attacker) return false;
+  const targets = distortionBenchRoots(draft, oppId);
+  if (targets.some((c) => c.instanceId === payload?.targetInstanceId)) return false;
+  delete payload.targetInstanceId;
+  if (targets.length === 0) return false;
+  if (targets.length === 1) {
+    payload.targetInstanceId = targets[0].instanceId;
+    return false;
+  }
+  draft.pendingChoice = createPendingChoice({
+    player: playerId,
+    source: 'attack',
+    prompt: "Distortion World: choose which of your opponent's Benched Pokémon to attack",
+    options: targets,
+    min: 1,
+    max: 1,
+    cancellable: false,
+    resumeToken: {
+      effectType: DISTORTION_TARGET_EFFECT,
+      initiatorPlayerId: playerId,
+      attackerId: attacker.instanceId,
+      attackIndex: atkIdx,
+    },
+  });
+  return true;
+}
+
+export function attackCommand({ draft, playerId, payload: commandPayload, activeRng, events }) {
+  const payload = { ...commandPayload };
   const attackerPlayer = draft.players[playerId];
   const attacker = resolveAttacker(draft, playerId, payload);
   const attackerZone = attackerPlayer?.zones?.bench?.includes(attacker)
@@ -1090,6 +1128,7 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
   const oppId = Object.keys(draft.players || {}).find(
     (id) => id !== playerId
   );
+  if (chooseDistortionTarget(draft, { playerId, oppId, attacker, atkIdx, payload })) return;
   if (babyRuleStopsAttack(draft, { playerId, oppId, attacker, attack, activeRng, events })) return;
 
   // Memory Berry (Aquapolis 128, Crystal Guardians 80): "discard this card at the end of any
@@ -1109,7 +1148,8 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
     if (targetRef?.playerId) {
       defenderPlayerId = targetRef.playerId;
     }
-  } else {
+  } else if (!distortionWorldInPlay(draft)) {
+    // Under Distortion World the Active Spot is not attackable: no Benched target means no Defending Pokémon.
     defender = defenderPlayer?.zones?.active?.find(isRoot);
   }
 

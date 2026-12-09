@@ -2468,7 +2468,24 @@ function atkLostZoneDeckTop(ctx) {
   if (owners.length === 0) return skip(ctx, 'no_opponent');
   const moved = owners.filter((owner) => owner.zones.deck.length > 0);
   if (moved.length === 0) return skip(ctx, 'empty_deck');
-  for (const owner of moved) moveToLostZone(ctx, owner, owner.zones.deck.slice(0, step.count || 1));
+  // "Put up to N cards from the top of your deck into the Lost Zone": the player picks how many (0-N).
+  let count = step.count || 1;
+  if (step.upTo) {
+    const cap = Math.min(count, moved[0].zones.deck.length);
+    if (ctx.memo?.stage === 'amount') {
+      count = Math.max(0, Math.min(cap, Number(ctx.selection?.[0]) || 0));
+    } else {
+      return ctx.ask({
+        prompt: `${attackName(ctx)}: Choose how many cards from the top of your deck to put in the Lost Zone (0-${cap})`,
+        // Largest first: it is the offer's point (the oracle's default pick takes the first option).
+        options: Array.from({ length: cap + 1 }, (_, n) => ({ instanceId: cap - n, name: String(cap - n), type: 'option' })),
+        min: 1,
+        max: 1,
+        memo: { stage: 'amount' },
+      });
+    }
+  }
+  for (const owner of moved) moveToLostZone(ctx, owner, owner.zones.deck.slice(0, count));
   return null;
 }
 

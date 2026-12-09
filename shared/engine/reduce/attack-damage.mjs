@@ -751,8 +751,13 @@ export function defendingPokemonDamage(draft, { playerId, defenderPlayerId, atta
   // The preview passes the count the attack phase would stamp, on a copy, so the state stays as is.
   const attackerView =
     attackEnergyCount == null ? inPlayView(draft, attacker) : { ...inPlayView(draft, attacker), attackEnergyCount };
-  const attackerZoneCards = draft.players[playerId]?.zones?.active || [];
-  const defenderZoneCards = draft.players[defenderPlayerId]?.zones?.active || [];
+  // A Benched attacker or defender (Distortion World) carries its Energy and Tools in the Bench zone.
+  const zoneCardsOf = (pid, card) => {
+    const zones = draft.players[pid]?.zones;
+    return zones?.bench?.includes(card) ? zones.bench : zones?.active || [];
+  };
+  const attackerZoneCards = zoneCardsOf(playerId, attacker);
+  const defenderZoneCards = zoneCardsOf(defenderPlayerId, defender);
   const defenderInPlayCards = [
     ...(draft.players[defenderPlayerId]?.zones?.active || []),
     ...(draft.players[defenderPlayerId]?.zones?.bench || []),

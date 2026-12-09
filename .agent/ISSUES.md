@@ -15,7 +15,7 @@
 
 ## Open (newest first)
 - I311 2026-12-08 P3 [rules] customhb-1077 Heatran GX Flash Fire (PR 355 text) is unconsumed: +40 after an Active with {R} Energy damages Heatran; how long the bonus lasts is unruled (user's call). customhb-pr355.test.mjs pins it inert
-- I310 2026-12-08 P3 [rules] customhb-1268 Distortion World (PR 355 text) unimplemented: Actives can't attack/be attacked unless the attack targets any Pokémon; Benched Pokémon may attack and target Benched. Cross-cutting legality + targeting change; needs feature.md
+- I310 2026-12-08 P3 [rules] Distortion World (customhb-1268): attack/target/edges run (rules/distortion-world.mjs); not yet: client picker for the Benched attacker (engine takes `attackerInstanceId`; default: first with the attack); effects worded 'Active' still read the Active Spot
 - I309 2026-12-05 P2 [rules] "Search your deck for a card that evolves from this Pokémon and put it onto this Pokémon" does not evolve: Grand Bloom-GX, Super Growth (attacks), Pupate, Emerge, Resonant/Spiritborne/Emergency Evolution (Abilities); audit clause search-to-evolve
 - I308 2026-12-05 P3 [rules] A deck search for a named Energy ("a Plasma Energy card", "a Holon Energy card") parses as what:'Pokémon': Colress Machine, Rayquaza Delta Search, Sunny Castform Holon Search (knownKindWhat, parseAttackSearchClause); their evolved:outcome flags are baselined
 - I307 2026-12-05 P2 [tooling] audit:abilities and audit:trainers were red on main (0a68864a) before CI ran them; baselines refreshed (D263) with: look-at-top dead 7/67 (was 1), prize-modify unconsumed 34/52 (was 20), search runs 215/295 (was 218), status dead 11/501, end-of-turn dead 2/17. Bisect.

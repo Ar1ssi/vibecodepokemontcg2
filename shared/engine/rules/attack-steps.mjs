@@ -996,6 +996,12 @@ const TEMPLATES = [
     }),
   ],
   [
+    // customhb Coalossal VMAX Eruption Shot (set.json record customhb-1273, from cardback): "You may put up to 3
+    // cards from the top of your deck into the Lost Zone." — the player picks how many (0-N).
+    /^put up to (\d+) cards from the top of your deck in the lost zone$/,
+    (m) => ({ type: 'atkLostZoneDeckTop', side: 'self', count: Number(m[1]), upTo: true }),
+  ],
+  [
     // "Move 2 Energy attached to this Pokémon into the Lost Zone" (customhb Coalossal Bulky Bump) is the same move.
     new RegExp(String.raw`^(?:put|move) (any number of|any amount of|as many|an?|\d+) ${ENERGY_TYPE}energy(?: cards?)? attached to (this pokémon|your pokémon|your opponent's active pokémon|1 of your opponent's pokémon)(?: as you like)? (?:in|into) the lost zone$`),
     (m, s) => ({

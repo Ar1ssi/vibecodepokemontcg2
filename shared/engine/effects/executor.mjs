@@ -2505,14 +2505,23 @@ export function executeSteps(draft, {
             damage: target.damage,
           });
         };
+        // `onePerType` (Coalossal Tar Engine: "a {R} Energy card, a {F} Energy card, or 1 of each"):
+        // each named type attaches at most once, tracked across resumes in the step's context.
+        const typesKey = `${memoKey}:types`;
+        const stepTypes = step.energyTypes || (step.energyType ? [step.energyType] : null);
         const attachableEnergy = (c) =>
           String(c.name || '').toLowerCase().includes('energy') &&
           matchesSearch(c, step.energy || 'Basic Energy') &&
-          matchesEnergyTypeFilter(c, step.energyType ? [step.energyType] : null);
+          matchesEnergyTypeFilter(c, stepTypes) &&
+          !(step.onePerType && (context[typesKey] || []).some((type) => matchesEnergyTypeFilter(c, [type])));
         const energyCandidates = discard.filter(attachableEnergy);
         // Recorded here, not only from the events array: a resume carries fresh events, so an
         // "if you attached any Energy" draw after a declined second pick would miss the first attach.
         const attachTo = (energyCard, target) => {
+          if (step.onePerType) {
+            const type = (step.energyTypes || []).find((t) => matchesEnergyTypeFilter(energyCard, [t]));
+            if (type) context[typesKey] = [...(context[typesKey] || []), type];
+          }
           attachToRoot(player, energyCard, target, events);
           applyAttachmentDamage(target);
           context.attachedEnergy = true;

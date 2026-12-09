@@ -14,7 +14,7 @@ import { matchesSearch } from '../rules/search-match.mjs';
 import { setGameEnded, ensureOncePerGame, isGameConcluded, shuffleDeckWithRng, benchTargets } from './shared.mjs';
 import {
   flipAttackCoins, coinCountReader, NINJA_TRICK_EFFECT, resumeNinjaTrick, spendVstarAttack,
-  attackViewFor, resumeCopiedAttack, ninjaTrickSwitch,
+  attackViewFor, resumeCopiedAttack, ninjaTrickSwitch, attackCommand, DISTORTION_TARGET_EFFECT,
 } from './attack.mjs';
 import { attackTargetOptions, distributedPrompt, applyAttackTargets } from './attack-damage.mjs';
 import {
@@ -323,6 +323,19 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       });
       resolveAttackEffectPhase(draft, { ...resumeCtx, ...(token.values || {}), protectorDiscarded });
     }
+  } else if (token.effectType === DISTORTION_TARGET_EFFECT) {
+    draft.pendingChoice = null;
+    attackCommand({
+      draft,
+      playerId: token.initiatorPlayerId,
+      payload: {
+        attackIndex: token.attackIndex,
+        attackerInstanceId: token.attackerId,
+        targetInstanceId: (payload.selection || [])[0],
+      },
+      activeRng,
+      events,
+    });
   } else if (token.effectType === NINJA_TRICK_EFFECT) {
     draft.pendingChoice = null;
     resumeNinjaTrick(draft, {
