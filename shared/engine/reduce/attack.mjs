@@ -616,16 +616,19 @@ function flipAndResolveAttack(draft, ctx) {
   delete draft.attackDiscardedForDamage;
   delete draft.attackAttachedForDamage;
   // The attack this player used, for next-turn copy wordings (Mimikyu Copycat, Sudowoodo
-  // Watch and Learn): the copied attack when one was chosen, scoped by turn number so the
-  // opponent reads it only during their next turn (design 039).
+  // Watch and Learn) and "used X during your last turn" gates, scoped by turn number so the
+  // opponent reads it only during their next turn (design 039). A copy attack records itself,
+  // not the attack it copied: Mime Jr. that copied Stun Needle used Mimed Games (compendium
+  // 1942), and Watch and Learn copies the opponent's Watch and Learn (657).
   if (attackerPlayer) {
+    const usedAttack = (copiedAttack && ctx.attackerView?.attacks?.[atkIdx]) || attack;
     // Borrow-only fields (Dragon DNA's bonus, the source labels) belong to how this Pokémon used
     // the attack, not to the attack a next-turn copier reads (design 049 review).
-    const printedAttack = { ...attack };
+    const printedAttack = { ...usedAttack };
     for (const key of ['bonusBeforeWR', 'grantedBy', 'copiedFrom', 'waivesUseGate']) delete printedAttack[key];
     attackerPlayer.lastAttack = {
       attack: printedAttack,
-      isGx: isGxAttack(attack),
+      isGx: isGxAttack(usedAttack),
       attackerName: ctx.attackerView?.name || ctx.attacker?.name || '',
       attackerInstanceId: ctx.attacker?.instanceId ?? null,
       turnNumber: draft.turn?.number || 1,
@@ -819,7 +822,9 @@ function copyAttackCandidates(draft, { copy, playerId, oppId, attacker, deckTopC
 /**
  * The single attack the opponent used during their last turn (design 039). Empty when they
  * did not attack, when the wording excludes GX attacks and theirs was one, or when the attack
- * they used was itself a copy.
+ * they used itself copies "the attack your opponent used last turn": copied, it would read the
+ * same attack again, so it does nothing (Watch and Learn copying Watch and Learn, compendium 657).
+ * Any other copy attack is copied and runs its own copy anew (Foul Play after Guzma, 656).
  */
 function lastTurnAttackCandidates(draft, { copy, oppId, playerId, attacker }) {
   const last = draft.players?.[oppId]?.lastAttack;
@@ -836,7 +841,7 @@ function lastTurnAttackCandidates(draft, { copy, oppId, playerId, attacker }) {
     return [];
   }
   const attack = last.attack;
-  if (!attack?.name || parseCopyAttack(attack.text)) return [];
+  if (!attack?.name || parseCopyAttack(attack.text)?.source === 'oppLastAttack') return [];
   if (!copyCandidateAllowed(draft, { copy, playerId, attacker, attack })) return [];
   return [
     {
@@ -1018,6 +1023,26 @@ export function resumeCopiedAttack(draft, { token, selection, activeRng, events 
     if (targetRef?.playerId) defenderPlayerId = targetRef.playerId;
   } else {
     defender = rootsIn(draft.players[oppId]?.zones?.active)[0] || null;
+  }
+  // A copied copy attack (Foul Play taken by Watch and Learn) makes its own copy now, against
+  // the current board (compendium 656); with nothing to copy it does only its own text.
+  const nestedCopy = copiedAttack ? parseCopyAttack(copiedAttack.text) : null;
+  if (
+    nestedCopy &&
+    offerCopiedAttack(draft, {
+      copy: nestedCopy,
+      playerId,
+      oppId,
+      defenderPlayerId,
+      attacker,
+      defender,
+      atkIdx: token.attackIndex ?? 0,
+      targetInstanceId: token.targetInstanceId ?? null,
+      activeRng,
+      events,
+    })
+  ) {
+    return;
   }
   flipAndResolveAttack(draft, {
     playerId,

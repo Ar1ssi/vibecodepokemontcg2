@@ -245,3 +245,78 @@ test('an attack searching the deck for any card must take one; "up to" may take 
   assert.equal(pick('Search your deck for a card and put it into your hand. Then, shuffle your deck.').min, 1);
   assert.equal(pick('Search your deck for up to 2 cards and put them into your hand. Then, shuffle your deck.').min, 0);
 });
+
+// Copy attacks: Sudowoodo Watch and Learn (TCGdex xy9-67), Zoroark BREAK Foul Play (corpus
+// BREAKthrough 92), Mime Jr. Mimed Games (TCGdex sv04.5-031), Pincurchin (TCGdex sv02-073).
+const WATCH_AND_LEARN = "If your opponent's Pokémon used an attack during his or her last turn, use it as this attack.";
+const FOUL_PLAY = "Choose 1 of your opponent's Active Pokémon's attacks and use it as this attack.";
+const MIMED_GAMES = 'Your opponent chooses an attack from 1 of their Pokémon in play. Use the chosen attack as this attack.';
+const STUN_NEEDLE = "Flip a coin. If heads, your opponent's Active Pokémon is now Paralyzed.";
+const FOLLOW_UP_KERZAP = 'You can use this attack only if this Pokémon used Stun Needle during your last turn.';
+
+test('Watch and Learn copying the opponent’s Watch and Learn does nothing (657)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Sudowoodo', { attacks: [...attackWith('Watch and Learn', WATCH_AND_LEARN), { name: 'Rock Throw', cost: [], damage: '60', text: '' }] }));
+    p2.zones.active.push(mon('Sudowoodo', { attacks: attackWith('Watch and Learn', WATCH_AND_LEARN) }));
+    p1.lastAttack = { attack: { name: 'Rock Throw', damage: '60', text: '' }, attackerInstanceId: p1.zones.active[0].instanceId, attackerName: 'Sudowoodo', turnNumber: 1 };
+  });
+  // Turn 2: the opponent's Watch and Learn copies Rock Throw — and records Watch and Learn.
+  b.state.turn = { player: 'p2', number: 2, phase: 'main' };
+  let res = applyCommand(b.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p2' }, b.rng);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.players.p1.zones.active[0].damage, 60);
+  assert.equal(res.state.players.p2.lastAttack.attack.name, 'Watch and Learn');
+  // Turn 3: copying that Watch and Learn does nothing.
+  const next = structuredClone(res.state);
+  next.pendingChoice = null;
+  next.turn = { player: 'p1', number: 3, phase: 'main' };
+  next.players.p1.flags = {};
+  res = applyCommand(next, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, b.rng);
+  assert.ok(!res.error, res.error);
+  assert.ok(res.events.some((e) => e.type === 'attackCopyNothing'));
+  assert.equal(res.state.players.p2.zones.active[0].damage || 0, 0);
+});
+
+test('Watch and Learn copying Foul Play copies an attack of the current Defending Pokémon (656)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Sudowoodo', { attacks: attackWith('Watch and Learn', WATCH_AND_LEARN) }));
+    p2.zones.active.push(mon('Gusted In', { attacks: [{ name: 'Big Hit', cost: [], damage: '50', text: '' }] }));
+    p2.zones.bench.push(mon('Zoroark BREAK', { attacks: attackWith('Foul Play', FOUL_PLAY) }));
+    p2.lastAttack = { attack: { name: 'Foul Play', text: FOUL_PLAY }, attackerInstanceId: p2.zones.bench[0].instanceId, attackerName: 'Zoroark BREAK', turnNumber: 2 };
+  });
+  let res = attackNow(b);
+  assert.ok(!res.error, res.error);
+  const choice = res.state.pendingChoice;
+  assert.ok(choice, 'Foul Play asks which of the Defending Pokémon’s attacks to use');
+  const bigHit = choice.options.find((o) => /Big Hit/.test(o.name));
+  assert.ok(bigHit);
+  res = applyCommand(res.state, { type: 'resolveChoice', payload: { choiceId: choice.choiceId, selection: [bigHit.instanceId] }, playerId: 'p1' }, b.rng);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.players.p2.zones.active[0].damage, 50);
+  assert.equal(res.state.players.p1.lastAttack.attack.name, 'Watch and Learn', 'the copier records its own attack');
+});
+
+test('Mime Jr. that copied Stun Needle used Mimed Games: Follow-Up Kerzap can’t be chosen next turn (1942)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Mime Jr.', { attacks: attackWith('Mimed Games', MIMED_GAMES) }));
+    p2.zones.active.push(mon('Pincurchin', { attacks: [{ name: 'Stun Needle', cost: [], damage: '20', text: STUN_NEEDLE }, { name: 'Follow-Up Kerzap', cost: [], damage: '100', text: FOLLOW_UP_KERZAP }] }));
+  });
+  let res = attackNow(b);
+  let choice = res.state.pendingChoice;
+  assert.equal(choice.player, 'p2', 'the opponent chooses');
+  assert.ok(!choice.options.some((o) => /Kerzap/.test(o.name)));
+  const stun = choice.options.find((o) => /Stun Needle/.test(o.name));
+  res = applyCommand(res.state, { type: 'resolveChoice', payload: { choiceId: choice.choiceId, selection: [stun.instanceId] }, playerId: 'p2' }, b.rng);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.players.p1.lastAttack.attack.name, 'Mimed Games');
+  // p1's next turn: the gate reads "this Pokémon used Stun Needle" — it used Mimed Games.
+  const next = structuredClone(res.state);
+  next.pendingChoice = null;
+  next.turn = { player: 'p1', number: next.players.p1.lastAttack.turnNumber + 2, phase: 'main' };
+  next.players.p1.flags = {};
+  res = applyCommand(next, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, b.rng);
+  assert.ok(!res.error, res.error);
+  choice = res.state.pendingChoice;
+  assert.ok(choice);
+  assert.ok(!choice.options.some((o) => /Kerzap/.test(o.name)), 'Follow-Up Kerzap is not offered');
+});
