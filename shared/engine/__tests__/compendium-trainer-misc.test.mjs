@@ -256,3 +256,44 @@ test('Computer Search (corpus Boundaries Crossed 137): "a card" from the deck mu
   assert.ok(!paid.error, paid.error);
   assert.equal(paid.state.pendingChoice?.min, 1);
 });
+
+// Ruling 2301: a Trainer's "up to X" picks 1..X; a wording without "up to" takes what it can (1011).
+test('Energy Retrieval (corpus Crown Zenith 127) "up to 2": at least 1, never declinable (2301)', () => {
+  let trainer;
+  const b = board(({ p1 }) => {
+    trainer = item('Energy Retrieval', 'Put up to 2 basic Energy cards from your discard pile into your hand.');
+    p1.zones.hand.push(trainer);
+    p1.zones.discard.push(energy('Fire'), energy('Water'), energy('Grass'));
+  });
+  const res = play(b, trainer);
+  assert.ok(!res.error, res.error);
+  const choice = res.state.pendingChoice;
+  assert.equal(choice.min, 1);
+  assert.equal(choice.max, 2);
+  assert.equal(choice.cancellable, false);
+});
+
+test('Tulip (corpus Paradox Rift 259) "up to 4 in any combination": at least 1, not all 4 (2301)', () => {
+  let trainer;
+  const b = board(({ p1 }) => {
+    trainer = supporter('Tulip', 'Put up to 4 in any combination of {P} Pokémon and Basic {P} Energy cards from your discard pile into your hand.');
+    p1.zones.hand.push(trainer);
+    p1.zones.discard.push(mon('Psy A', { types: ['Psychic'] }), mon('Psy B', { types: ['Psychic'] }), energy('Psychic'), energy('Psychic'), energy('Psychic'));
+  });
+  const res = play(b, trainer);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.pendingChoice.min, 1);
+  assert.equal(res.state.pendingChoice.max, 4);
+});
+
+test('a "Put a Supporter card" wording without "up to" is a mandatory pick (1011)', () => {
+  let trainer;
+  const b = board(({ p1 }) => {
+    trainer = item('Recycler', 'Put a Supporter card from your discard pile into your hand.');
+    p1.zones.hand.push(trainer);
+    p1.zones.discard.push(supporter('Old A', ''), supporter('Old B', ''));
+  });
+  const res = play(b, trainer);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.pendingChoice.min, 1);
+});

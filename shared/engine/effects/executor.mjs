@@ -1664,10 +1664,11 @@ export function executeSteps(draft, {
           prompt: `${sourceCard?.name || 'Recover'}: Select ${step.exact ? '' : 'up to '}${count} card${count > 1 ? 's' : ''} from discard`,
           source: sourceCard?.name || '',
           options: candidates,
-          // The discard pile is public: a wording without "up to" takes what it can (ruling 1011).
-          min: step.exact ? Math.min(count, candidates.length) : 0,
+          // The discard pile is public: a wording without "up to" takes what it can (ruling 1011);
+          // a Trainer's or Ability's "up to" takes at least 1 (ruling 2301). Never declinable.
+          min: step.upTo && !step.exact ? 1 : Math.min(count, candidates.length),
           max: Math.min(count, candidates.length),
-          cancellable: !step.exact,
+          cancellable: false,
           stateVersion: draft.stateVersion,
           stepIndex: idx,
           resumeToken: {

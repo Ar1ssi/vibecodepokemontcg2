@@ -168,3 +168,80 @@ test('Bunnelby Ω Barrage (corpus PRC 121): no Energy attach between the two att
   assert.equal(attach.allowed, false);
   assert.equal(canAttack(res.state, 1).allowed, true);
 });
+
+// Deferred rows, pinned once the ruling texts were fetched (.agent/designs/refs/075-ruling-texts.md).
+const attackWith = (name, text) => [{ name, cost: [], damage: '', text }];
+const attackNow = (b) => applyCommand(b.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, b.rng);
+const CAPTIVATING_TAIL =
+  "Switch 1 of your opponent's Benched Pokémon with their Active Pokémon. The new Active Pokémon is now Confused.";
+const INVITING_POISON =
+  'Switch 1 of your opponent’s Benched Pokémon with their Active Pokémon. The new Active Pokémon is now Poisoned.';
+
+test('Delcatty Captivating Tail (swsh3-142): no Bench, no switch → nothing is Confused (366)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Delcatty', { attacks: attackWith('Captivating Tail', CAPTIVATING_TAIL) }));
+    p2.zones.active.push(mon('Defender'));
+  });
+  const res = attackNow(b);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.players.p2.zones.active[0].specialCondition ?? null, null);
+  assert.ok(!res.events.some((e) => e.type === 'specialConditionUpdated'));
+});
+
+test('Delcatty Captivating Tail (swsh3-142): the switched-in Pokémon is Confused, not the old Active', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Delcatty', { attacks: attackWith('Captivating Tail', CAPTIVATING_TAIL) }));
+    p2.zones.active.push(mon('Defender'));
+    p2.zones.bench.push(mon('Benched'));
+  });
+  const res = attackNow(b);
+  assert.ok(!res.error, res.error);
+  const [active] = res.state.players.p2.zones.active;
+  assert.equal(active.name, 'Benched');
+  assert.equal(active.specialCondition, 'Confused');
+  assert.equal(res.state.players.p2.zones.bench.find((c) => c.name === 'Defender').specialCondition ?? null, null);
+});
+
+test('Roserade Inviting Poison (sm5-5): no Bench → the Active is not Poisoned (498)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Roserade', { attacks: attackWith('Inviting Poison', INVITING_POISON) }));
+    p2.zones.active.push(mon('Defender'));
+  });
+  const res = attackNow(b);
+  assert.ok(!res.error, res.error);
+  assert.ok(!res.events.some((e) => e.type === 'specialConditionUpdated'));
+});
+
+test('Virizion Bail Out (xy7-12) "Put 2 Pokémon": must take 2 when 3 are there (1632)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Virizion', { attacks: attackWith('Bail Out', 'Put 2 Pokémon from your discard pile into your hand.') }));
+    p1.zones.discard.push(mon('D1'), mon('D2'), mon('D3'));
+    p2.zones.active.push(mon('Defender'));
+  });
+  const choice = attackNow(b).state.pendingChoice;
+  assert.equal(choice.min, 2);
+  assert.equal(choice.max, 2);
+});
+
+test('Virizion Bail Out (swsh8-15) "Put up to 2 Pokémon": an attack may take 0 (2301)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Virizion', { attacks: attackWith('Bail Out', 'Put up to 2 Pokémon from your discard pile into your hand.') }));
+    p1.zones.discard.push(mon('D1'), mon('D2'), mon('D3'));
+    p2.zones.active.push(mon('Defender'));
+  });
+  const choice = attackNow(b).state.pendingChoice;
+  assert.equal(choice.min, 0);
+  assert.equal(choice.max, 2);
+});
+
+test('an attack searching the deck for any card must take one; "up to" may take 0 (2301)', () => {
+  const pick = (text) => {
+    const b = board(({ p1, p2 }) => {
+      p1.zones.active.push(mon('Searcher', { attacks: attackWith('Search', text) }));
+      p2.zones.active.push(mon('Defender'));
+    });
+    return attackNow(b).state.pendingChoice;
+  };
+  assert.equal(pick('Search your deck for a card and put it into your hand. Then, shuffle your deck.').min, 1);
+  assert.equal(pick('Search your deck for up to 2 cards and put them into your hand. Then, shuffle your deck.').min, 0);
+});

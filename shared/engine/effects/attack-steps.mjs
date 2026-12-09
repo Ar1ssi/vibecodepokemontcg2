@@ -2259,6 +2259,9 @@ function atkApplyCondition(ctx) {
   const { opponent, step } = ctx;
   const target = activeOf(opponent);
   if (!target) return skip(ctx, 'no_opponent_active');
+  // "The new Active Pokémon is now …": only a Pokémon this attack switched in (compendium 366).
+  const switched = ctx.events.some((e) => e.type === 'cardSwitched' && e.playerId === opponent.playerId && e.benchId === target.instanceId);
+  if (step.requiresSwitch && !switched) return skip(ctx, 'no_new_active');
   const markers = liveAttackMarkers(target, {
     turnNumber: ctx.draft.turn?.number || 1,
     zoneCards: opponent.zones?.active || [],

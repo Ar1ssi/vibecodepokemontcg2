@@ -2123,14 +2123,15 @@ function parseTrainerStepsInner(lower) {
     // two-clause filter, which the plain branch below drops (it saw `what:
     // 'card'` and a single-card pick).
     const combo = lower.match(
-      /put (?:up to )?(\d+) in any combination of (.+?) cards? from your discard pile into your hand/
+      /put (up to )?(\d+) in any combination of (.+?) cards? from your discard pile into your hand/
     );
     if (combo) {
       steps.push({
         type: 'recursion',
-        what: combinationDiscardWhat(combo[2]),
-        count: Number(combo[1]),
+        what: combinationDiscardWhat(combo[3]),
+        count: Number(combo[2]),
         from: 'discard',
+        ...(combo[1] ? { upTo: true } : {}),
       });
       appendTrailingDraw(steps, lower);
       return { steps, recognizable: true };
@@ -3128,10 +3129,10 @@ function parseTrainerStepsInner(lower) {
 
   // Energy Retrieval / Super Energy Retrieval — trade hand cards for basic Energy
   {
-    const m = lower.match(/trade\s+(\d+)\s+of the other cards in your hand for (?:up to )?(\d+) basic energy/);
+    const m = lower.match(/trade\s+(\d+)\s+of the other cards in your hand for (up to )?(\d+) basic energy/);
     if (m) {
       steps.push({ type: 'discardCost', count: Number(m[1]) });
-      steps.push({ type: 'recursion', what: 'Basic Energy', count: Number(m[2]), from: 'discard' });
+      steps.push({ type: 'recursion', what: 'Basic Energy', count: Number(m[3]), from: 'discard', ...(m[2] ? { upTo: true } : {}) });
       return { steps, recognizable: true };
     }
   }

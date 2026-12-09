@@ -52,6 +52,9 @@ export function buildAttackSearchChoice(
       maxCount = Math.min(maxCount, Math.max(0, 5 - benchCount));
     }
     if (maxCount <= 0) continue;
+    // Compendium 2301: "up to" lets an attack take 0, but a search for any card (no kind named)
+    // always finds one, so a printed count is taken in full.
+    const minPick = what === 'card' && !stage.upTo ? Math.min(maxCount, matches.length) : 0;
 
     return createPendingChoice({
       player: playerId,
@@ -66,7 +69,7 @@ export function buildAttackSearchChoice(
         src: c.src || '',
         type: c.type || '',
       })),
-      min: 0,
+      min: minPick,
       max: Math.min(maxCount, matches.length),
       resumeToken: {
         effectType: 'attack',

@@ -200,10 +200,17 @@ const TEMPLATES = [
     }),
   ],
   // Unown Hidden Power (Unseen Forces I): after its switch, "The new Defending Pokémon is now
-  // Burned and Confused."
+  // Burned and Confused." Delcatty Captivating Tail (swsh3-142), Roserade Inviting Poison
+  // (sm5-5): "The new Active Pokémon is now …" — with no switch there is no new Active Pokémon,
+  // so nothing is affected (compendium 366, 498).
   [
-    /^the new defending pokémon is now (asleep|burned|confused|paralyzed|poisoned)(?: and (asleep|burned|confused|paralyzed|poisoned))?$/,
-    (m) => conditionList(m.slice(1).filter(Boolean).join(' ')).map((condition) => ({ type: 'atkApplyCondition', condition })),
+    /^the new (?:defending|active) pokémon is now (asleep|burned|confused|paralyzed|poisoned)(?: and (asleep|burned|confused|paralyzed|poisoned))?$/,
+    (m) =>
+      conditionList(m.slice(1).filter(Boolean).join(' ')).map((condition) => ({
+        type: 'atkApplyCondition',
+        condition,
+        requiresSwitch: true,
+      })),
   ],
   // Forretress Rapid Spin: the opponent switches first, then the attacker.
   [
@@ -666,6 +673,12 @@ const TEMPLATES = [
   [
     /^put (up to \d+|an?|\d+) (?:((?:trainer|item|supporter|pokémon tool|stadium|basic energy|energy|pokémon) )?)cards? from your discard pile into your hand$/,
     (m) => ({ type: 'atkRecover', ...attachCount(m[1]), what: m[2] ? recoverWhat(m[2].trim()) : null }),
+  ],
+  // Virizion Bail Out: "Put 2 Pokémon …" (xy7-12) takes as many as it can, at least 1 when any
+  // are there (compendium 1632); "Put up to 2 Pokémon …" (swsh8-15) may take 0 (2301).
+  [
+    /^put (up to \d+|an?|\d+) pokémon from your discard pile into your hand$/,
+    (m) => ({ type: 'atkRecover', ...attachCount(m[1]), what: 'Pokémon' }),
   ],
   // Ampharos-GX Power Recharge (design 048): every named card (e.g. Electropower) comes back.
   [
