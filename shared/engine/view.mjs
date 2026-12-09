@@ -253,6 +253,8 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, be
     winner: state.winner || null,
     winReason: state.winReason || null,
     stadium: sanitizeCard(state.stadium),
+    // Design 094: sides a role-swap Stadium swaps. The zones stay physical; this only says what they mean.
+    zoneRoles: { ...(state.zoneRoles || {}) },
     pendingChoice,
   };
 

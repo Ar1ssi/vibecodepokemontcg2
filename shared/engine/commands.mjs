@@ -332,6 +332,10 @@ export const COMMAND_SCHEMAS = {
       ) {
         return { valid: false, reason: 'targetInstanceId must be an integer' };
       }
+      // Design 094: the attacking Pokémon, when a side has several Active Pokémon.
+      if (payload?.attackerInstanceId != null && !Number.isInteger(payload.attackerInstanceId)) {
+        return { valid: false, reason: 'attackerInstanceId must be an integer' };
+      }
       return { valid: true };
     },
   },
@@ -1078,7 +1082,18 @@ export function validateCommandShape(command) {
   }
 
   const payload = command.payload ?? {};
+  const focusError = focusFieldError(payload);
+  if (focusError) return { valid: false, reason: focusError };
   return schema.validate(payload);
+}
+
+// Design 094: optional on every command, which of a side's several Active Pokémon it means.
+const FOCUS_FIELDS = ['ownActiveId', 'opponentActiveId'];
+
+function focusFieldError(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const bad = FOCUS_FIELDS.find((field) => payload[field] != null && !Number.isInteger(payload[field]));
+  return bad ? `${bad} must be an integer` : null;
 }
 
 /**

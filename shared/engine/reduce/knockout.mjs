@@ -711,6 +711,12 @@ export function promoteBenchToActive(draft, { playerId, instanceId, events }) {
  * so it never fights an attack's search/snipe choice for `state.pendingChoice`, and so
  * the turn has already advanced before the choice blocks all further commands.
  */
+const PROMOTION_PROMPTS = {
+  knockout: 'Your Active Pokémon was Knocked Out — choose a Benched Pokémon to promote',
+  discarded: 'Your Active Pokémon was discarded — choose a Benched Pokémon to promote',
+  distortion: 'Your Active Spot is empty — choose a Benched Pokémon to move to the Active Spot',
+};
+
 export function settlePromotionChoices(draft, { events }) {
   if (isGameConcluded(draft)) return;
   if (draft.pendingChoice) return;
@@ -719,7 +725,8 @@ export function settlePromotionChoices(draft, { events }) {
     const player = draft.players[playerId];
     if (!player?.promotionPending) continue;
     // `'discarded'`: the Active left play without a Knock Out (a Fossil discarded from play).
-    const discarded = player.promotionPending === 'discarded';
+    // `'distortion'`: a role-swap Stadium arrived or left with nobody in the Active Spot (design 094).
+    const reason = player.promotionPending;
 
     const active = (player.zones?.active || []).filter(isRoot);
     const bench = (player.zones?.bench || []).filter(
@@ -746,9 +753,7 @@ export function settlePromotionChoices(draft, { events }) {
     draft.pendingChoice = createPendingChoice({
       player: playerId,
       source: 'promote',
-      prompt: discarded
-        ? 'Your Active Pokémon was discarded — choose a Benched Pokémon to promote'
-        : 'Your Active Pokémon was Knocked Out — choose a Benched Pokémon to promote',
+      prompt: PROMOTION_PROMPTS[reason] || PROMOTION_PROMPTS.knockout,
       options: bench,
       min: 1,
       max: 1,
@@ -824,6 +829,8 @@ export function stampActivePromotions(prev, next) {
   const turnNumber = next.turn?.number;
   if (turnNumber == null) return;
   for (const playerId of Object.keys(next.players || {})) {
+    // Design 094 R13: roles flipping in place (a role-swap Stadium arriving or leaving) is not a move.
+    if (Boolean(prev.zoneRoles?.[playerId]) !== Boolean(next.zoneRoles?.[playerId])) continue;
     const prevActive = prev.players?.[playerId]?.zones?.active || [];
     const nextActive = next.players?.[playerId]?.zones?.active || [];
     const prevIds = new Set(prevActive.map((c) => c.instanceId));

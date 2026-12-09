@@ -153,6 +153,8 @@ export function createGameState({
     },
     pendingChoice: null,
     commandLog: [],
+    // Design 094: sides a role-swap Stadium swaps (`{ [playerId]: true }`); set by settleZoneRoles.
+    zoneRoles: {},
   };
 
   const playerEntries = Array.isArray(players)
@@ -363,7 +365,13 @@ export function hashState(state, playerId) {
     ? hashBoardSnapshot({ stadium: [state.stadium] })
     : 'stadium:none';
 
-  return `v:${state.stateVersion}|turn:${state.turn?.player},${state.turn?.number},${state.turn?.phase}|stadium:${stadiumHash}|players:${playerHashes}`;
+  return `v:${state.stateVersion}|turn:${state.turn?.player},${state.turn?.number},${state.turn?.phase}|stadium:${stadiumHash}|players:${playerHashes}${zoneRolesHash(state)}`;
+}
+
+// Design 094: swapped sides join the hash; a state with none hashes as it always has.
+function zoneRolesHash(state) {
+  const swapped = Object.keys(state.zoneRoles || {}).filter((id) => state.zoneRoles[id]).sort();
+  return swapped.length > 0 ? `|roles:${swapped.join(',')}` : '';
 }
 
 /**
@@ -397,6 +405,9 @@ export function cloneGameState(state) {
     stadium: state.stadium ? cloneCard(state.stadium) : null,
     players: {},
   };
+  // Design 094: the role-swap record and, inside a command, the frame (zone-roles.mjs).
+  if (state.zoneRoles) cloned.zoneRoles = { ...state.zoneRoles };
+  if (state.zoneFrame) cloned.zoneFrame = { ...state.zoneFrame };
 
   for (const [id, player] of Object.entries(state.players || {})) {
     cloned.players[id] = {

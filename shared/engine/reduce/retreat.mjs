@@ -181,6 +181,20 @@ export function isExactRetreatPayment(draft, playerId, pickedIds) {
 }
 
 /**
+ * What a Pokémon loses on becoming Benched: Special Conditions, "can't attack / can't retreat"
+ * effects and movement markers. Retreat, and a role-swap Stadium flipping roles (design 094 R7).
+ * @param {object} card the Pokémon's root
+ */
+export function benchCleanup(card) {
+  if (!card) return;
+  clearConditions(card);
+  delete card.cannotAttackUntilTurn;
+  delete card.cannotAttackAttackName;
+  delete card.cannotRetreatUntilTurn;
+  clearMovementMarkers(card);
+}
+
+/**
  * Applies an already-legal retreat: pays the Energy cost and swaps the Active with the
  * chosen Benched Pokémon. Pure; legality (turn, conditions, cost, bench non-empty) is
  * validated by the command gate before this runs. Shared by the direct `retreat` command
@@ -275,11 +289,7 @@ export function applyRetreatSwap(
       events,
     });
 
-    clearConditions(active);
-    delete active.cannotAttackUntilTurn;
-    delete active.cannotAttackAttackName;
-    delete active.cannotRetreatUntilTurn;
-    clearMovementMarkers(active);
+    benchCleanup(active);
     benchPokemon.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
 
     if (!player.flags) player.flags = {};

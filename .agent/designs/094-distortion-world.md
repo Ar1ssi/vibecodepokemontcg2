@@ -381,23 +381,23 @@ below; "in the Active Spot" (341 / 173) and "on your Bench" (37 / 17; Zoroark, 3
 ## Edge cases & failure modes — the completeness contract; Builder ticks every row
 | # | Case | Expected behavior | Covered by |
 |---|---|---|---|
-| 1 | No Stadium, or a Stadium that is not a role swap | `zoneRoles` empty; `applyCommand` takes today's path; full suite and oracle audit unchanged | [ ] |
+| 1 | No Stadium, or a Stadium that is not a role swap | `zoneRoles` empty; `applyCommand` takes today's path; full suite and oracle audit unchanged | [x] covered: distortion-world-transitions.test.mjs 'row 1: a Stadium that is not a role swap…'; full `pnpm test` green |
 | 2 | Malformed focus fields (`targetInstanceId: 'x'`, an id on the wrong side, an id in the Active Spot, a card that is not a root) | command rejected: `bad_command` (shape check) for non-integers; the legality gate's existing illegal-action result with new reason `invalid_focus_target` otherwise; state unchanged | [ ] |
-| 3 | Stadium played; a player has exactly 1 Pokémon (in the Active Spot) | it moves to the Bench row automatically; Active Spot empty; no prompt (paragraph 2) | [ ] |
-| 4 | Stadium played; a player has Active + 1 Benched | no move: the Benched one is the only fighter, the old Active is the reserve and is cleaned | [ ] |
-| 5 | Stadium played; a player has Active + 5 Benched | five fighters, one reserve, nothing discarded | [ ] |
-| 6 | Stadium played while the old Active is Poisoned and Confused, with "can't attack next turn" | all removed from it (R7) | [ ] |
-| 7 | Stadium leaves; Active Spot occupied | fighters become ordinary Benched Pokémon and are cleaned; no prompt | [ ] |
-| 8 | Stadium leaves; Active Spot empty; 1 Pokémon on the Bench | it moves to the Active Spot automatically (paragraph 3) | [ ] |
-| 9 | Stadium leaves; Active Spot empty; 2+ on the Bench | owner gets the `promote` choice; the game waits on it | [ ] |
-| 10 | Stadium leaves; both players need to pick | two sequential `promote` choices, in the order the existing double `settlePromotionChoices` produces for a double Knock Out | [ ] |
-| 11 | Stadium replaced by another Stadium | leave transition, then the new Stadium's own effects | [ ] |
+| 3 | Stadium played; a player has exactly 1 Pokémon (in the Active Spot) | it moves to the Bench row automatically; Active Spot empty; no prompt (paragraph 2) | [x] covered: distortion-world-transitions.test.mjs 'rows 3 and 4: Distortion World played…' |
+| 4 | Stadium played; a player has Active + 1 Benched | no move: the Benched one is the only fighter, the old Active is the reserve and is cleaned | [x] covered: distortion-world-transitions.test.mjs 'rows 3 and 4: Distortion World played…' |
+| 5 | Stadium played; a player has Active + 5 Benched | five fighters, one reserve, nothing discarded | [x] covered: distortion-world-transitions.test.mjs 'row 5: Active + 5 Benched…' |
+| 6 | Stadium played while the old Active is Poisoned and Confused, with "can't attack next turn" | all removed from it (R7) | [x] covered: distortion-world-transitions.test.mjs 'row 6: the old Active is cleaned…' |
+| 7 | Stadium leaves; Active Spot occupied | fighters become ordinary Benched Pokémon and are cleaned; no prompt | [x] covered: distortion-world-transitions.test.mjs 'rows 7 and 11: replaced by another Stadium…' |
+| 8 | Stadium leaves; Active Spot empty; 1 Pokémon on the Bench | it moves to the Active Spot automatically (paragraph 3) | [x] covered: distortion-world-transitions.test.mjs 'row 8: Distortion World leaves, Active Spot empty, 1 on the Bench…' |
+| 9 | Stadium leaves; Active Spot empty; 2+ on the Bench | owner gets the `promote` choice; the game waits on it | [x] covered: distortion-world-transitions.test.mjs 'row 9: … the owner gets the promote choice' |
+| 10 | Stadium leaves; both players need to pick | two sequential `promote` choices, in the order the existing double `settlePromotionChoices` produces for a double Knock Out | [x] covered: distortion-world-transitions.test.mjs 'row 10: … two promote choices in player order' |
+| 11 | Stadium replaced by another Stadium | leave transition, then the new Stadium's own effects | [x] covered: distortion-world-transitions.test.mjs 'rows 7 and 11: replaced by another Stadium…' |
 | 12 | Stadium discarded by an attack's effect mid-attack | the attack finishes under swapped roles; transition runs in the tail (R16) | [ ] |
-| 13 | Stadium discarded while a pending choice is open | transition deferred until the chain closes | [ ] |
-| 14 | Dragonite ex Not For You holder in play | the shielded side keeps normal roles; the other side is swapped; attacks between them use each side's own roles (R17) | [ ] |
-| 15 | Not For You holder Knocked Out or its Ability switched off | the shielded side enters roles in the same tail (rows 3–6 apply) | [ ] |
-| 16 | Not For You holder arrives while roles are swapped | the newly shielded side leaves roles (rows 7–9 apply) | [ ] |
-| 17 | Rules disabled, or disabled mid-game | no roles; turning rules off runs the leave transition | [ ] |
+| 13 | Stadium discarded while a pending choice is open | transition deferred until the chain closes | [x] covered: distortion-world-transitions.test.mjs 'rows 13 and 51: roles stay frozen while a choice is open…'; zone-roles.test.mjs 'settleZoneRoles waits while a choice is open (R16)' |
+| 14 | Dragonite ex Not For You holder in play | the shielded side keeps normal roles; the other side is swapped; attacks between them use each side's own roles (R17) | [x] covered: distortion-world-transitions.test.mjs 'row 14: a Not For You holder in play…' (roles only; attacks between the sides are slice 3) |
+| 15 | Not For You holder Knocked Out or its Ability switched off | the shielded side enters roles in the same tail (rows 3–6 apply) | [x] covered: distortion-world-transitions.test.mjs 'row 15: the Not For You holder leaves play…' (leave-play path; see Deviations) |
+| 16 | Not For You holder arrives while roles are swapped | the newly shielded side leaves roles (rows 7–9 apply) | [x] covered: distortion-world-transitions.test.mjs 'rows 16 and 51: a Not For You holder arrives…' |
+| 17 | Rules disabled, or disabled mid-game | no roles; turning rules off runs the leave transition | [x] covered: distortion-world-transitions.test.mjs 'row 17: with rules disabled…' |
 | 18 | Attack with 1 fighter vs 1 fighter | no prompt; plays as a normal attack | [ ] |
 | 19 | Attack, opponent has 3 fighters, no target sent | `zoneFocus` choice to the attacker with 3 options; cancellable; nothing has happened yet | [ ] |
 | 20 | Attack prompt cancelled | choice cleared; no events; the player may still attack this turn | [ ] |
@@ -431,7 +431,7 @@ below; "in the Active Spot" (341 / 173) and "on your Bench" (37 / 17; Zoroark, 3
 | 48 | Opponent disconnects / never answers a `zoneFocus` or `promote` choice | handled exactly as any open pending choice is today; no new waiting state | [ ] |
 | 49 | Crash between probe and committed run | none possible: probe and dry-runs are pure and discarded; one state replaces another atomically | [ ] |
 | 50 | Repeated identical command (double click) | second attack rejected by the `attackerAttacked` gate; second focus answer rejected `no_pending_choice` (`reduce.mjs:238`) | [ ] |
-| 51 | Events for a swapped side | `from` / `to` / `zone` name physical zones; ids unchanged; FX anchor on ids | [ ] |
+| 51 | Events for a swapped side | `from` / `to` / `zone` name physical zones; ids unchanged; FX anchor on ids | [x] covered: distortion-world-transitions.test.mjs 'rows 13 and 51…', 'rows 16 and 51…', 'row 15…'; zone-roles.test.mjs 'translateEventZones…' |
 | 52 | Old client (no `zoneRoles` handling) | renders the physical board correctly; can answer choices; cannot start a Bench-row attack (no button) | [ ] |
 | 53 | Bot on a swapped board | lists every fighter's attacks, answers `zoneFocus` | [ ] |
 | 54 | Stack guard: evolved fighters and an evolved reserve | no guard report; reads go through the top card | [ ] |
@@ -486,6 +486,16 @@ Banned in a slice row: "decide", "TBD", "as needed", "appropriate", "handle edge
 
 ## Deviations (Builder appends here during build)
 - Slice 1: the re-taken census found 70 singular reads (60 `reduce/`, 10 `effects/`, 0 `rules/`/top level), incl. 8 multi-line or local-alias forms (`zone.find(isRoot)` after `const zone = …active…`); `single-active-reads.test.mjs` also matches the alias form. All 70 now go through `activeOf`.
+- Slice 2: `translateEventZones(events, sidesAtEmit)` takes `sidesAtEmit(event, index) → boolean`, built by `eventFrameReader(initialFrame, flips, state)`; `flipSide(draft, id, { at })` records flips in a transient `draft.zoneFrameFlips` that `unframeDraft` deletes.
+- Slice 2: an event's side is the holder of its `instanceId` first, then `event.playerId` (the zone belongs to the card's holder).
+- Slice 2: `runFramed` also maps the logged command (`commandLog` tail) back to physical zones, so replay and `undo` frame it exactly once; it unframes a result whenever `zoneFrame` is set, which covers a Stadium arriving in a command that started with no swapped side.
+- Slice 2: `zoneRolesChanged.source` is the role-swap Stadium in play, `null` on a leave after it is gone (`zoneRoles` stores `true`, not the id).
+- Slice 2: `promotionPending = 'distortion'` gets its own prompt ("Your Active Spot is empty — choose a Benched Pokémon to move to the Active Spot") instead of the Knock Out wording; an existing `promotionPending` is never overwritten.
+- Slice 2: `ownActiveId` / `opponentActiveId` are checked in `validateCommandShape` for every command; `attackerInstanceId` in the `attack` schema (`targetInstanceId` already was).
+- Slice 2: `reduce/zone-focus.mjs` exports `focusPassApplies(state, command)` (the steps 1–2 gate; never-prompt types: `pass`, `takeTurn`, `setup`, `loadDeck`, `timeOut`, a `resolveChoice` answering `promote` / `zoneFocus`).
+- Slice 2: `isRoleSwapStadium` reads `cardPrintedText` (a Cloud Nine–negated Stadium is inert) and requires Stadium typing or "this Stadium" in the text.
+- Slice 2: row 15 is covered by the holder leaving play (`moveCard` → discard); manual damage counters do not Knock Out, and an attack KO is slice 3 work. Row 13 starts from a state whose Stadium is already gone and opens a retreat Energy choice in the same command.
+- Slice 2: the PR 355 wording is not in the repo verbatim (set.json renumbered, I310 holds a summary); the recognizer test uses the opening sentence quoted in the design header.
 
 ---
 Self-approval checklist (only when the user is unreachable):

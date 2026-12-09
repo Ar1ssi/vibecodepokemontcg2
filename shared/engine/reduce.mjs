@@ -13,6 +13,11 @@ import {
 } from './state.mjs';
 import { validateCommandShape } from './commands.mjs';
 import { guardStacks, watchStacks } from './pokemon-in-play.mjs';
+import {
+  eventFrameReader, frameState, hasSwappedSide, translateCommandZones, translateEventZones, unframeDraft,
+} from './zone-roles.mjs';
+import { applyWithFocus } from './reduce/zone-focus.mjs';
+import { settleZoneRoles } from './rules/zone-roles.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
 import { abilityForcesOpponentTails, syncStadiumNegation } from './rules/ability-combat.mjs';
 import { settleFossilCards } from './rules/fossil.mjs';
@@ -153,7 +158,36 @@ function clearRetreatCostStamps(draft) {
 
 export function applyCommand(state, command, rng = null) {
   // In a test run a printed field read off the Basic under an evolved Pokémon throws (design 093).
-  return guardStacks(state, () => applyCommandToState(state, command, rng));
+  return guardStacks(state, () => applyWithFocus(state, command, rng, runFramed));
+}
+
+/**
+ * Design 094 role frame: a side swapped by a role-swap Stadium has its `active` and `bench` arrays
+ * exchanged for the command, so the engine reads roles; zone names are translated at the boundary
+ * (payload in, events and the logged command out) and the returned state is physical. No swapped
+ * side and no Stadium arriving → exactly `applyCommandToState`. `undo` never frames: its replay
+ * re-enters `applyCommand` per logged command.
+ */
+function runFramed(state, command, rng) {
+  if (command?.type === 'undo') return applyCommandToState(state, command, rng);
+  const swapped = hasSwappedSide(state);
+  const framed = swapped ? frameState(state) : state;
+  const translated = swapped ? translateCommandZones(command, state) : command;
+  const result = applyCommandToState(framed, translated, rng);
+  if (result.error) return swapped ? { ...result, state } : result;
+  if (!result.state?.zoneFrame) return result;
+  return unframeResult(state, framed, result);
+}
+
+// The logged command goes back to physical zone names too, so a replay frames it the same way.
+function unframeResult(state, framed, result) {
+  const draft = result.state;
+  const sidesAtEmit = eventFrameReader(framed.zoneFrame, draft.zoneFrameFlips, draft);
+  const events = translateEventZones(result.events, sidesAtEmit);
+  const last = draft.commandLog.length - 1;
+  if (last >= 0) draft.commandLog[last] = translateCommandZones(draft.commandLog[last], state);
+  unframeDraft(draft);
+  return { ...result, events };
 }
 
 function applyCommandToState(state, command, rng) {
@@ -510,6 +544,9 @@ function applyCommandToState(state, command, rng) {
   settleKoEnergyMoves(draft, { events });
   settleToolEnergyBenchMoves(draft);
   settleAttackerEnergyToHand(draft, { events });
+  // Design 094: a role-swap Stadium arriving or leaving flips roles; the promotion below then moves
+  // the lone Pokémon to the Bench row (entry) or fills an empty Active Spot (leaving).
+  settleZoneRoles(draft, { events });
   settlePromotionChoices(draft, { events });
   // Damage a promoted Pokémon took on arrival (Stone Axe) can Knock it Out in turn.
   resolveDamageCounterKnockouts(draft, { events });
