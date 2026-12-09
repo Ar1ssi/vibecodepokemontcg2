@@ -1,0 +1,170 @@
+// Design 075 slice 20 — attack rules, remainder.
+// Card sources: Terrakion (TCGdex swsh12-097), Medicham V (TCGdex swsh7-83).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGameState, createPlayerZones } from '../state.mjs';
+import { createCard } from '../cards.mjs';
+import { createRng } from '../rng.mjs';
+import { applyCommand, validateLegality } from '../reduce.mjs';
+import { parseAttackSteps } from '../rules/attack-steps.mjs';
+import { markerFromTurn, markerUntilTurn } from '../rules/attack-markers.mjs';
+
+const TEXT = {
+  cavernTackle:
+    "During your opponent's next turn, prevent all damage from attacks done to this Pokémon. If 1 of your Pokémon used Cavern Tackle during your last turn, this attack can't be used.",
+  yogaLoop:
+    "Put 2 damage counters on 1 of your opponent's Pokémon. If your opponent's Pokémon is Knocked Out by this attack, take another turn after this one. (Skip Pokémon Checkup.) If 1 of your Pokémon used Yoga Loop during your last turn, this attack can't be used.",
+};
+
+let nextId = 1;
+const mon = (name, extra = {}) =>
+  createCard({ instanceId: nextId++, name, supertype: 'Pokémon', stage: 'Basic', subtypes: ['Basic'], types: ['Colorless'], hp: 200, ...extra });
+
+function board(setup = () => {}) {
+  nextId = 1;
+  const state = createGameState({ gameId: 'attack-misc', seed: 5, rulesEnabled: true });
+  for (const id of ['p1', 'p2']) {
+    state.players[id] = { playerId: id, username: id, zones: createPlayerZones(), flags: {}, deckFormat: 'tcg' };
+    for (let i = 0; i < 6; i++) state.players[id].zones.prizes.push(mon(`${id} prize ${i}`));
+    for (let i = 0; i < 10; i++) state.players[id].zones.deck.push(mon(`${id} deck ${i}`));
+  }
+  state.turn = { player: 'p1', number: 3, phase: 'main' };
+  const ctx = { state, p1: state.players.p1, p2: state.players.p2 };
+  setup(ctx);
+  return { ...ctx, rng: createRng(5) };
+}
+
+const canAttack = (state, attackIndex = 0) =>
+  validateLegality(state, { type: 'attack', payload: { attackIndex }, playerId: 'p1' });
+
+test('Terrakion Cavern Tackle (swsh12-097) used by any of your Pokémon last turn cannot be used (1115, 2094, 1610)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Terrakion', { types: ['Fighting'], attacks: [{ name: 'Cavern Tackle', cost: [], damage: '120', text: TEXT.cavernTackle }] }));
+    p2.zones.active.push(mon('Defender'));
+  });
+  assert.equal(canAttack(b.state).allowed, true);
+  // A different Terrakion used it during p1's last turn (turn 1).
+  b.p1.lastAttack = { attack: { name: 'Cavern Tackle' }, attackerInstanceId: 999, turnNumber: 1 };
+  const check = canAttack(b.state);
+  assert.equal(check.allowed, false);
+  assert.match(check.reason, /Cavern Tackle/);
+  // Two turns back is no longer "your last turn".
+  b.state.turn.number = 5;
+  assert.equal(canAttack(b.state).allowed, true);
+});
+
+test('Medicham V Yoga Loop (swsh7-83) KO → the same player takes another turn', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(mon('Medicham V', { subtypes: ['Basic', 'V'], types: ['Fighting'], attacks: [{ name: 'Yoga Loop', cost: [], damage: '', text: TEXT.yogaLoop }] }));
+    p2.zones.active.push(mon('Defender', { hp: 200, damage: 180 }));
+    p2.zones.bench.push(mon('Benched'));
+  });
+  let res = applyCommand(b.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, b.rng);
+  for (let i = 0; i < 8 && !res.error && res.state.pendingChoice; i++) {
+    const choice = res.state.pendingChoice;
+    const pick = choice.player === 'p1' && choice.options.some((o) => o.name === 'Defender')
+      ? [choice.options.find((o) => o.name === 'Defender').instanceId]
+      : [choice.options[0].instanceId ?? choice.options[0].id];
+    res = applyCommand(res.state, { type: 'resolveChoice', payload: { choiceId: choice.choiceId, selection: pick }, playerId: choice.player }, b.rng);
+  }
+  assert.ok(!res.error, res.error);
+  assert.ok(res.state.players.p2.zones.discard.some((c) => c.name === 'Defender'), 'Defender was Knocked Out');
+  assert.equal(res.state.turn.player, 'p1', 'p1 takes another turn');
+  assert.equal(res.state.turn.number, 4);
+});
+
+test('Snorlax Thumping Snore (corpus LOR 143): the Checkup flips 2 coins for this Asleep (1756)', () => {
+  const b = board(({ p1, p2 }) => {
+    p1.zones.active.push(
+      mon('Snorlax', {
+        hp: 300,
+        attacks: [{ name: 'Thumping Snore', cost: [], damage: '180', text: 'This Pokémon is now Asleep. During Pokémon Checkup, flip 2 coins instead of 1. If either of them is tails, this Pokémon is still Asleep.' }],
+      })
+    );
+    p2.zones.active.push(mon('Defender', { hp: 300 }));
+  });
+  const res = applyCommand(b.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, b.rng);
+  assert.ok(!res.error, res.error);
+  const sleepFlips = res.events.filter((e) => e.type === 'coinFlipped' && /asleep/i.test(String(e.source || e.reason || '')));
+  assert.equal(sleepFlips.length, 2);
+});
+
+test('Cinderace VMAX Counter (corpus RCL 036) adds the damage it took while Benched (384)', () => {
+  const COUNTER = "If this Pokémon was damaged by an attack during your opponent's last turn, this attack does that much more damage.";
+  // Dark Crobat Skill Dive (TCGdex ex7-3) is the opponent's Bench snipe.
+  const SKILL_DIVE = "Does 30 damage to 1 of your opponent's Pokémon. (Don't apply Weakness and Resistance for Benched Pokémon.)";
+  const b = board(({ state, p1, p2 }) => {
+    state.turn = { player: 'p2', number: 2, phase: 'main' };
+    p1.zones.active.push(mon('Starter', { retreatCost: [] }));
+    p1.zones.bench.push(mon('Cinderace VMAX', { hp: 320, attacks: [{ name: 'Counter', cost: [], damage: '30+', text: COUNTER }] }));
+    p2.zones.active.push(mon('Dark Crobat', { attacks: [{ name: 'Skill Dive', cost: [], damage: '', text: SKILL_DIVE }] }));
+  });
+  let res = applyCommand(b.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p2' }, b.rng);
+  const snipe = res.state.pendingChoice;
+  res = applyCommand(res.state, { type: 'resolveChoice', payload: { choiceId: snipe.choiceId, selection: [snipe.options.find((o) => o.name === 'Cinderace VMAX').instanceId] }, playerId: 'p2' }, b.rng);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.turn.player, 'p1');
+  const cinderace = res.state.players.p1.zones.bench.find((c) => c.name === 'Cinderace VMAX');
+  res = applyCommand(res.state, { type: 'retreat', payload: { benchInstanceId: cinderace.instanceId, discardEnergyIds: [] }, playerId: 'p1' }, b.rng);
+  assert.ok(!res.error, res.error);
+  res = applyCommand(res.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, b.rng);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.players.p2.zones.active.find((c) => !c.attachedTo).damage, 60, '30 + the 30 it took on the Bench');
+});
+
+test('Confused attacker under Horsea Smokescreen (swsh5-31): the Smokescreen flip comes before the Confusion flip (2317, 2326)', () => {
+  const SMOKESCREEN =
+    "During your opponent's next turn, if the Defending Pokémon tries to attack, your opponent flips a coin. If tails, that attack doesn't happen.";
+  const parsed = parseAttackSteps(SMOKESCREEN);
+  const step = [...parsed.before, ...parsed.after].find((s) => s.type === 'atkAddMarker');
+  assert.equal(step?.marker?.kind, 'attackFlipOrFail');
+  // A seed whose first coin is heads, so both flips happen.
+  for (let seed = 1; seed < 40; seed++) {
+    const b = board(({ p1, p2 }) => {
+      p1.zones.active.push(
+        mon('Attacker', {
+          specialCondition: 'Confused',
+          attacks: [{ name: 'Hit', cost: [], damage: '10', text: '' }],
+          attackMarkers: [{ ...step.marker, untilTurn: markerUntilTurn(step.window, 2), fromTurn: markerFromTurn(step.window, 2) }],
+        })
+      );
+      p2.zones.active.push(mon('Horsea'));
+    });
+    const res = applyCommand(b.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, createRng(seed));
+    const smoke = res.events.findIndex((e) => e.type === 'attackMarkerCoinFlipped');
+    const confusion = res.events.findIndex((e) => e.type === 'coinFlipped' && e.source === 'Confused');
+    assert.ok(smoke >= 0, 'the Smokescreen coin is flipped');
+    if (res.events[smoke].coin !== 'heads') {
+      assert.equal(confusion, -1, 'tails: the attack never reaches the Confusion flip');
+      continue;
+    }
+    assert.ok(confusion > smoke, 'heads: Confusion flips after Smokescreen');
+    return;
+  }
+  assert.fail('no seed gave a heads Smokescreen flip');
+});
+
+test('Bunnelby Ω Barrage (corpus PRC 121): no Energy attach between the two attacks', () => {
+  let energyInHand;
+  const b = board(({ p1, p2 }) => {
+    const bunnelby = mon('Bunnelby', {
+      abilities: [{ name: 'Ω Barrage', type: 'Ancient Trait', text: "This Pokémon may attack twice a turn. (If the first attack Knocks Out your opponent's Active Pokémon, you may attack again after your opponent chooses a new Active Pokémon.)" }],
+      attacks: [
+        { name: 'Burrow', cost: ['Colorless'], damage: '', text: "Discard the top card of your opponent's deck." },
+        { name: 'Rototiller', cost: ['Colorless'], damage: '', text: 'Shuffle a card from your discard pile into your deck.' },
+      ],
+    });
+    p1.zones.active.push(bunnelby);
+    p1.zones.active.push(createCard({ instanceId: nextId++, name: 'Grass Energy', supertype: 'Energy', subtypes: ['Basic'], energyType: 'Grass', type: 'Energy', attachedTo: bunnelby.instanceId }));
+    energyInHand = createCard({ instanceId: nextId++, name: 'Grass Energy', supertype: 'Energy', subtypes: ['Basic'], energyType: 'Grass', type: 'Energy' });
+    p1.zones.hand.push(energyInHand);
+    p2.zones.active.push(mon('Defender'));
+  });
+  const res = applyCommand(b.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, b.rng);
+  assert.ok(!res.error, res.error);
+  assert.equal(res.state.turn.player, 'p1', 'the second attack is still available');
+  const bunnelby = res.state.players.p1.zones.active.find((c) => !c.attachedTo);
+  const attach = validateLegality(res.state, { type: 'attachCard', payload: { instanceId: energyInHand.instanceId, targetInstanceId: bunnelby.instanceId }, playerId: 'p1' });
+  assert.equal(attach.allowed, false);
+  assert.equal(canAttack(res.state, 1).allowed, true);
+});

@@ -287,6 +287,9 @@ export function damageBenchedPokemon(
   }
 
   victim.damage = prevDamage + dealt;
+  // Counter ("damaged by an attack during your opponent's last turn … that much more damage")
+  // counts damage taken on the Bench too (design 075 slice 20, compendium 384).
+  if (!countersPlaced && !ownAttack) victim.attackDamageTaken = { turn: Number(draft.turn?.number) || 1, amount: dealt };
   events.push({
     type: 'damageUpdated',
     instanceId: victim.instanceId,

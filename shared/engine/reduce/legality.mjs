@@ -59,6 +59,23 @@ import { computeEffectiveRetreatCost, retreatPaymentBlockReason } from './retrea
 import { energyAttachPlanMatch } from './attach.mjs';
 import { callEnergyStep, callEnergyBlockReason } from './ability.mjs';
 
+const USED_LAST_TURN_GATE = /if 1 of your pok[eé]mon used (.+?) during your last turn, this attack can['’]t be used/i;
+
+/**
+ * Design 075 slice 20: "If 1 of your Pokémon used <X> during your last turn, this attack can't
+ * be used" (Terrakion Cavern Tackle, Medicham V Yoga Loop; compendium 1115, 2094, 1610). Any of
+ * the player's Pokémon counts. "Your last turn" is turn N−2, or N−1 after an extra turn.
+ */
+function usedLastTurnBlockReason(state, player, attack) {
+  const gate = String(attack?.text || '').match(USED_LAST_TURN_GATE);
+  const last = player?.lastAttack;
+  if (!gate || !last) return null;
+  const turn = state.turn?.number || 1;
+  const wasLastTurn = last.turnNumber === turn - 1 || last.turnNumber === turn - 2;
+  if (!wasLastTurn || String(last.attack?.name || '').toLowerCase() !== gate[1].trim().toLowerCase()) return null;
+  return `${gate[1].trim()} was used during your last turn, so this attack can't be used.`;
+}
+
 // The steps an activated Ability runs — the same text read as executeAbility.
 function abilityStepsOf(card, abilityIndex) {
   const ability = card.abilities?.[abilityIndex];
@@ -734,6 +751,17 @@ export function validateLegality(state, command) {
     }
   }
 
+  // Ω Barrage / an extra-attack Ability (design 075 slice 20): after the first attack the
+  // turn stays open only for the second attack — no attach, Trainer, Ability or Bench play
+  // in between.
+  const attackedThisTurn = state.players?.[playerId]?.flags?.attackerAttacked && state.turn?.player === playerId;
+  const betweenAttacksAction =
+    ['attachCard', 'playTrainer', 'useAbility', 'stadium-effect', 'useVStarGX'].includes(type) ||
+    (type === 'moveCard' && payload?.from === 'hand');
+  if (attackedThisTurn && betweenAttacksAction) {
+    return { allowed: false, reason: 'You already attacked — only a second attack or ending your turn is left.' };
+  }
+
   // A genuine tie (both boards empty) enters the `tiebreak` phase to resolve the
   // winner on the next Prize taken; it is a resolution prompt, not normal play,
   // so board actions are rejected until `takePrizes` or `pass` resolves it (1.2).
@@ -1243,6 +1271,8 @@ export function validateLegality(state, command) {
           return { allowed: false, reason: `This Pokémon can't use ${lock.attackName} during this turn.` };
         }
       }
+      const usedLastTurn = usedLastTurnBlockReason(state, player, attack);
+      if (usedLastTurn) return { allowed: false, reason: usedLastTurn };
       if (!attackCostPayable(state, playerId, active, attack)) {
         return { allowed: false, reason: 'Not enough energy attached.' };
       }

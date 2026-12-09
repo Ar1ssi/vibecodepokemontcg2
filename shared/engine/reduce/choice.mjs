@@ -23,7 +23,7 @@ import {
   attackResumeContext, runAttackSteps,
 } from './attack-steps.mjs';
 import {
-  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail, resolvePendingAttackKos,
+  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail, resolvePendingAttackKos, grantKoExtraTurn,
 } from './attack-effect.mjs';
 import {
   promoteBenchToActive, koEnergyTargets, moveKoEnergy, PRIZE_CHOICE_EFFECT, resolvePrizeChoice,
@@ -609,6 +609,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         if (!targetPlayer.flags) targetPlayer.flags = {};
         targetPlayer.flags.attackerAttacked = true;
       }
+      grantKoExtraTurn(draft, { attack: token.effectiveAttack, playerId: initiatorPlayerId, oppId: token.oppId, events });
       if (!isGameConcluded(draft)) {
         beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
       }

@@ -61,7 +61,7 @@ import {
   attachMilledCards, attachedEnergyCardsFor, optionalCostOffer, returnAttackerToHand,
   HEAL_STEP_TYPES, planAttackSteps, runAttackSteps, payDeferredAttackCosts,
 } from './attack-steps.mjs';
-import { handleKnockout } from './knockout.mjs';
+import { handleKnockout, resolveDamageCounterKnockouts } from './knockout.mjs';
 import { beginTurnEnd, advanceTurn } from './turn.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
 
@@ -1797,6 +1797,27 @@ export function resolvePendingAttackKos(draft, { activeRng = null, events }) {
   }
 }
 
+const KO_EXTRA_TURN =
+  /if your opponent['’]s (?:active )?pok[eé]mon is knocked out by (?:damage from )?this attack, take another turn after this one/i;
+
+/**
+ * Medicham V Yoga Loop (TCGdex swsh7-83): "If your opponent's Pokémon is Knocked Out by this
+ * attack, take another turn after this one." (design 075 slice 20). Its counters' Knock Out is
+ * settled first — it would otherwise wait for the command tail — so the extra turn is decided on
+ * it; resolveDamageCounterKnockouts skips a victim already out of play, so the tail's pass is a
+ * no-op. The turn-end sequence's advance step hands the next turn back (reduce/turn.mjs).
+ */
+export function grantKoExtraTurn(draft, { attack, playerId, oppId, events }) {
+  if (!KO_EXTRA_TURN.test(attack?.text || '')) return;
+  resolveDamageCounterKnockouts(draft, { events });
+  if (isGameConcluded(draft)) return;
+  const koed = events.some((e) => e.type === 'pokemonKnockedOut' && e.playerId === oppId && e.attackerPlayerId === playerId);
+  if (!koed) return;
+  const flags = (draft.players[playerId].flags ||= {});
+  flags.extraTurn = true;
+  events.push({ type: 'extraTurnGranted', playerId });
+}
+
 export function finishAttackTail(draft, { tail, activeRng, events }) {
       const {
         playerId,
@@ -2025,6 +2046,11 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
       attackerPlayer.flags.attackerAttacked = true;
       attackerPlayer.flags.attacksThisTurn =
         (attackerPlayer.flags.attacksThisTurn || 0) + 1;
+      grantKoExtraTurn(draft, { attack, playerId, oppId, events });
+      // Thumping Snore: "This Pokémon is now Asleep. During Pokémon Checkup, flip 2 coins
+      // instead of 1." The extra coin rides on this Asleep (design 075 slice 20).
+      const snoreFlips = (attack?.text || '').match(/during pok[eé]mon checkup, flip (\d+) coins instead of 1/i);
+      if (snoreFlips && attacker && hasCondition(attacker, 'Asleep')) attacker.asleepFlips = Number(snoreFlips[1]);
 
       // Extra-attack Ability (Dipplin Festival Lead, Ω Barrage): while a second
       // attack is still legal the turn does not end, so the opponent promotes a

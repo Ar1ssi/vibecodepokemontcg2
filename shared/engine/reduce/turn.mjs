@@ -485,7 +485,10 @@ export function continueTurnEnd(draft, { rng, events }) {
         turnEnd.step = 'checkup';
         break;
       case 'checkup':
-        runPokemonCheckup(draft, { rng, events, endingPlayerId: turnEnd.endingPlayerId });
+        // "Take another turn after this one. (Skip Pokémon Checkup.)" (Yoga Loop, Timeless-GX).
+        if (!draft.players[turnEnd.endingPlayerId]?.flags?.extraTurn) {
+          runPokemonCheckup(draft, { rng, events, endingPlayerId: turnEnd.endingPlayerId });
+        }
         turnEnd.step = 'checkupKos';
         break;
       case 'checkupKos':
@@ -494,7 +497,15 @@ export function continueTurnEnd(draft, { rng, events }) {
         turnEnd.step = 'advance';
         break;
       case 'advance': {
-        const { nextPlayerId, wasTiebreak } = turnEnd;
+        const { wasTiebreak, endingPlayerId } = turnEnd;
+        let { nextPlayerId } = turnEnd;
+        // An extra turn granted by the attack (design 075 slice 20) — even when its Knock Out
+        // suspended the turn end on a Prize or promotion choice — goes to the same player.
+        const endingFlags = draft.players[endingPlayerId]?.flags;
+        if (endingFlags?.extraTurn) {
+          delete endingFlags.extraTurn;
+          nextPlayerId = endingPlayerId;
+        }
         delete draft.turnEnd;
         // A tiebreak pass hands the turn over even when the Checkup created a
         // tie (sudden death 1.2): the opponent must be able to contest.
@@ -639,7 +650,11 @@ export function runPokemonCheckup(
       // Slumbering Forest: 2 coins instead of 1; either tails keeps it Asleep.
       // Stir and Snooze (Snorlax / Slaking) grants the same from the holder (I163).
       const asleepMods = stadiumCheckupCoinModifiers(checkupStadium, { condition: 'Asleep' });
-      const asleepFlips = asleepMods?.asleepFlips ?? (abilityAsleepFlips(active) || 1);
+      // Snorlax Thumping Snore (corpus Lost Origin 143): this Asleep flips 2 coins (compendium 1756).
+      const asleepFlips = Math.max(
+        asleepMods?.asleepFlips ?? (abilityAsleepFlips(active) || 1),
+        active.asleepFlips || 0
+      );
       let asleepHeads = 0;
       for (let i = 0; i < asleepFlips; i++) {
         if (flip('Asleep') === 'heads') asleepHeads++;

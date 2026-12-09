@@ -76,6 +76,9 @@ export function addCondition(card, condition, opts = {}) {
   if (!ROTATION_CONDITIONS.includes(condition)) return false;
   normalizeLegacyMarker(card);
   card.specialCondition = condition;
+  // A new rotation condition starts plain: Thumping Snore's extra Asleep coin (asleepFlips,
+  // design 075 slice 20) belongs to the Asleep it came with.
+  delete card.asleepFlips;
   return true;
 }
 
@@ -114,6 +117,7 @@ export function removeCondition(card, condition) {
   }
   if (!ROTATION_CONDITIONS.includes(condition)) return false;
   if (card.specialCondition === condition) card.specialCondition = null;
+  if (condition === 'Asleep') delete card.asleepFlips;
   return true;
 }
 
@@ -121,6 +125,7 @@ export function removeCondition(card, condition) {
 export function clearConditions(card) {
   if (!card) return;
   card.specialCondition = null;
+  delete card.asleepFlips;
   for (const key of Object.values(MARKER_KEYS)) delete card[key];
   for (const key of Object.values(COUNTER_KEYS)) delete card[key];
 }

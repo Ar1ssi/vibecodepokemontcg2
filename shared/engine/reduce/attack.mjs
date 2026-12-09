@@ -1074,6 +1074,19 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
     defender = defenderPlayer?.zones?.active?.find((c) => !c.attachedTo);
   }
 
+  // Octillery Smokescreen Shot / Eevee VMAX G-Max Cuddle (design 032): the marked Pokémon's
+  // owner flips when it tries to attack; tails, the attack doesn't happen. This flip comes before
+  // the Confusion flip (design 075 slice 20, compendium 2317, 2326).
+  if (attacker && activeAttackMarkers(draft, playerId, attacker).some((m) => m.kind === 'attackFlipOrFail')) {
+    const coin = flipCoin(activeRng);
+    events.push({ type: 'attackMarkerCoinFlipped', kind: 'attackFlipOrFail', playerId, coin });
+    if (coin === 'tails') {
+      events.push({ type: 'attackPrevented', playerId, attackerId: attacker.instanceId, attackName: attack.name });
+      endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
+      return;
+    }
+  }
+
   // Check confused condition
   if (attacker && attacker.specialCondition === 'Confused') {
     const coin = flipCoin(activeRng);
@@ -1103,18 +1116,6 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
         });
       }
 
-      endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
-      return;
-    }
-  }
-
-  // Octillery Smokescreen Shot / Eevee VMAX G-Max Cuddle (design 032): the marked Pokémon's
-  // owner flips when it tries to attack; tails, the attack doesn't happen.
-  if (attacker && activeAttackMarkers(draft, playerId, attacker).some((m) => m.kind === 'attackFlipOrFail')) {
-    const coin = flipCoin(activeRng);
-    events.push({ type: 'attackMarkerCoinFlipped', kind: 'attackFlipOrFail', playerId, coin });
-    if (coin === 'tails') {
-      events.push({ type: 'attackPrevented', playerId, attackerId: attacker.instanceId, attackName: attack.name });
       endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
       return;
     }
