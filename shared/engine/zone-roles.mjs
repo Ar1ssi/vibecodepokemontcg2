@@ -5,6 +5,9 @@
 // names crossing the boundary (command payload in, events out) are translated back to physical.
 // Leaf module: it reads plain state and imports nothing.
 
+/** The pending choice that asks which of a swapped side's Active Pokémon a command means (reduce/zone-focus.mjs). */
+export const ZONE_FOCUS_EFFECT = 'zoneFocus';
+
 const SWAP = { active: 'bench', bench: 'active' };
 const ZONE_FIELDS = ['from', 'to', 'zone', 'zoneId'];
 

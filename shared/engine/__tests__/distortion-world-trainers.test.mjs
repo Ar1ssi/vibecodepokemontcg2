@@ -150,6 +150,12 @@ test('focus fields name an Active of the right side: anything else is invalid_fo
     assert.equal(res.error, 'invalid_focus_target', JSON.stringify(payload));
     assert.equal(res.state, state);
   }
+  // A focus field that is not a card id at all never reaches the role check.
+  for (const payload of [{ ownActiveId: 'x' }, { ownActiveId: '11' }, { opponentActiveId: {} }, { opponentActiveId: [21] }]) {
+    const res = play(state, payload);
+    assert.equal(res.error, 'bad_command', JSON.stringify(payload));
+    assert.equal(res.state, state);
+  }
 });
 
 test('row 39: Switch Cart (Astral Radiance 154) with one Basic fighter is applied to it without a prompt and heals 30 from it', () => {

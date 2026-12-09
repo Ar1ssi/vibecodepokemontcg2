@@ -128,8 +128,10 @@ test('every board belongs to exactly one Homebrew Stadium in set.json, and no ot
   const stadiums = set.cards.filter((card) => card.trainerType === 'Stadium');
   const keyOf = (card) => environmentKeyFor({ id: card.id, name: card.name });
   const boarded = stadiums.filter(keyOf);
-  const setKeys = ENVIRONMENT_KEYS.filter((key) => !NAME_ONLY_KEYS.includes(key));
-  assert.deepEqual(boarded.map(keyOf).sort(), setKeys.sort());
+  // A board keyed by name alone (an unreleased card) may be in the set or not yet.
+  const boardedKeys = boarded.map(keyOf);
+  const setKeys = ENVIRONMENT_KEYS.filter((key) => !NAME_ONLY_KEYS.includes(key) || boardedKeys.includes(key));
+  assert.deepEqual(boardedKeys.sort(), setKeys.sort());
   const boardless = stadiums.filter((card) => !keyOf(card)).map((card) => card.name);
   assert.deepEqual(boardless.sort(), STADIUMS_WITHOUT_A_BOARD);
   for (const card of set.cards.filter((each) => each.trainerType !== 'Stadium')) {

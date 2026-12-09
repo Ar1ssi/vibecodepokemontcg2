@@ -345,7 +345,31 @@ try {
     await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2);
     return before;
   };
-  let before = await openAttack();
+  // The sidebox Attack button: no clicked card, so the focus card comes from the renderer's registry.
+  const pressAttackButton = async () => {
+    await sceneSettled(page);
+    await page.evaluate(() => document.getElementById('attackButton').click());
+    const opened = await eventually(
+      page,
+      () => {
+        const focus = document.querySelector('.card-focus');
+        return focus ? focus.querySelectorAll('.tcgl-opt--attack').length : null;
+      },
+      10000
+    );
+    const sent = (await rejections(page)).length;
+    await page.evaluate(async () => (await import('/src/setup/rules/card-focus.mjs')).closeCardFocus({ immediate: true }));
+    return { opened, sent };
+  };
+
+  let before = await cmdCount(page);
+  const swappedButton = await pressAttackButton();
+  T(
+    '8b. the sidebox Attack button opens a fighter\'s card focus with its attacks, and sends no attack by itself',
+    Boolean(swappedButton.opened) && !(await cmdsSince(page, before)).some((cmd) => cmd.type === 'attack'),
+    JSON.stringify(swappedButton)
+  );
+  before = await openAttack();
   const targetPick = await waitFor(page, () => {
     const state = window.__ptcg.picker();
     return state.open && state.type === 'matPick' ? state : null;
@@ -428,6 +452,14 @@ try {
     const promoted = await eventually(page, () => window.__ptcg.zone('opp', 'active').count === 1, 10000);
     T('18. the pick moves one into p2\'s Active Spot', Boolean(promoted));
   }
+  // Normal board again (p1 near, its turn): the same button opens the Active Pokémon's focus.
+  before = await cmdCount(page);
+  const normalButton = await pressAttackButton();
+  T(
+    '18b. on a normal board the sidebox Attack button opens the Active Pokémon\'s card focus, and sends no attack by itself',
+    Boolean(normalButton.opened) && !(await cmdsSince(page, before)).some((cmd) => cmd.type === 'attack'),
+    JSON.stringify(normalButton)
+  );
   T('19. no command was rejected', (await rejections(page)).length === 0, JSON.stringify(await rejections(page)));
 } catch (err) {
   failed += 1;

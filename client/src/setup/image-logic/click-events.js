@@ -44,7 +44,15 @@ import {
   retreatWith,
   stadiumEffect,
 } from '../../actions/chat-buttons/chat-buttons.js';
-import { getAuthoritativeSideVerdicts, inPlayRootOf, isZoneSwapped } from '../netcode/apply-view.js';
+import {
+  getAuthoritativeSideVerdicts,
+  getCardRegistry,
+  hasAuthoritativeView,
+  inPlayRootOf,
+  isZoneSwapped,
+} from '../netcode/apply-view.js';
+import { activeFocusCard, fighterFocusCard } from './in-play-focus-card.mjs';
+import { getActivePokemonCard } from '/shared/engine/zones/active-pokemon.mjs';
 import { fightersThatCanAttack, roleZoneOf } from '../netcode/zone-roles-view.mjs';
 import { uiCue } from '../netcode/mat-fx/ui-cue.mjs';
 import { resolvePreviewCard } from './preview-card.mjs';
@@ -300,40 +308,33 @@ const openPokemonFocus = (card, zone, retreatUser = systemState.initiator) => {
   });
 };
 
-/**
- * Open the AttackOverlay for your Active Pokémon (the sidebox Attack button, design 074 A3).
- * Returns false when it could not open, so the caller can keep its old path.
- *
- * @param {object} card the Active Pokémon (a legacy zone card or a preview card)
- * @param {string} [retreatUser] who retreats from its Retreat button (the sidebox's side)
- */
-export const openActiveAttackOverlay = (card, retreatUser = systemState.initiator) =>
-  isCardFocusOpen() || openPokemonFocus(card, 'active', retreatUser);
-
-// A swapped side's fighters on its Bench row (roots only), the ones the server lets attack first.
-const fightersOf = (user) => {
-  const roots = liveZoneArray(user, 'bench').filter(
-    (card) => card?.image && card.instanceId != null && inPlayRootOf(card.instanceId).rootId === card.instanceId
-  );
-  const ready = new Set(fightersThatCanAttack(getAuthoritativeSideVerdicts(user)));
-  return [...roots.filter((card) => ready.has(card.instanceId)), ...roots.filter((card) => !ready.has(card.instanceId))];
+// The Pokémon the sidebox Attack button speaks for: the Active Pokémon, or on a side a role-swap
+// Stadium swaps (design 094) a fighter on the Bench row, one the server lets attack first. Legacy
+// zone cards carry their image; under server views the card comes from the renderer's registry.
+const attackFocusFor = (user) => {
+  if (!hasAuthoritativeView()) {
+    const active = getActivePokemonCard(getZone(user, 'active'));
+    return { card: active?.image ? active : null, zone: 'active' };
+  }
+  const registry = getCardRegistry();
+  if (!isZoneSwapped(user)) return { card: activeFocusCard(liveZoneArray(user, 'active'), registry), zone: 'active' };
+  const ready = fightersThatCanAttack(getAuthoritativeSideVerdicts(user));
+  return { card: fighterFocusCard(liveZoneArray(user, 'bench'), ready, registry), zone: 'bench' };
 };
 
 /**
- * The sidebox Attack button on a side a role-swap Stadium swaps (design 094): the Pokémon in the
- * Active Spot is the reserve, so the overlay opens for a fighter on the Bench row instead, one that
- * may attack when there is one. Returns false when `user`'s side is not swapped or has no fighter,
- * so the caller keeps its normal path.
+ * The sidebox Attack button in rules mode (design 074 A3): open the AttackOverlay a tap on the
+ * attacking Pokémon opens, rather than attacking directly. Returns false when there is no Pokémon
+ * to open it for, so the caller keeps its direct attack.
  *
  * @param {'self'|'opp'} user the side whose Attack button was pressed
  * @param {string} [retreatUser] who retreats from its Retreat button
  * @returns {boolean}
  */
-export const openSwappedAttackOverlay = (user, retreatUser = systemState.initiator) => {
-  if (!isZoneSwapped(user)) return false;
+export const openAttackOverlayFor = (user, retreatUser = systemState.initiator) => {
   if (isCardFocusOpen()) return true;
-  const [fighter] = fightersOf(user);
-  return Boolean(fighter) && openPokemonFocus(fighter, 'bench', retreatUser);
+  const { card, zone } = attackFocusFor(user);
+  return Boolean(card) && openPokemonFocus(card, zone, retreatUser);
 };
 
 // PlayerCardOwner.OnCardClicked for an in-play Pokémon (design 074 A1): your Active, or a Benched

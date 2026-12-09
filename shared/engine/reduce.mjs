@@ -548,6 +548,8 @@ function applyCommandToState(state, command, rng) {
   settleAttackerEnergyToHand(draft, { events });
   // Design 094: a role-swap Stadium arriving or leaving flips roles; the promotion below then moves
   // the lone Pokémon to the Bench row (entry) or fills an empty Active Spot (leaving).
+  // Cloud Nine is read first: a Stadium it prevents never flips the roles (R19).
+  syncStadiumNegation(draft);
   settleZoneRoles(draft, { events });
   settlePromotionChoices(draft, { events });
   // Damage a promoted Pokémon took on arrival (Stone Axe) can Knock it Out in turn.

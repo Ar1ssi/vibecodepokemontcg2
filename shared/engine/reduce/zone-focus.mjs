@@ -10,14 +10,14 @@
  * deferred command with the chosen id.
  */
 
-import { hasSwappedSide, frameState } from '../zone-roles.mjs';
-import { activesOf, armActiveLedger, disarmActiveLedger, setActiveFocus } from '../pokemon-in-play.mjs';
-import { GUARD_THROW, focusGuardMode } from '../stack-guard.mjs';
+import { ZONE_FOCUS_EFFECT, hasSwappedSide, frameState } from '../zone-roles.mjs';
+import { activesOf, armActiveLedger, disarmActiveLedger, setActiveFocus, watchStacks } from '../pokemon-in-play.mjs';
+import { GUARD_THROW, focusGuardMode, unguarded } from '../stack-guard.mjs';
 import { createRng } from '../rng.mjs';
 import { cloneGameState, hashState } from '../state.mjs';
 import { createPendingChoice } from '../effects/pending-choice.mjs';
 
-export const ZONE_FOCUS_EFFECT = 'zoneFocus';
+export { ZONE_FOCUS_EFFECT };
 
 // Turn boundaries and setup: nothing in them may ask which Active is meant (step 2).
 const NEVER_PROMPT_TYPES = new Set(['pass', 'takeTurn', 'setup', 'loadDeck', 'timeOut']);
@@ -60,6 +60,21 @@ const opponentOf = (state, playerId) => Object.keys(state?.players || {}).find((
 function rngClone(state, rng) {
   return createRng(state.seed || 0, rng ? rng.cursor : state.rngCursor || 0);
 }
+
+// A run that is thrown away (the probe, a dry-run): on a deep copy of the state and a cloned RNG.
+// `cloneGameState` shares what it does not know (a card's nested lists, a queue an effect keeps on
+// the state), and a handler that writes one in place would otherwise write it once per rehearsal:
+// Spell Tag (Lost Thunder 190) placed 2 of its 4 counters, the probe having consumed the others.
+function rehearse(state, command, rng, run) {
+  // The copy reads every field of every card (the stack guard would report that) and is guarded
+  // like the state it copies.
+  const copy = unguarded(() => structuredClone(state));
+  watchStacks(copy);
+  return run(copy, command, rngClone(state, rng));
+}
+
+// A rehearsal's refusal, as the caller gets it: on the state it gave, not on the copy.
+const refusedOn = (state, result) => ({ ...result, state, pendingChoice: state.pendingChoice });
 
 const focusFieldsOf = (command) => FOCUS_FIELDS[command?.type] || DEFAULT_FOCUS_FIELDS;
 
@@ -116,19 +131,21 @@ function attackTargetPrompt(state, command, rng, run) {
   const oppId = opponentOf(state, command.playerId);
   const targets = activesOf(frameState(state).players?.[oppId]);
   if (targets.length < 2) return null;
-  const dryRuns = targets.map((target) => run(state, withFocus(command, 'opponent', target.instanceId), rngClone(state, rng)));
+  const dryRuns = targets.map((target) => rehearse(state, withFocus(command, 'opponent', target.instanceId), rng, run));
   const legal = targets.filter((_, index) => !dryRuns[index].error);
   if (legal.length === 0) {
-    const fallback = run(state, command, rngClone(state, rng));
-    return fallback.error ? fallback : dryRuns[0];
+    const fallback = rehearse(state, command, rng, run);
+    return refusedOn(state, fallback.error ? fallback : dryRuns[0]);
   }
   if (legal.length === 1) return run(state, withFocus(command, 'opponent', legal[0].instanceId), rng);
   return openFocusChoice(state, command, { side: 'opponent', options: legal, prompt: TARGET_PROMPT });
 }
 
 // Nothing happens before the choice is answered: the command is logged (so a replay asks again)
-// and the choice is open. Cancellable the way every optional in-play pick is: min 0, an empty answer.
-function openFocusChoice(state, command, { side, options, prompt, chooser = command.playerId }) {
+// and the choice is open. Cancellable the way every optional in-play pick is (min 0, an empty
+// answer), unless `committed`: the rehearsals that led to the question read something hidden, so
+// the question itself tells the player what the command will do and backing out would be free.
+function openFocusChoice(state, command, { side, options, prompt, chooser = command.playerId, committed = false }) {
   const draft = cloneGameState(state);
   draft.stateVersion = (state.stateVersion || 0) + 1;
   draft.pendingChoice = createPendingChoice({
@@ -136,9 +153,9 @@ function openFocusChoice(state, command, { side, options, prompt, chooser = comm
     source: ZONE_FOCUS_EFFECT,
     prompt,
     options,
-    min: 0,
+    min: committed ? 1 : 0,
     max: 1,
-    cancellable: true,
+    cancellable: !committed,
     stateVersion: draft.stateVersion,
     resumeToken: {
       effectType: ZONE_FOCUS_EFFECT,
@@ -161,8 +178,8 @@ const answersZoneFocus = (state, command) =>
 function resolveFocusChoice(state, command, rng, run) {
   const selection = command.payload?.selection;
   if (!Array.isArray(selection) || selection.length === 0) return run(state, command, rng);
-  const answered = run(state, command, rngClone(state, rng));
-  if (answered.error) return answered;
+  const answered = rehearse(state, command, rng, run);
+  if (answered.error) return refusedOn(state, answered);
   const token = state.pendingChoice.resumeToken;
   const resumedFrom = { ...state, pendingChoice: token.suspended ?? null };
   const resumed = applyWithFocus(resumedFrom, withFocus(token.command, token.side, selection[0]), rng, run);
@@ -202,16 +219,35 @@ function actingPlayerOf(state, command) {
   return state?.pendingChoice?.resumeToken?.initiatorPlayerId || command.playerId;
 }
 
-// Sides read unfocused by a run on a cloned RNG, by playerId.
-function probeMisses(state, command, rng, run) {
+// A rehearsal of `command`: the sides it read unfocused (by playerId) and what it came to.
+function probe(state, command, rng, run) {
   const ledger = armActiveLedger();
+  let result;
   let closed;
   try {
-    run(state, command, rngClone(state, rng));
+    result = rehearse(state, command, rng, run);
   } finally {
     closed = disarmActiveLedger(ledger);
   }
-  return closed.misses;
+  return { misses: closed.misses, result };
+}
+
+const idsOf = (cards) => (cards || []).map((card) => card.instanceId).join(',');
+
+// What `chooser` cannot see: the order of every deck, the Prizes, and the other players' hands.
+function hiddenKey(state, chooser) {
+  return Object.entries(state?.players || {})
+    .map(([id, player]) => [idsOf(player.zones?.deck), idsOf(player.zones?.prizes), id === chooser ? '' : idsOf(player.zones?.hand)].join('/'))
+    .join('|');
+}
+
+// Whether a rehearsal drew a random number or moved a card `chooser` cannot see. A question that
+// follows such a run gives its result away (Pokémon Reversal, HeartGold & SoulSilver 99, asked
+// which Active only when its coin was heads), so that question cannot be cancelled.
+function readHidden(state, rng, chooser, results) {
+  const cursor = rng ? rng.cursor : state.rngCursor || 0;
+  const before = hiddenKey(state, chooser);
+  return results.some((result) => result?.state && ((result.state.rngCursor || 0) !== cursor || hiddenKey(result.state, chooser) !== before));
 }
 
 // What a dry-run did, as far as anyone can tell: the board, the events, the RNG draws, and an
@@ -232,7 +268,8 @@ function outcomeKey(result) {
 function runWithFocus(state, command, rng, run) {
   const fields = focusFieldsOf(command);
   const sideOf = (playerId) => (playerId === command.playerId ? 'own' : 'opponent');
-  const misses = probeMisses(state, command, rng, run)
+  const probed = probe(state, command, rng, run);
+  const misses = probed.misses
     .filter((playerId) => state.players?.[playerId] && command.payload?.[fields[sideOf(playerId)]] == null)
     .sort((a, b) => Number(b === command.playerId) - Number(a === command.playerId));
   if (misses.length === 0) return run(state, command, rng);
@@ -241,15 +278,18 @@ function runWithFocus(state, command, rng, run) {
   const candidates = activesOf(frameState(state).players[sideId]);
   const outcomes = new Set();
   const legal = [];
+  const dryRuns = [];
   for (const candidate of candidates) {
-    const dryRun = run(state, withFocus(command, side, candidate.instanceId), rngClone(state, rng));
+    const dryRun = rehearse(state, withFocus(command, side, candidate.instanceId), rng, run);
     if (dryRun.error) continue;
     legal.push(candidate);
+    dryRuns.push(dryRun);
     outcomes.add(outcomeKey(dryRun));
   }
   if (legal.length === 0) return run(state, command, rng);
   if (outcomes.size === 1) return applyWithFocus(state, withFocus(command, side, legal[0].instanceId), rng, run);
   const chooser = actingPlayerOf(state, command);
   const prompt = sideId === chooser ? OWN_PROMPT : OPPONENT_PROMPT;
-  return openFocusChoice(state, command, { side, options: legal, prompt, chooser });
+  const committed = readHidden(state, rng, chooser, [probed.result, ...dryRuns]);
+  return openFocusChoice(state, command, { side, options: legal, prompt, chooser, committed });
 }

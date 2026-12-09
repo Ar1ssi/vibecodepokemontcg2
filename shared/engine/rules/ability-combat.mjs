@@ -1703,10 +1703,15 @@ export function abilityDisguiseHolds(card, ctx = {}) {
 const STADIUM_NEGATION =
   /^(?:as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon), )?prevent all effects of stadium cards\.?$/;
 
-/** Does an Active Pokémon of either side hold a live Cloud Nine, switching every Stadium off? */
+/**
+ * Does a Pokémon in either side's Active Spot hold a live Cloud Nine, switching every Stadium off?
+ * The Active Spot is read physically (design 094 R19): under a role-swap Stadium the Bench row is
+ * the Active Spot only by the effect Cloud Nine would prevent, and a holder there would switch the
+ * Stadium off, stop being Active, and switch it on again, command after command.
+ */
 export function stadiumEffectsNegated(state) {
   for (const [playerId, player] of Object.entries(state?.players || {})) {
-    const zone = player?.zones?.active || [];
+    const zone = (state.zoneFrame?.[playerId] ? player?.zones?.bench : player?.zones?.active) || [];
     const ctx = sideContextFor(state, playerId);
     for (const root of zone) {
       if (isAttached(root)) continue;

@@ -8,6 +8,7 @@
  */
 
 import { withShownPokemonOptions } from './rules/shown-pokemon.mjs';
+import { ZONE_FOCUS_EFFECT } from './zone-roles.mjs';
 
 const toViewCard = (card) => ({
   instanceId: card.instanceId,
@@ -75,6 +76,11 @@ export function choiceZoneView(state, choice) {
 /** A copy of `choice` for its chooser: evolved Pokémon options show their top card, plus `zoneView` when there is one. */
 export function choiceForChooser(state, choice) {
   const copy = JSON.parse(JSON.stringify(choice));
+  // Design 094: a `zoneFocus` token carries the deferred command and any choice it suspended, which
+  // may be the other player's. The chooser needs neither.
+  if (copy.resumeToken?.effectType === ZONE_FOCUS_EFFECT) {
+    copy.resumeToken = { effectType: ZONE_FOCUS_EFFECT, side: copy.resumeToken.side };
+  }
   if (Array.isArray(copy.options)) copy.options = withShownPokemonOptions(state, copy.options);
   const zoneView = choiceZoneView(state, choice);
   if (zoneView) copy.zoneView = zoneView;

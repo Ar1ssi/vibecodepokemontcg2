@@ -401,6 +401,9 @@ function cloneFlags(flags) {
   return out;
 }
 
+// The fields `cloneGameState` copies one by one.
+const CLONED_BY_NAME = new Set(['turn', 'pendingChoice', 'commandLog', 'stadium', 'players', 'zoneRoles', 'zoneFrame']);
+
 /**
  * Deep clones a GameState object.
  *
@@ -420,6 +423,12 @@ export function cloneGameState(state) {
   // Design 094: the role-swap record and, inside a command, the frame (zone-roles.mjs).
   if (state.zoneRoles) cloned.zoneRoles = { ...state.zoneRoles };
   if (state.zoneFrame) cloned.zoneFrame = { ...state.zoneFrame };
+  // Any other field holding an object or a list is a queue an effect keeps between choices
+  // (`__koToolCounters`, `queuedStadiumEvolves`, `pendingEffects`, …) and writes in place: copied
+  // whole, so a command never writes into the state it was given.
+  for (const [key, value] of Object.entries(state)) {
+    if (value && typeof value === 'object' && !CLONED_BY_NAME.has(key)) cloned[key] = structuredClone(value);
+  }
 
   for (const [id, player] of Object.entries(state.players || {})) {
     cloned.players[id] = {

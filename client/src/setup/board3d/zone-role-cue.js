@@ -162,6 +162,8 @@ export function createZoneRoleCue({ three, group, document: doc = globalThis.doc
   const state = createZoneRoleState();
   const plane = new three.PlaneGeometry(1, 1);
   const labelTextures = new Map();
+  // Two labels at the sizes of both seats' rows, with room for one resize in flight.
+  const LABEL_TEXTURE_LIMIT = 8;
   let geometries = { self: null, opp: null };
   let disposed = false;
 
@@ -239,6 +241,11 @@ export function createZoneRoleCue({ three, group, document: doc = globalThis.doc
       texture.minFilter = three.LinearFilter;
       entry = { texture, w: painted.w, h: painted.h };
       labelTextures.set(key, entry);
+      // A resize repaints the labels at a new size: the oldest sizes are freed.
+      for (const stale of [...labelTextures.keys()].slice(0, Math.max(0, labelTextures.size - LABEL_TEXTURE_LIMIT))) {
+        labelTextures.get(stale).texture.dispose();
+        labelTextures.delete(stale);
+      }
     }
     return entry ?? null;
   };

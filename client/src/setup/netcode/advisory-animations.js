@@ -40,7 +40,7 @@ import { fxDisabled, motionReduced, rectForInstance } from '../image-logic/mat-f
 import { onFxSettingsChanged } from '../image-logic/fx-settings.js';
 import { sideOfUser } from './view-card-vocabulary.mjs';
 import { playFx } from './mat-fx/index.js';
-import { holdZoneRoles } from './mat-fx/zone-roles.js';
+import { holdZoneRoles, zoneRolesStill } from './mat-fx/zone-roles.js';
 import { prizeDealEndsAt } from './mat-fx/transit.js';
 import { pinKnockoutOrigins, pinSlideOrigins, pinTransitOrigins } from './mat-fx/lifecycle.js';
 import { claimSlidePin, dropSlidePins, releaseSlidePins } from './mat-fx/slide-pin-store.js';
@@ -398,7 +398,11 @@ function runPlan(plan) {
     });
     return knockoutHoldFor(plan, holdFor('knockout'));
   }
-  if (plan.kind === 'fx') return playFx(plan);
+  if (plan.kind === 'fx') {
+    // FX switched off after the flip was queued: no scene will play, so the cue it holds lands now.
+    if (plan.effect === 'zone-roles' && fxDisabled()) zoneRolesStill(plan);
+    return playFx(plan);
+  }
   if (plan.kind === 'wait') return plan.ms;
   if (plan.kind === 'board-environment') return boardEnvironments.run(plan);
   return 0;
