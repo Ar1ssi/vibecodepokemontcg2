@@ -14,7 +14,7 @@ import { matchesSearch } from '../rules/search-match.mjs';
 import { setGameEnded, ensureOncePerGame, isGameConcluded, shuffleDeckWithRng } from './shared.mjs';
 import {
   flipAttackCoins, coinCountReader, NINJA_TRICK_EFFECT, resumeNinjaTrick, spendVstarAttack,
-  attackViewFor, resumeCopiedAttack,
+  attackViewFor, resumeCopiedAttack, resumeCopyGate,
 } from './attack.mjs';
 import { attackTargetOptions, distributedPrompt, applyAttackTargets } from './attack-damage.mjs';
 import {
@@ -114,6 +114,13 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       if (espCard) espCard.reflipUsed = true;
     } else {
       resumer.flags.glimwoodUsedThisTurn = true;
+    }
+    // A copy attack's gate coin, or a re-flip that rewinds to it (compendium 299).
+    if (token.copyGate || (token.rewindToCopyGate && wantsReflip)) {
+      draft.pendingChoice = null;
+      const keptCoin = token.copyGate && !wantsReflip ? token.coinResult?.coin || 'tails' : null;
+      resumeCopyGate(draft, { token, keptCoin, activeRng, events });
+      return;
     }
     const attackIdx = token.attackIndex ?? 0;
     const attacker = resumer?.zones?.active?.find((c) => !c.attachedTo);

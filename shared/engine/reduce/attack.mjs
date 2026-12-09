@@ -270,16 +270,33 @@ function resolveDeclaredAttack(draft, ctx) {
       return;
     }
   } else if (copy?.coinGate) {
-    // Togetic Mini-Metronome: the attack's own coin decides whether there is a copy at all.
-    const coin = flipCoin(activeRng);
-    events.push({
-      type: 'attackCoinFlipped',
-      playerId,
-      attackName: attack.name,
-      coin,
-      headsCount: coin === 'heads' ? 1 : 0,
-      flips: [coin],
-    });
+    // Togetic Mini-Metronome, Liepard Assist: the attack's own coin decides whether there is a
+    // copy at all. A re-flip offer (Victory Star …) applies to that coin too (compendium 299).
+    const coin = ctx.keptGateCoin || flipCoin(activeRng);
+    if (!ctx.keptGateCoin) {
+      events.push({
+        type: 'attackCoinFlipped',
+        playerId,
+        attackName: attack.name,
+        coin,
+        headsCount: coin === 'heads' ? 1 : 0,
+        flips: [coin],
+        ...(ctx.gateReflip ? { reflip: true } : {}),
+      });
+      const reflip = availableReflip(draft, { playerId, attackerPlayer, attacker });
+      if (reflip) {
+        offerReflip(draft, {
+          reflip,
+          playerId,
+          attack,
+          atkIdx,
+          targetInstanceId,
+          coinResult: { coin, headsCount: coin === 'heads' ? 1 : 0, flips: [coin] },
+          copyGate: true,
+        });
+        return;
+      }
+    }
     if (coin !== copy.coinGate) {
       endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
       return;
@@ -660,56 +677,105 @@ function flipAndResolveAttack(draft, ctx) {
     });
   }
 
-  // Glimwood Tangle: after any coins are flipped for an attack, the player
-  // may ignore the results and re-flip. The choice is offered before any
-  // effect resolves, so a re-flip never has to undo damage or a KO.
-  // Victini Victory Star (design 034 slice 6) offers the same keep-or-re-flip choice, at
-  // most once per turn.
-  const glimwood =
-    isStadiumGlimwoodReFlip(draft.stadium?.card || draft.stadium) &&
-    !attackerPlayer?.flags?.glimwoodUsedThisTurn;
-  const victoryStar =
-    !glimwood &&
-    !attackerPlayer?.flags?.victoryStarUsedThisTurn &&
-    abilityVictoryStar(abilitySideContext(draft, playerId));
-  // Sabrina's ESP (gym1-117): "If that Pokémon uses and attack that involves flipping coins,
-  // Sabrina's ESP lets you re-flip those coins once. If you do, re-flip all the coins."
-  const esp =
-    !glimwood && !victoryStar
-      ? attachedLegacyTrainers(attackerPlayer?.zones?.active || [], ctx.attacker).find(
-          ({ card, spec }) => spec.effect.kind === 'reflipAttackCoins' && !card.reflipUsed
-        )?.card || null
-      : null;
-  if (flips.length > 0 && !preset && (glimwood || victoryStar || esp)) {
-    const reflipSource = glimwood ? 'glimwood' : victoryStar ? 'victoryStar' : 'sabrinasEsp';
-    const sourceLabel = glimwood ? 'Glimwood Tangle' : victoryStar ? 'Victory Star' : esp.name;
-    draft.pendingChoice = createPendingChoice({
-      player: playerId,
-      source: glimwood ? 'stadium' : victoryStar ? 'ability' : 'trainer',
-      prompt: `${attack.name}: keep the coin results or re-flip them (${sourceLabel})?`,
-      // Numeric sentinels: the choice validator only accepts integer
-      // instanceIds. 1 = keep, 2 = re-flip.
-      options: [
-        { instanceId: 1, name: 'Keep results', type: 'option' },
-        { instanceId: 2, name: 'Re-flip coins', type: 'option' },
-      ],
-      min: 1,
-      max: 1,
-      resumeToken: {
-        effectType: 'glimwood',
-        reflipSource,
-        ...(esp ? { reflipCardId: esp.instanceId } : {}),
-        initiatorPlayerId: playerId,
-        attackIndex: atkIdx,
-        targetInstanceId,
-        coinResult,
-        ...(copiedAttack ? { copiedAttack } : {}),
-      },
+  const reflip = flips.length > 0 && !preset ? availableReflip(draft, { playerId, attackerPlayer, attacker: ctx.attacker }) : null;
+  if (reflip) {
+    // Assist-style copies (a coin decides whether there is a copy): re-flipping "all of them"
+    // rewinds to that coin, and the copy is chosen again (compendium 299).
+    const ownCopy = copiedAttack ? parseCopyAttack(ctx.attackerView?.attacks?.[atkIdx]?.text) : null;
+    offerReflip(draft, {
+      reflip,
+      playerId,
+      attack,
+      atkIdx,
+      targetInstanceId,
+      coinResult,
+      copiedAttack,
+      ...(ownCopy?.coinGate && !(ownCopy.coinGateFlips > 1) ? { rewindToCopyGate: true } : {}),
     });
     return;
   }
 
   resolveAttackEffectPhase(draft, { ...ctx, coin, headsCount, flips });
+}
+
+/**
+ * A keep-or-re-flip offer the attacker may still use on this attack's coins, or null. Glimwood
+ * Tangle (once per turn, spent by the offer), Victini Victory Star (design 034 slice 6; once per
+ * turn, spent by a re-flip), Sabrina's ESP (gym1-117; once per card). Offered before any effect
+ * resolves, so a re-flip never has to undo damage or a KO.
+ */
+function availableReflip(draft, { playerId, attackerPlayer, attacker }) {
+  if (isStadiumGlimwoodReFlip(draft.stadium?.card || draft.stadium) && !attackerPlayer?.flags?.glimwoodUsedThisTurn) {
+    return { source: 'glimwood', label: 'Glimwood Tangle', choiceSource: 'stadium' };
+  }
+  if (!attackerPlayer?.flags?.victoryStarUsedThisTurn && abilityVictoryStar(abilitySideContext(draft, playerId))) {
+    return { source: 'victoryStar', label: 'Victory Star', choiceSource: 'ability' };
+  }
+  const esp = attachedLegacyTrainers(attackerPlayer?.zones?.active || [], attacker).find(
+    ({ card, spec }) => spec.effect.kind === 'reflipAttackCoins' && !card.reflipUsed
+  )?.card;
+  return esp ? { source: 'sabrinasEsp', label: esp.name, choiceSource: 'trainer', card: esp } : null;
+}
+
+function offerReflip(draft, { reflip, playerId, attack, atkIdx, targetInstanceId, coinResult, copiedAttack, ...flags }) {
+  draft.pendingChoice = createPendingChoice({
+    player: playerId,
+    source: reflip.choiceSource,
+    prompt: `${attack.name}: keep the coin results or re-flip them (${reflip.label})?`,
+    // Numeric sentinels: the choice validator only accepts integer instanceIds. 1 = keep, 2 = re-flip.
+    options: [
+      { instanceId: 1, name: 'Keep results', type: 'option' },
+      { instanceId: 2, name: 'Re-flip coins', type: 'option' },
+    ],
+    min: 1,
+    max: 1,
+    resumeToken: {
+      effectType: 'glimwood',
+      reflipSource: reflip.source,
+      ...(reflip.card ? { reflipCardId: reflip.card.instanceId } : {}),
+      initiatorPlayerId: playerId,
+      attackIndex: atkIdx,
+      targetInstanceId,
+      coinResult,
+      ...(copiedAttack ? { copiedAttack } : {}),
+      ...flags,
+    },
+  });
+}
+
+/**
+ * Resumes a copy attack at its gate coin (design 075, compendium 299): after the keep-or-re-flip
+ * offer on that coin (`keptCoin` set), or after a re-flip chosen on the copied attack's coins,
+ * which rewinds the whole attack — the gate is flipped again and the copy chosen again.
+ */
+export function resumeCopyGate(draft, { token, keptCoin = null, activeRng, events }) {
+  const playerId = token.initiatorPlayerId;
+  const attackerPlayer = draft.players[playerId];
+  const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+  const attacker = rootsIn(attackerPlayer?.zones?.active)[0];
+  const attackerView = attacker ? attackViewFor(draft, attacker) : null;
+  const attack = attackerView?.attacks?.[token.attackIndex ?? 0];
+  if (!attacker || !attack) {
+    endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
+    return;
+  }
+  const targetRef = token.targetInstanceId != null ? findCard(draft, token.targetInstanceId) : null;
+  resolveDeclaredAttack(draft, {
+    playerId,
+    activeRng,
+    events,
+    attacker,
+    defender: targetRef?.card || rootsIn(draft.players[oppId]?.zones?.active)[0] || null,
+    defenderPlayerId: targetRef?.playerId || oppId,
+    oppId,
+    attack,
+    attackerPlayer,
+    attackerView,
+    atkIdx: token.attackIndex ?? 0,
+    targetInstanceId: token.targetInstanceId ?? null,
+    keptGateCoin: keptCoin,
+    gateReflip: keptCoin == null,
+  });
 }
 
 /** Where a copy attack looks for attacks to use (design 031). */

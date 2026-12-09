@@ -320,3 +320,48 @@ test('Mime Jr. that copied Stun Needle used Mimed Games: Follow-Up Kerzap can’
   assert.ok(choice);
   assert.ok(!choice.options.some((o) => /Kerzap/.test(o.name)), 'Follow-Up Kerzap is not offered');
 });
+
+// Liepard Assist (TCGdex bw7-91), Victini Victory Star (bw3-14), Raikou-EX Thunder Fang (bw5-38).
+const ASSIST = "Flip a coin. If heads, choose 1 of your Benched Pokémon's attacks and use it as this attack.";
+const VICTORY_STAR =
+  'Once during your turn, after you flip any coins for an attack, you may ignore all effects of those coin flips and begin flipping those coins again. You can’t use more than 1 Victory Star Ability each turn.';
+const THUNDER_FANG = 'Flip a coin. If heads, the Defending Pokémon is now Paralyzed.';
+
+test('Victory Star on an Assist-copied attack rewinds to Assist’s coin; the copy is chosen again (299)', () => {
+  let checked = false;
+  for (let seed = 1; seed < 60 && !checked; seed++) {
+    const b = board(({ p1, p2 }) => {
+      p1.zones.active.push(mon('Liepard', { attacks: attackWith('Assist', ASSIST) }));
+      p1.zones.bench.push(mon('Raikou-EX', { attacks: [{ name: 'Thunder Fang', cost: [], damage: '30', text: THUNDER_FANG }, { name: 'Thunderbolt', cost: [], damage: '100', text: '' }] }));
+      p1.zones.bench.push(mon('Victini', { abilities: [{ name: 'Victory Star', type: 'Ability', text: VICTORY_STAR }] }));
+      p2.zones.active.push(mon('Defender'));
+    });
+    const rng = createRng(seed);
+    const step = (res, pick) =>
+      applyCommand(res.state, { type: 'resolveChoice', payload: { choiceId: res.state.pendingChoice.choiceId, selection: [pick(res.state.pendingChoice)] }, playerId: 'p1' }, rng);
+    let res = applyCommand(b.state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' }, rng);
+    assert.ok(!res.error, res.error);
+    // Assist's own coin gets the Victory Star offer; keep it.
+    assert.match(res.state.pendingChoice.prompt, /Victory Star/);
+    const gate = res.events.find((e) => e.type === 'attackCoinFlipped' && e.attackName === 'Assist');
+    if (gate.coin !== 'heads') continue;
+    res = step(res, () => 1);
+    const fang = res.state.pendingChoice.options.find((o) => /Thunder Fang/.test(o.name));
+    res = step(res, () => fang.instanceId);
+    assert.match(res.state.pendingChoice.prompt, /Victory Star/, 'Thunder Fang’s coin gets the offer');
+    // Re-flip: every coin of the attack is flipped again, starting with Assist's.
+    res = step(res, () => 2);
+    assert.ok(!res.error, res.error);
+    const reflip = res.events.find((e) => e.type === 'attackCoinFlipped' && e.attackName === 'Assist' && e.reflip);
+    assert.ok(reflip, 'Assist’s coin is flipped again');
+    if (reflip.coin === 'heads') {
+      const names = res.state.pendingChoice.options.map((o) => o.name).join(' | ');
+      assert.match(names, /Thunderbolt/, 'a different Benched attack may be chosen');
+    } else {
+      assert.equal(res.state.pendingChoice, null);
+      assert.equal(res.state.players.p2.zones.active[0].damage || 0, 0, 'tails: Assist does nothing');
+    }
+    checked = true;
+  }
+  assert.ok(checked, 'no seed reached the Thunder Fang re-flip');
+});
