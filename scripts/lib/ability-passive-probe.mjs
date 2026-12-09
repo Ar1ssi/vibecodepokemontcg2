@@ -81,6 +81,7 @@ import {
   sleepRecoveryBlocked,
   parseOpponentTurnStartDraws,
   parseOwnTurnStartDraws,
+  turnStartDrawSkipped,
   parseSupporterPlayDraws,
   parseAttackedLastTurnBurns,
   parseOpponentSwitchDamage,
@@ -516,6 +517,14 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('betweenTurns', () => parseBetweenTurnsAbilities(inPlayEntries(state), p1));
     ask('startOfOpponentTurnDraw', () => parseOpponentTurnStartDraws(inPlayEntries(state), p1));
     ask('startOfOwnTurnDraw', () => parseOwnTurnStartDraws(inPlayEntries(state), p1, 'p1'));
+    // Litwick Waxy: the opponent's Active is a Rule Box Pokémon as their turn starts.
+    ask('turnStartDrawSkipped', () => {
+      const ruleBoxed = (c) => ({ ...c, subtypes: [...(c.subtypes || []), 'ex'] });
+      const entries = inPlayEntries(state).map((e) =>
+        e.playerId === 'p2' && e.zone === 'active' ? { ...e, card: ruleBoxed(e.card), view: ruleBoxed(e.view || e.card) } : e
+      );
+      return turnStartDrawSkipped(entries, p2, 'p2');
+    });
     ask('onSupporterPlay', () => parseSupporterPlayDraws(inPlayEntries(state), p1, 'p1'));
     // The opponent's Active was switched in: the holders on the other side read it.
     ask('opponentSwitched', () => parseOpponentSwitchDamage(inPlayEntries(state), p1, 'p2'));
