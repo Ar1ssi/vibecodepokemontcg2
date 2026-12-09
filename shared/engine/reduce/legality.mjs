@@ -43,7 +43,7 @@ import {
   isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
 } from '../rules/card-classify.mjs';
 import {
-  trainerPlayBlockReason, isToolOrMachineTrainer,
+  trainerPlayBlockReason, playConditionActiveReads, isToolOrMachineTrainer,
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
@@ -251,6 +251,8 @@ function isZoneIndex(index, zone) {
  */
 export function validateReferences(state, command) {
   const { type, payload, playerId } = command;
+  const focusReason = type === 'attack' ? null : focusFieldReason(state, playerId, payload);
+  if (focusReason) return { valid: false, error: focusReason };
 
   switch (type) {
     case 'moveCard': {
@@ -575,6 +577,22 @@ export function attackFocusReason(state, playerId, payload) {
   const targetId = payload?.targetInstanceId;
   if (targetId != null && !activesOf(state.players?.[oppId]).some((c) => c.instanceId === targetId)) {
     return 'invalid_focus_target';
+  }
+  return null;
+}
+
+/**
+ * Design 094: `invalid_focus_target` when a command's `ownActiveId` / `opponentActiveId` is not one
+ * of that side's Active Pokémon (roots in role-Active), else null. With no swapped side the fields
+ * mean nothing and are not read.
+ */
+export function focusFieldReason(state, playerId, payload) {
+  const roles = state.zoneRoles || {};
+  const oppId = Object.keys(state.players || {}).find((id) => id !== playerId);
+  if (!roles[playerId] && !roles[oppId]) return null;
+  for (const [field, sideId] of [['ownActiveId', playerId], ['opponentActiveId', oppId]]) {
+    const id = payload?.[field];
+    if (id != null && !activesOf(state.players?.[sideId]).some((c) => c.instanceId === id)) return 'invalid_focus_target';
   }
   return null;
 }
@@ -1697,6 +1715,7 @@ export function validateLegality(state, command) {
         const opponent = Object.values(state.players || {}).find(
           (p) => p.playerId !== playerId
         );
+        const activeReads = playConditionActiveReads(cardRef.card);
         const blockReason = trainerPlayBlockReason({
           card: cardRef.card,
           turnNumber: state.turn?.number ?? 0,
@@ -1713,8 +1732,8 @@ export function validateLegality(state, command) {
             (c) => isRoot(c)
           ).length,
           lostZoneCount: (player.zones?.lostZone || []).length,
-          opponentActive: opponentActiveTop(opponent),
-          ownActive: opponentActiveTop(player),
+          opponentActive: activeReads.opponent ? opponentActiveTop(opponent) : undefined,
+          ownActive: activeReads.own ? opponentActiveTop(player) : undefined,
           koedLastOppTurn: Boolean(player.flags?.koedLastOppTurn),
           koedLastOppTurnVictims: player.flags?.koedLastOppTurnVictims || [],
           ownAttachedEnergyCount: [...(player.zones?.active || []), ...(player.zones?.bench || [])].filter(

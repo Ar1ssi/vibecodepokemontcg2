@@ -31,7 +31,7 @@
 //   { type: 'eachPlayerDiscardBenchUntil', count: N, opponentFirst?: true }
 //   { type: 'recursion', what: 'Pokemon|Energy', from: 'discard' }
 //   { type: 'heal', target: 'Mega Evolution ex' }
-//   { type: 'healAmount', amount: N, target: 'Active Pokémon'|'1 of your Pokémon', cure?: true }
+//   { type: 'healAmount', amount: N, target: 'Active Pokémon'|'1 of your Pokémon', cure?: true, side?: 'opponent' }
 //   { type: 'attachFromDiscard', energy: 'Basic {P} Energy'|'Basic Energy', target: '1 of your Benched …' }
 //   { type: 'ionoShuffle' }
 //   { type: 'evolveStage2', source: 'hand', skipStage: 1 }
@@ -39,7 +39,7 @@
 //   { type: 'devolve', target: '1 of your evolved {P} Pokémon' }
 //   { type: 'discardTools', count: N }
 //   { type: 'discardFromOpponent', target: '…' }
-//   { type: 'switchOpponentOut' }
+//   { type: 'switchOpponentOut', ownerPicksOutgoing?: true }   (true: Escape Rope's "each player switches")
 //   { type: 'variableDraw', source: 'ancientInPlay'|'opponentBench'|'opponentHandPokemon'|'opponentMegaExInPlay', per: 'card' }
 //   { type: 'countShuffleDrawPlus' }
 //   { type: 'shuffleFromDiscard', what: 'Basic Energy'|'Pokémon'|..., count: N, choices?: [...] }
@@ -1473,6 +1473,8 @@ function parsePlayCondition(lower) {
   // Switch Raft (sm7.5-62): "Switch your Active {W} Pokémon with 1 of your Benched Pokémon."
   const switchActiveType = lower.match(/^switch your active \{([a-z])\} pokémon with 1 of your benched pokémon/);
   if (switchActiveType) return `activeType=${switchActiveType[1].toUpperCase()}`;
+  // Switch Cart (Astral Radiance 154): "Switch your Active Basic Pokémon with 1 of your Benched Pokémon."
+  if (/^switch your active basic pokémon with 1 of your benched pokémon/.test(lower)) return 'activeStage=Basic';
   // Cyrus Prism Star: "only if your Active Pokémon is a {W} or {M} Pokémon."
   const ownActiveTypes = lower.match(
     /only if your active pokémon is a (?:\{([a-z])\} or )?\{([a-z])\} pokémon/
@@ -1658,13 +1660,13 @@ function appendLeadingHandDiscardCost(steps, lower) {
   if (plain) steps.unshift({ type: 'discardCost', count: Number(plain[1]) });
 }
 
-// Primary switches some branches parse past (Switch Raft parses only its heal;
+// Primary switches some branches parse past (Switch Raft and Switch Cart parse only their heal;
 // Mallow & Lana already emits switchOwn). A "Choose 1:" card must NOT get this:
 // its switch is an alternative mode, not a follow-up (Tate & Liza).
 function appendMissingOwnSwitch(steps, lower) {
   if (steps.some((s) => s.type === 'switchOwn')) return;
   if (/\bchoose 1\b/.test(lower)) return;
-  if (!/switch your active (?:\{[a-z]\} )?pokémon with 1 of your benched pokémon/.test(lower)) return;
+  if (!/switch your active (?:\{[a-z]\} |basic )?pokémon with 1 of your benched pokémon/.test(lower)) return;
   steps.unshift({ type: 'switchOwn' });
 }
 
@@ -2445,8 +2447,10 @@ function parseTrainerStepsInner(lower) {
       lower
     )
   ) {
-    if (lower.includes('your opponent switches first')) steps.push({ type: 'switchOpponentOut' }, { type: 'switchOwn' });
-    else steps.push({ type: 'switchOwn' }, { type: 'switchOpponentOut' });
+    // Under a role swap the opponent picks which of their Active Pokémon goes out (design 094 R11).
+    const opponentHalf = { type: 'switchOpponentOut', ownerPicksOutgoing: true };
+    if (lower.includes('your opponent switches first')) steps.push(opponentHalf, { type: 'switchOwn' });
+    else steps.push({ type: 'switchOwn' }, opponentHalf);
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };
   }
@@ -2564,6 +2568,8 @@ function parseTrainerStepsInner(lower) {
       cure: lower.includes('special condition'),
       ...healTargetConditions(lower),
     });
+    // Team Yell Towel (Shining Fates 063): "Heal 50 damage from both Active Pokémon."
+    if (/from both active pokémon/.test(lower)) steps.push({ ...steps.at(-1), side: 'opponent' });
     // "If you healed any damage in this way, discard an Energy from that Pokémon" (Super
     // Potion, Journey Together; Hyper Potion, Sword & Shield): paid only when damage was healed.
     const discard = lower.match(

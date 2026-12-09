@@ -63,7 +63,7 @@ export function addCondition(card, condition, pokemon = card) {
   if (abilityStatusImmune(pokemon, condition)) {
     // Hatterene Magic Bounce (customhb): "If an effect would make this Pokémon <condition>, your
     // opponent's Active Pokémon is affected by that Special Condition instead." addCondition has
-    // no board; the post-command sweep (reduce/turn.mjs applyMagicBounce) moves it across.
+    // no board; the post-command sweep (reduce/turn.mjs applyAbilityStatusImmunity) moves it across.
     if (abilityBouncesConditions(pokemon)) card.bouncedConditions = [...(card.bouncedConditions || []), condition];
     return false;
   }

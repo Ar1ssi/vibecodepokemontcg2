@@ -30,7 +30,7 @@ import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attac
 import { isEvolutionCard } from '../rules/tool-combat.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { stampCanEvolve } from '../rules/evolved-pokemon.mjs';
-import { activeOf, forEachActive, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
+import { forEachActive, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import { cardEffectShielded, pokemonHasType } from '../effects/trainer-steps.mjs';
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,
@@ -70,7 +70,8 @@ export function applyAbilitySleepLocks(draft, { events }) {
 /**
  * Xerneas Fairy Aura (customhb): a side's Pokémon with {Y} Energy attached are immune to Special
  * Conditions; Hatterene Magic Bounce: a condition its holder refused lands on the opponent's
- * Active Pokémon. addCondition cannot see the board, so this sweep runs after every command.
+ * Active Pokémon (each of them under a role swap). addCondition cannot see the board, so this
+ * sweep runs after every command.
  */
 export function applyAbilityStatusImmunity(draft, { events }) {
   for (const playerId of Object.keys(draft.players || {})) {
@@ -83,12 +84,14 @@ export function applyAbilityStatusImmunity(draft, { events }) {
           const bounced = root.bouncedConditions;
           delete root.bouncedConditions;
           const oppId = Object.keys(draft.players).find((id) => id !== playerId);
-          const target = activeOf(draft.players[oppId]);
-          for (const condition of target ? bounced : []) {
-            if (addConditionInPlay(draft, target, condition)) {
-              events.push({ type: 'specialConditionUpdated', instanceId: target.instanceId, condition, reason: 'magicBounce' });
+          // No one chooses where the condition lands: under a role swap, every opposing Active (R12).
+          forEachActive(draft.players[oppId], (target) => {
+            for (const condition of target ? bounced : []) {
+              if (addConditionInPlay(draft, target, condition)) {
+                events.push({ type: 'specialConditionUpdated', instanceId: target.instanceId, condition, reason: 'magicBounce' });
+              }
             }
-          }
+          });
         }
         if (!hasAnyCondition(root) || !abilityTeamStatusImmunity(inPlayView(draft, root), ctx)) continue;
         for (const condition of listConditions(root)) {

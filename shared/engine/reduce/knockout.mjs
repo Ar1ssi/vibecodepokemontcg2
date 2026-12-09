@@ -348,7 +348,9 @@ export function handleKnockout(
   }
 
   const attacker = draft.players[attackerPlayerId];
-  const attackerActive = activeOf(attacker);
+  // The attacking Pokémon exists only for a Knock Out by an attack (a Checkup or Ability Knock Out
+  // has none, and under a role swap "the opponent's Active" would name no one, design 094 R12).
+  const attackerActive = byAttack ? activeOf(attacker) : null;
   // On-KO Tool effects run before the discard sweep so Energy still attached to the
   // victim can be moved (Exp. Share, Energy Pouch, Rescue Scarf's return to hand).
   const koToolEffects = byAttack
@@ -411,7 +413,9 @@ export function handleKnockout(
   // takes 1 fewer Prize card"), read from the whole side so a Benched holder
   // covers an Active victim.
   // The attacker as the card on top of its stack: a Pokémon ex is one because its top card says so.
-  const attackerCard = inPlayView(draft, activeOf(draft.players[attackerPlayerId]));
+  // Only damage from an attack has an attacker ("Knocked Out by damage from an attack from your
+  // opponent's Pokémon ex"); Poison, Burn and placed damage counters do not.
+  const attackerCard = koByAttackDamage ? inPlayView(draft, attackerActive) : null;
   prizeCount = Math.max(
     0,
     prizeCount +

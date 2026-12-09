@@ -4,15 +4,17 @@
  * `undo`, or a command that never prompts runs once on the caller's RNG (in test runs a never-prompt
  * command that reads "the Active Pokémon" of a multi-Active side unfocused throws). Step 3: an
  * attack with no target while the opponent has 2+ Actives asks the attacker which one to attack.
- * Answering a `zoneFocus` choice re-applies the deferred command with the chosen id. Steps 4–6 (the
- * probe and per-candidate dry-runs for Trainers and Abilities) are slice 4.
+ * Steps 4–6: any other command is probed on a cloned RNG with the unfocused-read ledger armed; a
+ * side read unfocused is dry-run once per candidate Active, and the acting player is asked only when
+ * the legal candidates give different outcomes. Answering a `zoneFocus` choice re-applies the
+ * deferred command with the chosen id.
  */
 
 import { hasSwappedSide, frameState } from '../zone-roles.mjs';
-import { activesOf, armActiveLedger, disarmActiveLedger } from '../pokemon-in-play.mjs';
+import { activesOf, armActiveLedger, disarmActiveLedger, setActiveFocus } from '../pokemon-in-play.mjs';
 import { GUARD_THROW, focusGuardMode } from '../stack-guard.mjs';
 import { createRng } from '../rng.mjs';
-import { cloneGameState } from '../state.mjs';
+import { cloneGameState, hashState } from '../state.mjs';
 import { createPendingChoice } from '../effects/pending-choice.mjs';
 
 export const ZONE_FOCUS_EFFECT = 'zoneFocus';
@@ -27,6 +29,8 @@ const FOCUS_FIELDS = {
 };
 const DEFAULT_FOCUS_FIELDS = { own: 'ownActiveId', opponent: 'opponentActiveId' };
 const TARGET_PROMPT = 'Choose the Pokémon to attack';
+const OWN_PROMPT = 'Choose which of your Pokémon this applies to';
+const OPPONENT_PROMPT = "Choose which of your opponent's Pokémon this applies to";
 
 function answersNeverPromptChoice(state, command) {
   if (command?.type !== 'resolveChoice') return false;
@@ -57,10 +61,31 @@ function rngClone(state, rng) {
   return createRng(state.seed || 0, rng ? rng.cursor : state.rngCursor || 0);
 }
 
+const focusFieldsOf = (command) => FOCUS_FIELDS[command?.type] || DEFAULT_FOCUS_FIELDS;
+
 /** `command` with the focus of `side` ('own' | 'opponent') set to `instanceId`. */
 export function withFocus(command, side, instanceId) {
-  const fields = FOCUS_FIELDS[command?.type] || DEFAULT_FOCUS_FIELDS;
-  return { ...command, payload: { ...(command?.payload || {}), [fields[side]]: instanceId } };
+  return { ...command, payload: { ...(command?.payload || {}), [focusFieldsOf(command)[side]]: instanceId } };
+}
+
+/**
+ * Sets the focus the command's payload names (`ownActiveId` / `opponentActiveId`; for `attack` its
+ * attacker and target) on a framed state, for each swapped side whose named id is one of its Active
+ * Pokémon. `frameState` gives every swapped side a fresh player object, so the stored state is not
+ * touched. Validation of the ids is `focusFieldReason` (reduce/legality.mjs).
+ * @param {object} framed a state returned by `frameState`
+ * @param {object} command
+ */
+export function focusFromPayload(framed, command) {
+  if (!framed?.zoneFrame) return;
+  const fields = focusFieldsOf(command);
+  const sides = { own: command?.playerId, opponent: opponentOf(framed, command?.playerId) };
+  for (const side of ['own', 'opponent']) {
+    const id = command?.payload?.[fields[side]];
+    const player = framed.players?.[sides[side]];
+    if (id == null || !framed.zoneFrame[sides[side]]) continue;
+    if (activesOf(player).some((card) => card.instanceId === id)) setActiveFocus(player, id);
+  }
 }
 
 // Step 2: a never-prompt command on a swapped board. In test runs an unfocused singular read of a
@@ -103,11 +128,11 @@ function attackTargetPrompt(state, command, rng, run) {
 
 // Nothing happens before the choice is answered: the command is logged (so a replay asks again)
 // and the choice is open. Cancellable the way every optional in-play pick is: min 0, an empty answer.
-function openFocusChoice(state, command, { side, options, prompt }) {
+function openFocusChoice(state, command, { side, options, prompt, chooser = command.playerId }) {
   const draft = cloneGameState(state);
   draft.stateVersion = (state.stateVersion || 0) + 1;
   draft.pendingChoice = createPendingChoice({
-    player: command.playerId,
+    player: chooser,
     source: ZONE_FOCUS_EFFECT,
     prompt,
     options,
@@ -167,6 +192,64 @@ export function applyWithFocus(state, command, rng, run) {
     const prompted = attackTargetPrompt(state, command, rng, run);
     if (prompted) return prompted;
   }
-  // Steps 4–6 (probe and dry-runs for Trainers and Abilities) are slice 4: run once, unfocused.
-  return run(state, command, rng);
+  return runWithFocus(state, command, rng, run);
+}
+
+// The acting player (R9): who plays the card or uses the Ability — for an answer to a choice, the
+// player whose effect raised it. Escape Rope's owner half asks its owner itself (R11).
+function actingPlayerOf(state, command) {
+  if (command?.type !== 'resolveChoice') return command?.playerId;
+  return state?.pendingChoice?.resumeToken?.initiatorPlayerId || command.playerId;
+}
+
+// Sides read unfocused by a run on a cloned RNG, by playerId.
+function probeMisses(state, command, rng, run) {
+  const ledger = armActiveLedger();
+  let closed;
+  try {
+    run(state, command, rngClone(state, rng));
+  } finally {
+    closed = disarmActiveLedger(ledger);
+  }
+  return closed.misses;
+}
+
+// What a dry-run did, as far as anyone can tell: the board, the events, the RNG draws, and an
+// open chain's choice and the focus it carries on (a later step reads that focus).
+function outcomeKey(result) {
+  const { state } = result;
+  const chainFocus = state.pendingChoice
+    ? Object.keys(state.players || {}).map((id) => state.players[id]?.activeFocus?.id ?? null)
+    : [];
+  return [hashState(state), JSON.stringify(result.events), state.rngCursor, JSON.stringify(state.pendingChoice), chainFocus].join('|');
+}
+
+// Steps 4–6. Probe: if no side with 2+ Actives was read unfocused, which Active is meant does not
+// matter and the command runs once for real. Else, for the first such side (the command's own side
+// first) with no focus named, dry-run each candidate: no legal one → the unfocused run's error; one
+// outcome → that candidate is filled in and the command is probed again (another side may still be
+// read unfocused); several → the acting player is asked.
+function runWithFocus(state, command, rng, run) {
+  const fields = focusFieldsOf(command);
+  const sideOf = (playerId) => (playerId === command.playerId ? 'own' : 'opponent');
+  const misses = probeMisses(state, command, rng, run)
+    .filter((playerId) => state.players?.[playerId] && command.payload?.[fields[sideOf(playerId)]] == null)
+    .sort((a, b) => Number(b === command.playerId) - Number(a === command.playerId));
+  if (misses.length === 0) return run(state, command, rng);
+  const sideId = misses[0];
+  const side = sideOf(sideId);
+  const candidates = activesOf(frameState(state).players[sideId]);
+  const outcomes = new Set();
+  const legal = [];
+  for (const candidate of candidates) {
+    const dryRun = run(state, withFocus(command, side, candidate.instanceId), rngClone(state, rng));
+    if (dryRun.error) continue;
+    legal.push(candidate);
+    outcomes.add(outcomeKey(dryRun));
+  }
+  if (legal.length === 0) return run(state, command, rng);
+  if (outcomes.size === 1) return applyWithFocus(state, withFocus(command, side, legal[0].instanceId), rng, run);
+  const chooser = actingPlayerOf(state, command);
+  const prompt = sideId === chooser ? OWN_PROMPT : OPPONENT_PROMPT;
+  return openFocusChoice(state, command, { side, options: legal, prompt, chooser });
 }

@@ -16,7 +16,7 @@ import { guardStacks, watchStacks } from './pokemon-in-play.mjs';
 import {
   eventFrameReader, frameState, hasSwappedSide, translateCommandZones, translateEventZones, unframeDraft,
 } from './zone-roles.mjs';
-import { applyWithFocus } from './reduce/zone-focus.mjs';
+import { applyWithFocus, focusFromPayload } from './reduce/zone-focus.mjs';
 import { settleZoneRoles } from './rules/zone-roles.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
 import { abilityForcesOpponentTails, syncStadiumNegation } from './rules/ability-combat.mjs';
@@ -164,7 +164,8 @@ export function applyCommand(state, command, rng = null) {
 /**
  * Design 094 role frame: a side swapped by a role-swap Stadium has its `active` and `bench` arrays
  * exchanged for the command, so the engine reads roles; zone names are translated at the boundary
- * (payload in, events and the logged command out) and the returned state is physical. No swapped
+ * (payload in, events and the logged command out) and the returned state is physical; the payload's
+ * focus fields pick which Active "the Active Pokémon" means for the command. No swapped
  * side and no Stadium arriving → exactly `applyCommandToState`. `undo` never frames: its replay
  * re-enters `applyCommand` per logged command.
  */
@@ -173,6 +174,7 @@ function runFramed(state, command, rng) {
   const swapped = hasSwappedSide(state);
   const framed = swapped ? frameState(state) : state;
   const translated = swapped ? translateCommandZones(command, state) : command;
+  if (swapped) focusFromPayload(framed, translated);
   const result = applyCommandToState(framed, translated, rng);
   if (result.error) return swapped ? { ...result, state } : result;
   if (!result.state?.zoneFrame) return result;

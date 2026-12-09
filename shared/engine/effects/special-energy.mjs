@@ -86,9 +86,12 @@ function moveStackToZone(draft, playerId, root, toZoneId, events) {
   });
 }
 
-/** Swaps a player's Active with the given Benched root (attachments follow). */
-function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn = true } = {}) {
-  const active = activeOf(draft.players[playerId]);
+/**
+ * Swaps a player's Active (`outgoing`, else the Active) with the given Benched root (attachments
+ * follow).
+ */
+function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn = true, outgoing = null } = {}) {
+  const active = outgoing || activeOf(draft.players[playerId]);
   if (!active || active === benchRoot) return;
   benchRoot.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
   moveStackToZone(draft, playerId, benchRoot, 'active', events);
@@ -117,6 +120,9 @@ function benchSpace(draft, playerId) {
   const roots = zoneOf(draft, playerId, 'bench').filter(isRoot);
   return Math.max(0, benchLimitFor(draft, playerId) - roots.length);
 }
+
+// Warp Energy: "switch that Pokémon" is the host, one of several Actives under a role swap (R9).
+const outgoingHost = (plan, host) => (plan.side === 'self' && plan.target === 'activeToBench' ? host : null);
 
 const searchDestination = (plan) => (plan.destination === 'hand' ? 'hand' : 'bench');
 
@@ -278,7 +284,7 @@ function applyPlan(draft, plan, ctx, selection = null) {
           selection && selection.length
             ? findCard(draft, selection[0])?.card
             : host;
-        if (benchRoot) swapActiveBench(draft, ctx.hostPlayerId, benchRoot, events);
+        if (benchRoot) swapActiveBench(draft, ctx.hostPlayerId, benchRoot, events, { outgoing: outgoingHost(plan, host) });
       } else {
         const oppId = Object.keys(draft.players || {}).find((id) => id !== ctx.hostPlayerId);
         const benchRoot = selection && selection.length ? findCard(draft, selection[0])?.card : null;
@@ -428,6 +434,7 @@ function handleChoicePlan(draft, item, ctx, queue, index) {
   if (bench.length === 1) {
     swapActiveBench(draft, playerId, bench[0], ctx.events, {
       duringOwnersTurn: plan.side === 'self',
+      outgoing: outgoingHost(plan, findCard(draft, ctx.hostInstanceId)?.card),
     });
     return 'done';
   }

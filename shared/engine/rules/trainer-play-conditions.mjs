@@ -125,12 +125,21 @@ export function trainerPlayBlockReason({
   ) {
     return 'bench_full';
   }
+  // Escape Rope: "If a player does not have a Benched Pokémon, they don't switch Pokémon" — the
+  // card needs only one player able to switch (design 094 R11).
+  const eachPlayerSwitches = effectSteps.some((step) => step.ownerPicksOutgoing);
+  if (eachPlayerSwitches && benchCount === 0 && opponentBenchCount === 0) return 'No Benched Pokémon to switch with.';
   // Prime Catcher / Guzma: "If you do, switch your Active …" only follows the opponent's switch,
   // so an empty Bench of your own doesn't stop the card (the executor skips that half).
-  if (effectSteps.some((step) => step.type === 'switchOwn' && !step.afterOpponentSwitch) && benchCount === 0) {
+  if (
+    !eachPlayerSwitches &&
+    effectSteps.some((step) => step.type === 'switchOwn' && !step.afterOpponentSwitch) &&
+    benchCount === 0
+  ) {
     return 'No Benched Pokémon to switch with.';
   }
   if (
+    !eachPlayerSwitches &&
     effectSteps.some((step) => step.type === 'switchOpponent' || step.type === 'switchOpponentOut') &&
     opponentBenchCount === 0
   ) {
@@ -172,6 +181,17 @@ export function trainerPlayBlockReason({
     koedLastOppTurn,
     koedLastOppTurnVictims,
   });
+}
+
+/**
+ * Which Active Pokémon a Trainer's play condition reads. The legality gate reads only those, so a
+ * card whose condition names no Active never asks which of several Actives is meant (design 094).
+ * @param {object|null} card
+ * @returns {{ own: boolean, opponent: boolean }}
+ */
+export function playConditionActiveReads(card) {
+  const condition = (card && parseTrainerEffect(cardPrintedText(card)).playCondition) || '';
+  return { own: /^active(?:Type|Stage)=/.test(condition), opponent: /^opponentActive/.test(condition) };
 }
 
 function normalizeName(name) {
@@ -245,6 +265,15 @@ function playConditionBlockReason(condition, ctx) {
     if (ctx.opponentActive === undefined) return null;
     if (stageName(ctx.opponentActive) !== oppStage[1]) {
       return `Your opponent's Active Pokémon must be a ${oppStage[1]} Pokémon.`;
+    }
+    return null;
+  }
+  // Switch Cart (Astral Radiance 154): "Switch your Active Basic Pokémon with 1 of your Benched Pokémon."
+  const activeStage = condition.match(/^activeStage=(.+)$/);
+  if (activeStage) {
+    if (ctx.ownActive === undefined) return null;
+    if (!ctx.ownActive || stageName(ctx.ownActive) !== activeStage[1]) {
+      return `Your Active Pokémon must be a ${activeStage[1]} Pokémon.`;
     }
     return null;
   }

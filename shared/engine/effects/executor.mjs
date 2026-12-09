@@ -16,7 +16,7 @@ import { isEnergy, isPokemon } from '../cards.mjs';
 import { createPendingChoice } from './pending-choice.mjs';
 import { BENCH_LIMIT } from './bench-limit.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
-import { activeOf, isAttached, isRoot, rootsOf, shownName, topCardOf, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, activesOf, isAttached, isRoot, rootsOf, shownName, topCardOf, topPokemonCard } from '../pokemon-in-play.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
 import { addConditionInPlay, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
 import { poisonCheckupCounters } from '../rules/attack-status.mjs';
@@ -1618,7 +1618,49 @@ export function executeSteps(draft, {
             (step.filter !== 'MegaEx' || isMegaExName(topCardOf(opponent, c))) &&
             !shieldedTarget(opponent, c)
         );
-        const oppActive = activeOf(opponent);
+        // Escape Rope (R11): with several Active Pokémon, their owner picks the one that goes out.
+        const outgoingKey = `${idx}:outgoing`;
+        let benchSelection = stepSelection;
+        if (step.ownerPicksOutgoing && context[outgoingKey] == null && oppBench.length > 0 && activesOf(opponent).length >= 2) {
+          const switchable = activesOf(opponent).filter((root) => !switchLocked(opponent, root));
+          if (switchable.length === 0) {
+            context.opponentSwitchSkipped = true;
+            events.push({ type: 'effectStepSkipped', reason: 'switch_locked', step: step.type });
+            break;
+          }
+          if (switchable.length === 1) {
+            context[outgoingKey] = switchable[0].instanceId;
+          } else if (stepSelection && stepSelection.length > 0) {
+            context[outgoingKey] = stepSelection[0];
+            benchSelection = null;
+          } else {
+            const choice = createPendingChoice({
+              player: opponent.playerId,
+              prompt: `${sourceTitle || 'Switch'}: Choose your Active Pokémon to switch out`,
+              source: sourceTitle,
+              options: switchable,
+              min: 1,
+              max: 1,
+              cancellable: false,
+              stateVersion: draft.stateVersion,
+              stepIndex: idx,
+              resumeToken: {
+                effectType,
+                sourceInstanceId: sourceCard?.instanceId,
+                initiatorPlayerId: playerId,
+                stepIndex: idx,
+                steps,
+                context,
+                budgetCount: budget.count,
+              },
+            });
+            return { pendingChoice: choice, completed: false };
+          }
+        }
+        const oppActive =
+          context[outgoingKey] != null
+            ? activesOf(opponent).find((root) => root.instanceId === context[outgoingKey]) || null
+            : activeOf(opponent);
         if (!oppActive || oppBench.length === 0) {
           // Guzma, Cross Switcher: "If you do, switch your Active Pokémon …" reads this.
           context.opponentSwitchSkipped = true;
@@ -1636,8 +1678,8 @@ export function executeSteps(draft, {
         const choicePlayer = step.type === 'switchOpponentOut' ? opponent.playerId : playerId;
 
         let chosenBenchId = null;
-        if (stepSelection && stepSelection.length > 0) {
-          chosenBenchId = stepSelection[0];
+        if (benchSelection && benchSelection.length > 0) {
+          chosenBenchId = benchSelection[0];
         } else if (oppBench.length === 1) {
           chosenBenchId = oppBench[0].instanceId;
         } else {
@@ -1818,27 +1860,33 @@ export function executeSteps(draft, {
         const typeFilter = Array.isArray(step.types) && step.types.length
           ? step.types.map((ty) => String(ty).toLowerCase())
           : null;
+        // Team Yell Towel "both Active Pokémon": the second step heals the opponent's (R10).
+        const healSide = step.side === 'opponent' ? opponent : player;
+        if (!healSide) break;
+        // "your Active Pokémon" is one Pokémon: the focused one under a role swap (design 094 R9).
+        const onlyActive = /^Active\b/.test(step.target || '') ? activeOf(healSide) : undefined;
         const inPlay = [
-          ...(player.zones.active || []),
-          ...(player.zones.bench || []),
+          ...(healSide.zones.active || []),
+          ...(healSide.zones.bench || []),
         ].filter(
           (c) =>
             isRoot(c) &&
+            (onlyActive === undefined || c === onlyActive) &&
             ((c.damage || 0) > 0 || (step.cure && hasAnyCondition(c))) &&
             (!typeFilter ||
               // An evolved Pokémon has the type of its top card (Colorless Basic → Metal Stage 1).
-              ((topPokemonCard([...(player.zones.active || []), ...(player.zones.bench || [])], c) || c).types || []).some(
+              ((topPokemonCard([...(healSide.zones.active || []), ...(healSide.zones.bench || [])], c) || c).types || []).some(
                 (ty) => typeFilter.includes(String(ty).toLowerCase())
               )) &&
-            healTargetAllowed(draft, player, c, step) &&
-            !shieldedTarget(player, c) &&
+            healTargetAllowed(draft, healSide, c, step) &&
+            !shieldedTarget(healSide, c) &&
             (step.target === 'attached Pokémon'
               ? c.instanceId === context.attachedTargetId
               : step.target === 'costHost'
               ? c.instanceId === context.costHostId
               : step.target === 'switchedOut'
               ? c.instanceId === context.switchedOutId
-              : rootMatchesTarget(player, c, step.target === 'Pokémon' ? '' : step.target))
+              : rootMatchesTarget(healSide, c, step.target === 'Pokémon' ? '' : step.target))
         );
 
         const healOne = (card) => {
