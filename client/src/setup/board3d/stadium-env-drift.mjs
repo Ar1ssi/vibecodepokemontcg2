@@ -58,6 +58,8 @@ export const BOARD_DRIFT = Object.freeze({
   'surfing-beach': [],
   'brooklet-hill': [{ kind: 'leaf', count: 32, colours: ['#7cc443', '#a8d84a', '#d8d04a'], wind: [6, -2] }],
   'dimension-valley': [{ kind: 'glint', count: 46, colours: ['#ffe680', '#a0f0ff', '#ffa8e0', '#b8ff9a'] }],
+  // Design 094: motes of the void's violet rising, as everything in the world falls up.
+  'distortion-world': [{ kind: 'mote', count: 40, colours: ['#a88cff', '#7c62e0', '#d0b8ff'], wind: [-4, 3] }],
   'stormy-mountains': [{ kind: 'snow', count: 140, colours: ['#ffffff', '#e8f2ff'], wind: [10, -3] }],
   'mountain-ring': [{ kind: 'mote', count: 50, colours: ['#e8d4a8', '#f4e6c4'], wind: [16, -4] }],
   'crystal-cave': [{ kind: 'glint', count: 44, colours: ['#ffd0f0', '#b8ecff', '#d8c8ff', '#c8ffe0'] }],

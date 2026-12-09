@@ -31,6 +31,7 @@ import { attackFail, block, prizePulse, retreatBlocked } from './board-fx.js';
 import { pileCatch, prizesDeal, transit } from './transit.js';
 import { coinFlip } from './coin.js';
 import { status, statusClear } from './status.js';
+import { zoneRoles, zoneRolesStill } from './zone-roles.js';
 
 const EFFECTS = {
   damage,
@@ -60,9 +61,12 @@ const EFFECTS = {
   'prizes-set': prizesDeal,
   transit,
   'pile-catch': pileCatch,
+  // Design 094: a role-swap Stadium flipped a side's roles.
+  'zone-roles': zoneRoles,
 };
 // The coin ceremony has its own reduced-motion form (faces shown without the tumble).
-const STATIC_FALLBACKS = { 'coin-flip': coinFlip };
+// The swapped-zones cue lands on the view at once.
+const STATIC_FALLBACKS = { 'coin-flip': coinFlip, 'zone-roles': zoneRolesStill };
 
 // Design 041: a Mega/Tera evolution sounds as `evolve` under its signature entry, the sample's
 // peak on the entry's burst (`signatureBurstMs`); any other plays the evolution scene's score.

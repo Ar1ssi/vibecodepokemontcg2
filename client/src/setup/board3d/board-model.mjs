@@ -82,7 +82,11 @@ export const EMPTY_MODEL = deepFreeze({
   piles: { self: emptySidePiles(), opp: emptySidePiles() },
   stadium: null,
   handStacks: { self: [], opp: [] },
+  zoneRoles: { self: false, opp: false },
 });
+
+/** Design 094: whether a role-swap Stadium swaps a seat's zones (`view.zoneRoles[playerId]`). */
+const seatSwapped = (view, player) => Boolean(player?.playerId && view?.zoneRoles?.[player.playerId]);
 
 /** @type {UiState} */
 export const EMPTY_UI_STATE = Object.freeze({
@@ -451,6 +455,8 @@ export function boardModelFrom(
         self: handStacksFor(placements, 'self', cardsById),
         opp: handStacksFor(placements, 'opp', cardsById),
       },
+      // Design 094: the mat stays physical; the scene's zone-role cue reads which seats are swapped.
+      zoneRoles: { self: seatSwapped(view, near), opp: seatSwapped(view, far) },
     };
   } catch (error) {
     if (!(error instanceof InvalidView)) throw error;

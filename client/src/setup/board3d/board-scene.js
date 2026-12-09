@@ -20,6 +20,7 @@ import { PILE_ZONES, pilePose, pileThicknessPx } from './pile-poses.mjs';
 import { pileVisualCount } from './pile-stack.mjs';
 import { compileForPass, createWarmupQueue } from './shader-warmup.mjs';
 import { createTable } from './table-mesh.js';
+import { createZoneRoleCue } from './zone-role-cue.js';
 import { createStadiumEnvironment } from './stadium-environment-mesh.js';
 import { createStadiumCardShadows } from './stadium-card-shadows.js';
 import { tableBounds } from './table-uv.mjs';
@@ -250,6 +251,11 @@ export function createBoardScene({
   labelsGroup.name = 'board3d-count-labels';
   tableFrame.add(labelsGroup);
   // Invisible pick targets for each zone (a drop onto an empty zone), lit as the drop target.
+  // Design 094: the swapped-zones cue lies on the cloth under the cards and under the drop well.
+  const zoneRolesGroup = new three.Group();
+  zoneRolesGroup.name = 'board3d-zone-roles';
+  tableFrame.add(zoneRolesGroup);
+  const zoneRoleCue = createZoneRoleCue({ three, group: zoneRolesGroup });
   const zonePlanesGroup = new three.Group();
   zonePlanesGroup.name = 'board3d-zone-planes';
   tableFrame.add(zonePlanesGroup);
@@ -334,6 +340,7 @@ export function createBoardScene({
     const pilesMoving = piles.update(now);
     const overlaysAnimating = overlays.update(now);
     const lightsAnimating = dropLights.update(now);
+    const rolesMoving = zoneRoleCue.update(now);
     const environmentAnimating = environment.update(now, camera);
     const sunMoved = syncGroundShadows(environment.active() ? environment.lighting() : null);
     const shadowPass = kind === 'change' || cardsMoving || pilesMoving || sunMoved;
@@ -345,7 +352,7 @@ export function createBoardScene({
     const triangles = renderer.info?.render?.triangles ?? 0;
     const fxRunning = fxLayer.active() && fxLayer.render();
     if (!warmQueued) warmBoardShaders();
-    if (cardsMoving || pilesMoving || fxRunning) invalidate();
+    if (cardsMoving || pilesMoving || fxRunning || rolesMoving) invalidate();
     else if (cardsAnimating || overlaysAnimating || lightsAnimating || environmentAnimating) pacer.invalidateAmbient();
     onRender?.({
       cardsMoving: cardsMoving || posedSinceRender,
@@ -590,6 +597,7 @@ export function createBoardScene({
     layout = next;
     table.setLayout(next);
     environment.setLayout(next);
+    zoneRoleCue.setLayout(next);
     groundShadows.setBounds(tableBounds(next));
     syncZonePlanes();
     syncCards(model, model, { relayout: true });
@@ -618,6 +626,26 @@ export function createBoardScene({
   const settleStadiumEnvironment = () => {
     if (disposed) return;
     environment.settle();
+    invalidate();
+  };
+
+  /**
+   * Design 094: the swapped-zones cue (zone-role-cue.js). The view sets what it shows at once; a
+   * flip whose scene is queued holds its sides (`holdZoneRoles`) until the FX queue plays it
+   * (`playZoneRoles`, returns its length) or drops it (`settleZoneRoles`, a snap to the view).
+   */
+  const holdZoneRoles = (sides) => {
+    if (!disposed) zoneRoleCue.hold(sides);
+  };
+  const playZoneRoles = () => {
+    if (disposed) return 0;
+    const ms = zoneRoleCue.play(clock.now());
+    invalidate();
+    return ms;
+  };
+  const settleZoneRoles = () => {
+    if (disposed) return;
+    zoneRoleCue.settle();
     invalidate();
   };
 
@@ -939,6 +967,7 @@ export function createBoardScene({
     if (disposed) return;
     const prev = model;
     model = next ?? null;
+    zoneRoleCue.setTarget(model?.zoneRoles ?? null);
     syncCards(prev, model);
     const diff = diffModels(prev, model);
     if (!pilesApplied || diff.pilesChanged || diff.stadiumChanged) {
@@ -1471,6 +1500,8 @@ export function createBoardScene({
     }
     zonePlanes.clear();
     tableFrame.remove(zonePlanesGroup);
+    zoneRoleCue.dispose();
+    tableFrame.remove(zoneRolesGroup);
     if (softShadow) {
       cardsGroup.remove(softShadow.mesh);
       softShadow.mesh.geometry.dispose();
@@ -1531,6 +1562,10 @@ export function createBoardScene({
     setStadiumEnvironment,
     playStadiumEnvironment,
     settleStadiumEnvironment,
+    holdZoneRoles,
+    playZoneRoles,
+    settleZoneRoles,
+    zoneRoleCue: () => (disposed ? null : zoneRoleCue.inspect()),
     setHover,
     setPointerTilt,
     setHandPose,

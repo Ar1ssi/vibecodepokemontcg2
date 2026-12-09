@@ -181,7 +181,8 @@ const coinPlan = (event, selfPlayerId, run) => {
  *   Design 089: `conditionPlans`: this `specialConditionUpdated`'s entry from conditionChanges;
  *   `handRun`: this `cardMoved`'s entry from pileToHandRuns; `transitTaken`: the batch's
  *   transitCardIds (a `cardsLostZoned` / `cardsPutInDeck` leaves those cards to their `cardMoved`);
- *   `power`: this `attackExecuted`'s entry from attackPowers ('gx' | 'vstar', on both attack plans)
+ *   `power`: this `attackExecuted`'s entry from attackPowers ('gx' | 'vstar', on both attack plans).
+ *   Design 094: `roleFlips`: this `zoneRolesChanged`'s entry from zoneRoleFlips.
  */
 export function advisoryAnimationPlan(event, selfPlayerId, coinRun, options = {}) {
   const planned = planFor(event, selfPlayerId, coinRun, options);
@@ -249,9 +250,11 @@ function planFor(
     handRun = null,
     transitTaken = null,
     power = null,
+    roleFlips = null,
   } = {}
 ) {
   if (!event || typeof event !== 'object') return null;
+  if (event.type === 'zoneRolesChanged') return zoneRolesPlan(event, selfPlayerId, roleFlips);
   if (deckSweepSource(event) !== undefined) return sweepToDeckPlans(event, selfPlayerId, shuffleSound);
   if (DECK_SHUFFLE_EVENTS.has(event.type)) return deckShufflePlan(event, selfPlayerId, shuffleSound);
   if (event.type !== 'cardMoved' && pileTransitOf(event)) return namedTransitPlan(event, selfPlayerId, transitTaken);
@@ -614,6 +617,45 @@ const singleFlipFace = (event) => {
 };
 
 /**
+ * Design 094: a role-swap Stadium flips each side's roles with its own `zoneRolesChanged`, emitted
+ * one after the other. The batch's flips play as one scene (the world inverts for both players at
+ * once): the first flip's entry lists every flip of the batch, each later one gets [] (it plans
+ * nothing).
+ * @param {object[]} events
+ * @returns {Map<object, { playerId: string, swapped: boolean }[]>}
+ */
+export function zoneRoleFlips(events) {
+  const flips = new Map();
+  if (!Array.isArray(events)) return flips;
+  const batch = events.filter((event) => event?.type === 'zoneRolesChanged' && event.playerId != null);
+  if (batch.length === 0) return flips;
+  flips.set(batch[0], batch.map((event) => ({ playerId: event.playerId, swapped: Boolean(event.swapped) })));
+  for (const event of batch.slice(1)) flips.set(event, []);
+  return flips;
+}
+
+/**
+ * Design 094: the `zone-roles` scene for a batch's flips (zoneRoleFlips; without one, this event's
+ * flip alone): `sides` lists each flipped side as `{ user, swapped }`, `swapped` is true when any
+ * side's roles were exchanged (the world inverts; else it rights itself). Null for a later flip of
+ * the batch or a flip of nobody the viewer knows.
+ */
+function zoneRolesPlan(event, selfPlayerId, roleFlips) {
+  const flips = Array.isArray(roleFlips) ? roleFlips : [{ playerId: event.playerId, swapped: Boolean(event.swapped) }];
+  const sides = flips
+    .map((flip) => ({ user: sideOf(flip.playerId, selfPlayerId), swapped: flip.swapped }))
+    .filter((side) => side.user != null);
+  if (sides.length === 0) return null;
+  return {
+    kind: 'fx',
+    effect: 'zone-roles',
+    user: sideOf(event.playerId, selfPlayerId),
+    swapped: sides.some((side) => side.swapped),
+    sides,
+  };
+}
+
+/**
  * Back-to-back single flips by one player for one source ("Flip 3 coins" emits
  * three `coinFlipped`) play as ONE ceremony, one toss after another: the first
  * event maps to every face in the run, the others to [] so they plan nothing.
@@ -923,7 +965,8 @@ export function strikeKnockouts(events) {
  * Design 089: a plan the FX queue dropped without running gives up what it was holding back. A
  * draw or reveal hid its cards when it was queued (they are already in the hand): they show now,
  * their backstop timer is cancelled and a Prize's fan sleeve is released; a knockout forgets the
- * snapshot kept for its scene. Any other plan held nothing.
+ * snapshot kept for its scene; a role flip (design 094) releases the cue it held (`release`). Any
+ * other plan held nothing.
  *
  * @param {object} plan
  * @param {{ show: (card: object) => void, clearTimer: (id: unknown) => void,
@@ -933,6 +976,12 @@ export function settleDroppedPlan(plan, { show, clearTimer, forgetKnockout }) {
   if (!plan || typeof plan !== 'object') return;
   if (plan.kind === 'knockout') {
     forgetKnockout(plan.instanceId);
+    return;
+  }
+  // Design 094: a flip's cue held for its scene snaps to the view.
+  if (typeof plan.release === 'function') {
+    if (plan.backstop != null) clearTimer(plan.backstop);
+    plan.release();
     return;
   }
   // A draw holds `drawn`; a reveal and a Prize deal hold `held`.

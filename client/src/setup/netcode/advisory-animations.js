@@ -24,6 +24,7 @@ import {
   settleDroppedPlan,
   strikeKnockouts,
   supersededDeals,
+  zoneRoleFlips,
 } from './advisory-animations.mjs';
 import {
   getAuthoritativeDeckCount,
@@ -39,6 +40,7 @@ import { fxDisabled, motionReduced, rectForInstance } from '../image-logic/mat-f
 import { onFxSettingsChanged } from '../image-logic/fx-settings.js';
 import { sideOfUser } from './view-card-vocabulary.mjs';
 import { playFx } from './mat-fx/index.js';
+import { holdZoneRoles } from './mat-fx/zone-roles.js';
 import { prizeDealEndsAt } from './mat-fx/transit.js';
 import { pinKnockoutOrigins, pinSlideOrigins, pinTransitOrigins } from './mat-fx/lifecycle.js';
 import { claimSlidePin, dropSlidePins, releaseSlidePins } from './mat-fx/slide-pin-store.js';
@@ -126,6 +128,8 @@ let conditionPlansOf = new Map();
 let handRuns = new Map();
 let transitTaken = new Set();
 let powersOf = new Map();
+// Design 094: the batch's role flips, played as one scene (zoneRoleFlips).
+let roleFlips = new Map();
 
 // Design 089: each card's Special Conditions before this batch, for the cards whose conditions an
 // event of the batch updates. Read off the board before the diff applies the new ones.
@@ -318,6 +322,7 @@ export function handleBeforeApply(events, selfPlayerId) {
   powersOf = attackPowers(attackBatch.events);
   handRuns = pileToHandRuns(events, revealRuns);
   transitTaken = transitCardIds(events);
+  roleFlips = zoneRoleFlips(events);
   conditionPlansOf = new Map();
   if (!Array.isArray(events) || selfPlayerId == null) return;
   // Design 074 §D6: on the 3D board the batch's effects start once its moved cards have landed.
@@ -581,6 +586,7 @@ function queueEvent(event, selfPlayerId) {
     handRun: handRuns.get(event) ?? null,
     transitTaken,
     power: powersOf.get(event) ?? null,
+    roleFlips: roleFlips.get(event) ?? null,
   });
   if (!planned) return;
   const plans = Array.isArray(planned) ? planned : [planned];
@@ -596,7 +602,13 @@ function queueEvent(event, selfPlayerId) {
     return;
   }
 
-  for (const plan of plans) fxQueue.push(queuedPlan(plan));
+  for (const plan of plans) {
+    const queued = queuedPlan(plan);
+    // Design 094: the world inverts once the Stadium's board has revealed, which board3d.js queues
+    // on `board-view-applied`, after this batch's events: the flip waits for the applyView to return.
+    if (plan.effect === 'zone-roles') queueMicrotask(() => fxQueue.push(queued));
+    else fxQueue.push(queued);
+  }
 }
 
 // Cards a plan flies into the hand are hidden from the moment it is queued.
@@ -609,5 +621,7 @@ const queuedPlan = (plan) => {
     return holdUntilFlown(plan, zoneCardIds(getCardRegistry(), plan.user, 'prizes'));
   }
   if (plan.effect === 'enter' && FLOWN_ENTRY_SOURCES.has(plan.from)) return holdUntilFlown(plan, [plan.instanceId]);
+  // Design 094: the swapped-zones cue keeps what it showed until the flip's scene plays.
+  if (plan.effect === 'zone-roles' && !fxDisabled() && !motionReduced()) return holdZoneRoles(plan, heldBackstop);
   return plan;
 };
