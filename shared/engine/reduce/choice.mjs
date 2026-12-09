@@ -542,6 +542,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       playerId: initiatorPlayerId,
       selection: payload.selection || [],
       count: token.count || 0,
+      zoneId: token.zoneId,
       events,
     });
   } else if (token.effectType === KO_HAND_DISCARD_EFFECT) {

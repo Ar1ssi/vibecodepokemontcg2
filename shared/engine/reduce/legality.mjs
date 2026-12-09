@@ -998,7 +998,9 @@ export function validateLegality(state, command) {
         }
       }
 
-      // Active zone validation
+      // Active zone validation. Under the role frame (design 094 R5) this also keeps a Pokémon from
+      // being put straight onto the Bench row while a fighter is there: placement goes to the Bench
+      // (the Active Spot), and the row refills only by retreat, switch or promotion.
       if (payload.to === 'active' && payload.from !== 'active') {
         const active = player.zones?.active || [];
         const activePokemonCount = active.filter(isRoot).length;

@@ -45,6 +45,7 @@ import {
 import { rareCandyOptions, evolvableBasics, stage2EvolvesFromBasic, ownedCards } from '../rules/evolved-pokemon.mjs';
 import {
   activeOf,
+  activesOf,
   benchRootsOf,
   evolvedView,
   isAttached,
@@ -2035,8 +2036,7 @@ function returnPokemonToHand(ctx) {
     return wasActive ? promoteAfterActiveLeaves(ctx, 'Trainer') : null;
   }
 
-  // The Active may only be picked up when a Benched Pokémon can replace it.
-  const options = benchRootsOf(player).length > 0 ? roots : roots.filter((root) => zoneIdOf(player, root) === 'bench');
+  const options = roots.filter((root) => mayLeavePlay(player, root));
   if (options.length === 0) return skip(ctx, 'no_pokemon');
   return ctx.ask({
     prompt: `${sourceName(ctx, 'Trainer')}: Choose 1 of your Pokémon to put into your hand`,
@@ -2893,9 +2893,7 @@ function shufflePokemonIntoDeck(ctx) {
     return wasActive ? promoteAfterActiveLeaves(ctx, 'Trainer') : null;
   }
 
-  // The Active may only be shuffled in when a Benched Pokémon can replace it.
-  const bench = benchRootsOf(player);
-  const options = ctx.step.benchOnly || bench.length === 0 ? bench : roots;
+  const options = ctx.step.benchOnly ? benchRootsOf(player) : roots.filter((root) => mayLeavePlay(player, root));
   if (options.length === 0) return skip(ctx, 'no_pokemon');
   return ctx.ask({
     prompt: `${sourceName(ctx, 'Trainer')}: Choose 1 of your Pokémon to shuffle into your deck`,
@@ -4231,7 +4229,16 @@ function returnSelfToHandAbility(ctx) {
 }
 
 /** An emptied Active auto-promotes a lone Benched Pokémon, else asks (resumed as `promote`). */
+// An Active Pokémon may leave play when a Benched Pokémon can replace it or, under Distortion
+// World, another Active Pokémon stays (design 094 R8).
+function mayLeavePlay(player, root) {
+  if (zoneIdOf(player, root) !== 'active') return true;
+  return benchRootsOf(player).length > 0 || activesOf(player).length > 1;
+}
+
 function promoteAfterActiveLeaves(ctx, fallbackName = 'Ability') {
+  // Design 094 R8: no replacement while another Active Pokémon stays in play.
+  if (activesOf(ctx.player).length > 0) return null;
   const bench = benchRootsOf(ctx.player);
   if (bench.length === 1) {
     promoteToActive(ctx.player, bench[0], ctx.events, ctx.draft?.turn?.number);

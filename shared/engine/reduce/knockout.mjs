@@ -14,7 +14,7 @@ import {
   toolPrizeCountAdjust, attachedToolOnKoEffects, attachedTools, isExCard, isTeraCard,
 } from '../rules/tool-combat.mjs';
 import { parsePrizeModify, cardAbilityText } from '../rules/ability-executors.mjs';
-import { isAbilitySuppressed, sideContextFor, benchLimitOfSide, benchLimitFor } from '../rules/ability-combat.mjs';
+import { isAbilitySuppressed, sideContextFor, benchLimitOfSide, benchLimitFor, activeLimitOfSide } from '../rules/ability-combat.mjs';
 import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
@@ -1702,30 +1702,46 @@ export function settleBenchLimits(draft) {
   const first = draft.__benchTrimFirst || draft.stadium?.ownerId || null;
   const ids = Object.keys(draft.players || {}).sort((a, b) => (b === first) - (a === first));
   for (const playerId of ids) {
-    const player = draft.players[playerId];
-    const bench = (player?.zones?.bench || []).filter(isRoot);
-    const excess = bench.length - benchLimitOfSide(sideContextFor(draft, playerId));
-    if (excess <= 0) continue;
+    const overflow = benchOverflow(draft, playerId);
+    if (!overflow) continue;
+    const { zoneId, roots, excess } = overflow;
     draft.pendingChoice = createPendingChoice({
       player: playerId,
       source: 'Bench limit',
       prompt: `Your Bench holds too many Pokémon: discard ${excess} Benched Pokémon`,
-      options: bench,
+      options: roots,
       min: excess,
       max: excess,
       stateVersion: draft.stateVersion || 0,
-      resumeToken: { effectType: BENCH_LIMIT_EFFECT, initiatorPlayerId: playerId, count: excess },
+      resumeToken: { effectType: BENCH_LIMIT_EFFECT, initiatorPlayerId: playerId, count: excess, ...(zoneId === 'bench' ? {} : { zoneId }) },
     });
     return;
   }
   delete draft.__benchTrimFirst;
 }
 
-/** Discards the chosen Benched Pokémon and everything attached to them. */
-export function resolveBenchLimitTrim(draft, { playerId, selection, count, events }) {
+// The zone of `playerId` holding more Pokémon than its limit, or null. Under the role frame the
+// Bench row is `zones.active` and keeps the Bench limit (design 094 R14); the reserve holds one.
+function benchOverflow(draft, playerId) {
+  const zones = draft.players[playerId]?.zones || {};
+  const ctx = sideContextFor(draft, playerId);
+  const limits = [['bench', benchLimitOfSide(ctx)]];
+  if (ctx.zoneFramed) limits.push(['active', activeLimitOfSide(ctx)]);
+  for (const [zoneId, limit] of limits) {
+    const roots = (zones[zoneId] || []).filter(isRoot);
+    if (roots.length > limit) return { zoneId, roots, excess: roots.length - limit };
+  }
+  return null;
+}
+
+/**
+ * Discards the chosen Benched Pokémon and everything attached to them. `zoneId` is the zone the
+ * trim was asked for: the Bench, or the Bench row under the role frame (`active`).
+ */
+export function resolveBenchLimitTrim(draft, { playerId, selection, count, zoneId = 'bench', events }) {
   const player = draft.players?.[playerId];
   if (!player) return;
-  const bench = player.zones.bench || [];
+  const bench = player.zones[zoneId] || [];
   for (const id of [...new Set(selection || [])].slice(0, count)) {
     const root = bench.find((c) => c.instanceId === id && isRoot(c));
     if (!root) continue;

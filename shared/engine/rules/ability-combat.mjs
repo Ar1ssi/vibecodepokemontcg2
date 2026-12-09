@@ -990,6 +990,9 @@ function baseSideContext(state, playerId) {
     powersOff: powersOffActive(state),
     toolEffectsBlocked: Boolean(state.stadium) && stadiumBlocksToolEffects(state.stadium),
     stadium: state.stadium || null,
+    // Design 094: this side's arrays are exchanged right now, so `zones.bench` is its Active Spot
+    // (benchLimitOfSide, activeLimitOfSide). A physical state outside a command (the view) has none.
+    zoneFramed: Boolean(state.zoneFrame?.[playerId]),
   };
 }
 
@@ -2632,6 +2635,23 @@ export function abilitySleepLock(ctx = {}) {
  * smaller number", Roadblock sm2-66), so a "can't" always beats a "can".
  */
 export function benchLimitOfSide(ctx = {}) {
+  // Design 094 R5/R14: under the role frame the side's Bench is its Active Spot, which holds one.
+  if (ctx.zoneFramed) return RESERVE_LIMIT;
+  return benchRowLimit(ctx);
+}
+
+/**
+ * The most Pokémon a side's Active zone holds: 1, or under the role frame (design 094 R14) the
+ * Bench row's own limit, since its Active Pokémon are the Pokémon on its Bench row.
+ */
+export function activeLimitOfSide(ctx = {}) {
+  return ctx.zoneFramed ? benchRowLimit(ctx) : 1;
+}
+
+const RESERVE_LIMIT = 1;
+
+// The physical Bench row's limit: Stadiums and Abilities move it off 5.
+function benchRowLimit(ctx) {
   const stadium = stadiumBenchLimitForSide(ctx);
   const raised = Math.max(BASE_BENCH_LIMIT, abilityBenchExpansion(ctx), stadium ?? 0);
   const lowered = Math.min(abilityBenchRestriction(ctx), stadium ?? Infinity);
