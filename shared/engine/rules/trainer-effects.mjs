@@ -517,7 +517,11 @@ function combinationDiscardWhat(clause) {
           ? 'Basic '
           : '';
       const word = sym ? SYMBOL_TYPE_WORDS[sym[1]] : null;
-      return word ? `${stage}${word} Pokémon` : `${stage}Pokémon`;
+      // Lana's Aid: "Pokémon that don't have a Rule Box" keeps its filter (search-match reads it).
+      const noRuleBox = /(?:don't|do not|doesn't|does not) have a rule box|without a rule box/.test(part)
+        ? " that don't have a Rule Box"
+        : '';
+      return word ? `${stage}${word} Pokémon${noRuleBox}` : `${stage}Pokémon${noRuleBox}`;
     }
     if (part.includes('supporter')) return 'Supporter';
     if (part.includes('trainer')) return 'Trainer';

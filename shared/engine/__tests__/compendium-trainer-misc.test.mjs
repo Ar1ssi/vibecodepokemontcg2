@@ -297,3 +297,24 @@ test('a "Put a Supporter card" wording without "up to" is a mandatory pick (1011
   assert.ok(!res.error, res.error);
   assert.equal(res.state.pendingChoice.min, 1);
 });
+
+// Compendium 1508: no Rule Box before Black & White (Hitmonchan ex, TCGdex ex1-98); BREAK has one.
+test('Lana’s Aid (corpus Twilight Masquerade 219) can take an EX-era ex but not a BREAK (1508)', () => {
+  let trainer;
+  const b = board(({ p1 }) => {
+    trainer = supporter(
+      'Lana’s Aid',
+      'Put up to 3 in any combination of Pokémon that don’t have a Rule Box and Basic Energy cards from your discard pile into your hand. (Pokémon ex, Pokémon V, etc. have Rule Boxes.)'
+    );
+    p1.zones.hand.push(trainer);
+    p1.zones.discard.push(
+      mon('Hitmonchan ex', { id: 'ex1-98' }),
+      mon('Greninja BREAK', { stage: 'BREAK', subtypes: ['BREAK'] }),
+      mon('Charizard ex', { id: 'sv03-125', subtypes: ['Stage 2', 'ex'] })
+    );
+  });
+  const res = play(b, trainer);
+  assert.ok(!res.error, res.error);
+  const names = res.state.pendingChoice.options.map((o) => o.name);
+  assert.deepEqual(names, ['Hitmonchan ex']);
+});
