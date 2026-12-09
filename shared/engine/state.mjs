@@ -389,6 +389,18 @@ export function hashStateZones(state, playerId) {
   return zones ? hashZoneMap(zones) : null;
 }
 
+// A flag holding an object or a list (abilitiesUsed, evolved, energyAttachPlan, …) is written in
+// place by its handler: each is copied, so a command never writes into the state it was given (the
+// Distortion World probe and dry-runs apply one command to the same state several times).
+function cloneFlags(flags) {
+  const out = { ...flags };
+  for (const [key, value] of Object.entries(out)) {
+    if (Array.isArray(value)) out[key] = [...value];
+    else if (value && typeof value === 'object') out[key] = { ...value };
+  }
+  return out;
+}
+
 /**
  * Deep clones a GameState object.
  *
@@ -412,7 +424,7 @@ export function cloneGameState(state) {
   for (const [id, player] of Object.entries(state.players || {})) {
     cloned.players[id] = {
       ...player,
-      flags: { ...player.flags },
+      flags: cloneFlags(player.flags),
         oncePerGame: {
           vstarUsed: Boolean(player.oncePerGame?.vstarUsed),
           gxUsed: Boolean(player.oncePerGame?.gxUsed),

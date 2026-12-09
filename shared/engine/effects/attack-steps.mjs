@@ -2970,10 +2970,18 @@ function placeCounters(ctx, card, victimPlayerId, amount, { effectShield = true 
   return true;
 }
 
+// Mr. Mime-GX Breakdown (Team Up 67) puts its counters "on their Active Pokémon": the one Active
+// (under Distortion World the Defending Pokémon, design 094 R4), never the whole side.
+function countersEachTargets(opponent, scope) {
+  if (scope === 'bench') return benchRootsOf(opponent);
+  if (scope === 'active') return [activeOf(opponent)].filter(Boolean);
+  return rootsOf(opponent);
+}
+
 function atkCountersEach(ctx) {
   const { opponent, step } = ctx;
   if (!opponent) return skip(ctx, 'no_opponent');
-  const targets = step.scope === 'bench' ? benchRootsOf(opponent) : rootsOf(opponent);
+  const targets = countersEachTargets(opponent, step.scope);
   if (targets.length === 0) return skip(ctx, 'no_target');
   // Breakdown: one counter per card in the opponent's hand instead of a printed count.
   const amount = step.perOpponentHand

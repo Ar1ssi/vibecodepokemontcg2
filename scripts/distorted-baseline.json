@@ -1,0 +1,668 @@
+{
+ "seeds": [
+  1,
+  2
+ ],
+ "rows": 7858,
+ "note": "distorted:unplayed rows: the lone harness board refuses the card (its play condition or cost is not met there, the `refusal`), as the evolved audits refuse the same rows (twin:unplayed); nothing is compared.",
+ "flagged": {
+  "ability:Articuno|frosty flapping#1xngh6n": {
+   "label": "Articuno Frosty Flapping",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need moltres and zapdos in play to use this Ability."
+  },
+  "ability:Ditto|transformative start#10dqkkt": {
+   "label": "Ditto Transformative Start",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This ability can only be used during your first turn."
+  },
+  "ability:Fan Rotom|fan call#12i25b5": {
+   "label": "Fan Rotom Fan Call",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This ability can only be used during your first turn."
+  },
+  "ability:Fezandipiti ex|flip the script#1ufa6d2": {
+   "label": "Fezandipiti ex Flip the Script",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of your Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "ability:Gastrodon East Sea|osmotic pressure#d7ce5g": {
+   "label": "Gastrodon East Sea Osmotic Pressure",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need gastrodon west sea in play to use this Ability."
+  },
+  "ability:Linoone|excited dash#e4xcpf": {
+   "label": "Linoone Excited Dash",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This ability can only be used from the Bench."
+  },
+  "ability:Lucario|precognitive aura#1o5bfiq": {
+   "label": "Lucario Precognitive Aura",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need garchomp in play to use this Ability."
+  },
+  "ability:Ludicolo|excited heal#1yp0uxz": {
+   "label": "Ludicolo Excited Heal",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need {g} mega evolution pokémon ex in play to use this Ability."
+  },
+  "ability:Lunala|blessing of the moone#1qgyxpl": {
+   "label": "Lunala Blessing of the Moone",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need solgaleo in play to use this Ability."
+  },
+  "ability:Lunatone|lunar cycle#v25wua": {
+   "label": "Lunatone Lunar Cycle",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need solrock in play to use this Ability."
+  },
+  "ability:Minun|minus charge#ts3115": {
+   "label": "Minun Minus Charge",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of your Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "ability:Moltres|fiery flapping#1pk99lx": {
+   "label": "Moltres Fiery Flapping",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need articuno and zapdos in play to use this Ability."
+  },
+  "ability:Oricorio ex|excited turbo#69zios": {
+   "label": "Oricorio ex Excited Turbo",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need {r} mega evolution pokémon ex in play to use this Ability."
+  },
+  "ability:Oricorio-GX|dance of tribute#rwq25l": {
+   "label": "Oricorio-GX Dance of Tribute",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of your Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "ability:Persian-GX|cat walk#uyockq": {
+   "label": "Persian-GX Cat Walk",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of your Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "ability:Plusle|plus charge#1iwvhf3": {
+   "label": "Plusle Plus Charge",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of your Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "ability:Poliwag|round 'n' round#6nz7ko": {
+   "label": "Poliwag Round 'n' Round",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This ability can only be used during your first turn."
+  },
+  "ability:Scatterbug|abnormal outbreak#awmv7o": {
+   "label": "Scatterbug Abnormal Outbreak",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This ability can only be used during your first turn."
+  },
+  "ability:Slowking|trump card#iug42u": {
+   "label": "Slowking Trump Card",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of your Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "ability:Solrock|sunshine fate#1rdbz1d": {
+   "label": "Solrock Sunshine Fate",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need lunatone in play to use this Ability."
+  },
+  "ability:Squawkabilly ex|squawk and seize#1uykztz": {
+   "label": "Squawkabilly ex Squawk and Seize",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This ability can only be used during your first turn."
+  },
+  "ability:Volbeat|light conduct#1yb9ob2": {
+   "label": "Volbeat Light Conduct",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need illumise in play to use this Ability."
+  },
+  "ability:Zapdos|flash-pop flapping#1qaqx5x": {
+   "label": "Zapdos Flash-Pop Flapping",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need moltres and articuno in play to use this Ability."
+  },
+  "trainer:Ace Trainer#14hjcoi": {
+   "label": "Ace Trainer",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Acerola’s Mischief#pkx1je": {
+   "label": "Acerola’s Mischief",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent must have 2 or fewer Prize cards remaining."
+  },
+  "trainer:Adaman#zw3xno": {
+   "label": "Adaman",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Not enough Energy cards in hand to pay discard cost."
+  },
+  "trainer:Archie’s Ace in the Hole#psp7uf": {
+   "label": "Archie’s Ace in the Hole",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This must be the last card in your hand."
+  },
+  "trainer:Atticus#1aunr45": {
+   "label": "Atticus",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent's Active Pokémon must be Poisoned."
+  },
+  "trainer:Battle VIP Pass#1w2ooiq": {
+   "label": "Battle VIP Pass",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You can use this card only during your first turn."
+  },
+  "trainer:Beast Ring#ehmip7": {
+   "label": "Beast Ring",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent must have exactly 3 or 4 Prize cards remaining."
+  },
+  "trainer:Black Belt#orjs0e": {
+   "label": "Black Belt",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Blaine’s Last Resort#23arq": {
+   "label": "Blaine’s Last Resort",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You can't have any cards in your hand other than Blaine’s Last Resort."
+  },
+  "trainer:Blaine’s Last Stand#zfovom": {
+   "label": "Blaine’s Last Stand",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This must be the last card in your hand."
+  },
+  "trainer:Brandon#1k3p57r": {
+   "label": "Brandon",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This must be the last card in your hand."
+  },
+  "trainer:Briar#u16s61": {
+   "label": "Briar",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent must have exactly 2 Prize cards remaining."
+  },
+  "trainer:Brock’s Protection#hde4lb": {
+   "label": "Brock’s Protection",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Brock’s Protection has no Pokémon it can be attached to."
+  },
+  "trainer:Call Bell#1jmjjvr": {
+   "label": "Call Bell",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You can use this card only if you go second, during your first turn."
+  },
+  "trainer:Cassiopeia#ifvgif": {
+   "label": "Cassiopeia",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This must be the last card in your hand."
+  },
+  "trainer:Chill Teaser Toy#mk8ush": {
+   "label": "Chill Teaser Toy",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You can use this card only if you go second, during your first turn."
+  },
+  "trainer:Counter Catcher#1ii8doq": {
+   "label": "Counter Catcher",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Counter Catcher#71esv7": {
+   "label": "Counter Catcher",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Crasher Wake#o4fz1l": {
+   "label": "Crasher Wake",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Not enough Energy cards in hand to pay discard cost."
+  },
+  "trainer:Cross Switcher#1p2gyb4": {
+   "label": "Cross Switcher",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must play 2 Cross Switcher cards at once."
+  },
+  "trainer:Crossceiver#djznrq": {
+   "label": "Crossceiver",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must play 2 Crossceiver cards at once."
+  },
+  "trainer:Dana#1nzyafr": {
+   "label": "Dana",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent's Active Pokémon must be a Stage 2 Pokémon."
+  },
+  "trainer:Diantha#28mlre": {
+   "label": "Diantha",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Dream Ball#10pzmrl": {
+   "label": "Dream Ball",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You can play this card only when you take it as a face-down Prize card."
+  },
+  "trainer:Erika’s Hospitality#wyh0sv": {
+   "label": "Erika’s Hospitality",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You have too many cards in your hand to play this card."
+  },
+  "trainer:Evelyn#uuelvl": {
+   "label": "Evelyn",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent's Active Pokémon must be a Stage 1 Pokémon."
+  },
+  "trainer:Fantina#1bsbek2": {
+   "label": "Fantina",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need 10 or more cards in your Lost Zone."
+  },
+  "trainer:Fighting Au Lait#ny3r3m": {
+   "label": "Fighting Au Lait",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Gladion’s Final Battle#18itm5u": {
+   "label": "Gladion’s Final Battle",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This must be the last card in your hand."
+  },
+  "trainer:Greedy Dice#b6niy4": {
+   "label": "Greedy Dice",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You can play this card only when you take it as a face-down Prize card."
+  },
+  "trainer:Hassel#kikpu6": {
+   "label": "Hassel",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Head Ringer Team Flare Hyper Gear#1hyaq2p": {
+   "label": "Head Ringer Team Flare Hyper Gear",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Team Flare Hyper Gear must be attached to your opponent's Pokémon-EX."
+  },
+  "trainer:Jamming Net Team Flare Hyper Gear#5h9grs": {
+   "label": "Jamming Net Team Flare Hyper Gear",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Team Flare Hyper Gear must be attached to your opponent's Pokémon-EX."
+  },
+  "trainer:Koga’s Ninja Trick#qtp720": {
+   "label": "Koga’s Ninja Trick",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Koga’s Ninja Trick has no Pokémon it can be attached to."
+  },
+  "trainer:Lance Prism Star#1v5uqjj": {
+   "label": "Lance Prism Star",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Letter of Encouragement#w2h92o": {
+   "label": "Letter of Encouragement",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Lt. Surge’s Strategy#gpy1qj": {
+   "label": "Lt. Surge’s Strategy",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Lusamine Prism Star#tg0f91": {
+   "label": "Lusamine Prism Star",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent must have exactly 3 Prize cards remaining."
+  },
+  "trainer:Mail from Bill#3o244v": {
+   "label": "Mail from Bill",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You have too many cards in your hand to play this card."
+  },
+  "trainer:Max Revive#1gno7p7": {
+   "label": "Max Revive",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Not enough Energy cards in hand to pay discard cost."
+  },
+  "trainer:Maxie’s Hidden Ball Trick#15n20dk": {
+   "label": "Maxie’s Hidden Ball Trick",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This must be the last card in your hand."
+  },
+  "trainer:Mela#2zi32r": {
+   "label": "Mela",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Mirage Gate#1lt5z3c": {
+   "label": "Mirage Gate",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need 7 or more cards in your Lost Zone."
+  },
+  "trainer:Molayne#8oqu7n": {
+   "label": "Molayne",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Not enough Energy cards in hand to pay discard cost."
+  },
+  "trainer:Morty#10f9yey": {
+   "label": "Morty",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Pokémon Breeder#1klnf2e": {
+   "label": "Pokémon Breeder",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need a Stage 2 Pokémon in hand that evolves from a Basic Pokémon you have in play."
+  },
+  "trainer:Pokémon Breeder#igh3ne": {
+   "label": "Pokémon Breeder",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need a Stage 2 Pokémon in hand that evolves from a Basic Pokémon you have in play."
+  },
+  "trainer:Pow! Hand Extension#jb5rqm": {
+   "label": "Pow! Hand Extension",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Raihan#oi00wj": {
+   "label": "Raihan",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Rapid Strike Style Mustard#1yvd6f0": {
+   "label": "Rapid Strike Style Mustard",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This must be the last card in your hand."
+  },
+  "trainer:Rare Candy#127i8vc": {
+   "label": "Rare Candy",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need a Stage 2 Pokémon in hand that evolves from a Basic Pokémon you have in play."
+  },
+  "trainer:Rare Candy#15uijpd": {
+   "label": "Rare Candy",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need a Stage 2 Pokémon in hand that evolves from a Basic Pokémon you have in play."
+  },
+  "trainer:Rare Candy#16yzztp": {
+   "label": "Rare Candy",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need a Stage 2 Pokémon in hand that evolves from a Basic Pokémon you have in play."
+  },
+  "trainer:Rare Candy#1votw7v": {
+   "label": "Rare Candy",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need a Stage 2 Pokémon in hand that evolves from a Basic Pokémon you have in play."
+  },
+  "trainer:Rare Candy#7q4mgo": {
+   "label": "Rare Candy",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need a Stage 2 Pokémon in hand that evolves from a Basic Pokémon you have in play."
+  },
+  "trainer:Rare Candy#m20299": {
+   "label": "Rare Candy",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You need a Stage 2 Pokémon in hand that evolves from a Basic Pokémon you have in play."
+  },
+  "trainer:Rosa’s Encouragement#1ym480p": {
+   "label": "Rosa’s Encouragement",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Rosa#eav4ji": {
+   "label": "Rosa",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Roxanne#7axcvn": {
+   "label": "Roxanne",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent must have 3 or fewer Prize cards remaining."
+  },
+  "trainer:Rust Syndicate Grunt#n5h9te": {
+   "label": "Rust Syndicate Grunt",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Sabrina’s ESP#df7o5q": {
+   "label": "Sabrina’s ESP",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Sabrina’s ESP has no Pokémon it can be attached to."
+  },
+  "trainer:Single Strike Style Mustard#1wzqbl6": {
+   "label": "Single Strike Style Mustard",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "This must be the last card in your hand."
+  },
+  "trainer:Special Red Card#1443nxd": {
+   "label": "Special Red Card",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "Your opponent must have 3 or fewer Prize cards remaining."
+  },
+  "trainer:Team Rocket’s Archer#1y57ma1": {
+   "label": "Team Rocket’s Archer",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Teammates#16p71yj": {
+   "label": "Teammates",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Transformation Tome#11yfc3r": {
+   "label": "Transformation Tome",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must play 2 Transformation Tome cards at once."
+  },
+  "trainer:Twins#fnzia4": {
+   "label": "Twins",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You must have more Prize cards remaining than your opponent."
+  },
+  "trainer:Unfair Stamp#1q43ljv": {
+   "label": "Unfair Stamp",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  },
+  "trainer:Wait and See Hammer#ys5msk": {
+   "label": "Wait and See Hammer",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You can use this card only if you go second, during your first turn."
+  },
+  "trainer:Wait and See Turbo#1dnzm1q": {
+   "label": "Wait and See Turbo",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "You can use this card only if you go second, during your first turn."
+  },
+  "trainer:Zinnia#13he4d": {
+   "label": "Zinnia",
+   "flags": [
+    "distorted:unplayed"
+   ],
+   "refusal": "None of the required Pokémon were Knocked Out during your opponent's last turn."
+  }
+ }
+}

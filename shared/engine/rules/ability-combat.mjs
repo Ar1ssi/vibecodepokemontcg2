@@ -2636,8 +2636,25 @@ export function abilitySleepLock(ctx = {}) {
  */
 export function benchLimitOfSide(ctx = {}) {
   // Design 094 R5/R14: under the role frame the side's Bench is its Active Spot, which holds one.
-  if (ctx.zoneFramed) return RESERVE_LIMIT;
+  if (ctx.zoneFramed && !reserveLimitLifted) return RESERVE_LIMIT;
   return benchRowLimit(ctx);
+}
+
+// Design 094 § Capacity: the corpus audit (`pnpm audit:distorted`, scripts/lib/distorted-twin.mjs)
+// compares a swapped board with the same board unswapped, so its reserve holds what the unswapped
+// Bench holds. Audit-only: nothing in play or in the server sets it.
+let reserveLimitLifted = false;
+
+/**
+ * Lifts (true) or restores (false) the role-swap reserve limit: lifted, a swapped side's Benched
+ * Pokémon (its Active Spot) may number what its Bench row may. Returns the previous setting.
+ * @param {boolean} lifted
+ * @returns {boolean}
+ */
+export function liftReserveLimit(lifted) {
+  const previous = reserveLimitLifted;
+  reserveLimitLifted = Boolean(lifted);
+  return previous;
 }
 
 /**

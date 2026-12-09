@@ -43,6 +43,7 @@
     "audit:abilities": "node scripts/audit-ability-behaviour.mjs",
     "audit:trainers": "node scripts/audit-trainer-behaviour.mjs",
     "audit:attacks": "node scripts/audit-attack-behaviour.mjs",
+    "audit:distorted": "node scripts/audit-distorted.mjs",
     "vendor:species-stats": "node scripts/vendor-species-stats.mjs",
     "meta:refresh": "node scripts/limitless/build-meta-dataset.mjs",
     "lint": "eslint .",

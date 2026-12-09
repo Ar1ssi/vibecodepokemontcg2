@@ -188,7 +188,7 @@ const TWIN_CARD_ID = 600000;
 const HELD_TOOL = 'Held Tool';
 
 /** The corpus subtype as the engine's: a WotC "(Item)" row is a Trainer with no printed subtype. */
-function engineSubtype(subtype) {
+export function engineSubtype(subtype) {
   if (/stadium/i.test(subtype || '')) return 'Stadium';
   if (/tool/i.test(subtype || '')) return 'Pokémon Tool';
   return /supporter/i.test(subtype || '') ? 'Supporter' : 'Item';

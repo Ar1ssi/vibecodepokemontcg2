@@ -256,7 +256,7 @@ export function drive(state, command, seed) {
   return { state: res.state, events, shown };
 }
 
-const PROBE_ATTACK = { name: 'Probe Strike', cost: [], damage: '30', text: '' };
+export const PROBE_ATTACK = { name: 'Probe Strike', cost: [], damage: '30', text: '' };
 const EXCHANGE_SEED_OFFSET = 7;
 
 /** Gives every Pokémon in play a plain 30-damage attack, for `exchange`. Call before `stackOnDecoys`. */
@@ -388,7 +388,7 @@ export function twinFindings(text, lone, twin) {
 }
 
 // The facts only one board ends with: "lone: … | twin: …".
-function printDifference(loneRaw, twinRaw) {
+export function printDifference(loneRaw, twinRaw) {
   const [lonePrint, twinPrint] = comparablePrints(loneRaw, twinRaw);
   const only = (from, other) => {
     const left = [...other];

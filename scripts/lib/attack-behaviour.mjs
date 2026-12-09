@@ -554,7 +554,7 @@ export function classifyAttackRow(card, item, attackIndex, allAttacks, { seeds =
 const COST_ALIAS = { Dark: 'Darkness' };
 const engineCost = (cost) => (cost || []).map((s) => COST_ALIAS[s] || s);
 
-const engineAttacksOf = (items) =>
+export const engineAttacksOf = (items) =>
   items
     .filter((i) => i.kind === 'attack')
     .map((a) => ({ name: a.name, cost: engineCost(a.cost), damage: a.damageText || '', text: a.text }));

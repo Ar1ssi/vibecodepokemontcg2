@@ -189,16 +189,25 @@ function enrich(state, costPool) {
 }
 
 /**
- * `mutate(state)` runs after the board is stocked and before the snapshot: the condition
- * replay (condition-replay.mjs) uses it to make a printed condition true.
+ * The rich board `holder` attacks from: the oracle board with rules on, stocked (`enrich`), then
+ * `mutate(state)`. Instance ids restart for every board, so two builds match card for card.
  */
-export function runAttackOnce(holder, attackIndex, seed, costPool, mutate) {
+export function richAttackBoard(holder, costPool, mutate) {
   nextId = 90000;
   const state = buildState(holder, 'active');
   state.rulesEnabled = true;
   state.turn = { player: 'p1', number: 5, phase: 'main' };
   enrich(state, costPool);
   mutate?.(state);
+  return state;
+}
+
+/**
+ * `mutate(state)` runs after the board is stocked and before the snapshot: the condition
+ * replay (condition-replay.mjs) uses it to make a printed condition true.
+ */
+export function runAttackOnce(holder, attackIndex, seed, costPool, mutate) {
+  const state = richAttackBoard(holder, costPool, mutate);
   const before = snapshot(state);
   const events = [];
   const choices = [];

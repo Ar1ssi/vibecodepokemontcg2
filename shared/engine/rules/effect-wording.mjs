@@ -174,11 +174,21 @@ const REWRITES = [
   [/\bPokemon\b/g, 'Pokémon'],
 ];
 
+// The rewrites are a pure function of the text, and the engine asks for the same few card texts on
+// every read (attack-text, special-energy-parse): remembered, bounded so a corpus audit cannot grow it.
+const CANONICAL_CACHE_LIMIT = 4096;
+const canonicalCache = new Map();
+
 /** The text with every known synonym rewritten to the printed spelling. Idempotent. */
 export function canonicalEffectWording(text) {
+  const key = String(text ?? '');
+  const cached = canonicalCache.get(key);
+  if (cached !== undefined) return cached;
   // TCGdex prints typographic apostrophes ("opponent’s"); the rewrites are written with straight
   // ones, so without this none that names "your opponent's" read TCGdex text (SM-LOT audit).
-  let out = String(text ?? '').replace(/[\u2018\u2019]/g, "'");
+  let out = key.replace(/[\u2018\u2019]/g, "'");
   for (const [pattern, replacement] of REWRITES) out = out.replace(pattern, replacement);
+  if (canonicalCache.size >= CANONICAL_CACHE_LIMIT) canonicalCache.clear();
+  canonicalCache.set(key, out);
   return out;
 }
