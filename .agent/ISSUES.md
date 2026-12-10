@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I318). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I323). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,11 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I322 2026-12-10 P2 [rules] A Special Energy providing 2+ Energy counts once in per-Energy attack bonuses: Blastoise (Boundaries Crossed 31) Hydro Pump with 2 Water + Neo Upper Energy (Temporal Forces 162) does 80; rulings 466/1776 say 100 (`attackerEnergyTypeList`, rules/attack-damage-context.mjs)
+- I321 2026-12-09 P3 [rules] Aaron's Collection (Rising Rivals 88) parses as recursion with no count, so it picks 1, not up to 2, and its "Pokémon SP" filter is dropped (found in design 075 slice 22)
+- I320 2026-12-09 P3 [rules] About 1,900 compendium rulings were only triaged by the 2026-10-18 audit, never checked: a follow-up audit (docs/rules-compendium-audit-2026-10-18.md; design 075)
+- I319 2026-12-09 P3 [rules] Mulligan bonus draws come before Active placement, and Snorlax Doll can't be placed at setup. Both need a setup placement phase (design 075 O12; refs I235)
+- I318 2026-12-09 P3 [rules] Tachyon Bits (Iron Valiant ex, PRE 157) can't decide a simultaneous win: the win check runs before promotion and before on-promotion Abilities, but ruling 2036 says every effect resolves first (design 075 slice 21; `parseOnPromotionAbilities` is still unwired)
 - I317 2026-12-10 P2 [rules] Radiant Eternatus Climactic Gate (Crown Zenith 105, out/pkmn-pokemon-cards.json: "search your deck for up to 2 Pokémon VMAX and put them onto your Bench … your turn ends") parses as passive and does nothing. Found while fixing ex/V searches.
 - I316 2026-12-09 P3 [rules] Under Distortion World a "which Active?" question that follows a look-only read (a card looked at, none moved, no coin) can still be cancelled, keeping what was seen (`readHidden`, reduce/zone-focus.mjs; 094 § Deviations)
 - I315 2026-12-09 P2 [rules] Pokémon Catcher ("Flip a coin. If heads, switch…", Perfect Order 082, Crown Zenith 138) never flips: trainer-behaviour-baseline.json records it as switchOpponent; the parser drops the coin gate
@@ -72,7 +77,7 @@
 - I208 2026-09-29 P3 [deck-builder] Build & Battle 3D box (merged I208, I209; the `no-store` re-download half is fixed by design 088): the cuboid wears real faces only on Mega Evolution boxes, other eras need per-box corners (design 056)
 - I200 2026-09-28 P2 [rules] `atkCountersEach` (effects/attack-steps.mjs) ignores `scope: 'active'`, so "put … damage counters on their Active Pokémon for each card in your opponent's hand" (rules/attack-steps.mjs ~812) hits every opponent Pokémon (refs: S328 I195 review)
 - I180 2026-09-25 P2 [board-ui] Non-zoom card zones (discard/lostZone/viewCards/attachedCards) still use the legacy #fullImage overlay — top document, no z-index, sticks over the board, click-to-close unreachable (same class as the S299 #board fix); repro: move a card to discard, double-click.
-- I162 2026-09-24 P3 [rules] Ability backlog (merged I162, I191, I223; `pnpm audit:abilities --rows`): 257 partial, 62 dead, 1064 unconsumed of 4228 (S287); families <50% unclaimed (D136); gaps: on-damage, attach search, KO recursion; probes miss rule-box filters (I191); shields miss passives (I223)
+- I162 2026-09-24 P3 [rules] Ability backlog (merged I162, I191, I223; `pnpm audit:abilities --rows`): 246 partial, 44 dead, 793 unconsumed of 4228 (2026-12-10; the Fainting Spell family is done, 075 slice 24); families <50% unclaimed (D136); gaps: on-damage, attach search, KO recursion; probes miss rule-box filters (I191); shields miss passives (I223)
 - I121 2026-09-23 P3 [rules] Residuals of designs 032–039 (merged I121–I126, I137, I166, I167, I181): Bowed Whip/Blast Burn gates; unparsed Trainer conditions/steps (Lt. Surge, Kahili); ~160 conditional-status sentences unread; hand locks; copy-attack deferrals; Aqua Tube/Dark Cloak team retreat
 - I87 2026-09-23 P2 [netcode] "basic prompt gone in most recent match" not reproduced; waiting on the user's description (refs: S264, design 028)
 - I86 2026-09-23 P2 [feature] 30th Celebration + Classic Collection support — design 029 awaiting user approval (refs: S264)

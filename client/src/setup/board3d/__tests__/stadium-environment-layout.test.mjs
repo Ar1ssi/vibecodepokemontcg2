@@ -187,8 +187,39 @@ for (const profile of PROFILES) {
 }
 
 test('environmentFootprints of a missing layout is empty', () => {
-  assert.deepEqual(environmentFootprints(null), { slabs: [], flats: [] });
+  assert.deepEqual(environmentFootprints(null), { slabs: [], flats: [], offMat: [] });
 });
+
+// A Lost Zone pile in the table band is not a slab: a board frames its scenery by the slabs, and a
+// pile there stretched every board's frame to the table's edge.
+for (const profile of PROFILES) {
+  for (const half of HALVES) {
+    test(`environmentFootprints (${profile}, ${half.w} px half): an off-mat Lost Zone leaves the slab on the mat's slot`, () => {
+      const layout = layoutOf(profile, half);
+      const { slabs, offMat } = environmentFootprints(layout);
+      const selfSlab = slabs[9];
+      const oppSlab = slabs[19];
+      if (!layout.self.lostZoneSlot) {
+        assert.deepEqual(offMat, []);
+        assertSameRect(selfSlab, drawnRect(pilePose('self', 'lostZone', layout)), 'self Lost Zone slab');
+        return;
+      }
+      assert.equal(offMat.length, 2);
+      assertSameRect(offMat[0], drawnRect(pilePose('self', 'lostZone', layout)), 'self pile');
+      assertSameRect(offMat[1], drawnRect(pilePose('opp', 'lostZone', layout)), 'opp pile');
+      const inside = (slab, slot, label) =>
+        assert.ok(
+          slab.x >= slot.x - 1e-9 && slab.x + slab.w <= slot.x + slot.w + 1e-9 && slab.y >= slot.y - 1e-9 && slab.y + slab.h <= slot.y + slot.h + 1e-9,
+          label
+        );
+      inside(selfSlab, layout.self.lostZoneSlot, 'self slab in the mat slot');
+      inside(oppSlab, layout.opp.lostZoneSlot, 'opp slab in the mat slot');
+      // The piles stand outside the box round the slabs: the frame every board lays out from.
+      const right = Math.max(...slabs.map((rect) => rect.x + rect.w));
+      for (const pile of offMat) assert.ok(pile.x > right, 'pile past the mat cards');
+    });
+  }
+}
 
 for (const profile of PROFILES) {
   for (const half of HALVES) {

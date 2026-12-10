@@ -2,7 +2,8 @@
 // board (a deck and a Lost Zone show no card of theirs), so before the diff its mesh is pinned
 // where it stood (lifecycle.js pinTransitOrigins); this effect flies that mesh into the pile and
 // lets it go. A card the board drew no mesh for flies as a ghost mesh from where it was last seen;
-// one that was never on screen (deck to Lost Zone) only lights the pile. The Prize deal at setup
+// one that was never on screen (deck to Lost Zone) only lights the pile (the Lost Zone: its rift,
+// lost-zone-rift.js, which the cards that do fly sink through). The Prize deal at setup
 // is the same flight the other way round: out of the deck, onto each Prize slot.
 import { getCardRegistry } from '../apply-view.js';
 import { rectForInstance } from '../../image-logic/mat-fx.mjs';
@@ -20,6 +21,8 @@ import { meshCanFly, pileOf, playGhostTrack, playMeshTrack, playPileCatch, playT
 import { frameTurnOf } from './evolve-scene.js';
 import { releaseSlidePin, takeSlidePin } from './slide-pin-store.js';
 import { discardedIds, takeOrigin, takeZoneSweep, zoneCardIds } from './origins.mjs';
+import { playLostZoneRift } from './lost-zone-rift.js';
+import { sinkIntoRift } from './lost-zone-rift.mjs';
 
 /** Prize cards leave the deck this far apart, each a little quicker than a discard. */
 export const PRIZE_DEAL_STAGGER_MS = 95;
@@ -34,11 +37,14 @@ const CATCH_CLASS = { deck: 'fx-pile-catch--deck', lostZone: 'fx-pile-catch--los
 
 const seed = () => Math.floor(Math.random() * 1e6);
 
+const unshaped = (pose) => pose;
+
 /**
  * Flies one card to `pile`: its own mesh when the board still draws it (pinned), else a ghost from
- * its pre-diff snapshot. False when it was never on screen.
+ * its pre-diff snapshot. `shape(pose, u)` reshapes the flight (the Lost Zone's sink). False when it
+ * was never on screen.
  */
-function flyToPile(instanceId, pile, delay, registry) {
+function flyToPile(instanceId, pile, delay, registry, shape = unshaped) {
   const origin = takeOrigin(instanceId);
   const flying = meshCanFly(instanceId);
   const rect = cardShapedRect(origin?.rect ?? (flying ? rectForInstance(instanceId, registry) : null));
@@ -48,7 +54,7 @@ function flyToPile(instanceId, pile, delay, registry) {
   }
   const turn = origin?.turn ?? pile.turn;
   const flight = planFlight({ ...rectFlightEnds(rect, pile.rect, { fromTurn: turn, toTurn: pile.turn }), seed: seed() });
-  const pose = (u) => flightPose(u, flight);
+  const pose = (u) => shape(flightPose(u, flight), u);
   const trail = (u) => flightTrail(u, flight);
   if (flying) {
     // The flight starts (and retains the mesh) before the pin lets go of it.
@@ -77,7 +83,11 @@ function transitIds(plan, registry) {
   return swept.filter((id) => !still.has(id));
 }
 
-/** `transit`: cards put into the deck or the Lost Zone fly into it. Holds until most have landed. */
+/**
+ * `transit`: cards put into the deck or the Lost Zone fly into it. The Lost Zone opens its rift for
+ * them and they sink through it, holding until it has shut; the deck (or a board that cannot draw
+ * the rift) lights as each lands, holding until most have landed.
+ */
 export const transit = (plan) => {
   const zoneId = PILE_OF[plan.to];
   const registry = getCardRegistry();
@@ -90,8 +100,9 @@ export const transit = (plan) => {
     }
     return 0;
   }
+  const rift = zoneId === 'lostZone';
   const delays = flightDelays(ids.length);
-  let flown = 0;
+  const landings = [];
   ids.forEach((id, index) => {
     // Past the cap a card does not fly: it is let go, and the pile's count says it arrived.
     if (index >= delays.length) {
@@ -99,15 +110,16 @@ export const transit = (plan) => {
       releaseSlidePin(id);
       return;
     }
-    if (!flyToPile(id, pile, delays[index], registry)) return;
-    playPileCatch(pile.rect, delays[index] + FLIGHT_MS * 0.9, CATCH_CLASS[zoneId]);
-    flown += 1;
+    if (flyToPile(id, pile, delays[index], registry, rift ? sinkIntoRift : unshaped)) landings.push(delays[index] + FLIGHT_MS);
   });
-  if (flown === 0) {
+  const riftHold = rift ? playLostZoneRift(plan.user, landings) : 0;
+  if (riftHold > 0) return riftHold;
+  if (landings.length === 0) {
     playPileCatch(pile.rect, 0, CATCH_CLASS[zoneId]);
     return 0;
   }
-  return delays[flown - 1] + FLIGHT_MS * 0.7;
+  for (const landing of landings) playPileCatch(pile.rect, landing - FLIGHT_MS * 0.1, CATCH_CLASS[zoneId]);
+  return landings[landings.length - 1] - FLIGHT_MS * 0.3;
 };
 
 /**
@@ -133,9 +145,14 @@ export function flyFromPile(card, user, zoneId, onLanded = null) {
   return FLIGHT_MS;
 }
 
-/** `pile-catch`: cards went into a pile from somewhere the board shows no cards; the pile lights. */
+/**
+ * `pile-catch`: cards went into a pile from somewhere the board shows no cards; the pile lights,
+ * or the Lost Zone's rift opens and shuts on it.
+ */
 export const pileCatch = (plan) => {
   const zoneId = PILE_OF[plan.zoneId];
+  const riftHold = zoneId === 'lostZone' && plan.user ? playLostZoneRift(plan.user) : 0;
+  if (riftHold > 0) return riftHold;
   const pile = zoneId && plan.user ? pileOf(plan.user, zoneId) : null;
   if (!pile) return 0;
   playPileCatch(pile.rect, 0, CATCH_CLASS[zoneId]);

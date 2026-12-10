@@ -766,8 +766,7 @@ Self-approval checklist (only when the user is unreachable):
 ## Landing bookkeeping (slice 25: harness lines for the landing commit)
 
 The harness files change only in the commit that lands on main, after merging the latest main.
-Number them at landing: origin/main on 2026-12-09 ends at I316 and D268, so the next free ids
-are I317 and D269.
+Landed 2026-12-10 as I318–I321 and D271–D276 (PR 367 had taken I317, D269 and D270).
 
 ### ISSUES.md (newest first)
 - I3xx 2026-12-09 P3 [rules] Tachyon Bits (Iron Valiant ex, PRE 157) can't decide a simultaneous win: the win check runs before promotion and before on-promotion Abilities, but ruling 2036 says every effect resolves first (design 075 slice 21; `parseOnPromotionAbilities` is still unwired)
