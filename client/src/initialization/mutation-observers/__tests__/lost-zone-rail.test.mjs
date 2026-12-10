@@ -59,9 +59,10 @@ describe('Lost Zone rail — wired to the existing zone', () => {
     assert.match(PANEL_SRC, /export const initializeLostZonePanel/);
   });
 
-  it('reads and opens the shared lostZone zone', () => {
+  it('reads the shared lostZone zone and opens it in the card carousel', () => {
     assert.match(PANEL_SRC, /getZone\([^)]*'lostZone'\)/);
-    assert.match(PANEL_SRC, /\.element\.style\.display = 'block'/);
+    assert.match(PANEL_SRC, /openLostZoneViewer\(/);
+    assert.doesNotMatch(PANEL_SRC, /\.element\.style\.display = 'block'/);
   });
 
   it('counts rendered cards, not just the legacy zone array', () => {

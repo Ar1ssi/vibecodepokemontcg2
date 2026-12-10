@@ -3,8 +3,8 @@
 // The Lost Zone (shared `lostZone` zone) is rendered inside the playmat
 // iframes, which are clipped to the battle mat (75.5% of the screen). This
 // module adds a presentation rail docked to the right edge of the screen,
-// outside the mat: it mirrors both players' Lost Zone piles, opens the existing
-// full zone display on click, and accepts drag/drop by handing the event to the
+// outside the mat: it mirrors both players' Lost Zone piles, opens the pile in the
+// card carousel on click (as the board's pile does), and accepts drag/drop by handing the event to the
 // board's own handlers (an explicit `[data-drop-zone]` target in drag.js) — so a
 // rail drop is exactly an in-mat drop onto lostZone, same gating and same
 // moveCardBundle path. The zone arrays and netcode are untouched.
@@ -12,6 +12,7 @@ import { oppContainerDocument, selfContainerDocument } from '../../state.js';
 import { dragLeave, dragOver, drop } from '../../setup/image-logic/drag.js';
 import { occupiedZoneCount } from '/shared/engine/rules/ko-flow.mjs';
 import { getZone } from '../../setup/zones/get-zone.js';
+import { openLostZoneViewer } from '../../setup/image-logic/discard-pile-viewer.js';
 
 const RAIL_ID = 'lostZoneRail';
 const MAX_THUMBS = 14;
@@ -81,9 +82,9 @@ function buildRail() {
     side.addEventListener('dragover', dragOver);
     side.addEventListener('dragleave', dragLeave);
     side.addEventListener('drop', drop);
-    side.addEventListener('click', () => {
-      const zone = getZone(side.dataset.lostUser, 'lostZone');
-      if (zone?.element) zone.element.style.display = 'block';
+    side.addEventListener('click', (event) => {
+      event.stopPropagation();
+      openLostZoneViewer(side.dataset.lostUser === 'self' ? 'self' : 'opp');
     });
   }
 
