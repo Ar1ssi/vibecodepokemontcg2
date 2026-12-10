@@ -108,6 +108,9 @@ const typeChangeText = (t) =>
 const OPPONENT_ACTIVE_ENERGY_DISCARD = /when you play [^.]*from your hand to evolve[^.]*, you may discard an energy attached to your opponent's active pok[eé]mon/;
 // Orthworm Earth Eater (custom set): the Energy goes onto the holder, not to the opponent's Bench or
 // between your own Pokémon, so neither move-Energy reading below may take it; the attack templates do.
+// Zweilous Split the difference: a coin decides whether Energy moves onto your Pokémon or onto theirs.
+const COIN_ENERGY_SWAP =
+  /if heads, move an? [^.]*energy from 1 of your opponent's pok[eé]mon to 1 of your pok[eé]mon\. if tails, move an? [^.]*energy from 1 of your pok[eé]mon to 1 of your opponent's pok[eé]mon/;
 const OPPONENT_ENERGY_TO_SELF = /from your opponent's active pok[eé]mon to this pok[eé]mon/;
 // Mawile Energy Crunch (HB 160): played onto the Bench, one Energy from any of the opponent's Pokémon.
 const OPPONENT_ANY_ENERGY_DISCARD = /when you play [^.]*from your hand (?:on)?to your bench[^.]*, you may discard (?:1|an?) energy from 1 of your opponent's pok[eé]mon/;
@@ -1134,6 +1137,8 @@ export function parseAbility(text = '') {
       unlimited,
       energyType,
       basic,
+      // The coin and the opponent's side are the effect templates' to run (effects/ability.mjs resolveAbilitySteps).
+      ...(COIN_ENERGY_SWAP.test(lower) ? { templateOwned: true } : {}),
       guidance: unlimited
         ? 'During your turn (as often as you like): move Energy between your Pokémon as described.'
         : upTo

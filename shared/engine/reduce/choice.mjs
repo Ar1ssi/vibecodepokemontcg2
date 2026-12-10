@@ -153,7 +153,12 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     const wantsReflip = Number(pick) === 2;
     // Victory Star is spent only by a re-flip ("you may"); Glimwood by the offer.
     if (token.reflipSource === 'victoryStar') {
-      if (wantsReflip) resumer.flags.victoryStarUsedThisTurn = true;
+      if (wantsReflip) {
+        resumer.flags.coinRerollAbilitiesUsed = [
+          ...(resumer.flags.coinRerollAbilitiesUsed || []),
+          token.rerollAbilityName,
+        ];
+      }
     } else if (token.reflipSource === 'sabrinasEsp') {
       const espCard = wantsReflip ? findCard(draft, token.reflipCardId)?.card : null;
       if (espCard) espCard.reflipUsed = true;
