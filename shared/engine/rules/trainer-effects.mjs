@@ -305,6 +305,9 @@ const TYPE_WORD_SYMBOLS = Object.fromEntries(
   Object.entries(SYMBOL_TO_TYPE).map(([letter, type]) => [type, letter.toUpperCase()])
 );
 
+// Printed after "Pokémon": modern ex stays lowercase, the V family is capitalized.
+const RULE_BOX_WORDS = { ex: 'ex', v: 'V', vmax: 'VMAX', vstar: 'VSTAR' };
+
 function titleCaseKind(phrase) {
   return phrase
     .split(' ')
@@ -312,6 +315,7 @@ function titleCaseKind(phrase) {
       if (/^\{[a-z]\}$/.test(word)) return titleTypeForSymbol(word[1]) || word.toUpperCase();
       if (word === 'pokémon-gx') return 'Pokémon-GX';
       if (word === 'pokémon-ex') return 'Pokémon-EX';
+      if (RULE_BOX_WORDS[word]) return RULE_BOX_WORDS[word];
       return word.replace(/^[a-z]/, (ch) => ch.toUpperCase());
     })
     .join(' ');
@@ -365,7 +369,9 @@ function knownKindWhat(phrase) {
     if (sym) return `Basic {${sym}} Energy`;
     return energy[1] ? 'Basic Energy' : 'Energy';
   }
-  if (/pokémon(?:-gx|-ex)?$/.test(p)) return titleCaseKind(p);
+  // "up to 2 Pokémon ex" (Cyrano), "up to 3 Pokémon V" (Adventurer's Discovery): the rule-box
+  // kind is part of the kind; dropping it searched for any Pokémon.
+  if (/pokémon(?:-gx|-ex| ex| v| vmax| vstar)?$/.test(p)) return titleCaseKind(p);
   return null;
 }
 
