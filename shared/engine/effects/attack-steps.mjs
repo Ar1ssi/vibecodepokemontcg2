@@ -1276,7 +1276,9 @@ function atkMill(ctx) {
   let milled = 0;
   for (const side of sides.filter(Boolean)) {
     // Mewtwo & Thanos-GX Decimation GX: half of that deck, rounded down.
-    const cards = side.zones.deck.slice(0, step.half ? Math.floor(side.zones.deck.length / 2) : count);
+    const deck = side.zones.deck;
+    const take = step.half ? Math.floor(deck.length / 2) : count;
+    const cards = step.fromBottom ? deck.slice(Math.max(0, deck.length - take)) : deck.slice(0, take);
     discardCards(side, cards, ctx.events);
     recordDiscardedForDamage(ctx, cards);
     milled += cards.length;
@@ -2213,11 +2215,11 @@ function atkDraw(ctx) {
             .reduce((sum, e) => sum + e.cards.length, 0)
         : step.count || 0;
   if (!(count > 0) || deck.length === 0) return skip(ctx, 'nothing_to_draw');
-  const top = deck.slice(0, count);
-  drawCards(player, count, ctx.events);
+  const taken = step.fromBottom ? deck.slice(Math.max(0, deck.length - count)) : deck.slice(0, count);
+  drawCards(player, count, ctx.events, { fromBottom: step.fromBottom });
   // Titan Crush: "If it is a {D} Energy, …" — the drawn card is shown and the damage reads it.
   if (step.countsForDamage) {
-    const drawn = top.filter((card) => player.zones.hand.includes(card));
+    const drawn = taken.filter((card) => player.zones.hand.includes(card));
     if (drawn.length > 0) ctx.events.push({ type: 'cardsRevealed', playerId: player.playerId, cards: drawn.map(revealedCard) });
     recordDiscardedForDamage(ctx, drawn);
   }
@@ -5596,7 +5598,10 @@ export const ATTACK_STEP_HANDLERS = {
   atkLostZoneSelf,
   atkLostZoneOppActive,
   atkDiscardHandEnergy: optional(atkDiscardHandEnergy, (step) => `Discard ${energyLabel(step)} from your hand`),
-  atkMill: optional(atkMill, (step) => `Discard the top ${step.count || 1} card(s) of the deck`),
+  atkMill: optional(
+    atkMill,
+    (step) => `Discard the ${step.fromBottom ? 'bottom' : 'top'} ${step.count || 1} card(s) of the deck`
+  ),
   atkLookBottomAttachElseHand,
   atkMillAttachIfEnergy: optional(atkMillAttachIfEnergy, () => 'Discard the top card of your deck'),
   atkDeckBottomAttachIfEnergy,

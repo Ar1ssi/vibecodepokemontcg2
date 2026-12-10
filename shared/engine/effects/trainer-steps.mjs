@@ -350,10 +350,11 @@ export function attachTo(player, card, root, events) {
   });
 }
 
-export function drawCards(player, count, events) {
+export function drawCards(player, count, events, { fromBottom = false } = {}) {
   if (isDrawLocked(player)) return;
   const deck = player.zones.deck || [];
-  const drawn = deck.splice(0, Math.max(0, Math.min(count, deck.length)));
+  const taken = Math.max(0, Math.min(count, deck.length));
+  const drawn = deck.splice(fromBottom ? deck.length - taken : 0, taken);
   player.zones.hand.push(...drawn);
   events.push({
     type: 'cardsDrawn',
