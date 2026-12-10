@@ -96,11 +96,15 @@ export function clearDetachedCardMarkers(state) {
 /**
  * A card in a discard pile or Lost Zone belongs to its owner's. Discard paths file a card with the
  * player whose zone held it, so a Tool that crossed the table (Trickster, a Team Flare Hyper Gear)
- * would land in the wrong pile. Rules mode only. Mutates the state.
+ * would land in the wrong pile. A card that was in play on the other side before this command (an
+ * Energy moved by Split The Difference) also goes home when it leaves for a hand or deck; a card
+ * taken straight into the other player's hand (Tyrant's Will) stays there. Rules mode only.
+ * Mutates the state.
  *
  * @param {{ rulesEnabled?: boolean, players?: Record<string, { zones?: Record<string, object[]> }> }} state
+ * @param {typeof state} [before] The state this command started from
  */
-export function returnOffBoardCardsToOwners(state) {
+export function returnOffBoardCardsToOwners(state, before = null) {
   if (!state?.rulesEnabled) return;
   const players = state.players || {};
   for (const [holderId, holder] of Object.entries(players)) {
@@ -115,6 +119,30 @@ export function returnOffBoardCardsToOwners(state) {
         if (!Array.isArray(owner.zones[zoneId])) owner.zones[zoneId] = [];
         owner.zones[zoneId].push(card);
       }
+    }
+    returnCrossedCardsToOwners(players, holderId, before?.players?.[holderId]);
+  }
+}
+
+function returnCrossedCardsToOwners(players, holderId, holderBefore) {
+  const crossed = new Set(
+    ['active', 'bench']
+      .flatMap((zoneId) => holderBefore?.zones?.[zoneId] || [])
+      .filter((card) => card?.ownerId && card.ownerId !== holderId)
+      .map((card) => card.instanceId)
+  );
+  if (crossed.size === 0) return;
+  for (const zoneId of ['hand', 'deck']) {
+    const zone = players[holderId]?.zones?.[zoneId];
+    if (!Array.isArray(zone)) continue;
+    for (let i = zone.length - 1; i >= 0; i--) {
+      const card = zone[i];
+      const owner = crossed.has(card?.instanceId) ? players[card.ownerId] : null;
+      if (!owner?.zones?.[zoneId]) continue;
+      // Keeps "on the bottom" on the bottom; any other spot keeps its depth from the top.
+      const wasLast = i === zone.length - 1 && i > 0;
+      zone.splice(i, 1);
+      owner.zones[zoneId].splice(wasLast ? owner.zones[zoneId].length : i, 0, card);
     }
   }
 }

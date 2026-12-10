@@ -111,6 +111,8 @@ export function executeAbility(draft, {
   const plan = resolveAbilitySteps(text, { selfName: card.name });
   let actionableSteps = plan.steps;
   const holderZone = plan.holderZone;
+  // A flipped coin is the Ability's use, even when the face that came up has nothing to act on.
+  let coinFlipped = false;
 
   if (plan.source === 'template') {
     const zone = findCard(draft, card.instanceId)?.zoneId;
@@ -126,6 +128,7 @@ export function executeAbility(draft, {
       const face = flipCoin(activeRng);
       events.push({ type: 'coinFlipped', playerId, face });
       flip = { coin: face, headsCount: face === 'heads' ? 1 : 0 };
+      coinFlipped = true;
     }
     actionableSteps = resolveCoinGates(actionableSteps, flip);
     if (actionableSteps.length === 0) {
@@ -138,6 +141,7 @@ export function executeAbility(draft, {
     // "Flip a coin. If heads, …": the flip is the ability's use; tails spends it with no effect.
     const face = flipCoin(activeRng);
     events.push({ type: 'coinFlipped', playerId, face });
+    coinFlipped = true;
     if (face === 'tails') {
       markUsed();
       draft.pendingChoice = null;
@@ -178,6 +182,7 @@ export function executeAbility(draft, {
 
   const newEvents = events.slice(eventsBefore);
   const skippedOnly =
+    !coinFlipped &&
     newEvents.length > 0 &&
     newEvents.every(
       (e) => e.type === 'effectStepSkipped' || e.type === 'effectLoopAborted'

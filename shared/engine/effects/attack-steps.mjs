@@ -74,6 +74,7 @@ import {
   damageCounterMoveLocked,
   discardCard,
   drawCards,
+  effectShieldBlocks,
   isBasicEnergy,
   isSpecialEnergy,
   isToolCard,
@@ -446,8 +447,13 @@ function removableEnergy(ctx, owner, cards) {
   const zone = [...(owner?.zones?.active || []), ...(owner?.zones?.bench || [])];
   const activeGuarded = abilityGuardsActiveEnergy(sideContextFor(ctx.draft, owner.playerId));
   const activeId = activeOf(owner)?.instanceId;
-  return cards.filter((c) => !energyRemovalGuarded(zone, c) && !(activeGuarded && isAttached(c) && c.attachedTo === activeId));
+  // Brock's Protection names attacks and Trainer cards, so an Ability that runs these steps passes it.
+  const trainerGuarded = (c) => ctx.effectType !== 'ability' && energyRemovalGuarded(zone, c);
+  return cards.filter((c) => !trainerGuarded(c) && !(activeGuarded && isAttached(c) && c.attachedTo === activeId));
 }
+
+/** `side`'s Pokémon that the running effect may touch (an Ability shield or freeze drops the rest). */
+const unshieldedRoots = (ctx, side) => rootsOf(side).filter((root) => !effectShieldBlocks(ctx, side, root));
 
 // ── move Energy ─────────────────────────────────────────────────────────────
 
@@ -513,16 +519,16 @@ function moveEnergyEnds(ctx) {
         energies: removableEnergy(
           ctx,
           opponent,
-          rootsOf(opponent).flatMap((root) => attachedCards(opponent, root.instanceId)).filter(matches)
+          unshieldedRoots(ctx, opponent).flatMap((root) => attachedCards(opponent, root.instanceId)).filter(matches)
         ),
-        targets: rootsOf(player),
+        targets: unshieldedRoots(ctx, player),
       };
     case 'ownToOpponent':
       return {
         owner: player,
         targetOwner: opponent,
-        energies: rootsOf(player).flatMap((root) => attachedCards(player, root.instanceId)).filter(matches),
-        targets: rootsOf(opponent),
+        energies: unshieldedRoots(ctx, player).flatMap((root) => attachedCards(player, root.instanceId)).filter(matches),
+        targets: unshieldedRoots(ctx, opponent),
       };
     case 'opponentAny':
       return {

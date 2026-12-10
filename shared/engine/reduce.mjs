@@ -570,7 +570,7 @@ function applyCommandToState(state, command, rng) {
   clearDetachedCardMarkers(draft);
   syncStadiumNegation(draft);
   settlePrizeStadium(draft, { rng: activeRng, events });
-  returnOffBoardCardsToOwners(draft);
+  returnOffBoardCardsToOwners(draft, state);
   settleFossilCards(draft);
   settleOpeningDraw(draft, { events });
   settleRevealedHandCards(state, draft, events, findCard);
