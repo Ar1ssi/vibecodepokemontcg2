@@ -11,7 +11,12 @@ import { ensureCardData } from '/shared/engine/rules/rules-state.mjs';
 import { stampEvolvesFromBase } from '/shared/engine/rules/evolution.mjs';
 
 
+// Bumped per seat on every build: enrichment takes seconds, so a deck loaded and then replaced
+// must not send its card data after the replacement's (the server also checks identity).
+const deckBuildCount = { self: 0, opp: 0 };
+
 export const buildDeck = (user) => {
+  const build = (deckBuildCount[user] = (deckBuildCount[user] || 0) + 1);
   const deckData = determineDeckData(user);
   const deck = getZone(user, 'deck');
   let syncInstance = 0;
@@ -92,6 +97,7 @@ export const buildDeck = (user) => {
       // A solo room (design 074 D7) sends the far deck's stats too, for its seat.
       if (!systemState.serverAuthoritative) return;
       if (user !== 'self' && !systemState.solo) return;
+      if (deckBuildCount[user] !== build) return;
       return emitCardStats({
         socket,
         roomId: systemState.roomId,

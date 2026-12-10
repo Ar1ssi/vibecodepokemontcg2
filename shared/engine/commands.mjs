@@ -1024,6 +1024,11 @@ export const COMMAND_SCHEMAS = {
               'each stats entry needs a non-negative integer syncInstance',
           };
         }
+        for (const field of ['name', 'id']) {
+          if (entry[field] !== undefined && typeof entry[field] !== 'string') {
+            return { valid: false, reason: `stats entry ${field} must be a string` };
+          }
+        }
       }
       return { valid: true };
     },
