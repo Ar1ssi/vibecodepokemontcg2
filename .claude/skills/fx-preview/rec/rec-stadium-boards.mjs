@@ -43,7 +43,7 @@ const STADIUM_OF = Object.fromEntries(
 const art = (number) => `/src/assets/custom-sets/customhb/${number}/high.webp`;
 const hasArt = (number) => existsSync(path.join('client/src/assets/custom-sets/customhb', number, 'high.webp'));
 
-/** A full two-player board: Active, five / four Bench, hands, prizes, piles, discards. */
+/** A full two-player board: Active, five / four Bench, hands, prizes, piles, discards, Lost Zones. */
 function boardState() {
   if (EMPTY) return { self: {}, opp: {} };
   let id = 1000;
@@ -88,6 +88,7 @@ function boardState() {
       prizes: hidden(6),
       deck: 30,
       discard: [trainer('047', "N's Resolve", 'Supporter'), pokemon('032', 'Oddish', ['Grass'])],
+      lostZone: [pokemon('122', 'Dreepy', ['Dragon'])],
     },
     opp: {
       active: [pokemon('140', 'Hisuian Samurott', ['Darkness'], 'Stage 2')],
@@ -101,6 +102,7 @@ function boardState() {
       prizes: hidden(5),
       deck: 26,
       discard: [pokemon('158', 'Bisharp', ['Metal'], 'Stage 1'), trainer('050', 'Haban Berry', 'Tool')],
+      lostZone: [pokemon('068', 'Gastly', ['Darkness'])],
     },
   };
 }

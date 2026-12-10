@@ -169,6 +169,32 @@ export const restFootprintPx = (scale) => {
   return scale * (BOX_WIDTH * Math.cos(yaw) + BOX_HEIGHT * Math.sin(yaw));
 };
 
+/** Table px a box lying on its back covers up the table, turned REST_YAW_DEG. */
+export const restLengthPx = (scale) => {
+  const yaw = (REST_YAW_DEG * Math.PI) / 180;
+  return scale * (BOX_HEIGHT * Math.cos(yaw) + BOX_WIDTH * Math.sin(yaw));
+};
+
+/** Table px a resting box keeps from a pile that shares its band (clearOf). */
+export const restClearancePx = (scale) => BAND_MARGIN_PX + 0.6 * BOX_DEPTH * scale;
+
+/**
+ * The rest `y` that keeps a box at `x`, `y` clear of `clear` (a flat rect in its band, the Lost
+ * Zone), moved up or down the band to the side of it the box was already on.
+ */
+function clearOf(clear, { x, y, scale }) {
+  // The box stands off the cloth and the camera looks down the table, so its top face shows past
+  // its footprint: the gap grows with its thickness.
+  if (!clear || ![clear.x, clear.y, clear.w, clear.h].every(Number.isFinite)) return y;
+  const halfW = restFootprintPx(scale) / 2;
+  const halfL = restLengthPx(scale) / 2;
+  const across = x + halfW > clear.x && x - halfW < clear.x + clear.w;
+  const gap = restClearancePx(scale);
+  const along = y + halfL > clear.y - gap && y - halfL < clear.y + clear.h + gap;
+  if (!across || !along) return y;
+  return y <= clear.y + clear.h / 2 ? clear.y - gap - halfL : clear.y + clear.h + gap + halfL;
+}
+
 /** Height of a box's centre off the cloth while it lies on its back. */
 const lyingZ = (scale) => (BOX_DEPTH / 2) * scale;
 
@@ -179,13 +205,14 @@ const sideOf = (deck, table) => (deck.x >= (table.x0 + table.x1) / 2 ? 1 : -1);
  * Where a box rests: lying on its back, front art up, in the blurred band on its deck's side of the
  * mat, level with the deck. Poses place the box's centre. The band runs from the mat art's edge (`art`, its
  * x-span on this half; null when the half shows no art: the deck's outer edge then) to the table's
- * edge. Null when the band cannot hold the box.
+ * edge. Null when the band cannot hold the box. `clear`, a flat rect that shares the band (the Lost
+ * Zone pile), moves the box up or down the band off it.
  *
  * @param {{ deck: { x: number, y: number, widthPx: number }, art: { x0: number, x1: number } | null,
- *   table: { x0: number, x1: number } }} input
+ *   table: { x0: number, x1: number }, clear?: { x: number, y: number, w: number, h: number } | null }} input
  * @returns {{ x: number, y: number, z: number, yawDeg: number, pitchDeg: number, scale: number, dir: 1|-1 } | null}
  */
-export function restPose({ deck, art, table }) {
+export function restPose({ deck, art, table, clear = null }) {
   if (!isPile(deck) || !isSpan(table)) return null;
   const dir = sideOf(deck, table);
   const deckEdge = deck.x + (dir * deck.widthPx) / 2;
@@ -195,7 +222,9 @@ export function restPose({ deck, art, table }) {
   const band = dir * (outer - inner);
   const scale = boxScaleFor(deck.widthPx);
   if (!(band >= restFootprintPx(scale) + 2 * BAND_MARGIN_PX)) return null;
-  return { x: inner + (dir * band) / 2, y: deck.y, z: lyingZ(scale), yawDeg: -dir * REST_YAW_DEG, pitchDeg: 0, scale, dir };
+  const x = inner + (dir * band) / 2;
+  const y = clearOf(clear, { x, y: deck.y, scale });
+  return { x, y, z: lyingZ(scale), yawDeg: -dir * REST_YAW_DEG, pitchDeg: 0, scale, dir };
 }
 
 /** Where a box with no room to rest flies in from and back to: just past the table's edge on its deck's side. */

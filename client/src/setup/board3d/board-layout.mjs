@@ -224,6 +224,33 @@ function stadiumRect(zone, { half, viewport, scale, profile }) {
   };
 }
 
+/** Clear table px the off-mat Lost Zone keeps from the mat, the table's edge and the seam. */
+const LOST_ZONE_BAND_MARGIN_PX = 10;
+/** Room each pile leaves at the seam for its count label (pile card heights): both labels sit there. */
+const LOST_ZONE_LABEL_ROOM = 0.2;
+
+/**
+ * The Lost Zone off the mat, in the table band right of an aspect profile's mat box, against the
+ * seam (where the Lost Zone panel sits): a pile the size of the discard's card, centred across the
+ * band. The deck box resting in the same band moves down off it (deck-box-math restPose `clear`).
+ * Null when the profile has no mat box or the band can't hold the pile with its margins.
+ */
+function offMatLostZone(mat, discard, W, depth) {
+  if (!mat) return null;
+  const card = containCard(discard, PILE_CARD_ASPECT);
+  const inner = mat.offsetX + mat.width - W / 2;
+  const band = W / 2 - inner;
+  if (!(band >= card.w + 2 * LOST_ZONE_BAND_MARGIN_PX)) return null;
+  const seamGap = LOST_ZONE_BAND_MARGIN_PX + LOST_ZONE_LABEL_ROOM * card.h;
+  return { x: inner + (band - card.w) / 2, y: depth - seamGap - card.h, w: card.w, h: card.h };
+}
+
+/**
+ * The opponent's off-mat Lost Zone: the same band on the viewer's right (the left band holds their
+ * deck box), just across the seam.
+ */
+const oppOffMatLostZone = (rect, depth) => ({ ...rect, y: 2 * depth - (rect.y + rect.h) });
+
 /** 180° rotation about the seam centre `(0, depth)`, kept as a positive-size rect. */
 function mirrorRect(rect, depth) {
   return { x: -(rect.x + rect.w), y: 2 * depth - (rect.y + rect.h), w: rect.w, h: rect.h };
@@ -237,6 +264,7 @@ function mirrorSide(side, depth) {
     deck: mirrorRect(side.deck, depth),
     discard: mirrorRect(side.discard, depth),
     lostZone: mirrorRect(side.lostZone, depth),
+    ...(side.lostZoneSlot ? { lostZoneSlot: mirrorRect(side.lostZoneSlot, depth) } : {}),
     board: mirrorRect(side.board, depth),
     hand: {
       baselineY: 2 * depth - side.hand.baselineY,
@@ -252,6 +280,11 @@ function mirrorSide(side, depth) {
  * Zone rects for both seats in flat table px. Rects are `{ x, y, w, h }` with
  * `(x, y)` the corner nearest the origin's (-x, -y) side: left edge and the
  * edge nearest the near table edge.
+ *
+ * The Lost Zone leaves the mat for the table band on the viewer's right, both seats' piles against
+ * the seam, when an aspect profile's mat box leaves room there (offMatLostZone); otherwise it keeps
+ * its profile zone. Off the mat, each seat also carries `lostZoneSlot` (and `cardBox.lostZoneSlot`):
+ * the mat's own slot, now empty, which the Stadium scenery still keeps clear.
  *
  * Card boxes (the card image inside each zone):
  * - active: `#active div { height: 100% }` + `.play-container img { height: 100%;
@@ -294,7 +327,9 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
   const prizes = prizeSlots(prizesRect);
   const deck = rectOf(zones.deck);
   const discard = rectOf(zones.discard);
-  const lostZone = rectOf(zones.lostZone);
+  const offMat = offMatLostZone(frame.mat, discard, W, D);
+  const lostZoneSlot = rectOf(zones.lostZone);
+  const lostZone = offMat ?? lostZoneSlot;
   const boardBox = rectOf(zones.board);
   const boardW = boardBox.w + 2 * BOARD_PADDING_PX;
   const board = {
@@ -313,6 +348,8 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
     deck,
     discard,
     lostZone,
+    // The mat's own Lost Zone slot, left empty while the pile sits off the mat.
+    ...(offMat ? { lostZoneSlot } : {}),
     board,
     hand: { baselineY: -2 * cropPx, edgeY: -cropPx, width: W },
     cardBox: {
@@ -323,16 +360,18 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
       deck: containCard(deck, PILE_CARD_ASPECT),
       discard: containCard(discard, PILE_CARD_ASPECT),
       lostZone: containCard(lostZone, PILE_CARD_ASPECT),
+      ...(offMat ? { lostZoneSlot: containCard(lostZoneSlot, PILE_CARD_ASPECT) } : {}),
       hand: { w: handCardH * PLAY_CARD_ASPECT, h: handCardH },
     },
     benchPitch: geometry.pitch,
   };
 
+  const opp = mirrorSide(self, D);
   return {
     half: { w: half.w, h: half.h },
     depth: D,
     self,
-    opp: mirrorSide(self, D),
+    opp: { ...opp, lostZone: offMat ? oppOffMatLostZone(lostZone, D) : opp.lostZone },
     stadium: stadiumRect(zones.stadium, { half, viewport: view, scale: matScale, profile: resolved }),
   };
 }

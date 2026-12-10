@@ -88,7 +88,8 @@ const restFor = (scene, side) => {
   if (boardHidden()) return null;
   const deck = deckOf(scene, side);
   if (!deck) return null;
-  return restPose({ deck: deck.pose, art: artSpanOf(scene), table: tableSpanOf(scene) });
+  const clear = scene.inspect?.()?.layout?.[side]?.lostZone ?? null;
+  return restPose({ deck: deck.pose, art: artSpanOf(scene), table: tableSpanOf(scene), clear });
 };
 
 const dropRigs = () => {
