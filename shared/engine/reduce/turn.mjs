@@ -23,6 +23,7 @@ import {
   inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets,
   parseEndOfTurnAbilities, parseEndOfTurnHealAbilities, parseSleepRecoveryLocks, sleepRecoveryBlocked,
   parseOpponentTurnStartDraws, parseOwnTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
+  turnStartDrawSkipped,
 } from '../rules/ability-triggers.mjs';
 import { flipCoin } from '../rng.mjs';
 import { isDrawLocked, expirePlayLocks } from '../rules/draw-lock.mjs';
@@ -1024,10 +1025,17 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
     applyOpponentTurnStartDraws(draft, { nextPlayerId, events });
     return;
   }
-  if (deck.length === 0) {
+  // Litwick Waxy: the turn's own draw is skipped (so a skipped draw cannot deck the player out);
+  // the extra turn-start draws below are separate effects and still run.
+  const drawSkipped = turnStartDrawSkipped(
+    inPlayEntries(draft),
+    abilitySideContext(draft, nextPlayerId),
+    nextPlayerId
+  );
+  if (!drawSkipped && deck.length === 0) {
     const oppId = Object.keys(draft.players).find((id) => id !== nextPlayerId);
     setGameEnded(draft, { winner: oppId, reason: 'deck-out', events });
-  } else {
+  } else if (!drawSkipped) {
     const [card] = deck.splice(0, 1);
     hand.push(card);
     events.push({

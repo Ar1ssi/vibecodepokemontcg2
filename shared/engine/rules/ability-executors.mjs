@@ -73,8 +73,9 @@ const textOf = cardAbilityText;
 const ABILITY_NAME_LIMIT =
   /(?:you can't|you may not) use more than (?:1|one) (?:ability that has ["\u201c]([^"\u201c\u201d]+)["\u201d] in its name|([^.]+?) ability|([^.]+?)) (?:each|during your|a) turn/;
 
-// Homebrew Hydreigon Tri Howl: "You can't use more than one Tri Howl per turn." names the Ability.
-const ABILITY_NAME_PER_TURN = /you can't use more than (?:1|one) ([^.]+?) per turn/;
+// Homebrew Hydreigon Tri Howl: "You can't use more than one Tri Howl per turn." names the Ability;
+// Chandelure Spirit Link (customhb-1278) words it "You may not use more than one Spirit Link per turn."
+const ABILITY_NAME_PER_TURN = /(?:you can't|you may not) use more than (?:1|one) ([^.]+?) per turn/;
 
 /** The flag key every copy of a name-limited Ability shares (`text` is the Ability's own text), or null. */
 export function abilityNameLimitKey(text) {

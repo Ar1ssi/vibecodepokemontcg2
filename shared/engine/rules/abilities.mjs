@@ -1287,8 +1287,10 @@ export function parseAbility(text = '') {
       // Adrena-Brain: "if this Pokémon has any {D} Energy attached, you may move …
       // from 1 of your Pokémon to 1 of your opponent's Pokémon".
       const fromOwn = verb === 'move' && /from (?:1|one) of your (?!opponent)[^.]*?to (?:1|one) of your opponent/.test(lower);
+      // Untyped "has any Energy attached" (customhb Chandelure Spirit Link) reads as 'any'.
       const requiresAttachedEnergy =
-        lower.match(/if this pok[eé]mon has any \{([a-z])\} energy attached/)?.[1] || null;
+        lower.match(/if this pok[eé]mon has any \{([a-z])\} energy attached/)?.[1] ||
+        (/if this pok[eé]mon has any energy attached/.test(lower) ? 'any' : null);
       // "choose 2 of your opponent's Pokémon and put 2 damage counters on each of them"
       const targetCount = Number(
         lower.match(/choose (\d+) of your opponent's pok[eé]mon and (?:put|place) \d+ damage counters? on each/)?.[1] || 0
@@ -2499,7 +2501,9 @@ export function parseAbility(text = '') {
   // "If you attached Energy to a Pokémon in this way, <bonus>" (Teal Dance, Ripening Charge,
   // Psychic Embrace): the attach runs first, the bonus only follows a real attach, and "that
   // Pokémon" is the one that received the Energy.
-  const attachBonus = lower.match(/if you attached energy[^.]*? in this way, ([^.]*)/)?.[1];
+  // customhb Gardevoir ex Psychic Embrace (set.json record customhb-138, from cardback) words it "If you
+  // attach any Energy this way, remove 3 damage counters from that Pokémon."
+  const attachBonus = lower.match(/if you attach(?:ed)? (?:any )?energy[^.]*? (?:in )?this way, ([^.]*)/)?.[1];
   const attachStepIndex = steps.findIndex(
     (step) => step.type === 'attachAbility' || (step.type === 'searchAbility' && step.destination === 'attach')
   );
