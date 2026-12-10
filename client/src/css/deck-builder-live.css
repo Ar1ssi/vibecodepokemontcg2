@@ -661,6 +661,22 @@
   border-color: var(--db-gold);
 }
 
+.db-live .native-deck-builder-ftext {
+  width: 100%;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--db-text);
+  background: var(--db-input);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-pill);
+}
+
+.db-live .native-deck-builder-ftext:focus {
+  outline: none;
+  border-color: var(--db-gold);
+}
+
 .db-live .native-deck-builder-ficon {
   width: 30px;
   height: 30px;

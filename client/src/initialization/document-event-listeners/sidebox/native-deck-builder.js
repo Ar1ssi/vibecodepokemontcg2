@@ -20,6 +20,7 @@ import {
   describeActiveFilters,
   hasActiveFilters,
   removeFilterChip,
+  setAttackText,
   setHpRange,
   toggleFilter,
 } from '../../../setup/deck-builder/core/card-filters.mjs';
@@ -2060,6 +2061,9 @@ const tabCustomize = document.getElementById('nativeDeckBuilderTabCustomize');
       onHpChange: (low, high) => {
         draftFilters = setHpRange(draftFilters, low, high);
         renderDrawer();
+      },
+      onTextChange: (_group, text) => {
+        draftFilters = setAttackText(draftFilters, text);
       },
       onReset: () => {
         draftFilters = createEmptyFilters();

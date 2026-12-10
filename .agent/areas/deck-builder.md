@@ -12,7 +12,8 @@ client/src/setup/deck-builder/core/builder-theme.mjs — theme resolve/persist (
 client/src/setup/deck-builder/core/deck-counter.mjs — "x / 60" counter model from a validateDeck result
 client/src/setup/deck-builder/core/card-filters.mjs — TCG Live filter drawer model (design 050): format,
   reg mark, card/energy/Trainer type, stage, Special (ex/EX/GX/V/Mega/…), HP, retreat, weakness, rarity,
-  expansion, Has Ability, In deck; OR within a group, AND across; `buildTcgdexFilterParams` = the server-
+  expansion, Has Ability, In deck, attack text (every word in one attack's name or effect, client-only);
+  OR within a group, AND across; `buildTcgdexFilterParams` = the server-
   narrowable subset (TCGdex narrows, client filter is the truth); chips via describeActiveFilters
 client/src/setup/deck-builder/core/builder-window.mjs — the builder runs in its own tab at /deck-builder
   (same index.ejs, `body.deck-builder-window`); role resolve + validated postMessage protocol to the game

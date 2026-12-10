@@ -1,4 +1,5 @@
 import { cardSpriteFor } from '../../../setup/deck-builder/core/card-sprites.mjs';
+import { ATTACK_TEXT_MAX_LENGTH } from '../../../setup/deck-builder/core/card-filters.mjs';
 import { shownPokemonForm } from '../../../../../shared/engine/rules/pokemon-forms.mjs';
 import { ownedTileLabel } from '../../../setup/deck-builder/core/elite-trainer-box/etb-view.mjs';
 import {
@@ -149,6 +150,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
 
     const groupActiveCount = (group, filters) => {
       if (group.kind === 'range') return filters?.hpMin != null || filters?.hpMax != null ? 1 : 0;
+      if (group.kind === 'text') return String(filters?.[group.key] ?? '').trim() ? 1 : 0;
       return group.options.filter((option) => isOptionOn(group, option, filters)).length;
     };
 
@@ -187,6 +189,12 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         <div class="native-deck-builder-frange-readout"><span data-hp-readout="min">${low}</span><span data-hp-readout="max">${high}</span></div>`;
     };
 
+    const renderTextFilter = (group, filters) => {
+      const value = escapeHtml(filters?.[group.key] ?? '');
+      const label = escapeHtml(group.label);
+      return `<input type="search" class="native-deck-builder-ftext" data-filter-text="${escapeHtml(group.key)}" value="${value}" maxlength="${ATTACK_TEXT_MAX_LENGTH}" placeholder="e.g. discard energy" aria-label="${label}" spellcheck="false" autocomplete="off" />`;
+    };
+
     /**
      * Renders the TCG Live filter drawer (design 050) from card-filters.mjs's
      * BUILDER_FILTER_GROUPS. `filters` is the draft being edited; this function
@@ -200,6 +208,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       setOptions = [],
       onToggle,
       onHpChange,
+      onTextChange,
       onReset,
       onApply,
       onClose,
@@ -220,6 +229,8 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
           let body;
           if (group.kind === 'range') {
             body = renderHpRange(filters);
+          } else if (group.kind === 'text') {
+            body = renderTextFilter(group, filters);
           } else if (!options.length) {
             body = '<span class="native-deck-builder-fsec-empty">Search first — the expansions in your results appear here.</span>';
           } else {
@@ -265,6 +276,25 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         input.addEventListener('change', () => {
           const [low, high] = [...bounds].map((entry) => Number(entry.value));
           onHpChange?.(low, high);
+        });
+      });
+
+      // Typing updates the draft without a redraw, which would reset the caret;
+      // the section badge is patched in place instead. Enter applies.
+      drawerEl.querySelectorAll('[data-filter-text]').forEach((input) => {
+        const group = input.dataset.filterText;
+        input.addEventListener('input', () => {
+          onTextChange?.(group, input.value);
+          const heading = drawerEl.querySelector(`[data-fsec="${group}"] h4`);
+          const title = groups.find((entry) => entry.key === group)?.label || '';
+          if (heading) {
+            heading.innerHTML = `${escapeHtml(title)}${input.value.trim() ? ' <em>1</em>' : ''}`;
+          }
+        });
+        input.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          onApply?.();
         });
       });
 

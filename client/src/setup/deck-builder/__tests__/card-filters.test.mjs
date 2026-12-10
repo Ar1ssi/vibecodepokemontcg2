@@ -11,6 +11,7 @@ import {
   describeActiveFilters,
   hasActiveFilters,
   removeFilterChip,
+  setAttackText,
   setHpRange,
   toggleFilter,
 } from '../core/card-filters.mjs';
@@ -191,8 +192,8 @@ test('the pill rows are data-driven and carry energy token icons', () => {
       }
     } else if (group.kind === 'range') {
       assert.ok('hpMin' in empty && 'hpMax' in empty);
-    } else if (group.kind === 'single') {
-      assert.equal(empty[group.key], '', `unknown single group ${group.key}`);
+    } else if (group.kind === 'single' || group.kind === 'text') {
+      assert.equal(empty[group.key], '', `unknown ${group.kind} group ${group.key}`);
     } else {
       assert.ok(Array.isArray(empty[group.key]), `unknown group ${group.key}`);
     }
@@ -521,4 +522,75 @@ test('the drawer offers every TCG rarity and Trainer type TCGdex lists', () => {
     ids(applyCardFilters(SWSH_AND_ROCKET, toggleFilter(createEmptyFilters(), group, value)));
   assert.deepEqual(pick('rarities', 'Holo Rare VMAX'), ['swsh3-20']);
   assert.deepEqual(pick('trainerTypes', "Rocket's Secret Machine"), ['ex7-93']);
+});
+
+// Card text from out/pkmn-pokemon-cards.json: Charizard ex SVP 196 and Iron Hands ex PRE 154,
+// in TCGdex's attacks/abilities shape. Charizard's Ability mentions the deck; its attack does not.
+const ATTACKERS = [
+  {
+    id: 'svp-196',
+    name: 'Charizard ex',
+    supertype: 'Pokémon',
+    abilities: [
+      {
+        name: 'Infernal Reign',
+        effect:
+          'When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for up to 3 Basic {R} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.',
+      },
+    ],
+    attacks: [
+      {
+        name: 'Burning Darkness',
+        damage: '180+',
+        effect: 'This attack does 30 more damage for each Prize card your opponent has taken.',
+      },
+    ],
+  },
+  {
+    id: 'pre-154',
+    name: 'Iron Hands ex',
+    supertype: 'Pokémon',
+    attacks: [
+      { name: 'Arm Press', damage: 160 },
+      {
+        name: 'Amp You Very Much',
+        damage: 120,
+        effect:
+          "If your opponent's Pokémon is Knocked Out by damage from this attack, take 1 more Prize card.",
+      },
+    ],
+  },
+  { id: 'sv01-181', name: 'Nest Ball', supertype: 'Trainer', trainerType: 'Item' },
+];
+
+const byAttack = (text) => ids(applyCardFilters(ATTACKERS, setAttackText(createEmptyFilters(), text)));
+
+test('attack text matches every word inside one attack, ignoring case and accents', () => {
+  assert.deepEqual(byAttack('prize card'), ['svp-196', 'pre-154']);
+  assert.deepEqual(byAttack('PRIZE   for each'), ['svp-196']);
+  assert.deepEqual(byAttack('knocked out pokemon'), ['pre-154']);
+  // Words split across two attacks are not one attack's text.
+  assert.deepEqual(byAttack('arm knocked'), []);
+  // Curly apostrophe in the box, straight one on the card.
+  assert.deepEqual(byAttack('opponent’s pokemon'), ['pre-154']);
+});
+
+test('attack text reads attack names, never Ability text', () => {
+  assert.deepEqual(byAttack('arm press'), ['pre-154']);
+  assert.deepEqual(byAttack('search your deck'), []);
+});
+
+test('attack text: blank is no filter; it is a chip, removable, client-side only', () => {
+  assert.equal(setAttackText(createEmptyFilters(), '   ').attackText, '');
+  assert.equal(hasActiveFilters(setAttackText(createEmptyFilters(), '  ')), false);
+  assert.equal(setAttackText(createEmptyFilters(), 'x'.repeat(200)).attackText.length, 80);
+
+  const filters = setAttackText(createEmptyFilters(), '  prize   card ');
+  assert.equal(filters.attackText, 'prize card');
+  assert.equal(countActiveFilters(filters), 1);
+  const [chip] = describeActiveFilters(filters);
+  assert.deepEqual(chip, { group: 'attackText', value: 'prize card', label: 'Attack: “prize card”' });
+  assert.equal(removeFilterChip(filters, chip).attackText, '');
+  assert.deepEqual(buildTcgdexFilterParams(filters), {});
+  assert.ok(BUILDER_FILTER_GROUPS.some((group) => group.key === 'attackText' && group.kind === 'text'));
 });

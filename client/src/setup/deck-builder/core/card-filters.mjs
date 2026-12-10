@@ -152,6 +152,7 @@ export function createEmptyFilters() {
     hpMax: null,
     hasAbility: false,
     inDeck: false,
+    attackText: '',
   };
 }
 
@@ -227,7 +228,33 @@ export function setHpRange(filters, min, max) {
   return base;
 }
 
+export const ATTACK_TEXT_MAX_LENGTH = 80;
+
+/**
+ * Sets the attack-text search. Whitespace collapses and the ends trim, so a
+ * box holding only spaces is no filter; the length caps at ATTACK_TEXT_MAX_LENGTH.
+ */
+export function setAttackText(filters, text) {
+  const base = withDefaults(filters);
+  base.attackText = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, ATTACK_TEXT_MAX_LENGTH);
+  return base;
+}
+
 const lower = (value) => String(value ?? '').toLowerCase();
+
+// Case, accents and curly apostrophes fold away: "pokemon" finds "Pokémon",
+// "opponent's" finds "opponent’s".
+const foldText = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .toLowerCase();
+
+const searchWords = (text) => foldText(text).split(/\s+/).filter(Boolean);
 
 const isPokemon = (card) => lower(card?.supertype).startsWith('pok');
 
@@ -299,6 +326,16 @@ function matchesHp(card, filters) {
   return true;
 }
 
+// Every word has to appear in one attack's name or effect, in any order, so
+// "discard energy" finds "Discard 2 Energy from this Pokémon." Abilities do not count.
+function matchesAttackText(card, words) {
+  const attacks = Array.isArray(card?.attacks) ? card.attacks : [];
+  return attacks.some((attack) => {
+    const text = foldText(`${attack?.name ?? ''} ${attack?.effect ?? ''}`);
+    return words.every((word) => text.includes(word));
+  });
+}
+
 function matchesFormat(card, format) {
   return card?.legal?.[format] === true;
 }
@@ -316,6 +353,7 @@ export function applyCardFilters(cards = [], filters = {}, context = {}) {
   const lowerRarities = state.rarities.map(lower);
   const lowerMarks = state.regulationMarks.map(lower);
   const lowerStages = state.stages.map(lower);
+  const attackWords = searchWords(state.attackText);
 
   return list.filter((card) => {
     if (!card) return false;
@@ -366,6 +404,7 @@ export function applyCardFilters(cards = [], filters = {}, context = {}) {
       return false;
     }
     if (state.inDeck && !(quantities[card.id] > 0)) return false;
+    if (attackWords.length && !matchesAttackText(card, attackWords)) return false;
 
     return true;
   });
@@ -462,9 +501,9 @@ const energyIconOptions = (types) =>
 
 /**
  * The drawer sections, as data. `kind` picks the control: pills, energy
- * `icons`, single-select, `range`, retreat `pips`, or `toggles` (each option
- * value is the boolean state key it flips). `span: 2` takes the full drawer
- * width. `dynamic: 'sets'` means the options come from `deriveSetOptions`.
+ * `icons`, single-select, `range`, retreat `pips`, `toggles` (each option
+ * value is the boolean state key it flips) or a free `text` box. `span: 2`
+ * takes the full drawer width. `dynamic: 'sets'` means the options come from `deriveSetOptions`.
  */
 export const BUILDER_FILTER_GROUPS = [
   {
@@ -512,6 +551,7 @@ export const BUILDER_FILTER_GROUPS = [
       label: value === 'Tool' ? 'Pokémon Tool' : value,
     })),
   },
+  { key: 'attackText', label: 'Attack text', kind: 'text', span: 2, options: [] },
   {
     key: 'toggles',
     label: 'Toggles',
@@ -584,6 +624,11 @@ export function describeActiveFilters(filters = {}, context = {}) {
       }
       continue;
     }
+    if (group.key === 'attackText') {
+      const text = String(state.attackText ?? '').trim();
+      if (text) chips.push({ group: 'attackText', value: text, label: `Attack: “${text}”` });
+      continue;
+    }
     if (group.key === 'hp') {
       if (hasHpRange(state)) {
         const low = state.hpMin ?? HP_RANGE.min;
@@ -609,6 +654,10 @@ export function removeFilterChip(filters, chip = {}) {
   const base = withDefaults(filters);
   if (chip.group === 'format') {
     base.format = '';
+    return base;
+  }
+  if (chip.group === 'attackText') {
+    base.attackText = '';
     return base;
   }
   if (chip.group === 'hp') {
