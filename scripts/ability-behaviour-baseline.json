@@ -2,8 +2,8 @@
   "corpusRows": 4228,
   "totals": {
     "n": 4228,
-    "runs": 1722,
-    "partial": 245,
+    "runs": 1721,
+    "partial": 246,
     "dead": 44,
     "consumed": 1423,
     "unconsumed": 793,
@@ -363,8 +363,8 @@
     },
     "search": {
       "n": 295,
-      "runs": 220,
-      "partial": 66,
+      "runs": 219,
+      "partial": 67,
       "dead": 3,
       "consumed": 1,
       "unconsumed": 5,
@@ -833,6 +833,13 @@
       "name": "Bug Transmission",
       "flags": [
         "clause:attach-from-hand"
+      ]
+    },
+    "Radiant Eternatus|climactic gate#udw18e": {
+      "card": "Radiant Eternatus",
+      "name": "Climactic Gate",
+      "flags": [
+        "clause:search-to-bench"
       ]
     },
     "Radiant Venusaur|sunny bloom#1adh3vk": {
