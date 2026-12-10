@@ -742,6 +742,22 @@ Rule: where main had since built the same behaviour, main's implementation stays
 - Slice 17: an attached Special Energy is typed by its text only; a fixture with a bare `energyType` no longer counts (attack-silent-effects uses the corpus row for Heat {R} Energy).
 - Slice 23: main owes the starter's turn-1 draw until both Actives are placed, so both opening hands are 7.
 - Baselines (oracle, ability, trainer, attack) are main's files, refreshed by the audits on the merged tree; the build's baseline edits were not hand-merged.
+
+### Review of the merge (2026-12-10; independent `review.md` pass on the merge commit)
+
+Each fix has a test that fails on the merge commit without it.
+
+- Slice 9, blocker: an attack whose last effect suspends on a choice (a deck search, a chosen target) did not settle its damage on resume. A lethal Trinity Nova left the Knocked Out Pokémon in play with no Prize, and Rocky Helmet never triggered. The resume token now carries `damageContext`, and `settleSuspendedAttackDamage` (reduce/attack-effect.mjs) runs the on-damage triggers, then the queued Knock Outs (1925). Test: compendium-suspended-attack-settle.
+- Slice 9: the on-damage triggers skipped an attacker that had moved to the Bench. Only an attacker that left play is skipped (2091); one on the Bench is still the Attacking Pokémon (534, Night Slash vs Rock Guard).
+- Slice 7: `endTurnFromEffect` dropped the rng, so a turn ended by an effect (Dino Cry) flipped tails on every Checkup coin.
+- Slice 8: with two end-of-turn Abilities, using one closed the window for the other. The window stays open until it is declined or no holder is left (`turnEnd.eotOffered` holds the used holders, `eotClosed` the decline).
+- Slice 10: Salvatore's timing sentence ("on a Pokémon you put down when you were setting up to play or on a Pokémon that was put into play this turn") now sets `printedEvolveTiming`; before, the no-effect gate refused it on a just-played Pokémon.
+- Wally (main behaviour, refuted): its "during your first turn" is evolution timing only and no longer lifts the going-first Supporter rule (1498).
+- Slice 5: a Stadium discard chosen as an optional cost was lost when a second choice suspended the attack before damage (Calamity Storm into Psychic Protector); the flag now rides in every resume token.
+- Oracle harness: the snapshot reads `player.abilityEffects`, tagged `own:ability-effect`, so the gate sees a lasting Ability effect (Dummy Doll, Sonic Slip). On main those rows counted as observed only through their `skipped:unsupported_step` tag.
+- Oracle baseline, `attack:unknown` 33 → 32: main added Enthusiastic Dance's +100 to Ludicolo's own Wave Splash without the Ability being used; slice 3 makes it a timed effect.
+- Ability baseline: Sunny Bloom and Precious Gift are `twin:unplayed`. The audit board presses the Ability button, which slice 8 refuses; compendium-end-of-turn-abilities covers the window.
+- Trainer baseline: Lt. Surge's Strategy reads `supporterLimitTurn` (slice 22), no longer `passive`.
 ---
 Self-approval checklist (only when the user is unreachable):
 - [ ] Every constraint traceable into the Design section

@@ -23,7 +23,7 @@ import {
   attackResumeContext, runAttackSteps,
 } from './attack-steps.mjs';
 import {
-  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail, resolvePendingAttackKos, grantKoExtraTurn,
+  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail, settleSuspendedAttackDamage, grantKoExtraTurn,
 } from './attack-effect.mjs';
 import {
   promoteBenchToActive, koEnergyTargets, moveKoEnergy, PRIZE_CHOICE_EFFECT, resolvePrizeChoice,
@@ -375,6 +375,10 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     // re-offers the rest; an empty selection closes the window.
     draft.pendingChoice = null;
     const picked = (payload.selection || []).map(Number).find((id) => id > 0);
+    if (draft.turnEnd) {
+      if (picked == null) draft.turnEnd.eotClosed = true;
+      else draft.turnEnd.eotOffered = [...(draft.turnEnd.eotOffered || []), picked];
+    }
     if (picked != null) {
       const ref = findCard(draft, picked);
       if (ref && (ref.zoneId === 'active' || ref.zoneId === 'bench')) {
@@ -679,10 +683,15 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         activeRng,
         events,
       });
-      // Design 075 slice 9 (ruling 1925): the main-damage Knockout that queued
-      // while the attack was suspended resolves now, before the printed clause
-      // pays for every Knock Out of this attack.
-      resolvePendingAttackKos(draft, { activeRng, events });
+      // Design 075 slice 9 (ruling 1925): the defender's on-damage triggers and the
+      // main-damage Knockout that queued while the attack was suspended resolve now,
+      // before the printed clause pays for every Knock Out of this attack.
+      settleSuspendedAttackDamage(draft, {
+        damageContext: token.damageContext,
+        attackerPlayerId: initiatorPlayerId,
+        activeRng,
+        events,
+      });
       // A3: the chosen target may be the Knock Out the printed clause pays for.
       grantPrizeOnKoBonus(draft, {
         playerId: initiatorPlayerId,
@@ -710,6 +719,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
             max: 1,
             resumeToken: {
               ...token,
+              damageContext: null,
               attackTarget: { ...token.attackTarget, remaining },
             },
           });
@@ -845,6 +855,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       stages,
       fromIndex: currentIndex + 1,
       reveal: token.reveal === true,
+      damageContext: token.damageContext,
     });
     if (nextChoice) {
       draft.pendingChoice = nextChoice;
@@ -860,6 +871,15 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     player.zones.deck.unshift(...searchedToTop);
 
     draft.pendingChoice = null;
+
+    // Design 075 slice 9 (ruling 1925): the search was the attack's last effect, so the
+    // on-damage triggers and the queued Knockouts settle now, before the turn ends.
+    settleSuspendedAttackDamage(draft, {
+      damageContext: token.damageContext,
+      attackerPlayerId: initiatorPlayerId,
+      activeRng,
+      events,
+    });
 
     if (!isGameConcluded(draft)) {
       beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });

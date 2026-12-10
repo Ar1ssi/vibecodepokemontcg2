@@ -258,7 +258,6 @@ export function damageBenchedPokemon(
     !ownAttack &&
     blocksSpecialEnergyBenchDamage(inPlayView(draft, victim), 'bench', victimBench, draft.stadium)
   ) {
-
     events.push({
       type: 'damagePrevented',
       instanceId: victim.instanceId,
@@ -992,7 +991,8 @@ export function attackAbilityReads(
     ownPrizesLeft: (attackerZones.prizes || []).length,
     opponentPrizesLeft: (defenderZones.prizes || []).length,
     opponentDeckFormat: draft.players[defenderPlayerId]?.deckFormat,
-    ownDeckFormat: draft.players[playerId]?.deckFormat,    opponentPrizesTaken: prizesTakenBy(draft.players[defenderPlayerId]),
+    ownDeckFormat: draft.players[playerId]?.deckFormat,
+    opponentPrizesTaken: prizesTakenBy(draft.players[defenderPlayerId]),
     powersOff: powersOffActive(draft),
   };
   const defenderCtx = {

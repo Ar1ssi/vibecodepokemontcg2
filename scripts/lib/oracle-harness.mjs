@@ -334,6 +334,9 @@ export function snapshot(state) {
       const p = state.players[pid] || {};
       return JSON.stringify([p.playLocks, p.attackLockUntilTurn, p.benchTraps, p.coinsTailsTurn]);
     }),
+    // An activated Ability's lasting effect lives on the player too (design 075 slice 3:
+    // Dummy Doll, Sonic Slip, Enthusiastic Dance).
+    abilityEffects: ['p1', 'p2'].map((pid) => JSON.stringify(state.players[pid]?.abilityEffects ?? [])),
   };
 }
 
@@ -365,6 +368,8 @@ export function diffTags(before, after, events) {
   ['p1', 'p2'].forEach((pid, i) => {
     if ((before.playerLocks?.[i] ?? '') !== (after.playerLocks?.[i] ?? ''))
       tags.add(`${role(pid)}:play-lock`);
+    if ((before.abilityEffects?.[i] ?? '[]') !== (after.abilityEffects?.[i] ?? '[]'))
+      tags.add(`${role(pid)}:ability-effect`);
   });
   for (const e of events) {
     if (/coin|flip/i.test(e.type)) tags.add('coin');

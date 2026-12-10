@@ -1541,8 +1541,11 @@ export function trainerEndsTurn(card) {
   return /(?:^|[.!)]\s+)your turn ends\.$/i.test(text);
 }
 
-// "You can use this card during your first turn or on a Pokémon that was put into play this turn." (Wally)
-const PRINTED_FIRST_TURN_OR_PLAYED_RE = /you can use this card during your first turn or on a pokémon that was put into play this turn/;
+// "You can use this card during your first turn or on a Pokémon that was put into play this turn."
+// (Wally, Boost Shake, Dusk Stone) and Salvatore's "on a Pokémon you put down when you were setting
+// up to play or on a Pokémon that was put into play this turn": the card's own evolution timing.
+const PRINTED_EVOLVE_TIMING_RE =
+  /you can use this card (?:during your first turn|on a pokémon you put down when you were setting up to play) or on a pokémon that was put into play this turn/;
 
 // The printed limits on the Pokémon a returnPokemonToHand Trainer may pick: Acerola / Cheren's Care
 // "that has any damage counters on it", Cheren's Care "{C} Pokémon", Penny "Basic Pokémon",
@@ -1620,7 +1623,9 @@ export function parseTrainerEffect(text = '') {
   // The other copies played together go to the discard pile with this one (Cross Switcher).
   const copies = playCondition?.match(/^copiesInHand>=(\d+)$/);
   if (copies && result.recognizable) result.steps.unshift({ type: 'playCopies', count: Number(copies[1]) - 1 });
-  if (/if you go first, you may (?:use|play) this card during your first turn/.test(lower) || PRINTED_FIRST_TURN_OR_PLAYED_RE.test(lower)) {
+  // Wally's "during your first turn" is evolution timing only: it does not lift the rule that
+  // the player going first can't play a Supporter (compendium 1498).
+  if (/if you go first, you may (?:use|play) this card during your first turn/.test(lower)) {
     result.turnOnePermission = true;
   }
   // A leading "Draw N cards." is its own effect whatever branch reads the rest (Daisy's Help,
@@ -2049,7 +2054,7 @@ function parseTrainerStepsInner(lower) {
       type: 'searchEvolve',
       ...(lower.includes('no abilities') ? { noAbilities: true } : {}),
       // Wally, Boost Shake, Dusk Stone: printed permission to evolve on the first turn and on a Pokémon played this turn.
-      ...(PRINTED_FIRST_TURN_OR_PLAYED_RE.test(lower) ? { printedEvolveTiming: true } : {}),
+      ...(PRINTED_EVOLVE_TIMING_RE.test(lower) ? { printedEvolveTiming: true } : {}),
       ...(lower.includes('a pokémon-gx that evolves') ? { what: 'Pokémon-GX' } : {}),
     });
     return { steps, recognizable: true };

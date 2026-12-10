@@ -126,3 +126,41 @@ test('Sunny Bloom draws to 4 the same way (1738)', () => {
   assert.equal(used.error, null);
   assert.equal(used.state.players.p1.zones.hand.length, 4, '1 held + 3 drawn');
 });
+
+// Two holders on one side: using one leaves the other on offer; the turn ends
+// only once the window is closed (each Ability is its own "you may").
+test('two end-of-turn Abilities: the second is offered after the first is used', () => {
+  const state = game();
+  for (let i = 0; i < 8; i++) state.players.p1.zones.deck.push(mon({ instanceId: 540 + i, name: `Extra ${i}` }));
+  state.players.p1.zones.active.push(
+    mon({ instanceId: 1, name: 'Radiant Venusaur', hp: 160, abilities: [{ name: 'Sunny Bloom', text: SUNNY_BLOOM }] })
+  );
+  state.players.p1.zones.bench.push(
+    mon({ instanceId: 3, name: 'Togekiss', hp: 150, abilities: [{ name: 'Precious Gift', text: PRECIOUS_GIFT }] })
+  );
+  state.players.p2.zones.active.push(mon({ instanceId: 2, name: 'Defender', hp: 200 }));
+  const pick = (res, selection) =>
+    applyCommand(
+      res.state,
+      { type: 'resolveChoice', payload: { choiceId: res.state.pendingChoice.choiceId, selection }, playerId: 'p1' },
+      rng
+    );
+  const offered = applyCommand(state, { type: 'pass', payload: {}, playerId: 'p1' }, rng);
+  assert.deepEqual(offered.state.pendingChoice.options.map((o) => o.instanceId), [1, 3]);
+
+  const bloomed = pick(offered, [1]);
+  assert.equal(bloomed.error, null);
+  assert.equal(bloomed.state.players.p1.zones.hand.length, 4);
+  assert.equal(bloomed.state.pendingChoice?.source, 'End of turn', 'the window stays open');
+  assert.deepEqual(bloomed.state.pendingChoice.options.map((o) => o.instanceId), [3]);
+  assert.equal(bloomed.state.turn.player, 'p1');
+
+  const gifted = pick(bloomed, [3]);
+  assert.equal(gifted.state.players.p1.zones.hand.length, 8);
+  assert.equal(gifted.state.turn.player, 'p2', 'no holder is left: the turn ends');
+
+  // Declining with two holders closes the window for both.
+  const declined = pick(offered, []);
+  assert.equal(declined.state.pendingChoice, null);
+  assert.equal(declined.state.turn.player, 'p2');
+});

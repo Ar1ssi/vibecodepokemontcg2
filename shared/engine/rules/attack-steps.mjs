@@ -2773,7 +2773,8 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     const handChain =
       Boolean(chained) && IF_YOU_DO.test(body) && (HAND_COST_TYPES.has(previous?.type) || previous?.type === 'atkDiscardOppHand');
     // Chomper: the opponent's hand card discarded by the ability is the cost the next step reads.
-    if (handChain && previous?.type === 'atkDiscardOppHand') previous.paysCost = true;    // "Search your deck for a card that evolves from 1 of your Pokémon and put it onto that
+    if (handChain && previous?.type === 'atkDiscardOppHand') previous.paysCost = true;
+    // "Search your deck for a card that evolves from 1 of your Pokémon and put it onto that
     // Pokémon. If you do, put 1 damage counter on this Pokémon." (Spiritomb Darkness Grace):
     // the follow-up runs only when the search-evolve actually evolved (design 075 slice 10).
     const evolveChain = Boolean(chained) && IF_YOU_DO.test(body) && previous?.type === 'searchEvolve';

@@ -980,20 +980,23 @@ export function continueTurnEnd(draft, { rng, events }) {
       case 'endOfTurn': {
         // Optional "at the end of your turn" Abilities are offered before the
         // mandatory end-of-turn effects (design 075 slice 8, rulings 2135,
-        // 1869, 1738); an empty selection closes the window.
+        // 1869, 1738). The choice resume (choice.mjs) records the holder that
+        // was used in `eotOffered`, so the rest are offered again; an empty
+        // selection sets `eotClosed`.
         const holders = listEndOfTurnAbilityHolders(inPlayEntries(draft), {
           ...abilitySideContext(draft, turnEnd.endingPlayerId),
           endOfTurnWindow: true,
         });
         const used = draft.players[turnEnd.endingPlayerId]?.flags?.abilitiesUsed || {};
-        const eligible = holders.filter(
-          (h) =>
-            !(turnEnd.eotOffered || []).includes(h.holder.instanceId) &&
-            !h.holder.abilityUsed &&
-            !used[h.holder.instanceId]
-        );
+        const eligible = turnEnd.eotClosed
+          ? []
+          : holders.filter(
+              (h) =>
+                !(turnEnd.eotOffered || []).includes(h.holder.instanceId) &&
+                !h.holder.abilityUsed &&
+                !used[h.holder.instanceId]
+            );
         if (eligible.length > 0) {
-          turnEnd.eotOffered = [...(turnEnd.eotOffered || []), ...eligible.map((h) => h.holder.instanceId)];
           draft.pendingChoice = createPendingChoice({
             player: turnEnd.endingPlayerId,
             source: 'End of turn',
@@ -1395,11 +1398,11 @@ export function trackEnergyDiscards(draft) {
  * player searches their deck in this way, their turn ends."). Mirrors the `pass`
  * path — Checkup first, then advance only while the game is still live.
  */
-export function endTurnFromEffect(draft, { playerId, events }) {
+export function endTurnFromEffect(draft, { playerId, activeRng, events }) {
   if (isGameConcluded(draft)) return;
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   if (!oppId) return;
-  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, events });
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events });
 }
 
 export function setupCommand({ state, draft, payload, activeRng, events }) {

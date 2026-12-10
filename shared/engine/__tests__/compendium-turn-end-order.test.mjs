@@ -226,3 +226,39 @@ test('the turn-end sequence is replay-deterministic across a Prize choice', () =
   assert.equal(first.state.turnEnd, undefined, 'the sequence completed');
   assert.equal(JSON.stringify(first.state), JSON.stringify(second.state));
 });
+
+// Koraidon ex Dino Cry (pkmn-pokemon-cards.json, Paldean Fates 245): "… If you use this
+// Ability, your turn ends." A turn an effect ends runs the same Pokémon Checkup as a
+// passed turn, with the game's coin: an Asleep Active wakes on heads.
+test('a turn ended by an Ability flips the real Checkup coin for Asleep', () => {
+  const DINO_CRY =
+    'Once during your turn, you may attach up to 2 Basic {F} Energy cards from your discard pile to your Basic {F} Pokémon in any way you like. If you use this Ability, your turn ends.';
+  const outcomes = new Set();
+  for (let seed = 1; seed <= 12; seed++) {
+    const seeded = createRng(seed);
+    const state = game();
+    state.players.p1.zones.active.push(mon({ instanceId: 1, name: 'Sleeper', hp: 100, specialCondition: 'Asleep' }));
+    state.players.p1.zones.bench.push(
+      mon({ instanceId: 3, name: 'Koraidon ex', hp: 230, types: ['Fighting'], abilities: [{ name: 'Dino Cry', type: 'Ability', text: DINO_CRY }] })
+    );
+    state.players.p2.zones.active.push(mon({ instanceId: 2, name: 'Defender', hp: 100 }));
+    state.players.p1.zones.discard.push(
+      createCard({ instanceId: 30, name: 'Fighting Energy', supertype: 'Energy', subtypes: ['Basic'], type: 'Fighting', energyType: 'Fighting' })
+    );
+    let res = applyCommand(state, { type: 'useAbility', playerId: 'p1', payload: { instanceId: 3, abilityIndex: 0 } }, seeded);
+    assert.equal(res.error, null);
+    for (let guard = 0; res.state.pendingChoice && guard < 5; guard++) {
+      const choice = res.state.pendingChoice;
+      const selection = choice.options.slice(0, choice.min).map((o) => o.instanceId);
+      res = applyCommand(
+        res.state,
+        { type: 'resolveChoice', playerId: choice.player, payload: { choiceId: choice.choiceId, selection } },
+        seeded
+      );
+    }
+    assert.equal(res.state.turn.player, 'p2', 'Dino Cry ended the turn');
+    assert.ok(res.events.some((e) => e.type === 'coinFlipped'), 'the Asleep coin was flipped');
+    outcomes.add(res.state.players.p1.zones.active[0].specialCondition === 'Asleep' ? 'asleep' : 'awake');
+  }
+  assert.deepEqual([...outcomes].sort(), ['asleep', 'awake'], 'both coin faces come up across seeds');
+});

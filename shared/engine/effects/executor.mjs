@@ -57,8 +57,8 @@ import {
   stepExtraEnergySatisfied,
 } from './attack-steps.mjs';
 import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
-import { isDrawLocked } from '../rules/draw-lock.mjs';import { applyBenchPlayStadium } from '../reduce/attach.mjs';
-
+import { isDrawLocked } from '../rules/draw-lock.mjs';
+import { applyBenchPlayStadium } from '../reduce/attach.mjs';
 
 export { createPendingChoice };
 export const MAX_EFFECT_STEPS = 200;
@@ -1089,7 +1089,8 @@ export function executeSteps(draft, {
                 c.enteredPlayTurn = draft.turn?.number ?? null;
                 player.zones.bench.push(c);
                 // Dunsparce Strike and Run: "If you put any Pokémon onto your Bench in this way".
-                draft.attackBenchedFromDeck = true;                applyBenchPlayStadium(draft, { card: c, playerId, events });
+                draft.attackBenchedFromDeck = true;
+                applyBenchPlayStadium(draft, { card: c, playerId, events });
               } else if (dest === 'discard') {
                 player.zones.discard.push(c);
               } else {

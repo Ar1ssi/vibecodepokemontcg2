@@ -270,10 +270,12 @@ test('first-turn permission Supporters are playable on turn 1; plain Supporters 
 });
 
 // Wally (Generations RC27, Roaring Skies 94/107): "You can use this card during your first turn or on a
-// Pokémon that was put into play this turn." Playable on turn 1 with no "If you go first" clause.
-test('Wally: printed first-turn permission makes the Supporter playable on turn 1', () => {
-  assert.equal(parseTrainerEffect(TEXTS.Wally).turnOnePermission, true);
-  assert.equal(blocked('Wally', { turnNumber: 1 }), null);
+// Pokémon that was put into play this turn." That is evolution timing: compendium 1498 says Wally
+// "does not override the game rule of the player going first not being able to play Supporter
+// cards on their first turn", so it is playable on a first turn only when going second.
+test('Wally: the printed first-turn wording does not lift the going-first Supporter rule (1498)', () => {
+  assert.equal(parseTrainerEffect(TEXTS.Wally).turnOnePermission, undefined);
+  assert.match(blocked('Wally', { turnNumber: 1 }), /turn 1/);
   assert.equal(blocked('Wally', { turnNumber: 2 }), null);
   assert.match(blocked('Kamado', { turnNumber: 1 }), /turn 1/);
 });

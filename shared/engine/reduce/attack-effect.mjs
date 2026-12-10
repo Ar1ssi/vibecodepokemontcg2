@@ -394,6 +394,8 @@ export function resolveAttackEffectPhase(draft, ctx) {
     conditionChecked: true,
     statusConditionsMet,
     ...(ctx.copiedAttack ? { copiedAttack: ctx.copiedAttack } : {}),
+    // A Stadium discard chosen as an optional cost is still owed after a later choice.
+    ...(ctx.stadiumDiscardDeferred ? { stadiumDiscardDeferred: true } : {}),
   };
 
   // Deck mill: discard from the top of the deck(s) before damage, counting the
@@ -958,8 +960,6 @@ export function resolveAttackEffectPhase(draft, ctx) {
         // Thorns, retaliation) resolve AFTER the attack's own effect steps, and
         // the Knockout itself is queued (runDefenderOnDamageTriggers +
         // resolvePendingAttackKos at finishAttackTail; rulings 1925, 2091, 587).
-
-
         if (dmgDealt > 0) {
           // "If this Pokémon was damaged by an attack during your opponent's last turn, this
           // attack does that much more damage" (Conkeldurr V / Mega Heracross ex Counter).
@@ -1098,14 +1098,11 @@ export function resolveAttackEffectPhase(draft, ctx) {
             if (addConditionInPlay(draft, defender, rider.condition)) events.push(conditionsUpdatedEvent(defender, rider.condition));
           }
         }
-
-
+      }
 
       // The attack's chosen costs are paid now that damage has been placed
       // (design 075 slice 5, rulings 2423/2385/2002). Ids no longer attached
       // (the attacker was Knocked Out by a Tool's counters) are skipped.
-      }
-
       payDeferredAttackCosts(draft, { playerId, ctx: { ...ctx, deferredCostMoves }, activeRng, events });
 
       // Recoil: printed damage the attack deals to its own Pokémon (plus a
@@ -1113,7 +1110,8 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // DEFENDING player.
       // Defender (base1-80) on the attacker: "Damage done to that Pokémon by attacks" includes its own.
       // Tapu Koko ex Supercell Slam: recoil only when the Defending Pokémon survived.
-      const printedRecoil = parsed.selfDamage + (defenderKnockedOut ? 0 : parsed.selfDamageUnlessKo || 0);      // Eviolite (design 075 slice 13, ruling 995): the holder's own Tool reduction
+      const printedRecoil = parsed.selfDamage + (defenderKnockedOut ? 0 : parsed.selfDamageUnlessKo || 0);
+      // Eviolite (design 075 slice 13, ruling 995): the holder's own Tool reduction
       // also applies to the recoil it takes from its own attack.
       // The attacker's own Weakness and Resistance apply to the damage it does to itself
       // (design 075 slice 18, compendium 620, 324): Golurk Superpower's 20 recoil vs its own
@@ -1825,11 +1823,15 @@ export function runDefenderOnDamageTriggers(
   if (!(dmgDealt > 0) || !attacker || !defender) return;
   // An attacker the attack's own effect shuffled away is gone: triggers that
   // name the Attacking Pokémon find nothing (Aqua Return vs Handheld Fan, 2091).
+  // One that only moved to the Bench is still the Attacking Pokémon (Night Slash
+  // vs Rock Guard, 534); the defender was in the Active Spot when it was damaged.
+  const inPlay = (ref) => ref && (ref.zoneId === 'active' || ref.zoneId === 'bench');
   const atkRef = findCard(draft, attacker.instanceId);
-  if (!atkRef || atkRef.zoneId !== 'active') return;
+  if (!inPlay(atkRef)) return;
   const defRef = findCard(draft, defender.instanceId);
-  if (!defRef || defRef.zoneId !== 'active') return;
-  const defenderZoneCards = draft.players[defenderPlayerId]?.zones?.active || [];
+  if (!inPlay(defRef)) return;
+  const attackerIsActive = atkRef.zoneId === 'active';
+  const defenderZoneCards = draft.players[defenderPlayerId]?.zones?.[defRef.zoneId] || [];
   const defenderView = inPlayView(draft, defender);
   const attackerView = inPlayView(draft, attacker);
   const koHp = cardEffectiveHp(draft, defender, defenderPlayerId);
@@ -1887,8 +1889,8 @@ export function runDefenderOnDamageTriggers(
         });
       }
     }
-    // Team Rocket's Hypnotizer: the Attacking Pokémon is now Asleep.
-    if (eff.statusAttacker && attacker) {
+    // Team Rocket's Hypnotizer: the Attacking Pokémon is now Asleep (not on the Bench).
+    if (eff.statusAttacker && attackerIsActive) {
       addConditionInPlay(draft, attacker, eff.statusAttacker);
       events.push({
         type: 'statusApplied',
@@ -1899,15 +1901,15 @@ export function runDefenderOnDamageTriggers(
     }
     // Handheld Fan / Rugged Helmet move an Energy off the Attacking Pokémon.
     if (eff.moveEnergyOnKo?.from === 'attacker' && attacker) {
-      const attackerZone = draft.players[attackerPlayerId]?.zones?.active || [];
+      const attackerZone = draft.players[attackerPlayerId]?.zones?.[atkRef.zoneId] || [];
       const energy = attackerZone.find(
         (c) => c.attachedTo === attacker.instanceId && isEnergy(c)
       );
       const benchZone = firstBenchRootZone(draft, attackerPlayerId);
-      const benchRoot = benchZone?.find(isRoot) || null;
+      const benchRoots = (benchZone || []).filter((c) => isRoot(c) && c.instanceId !== attacker.instanceId);
+      const benchRoot = benchRoots[0] || null;
       const toHand = eff.moveEnergyOnKo.to === 'opponentHand';
-      const dest = toHand ? draft.players[attackerPlayerId]?.zones?.hand : benchZone;
-      const benchRoots = (benchZone || []).filter(isRoot);
+      const dest = toHand ? draft.players[attackerPlayerId]?.zones?.hand : benchRoot ? benchZone : null;
       if (energy && !toHand && benchRoots.length > 1) {
         // The Fan holder's owner picks the Benched Pokémon (settleToolEnergyBenchMoves).
         draft.__toolEnergyBench = [
@@ -2053,6 +2055,30 @@ export function resolvePendingAttackKos(draft, { activeRng = null, events }) {
   }
 }
 
+/**
+ * A suspended attack's damage settles when its last choice resolves: the
+ * defender's on-damage triggers, then the queued Knockouts (slice 9). The
+ * resume token carries `damageContext` once; a later choice of the same
+ * attack must not run the triggers again.
+ */
+export function settleSuspendedAttackDamage(draft, { damageContext, attackerPlayerId, activeRng, events }) {
+  if (isGameConcluded(draft)) return;
+  const attacker = damageContext?.attackerId != null ? findCard(draft, damageContext.attackerId)?.card : null;
+  const defender = damageContext?.defenderId != null ? findCard(draft, damageContext.defenderId)?.card : null;
+  if (attacker && defender) {
+    runDefenderOnDamageTriggers(draft, {
+      attacker,
+      defender,
+      defenderPlayerId: damageContext.defenderPlayerId,
+      attackerPlayerId,
+      dmgDealt: damageContext.dmgDealt,
+      activeRng,
+      events,
+    });
+  }
+  if (!isGameConcluded(draft)) resolvePendingAttackKos(draft, { activeRng, events });
+}
+
 const KO_EXTRA_TURN =
   /if your opponent['’]s (?:active )?pok[eé]mon is knocked out by (?:damage from )?this attack, take another turn after this one/i;
 
@@ -2093,6 +2119,13 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
       const defender = tail.defenderId != null ? { instanceId: tail.defenderId } : null;
       const mill = deckMillScaling(attack?.text);
       if (isGameConcluded(draft)) return;
+      // What a choice that suspends this tail needs to settle the damage when it resumes.
+      const damageContext = {
+        attackerId: attacker?.instanceId ?? null,
+        defenderId: tail.defenderId ?? null,
+        defenderPlayerId,
+        dmgDealt,
+      };
 
       // Attack effects: deck search (Phase 3, e.g. Call for Family)
       const searchClause =
@@ -2117,6 +2150,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
           reveal: textRevealsPicks(
             effectiveAttack?.text || effectiveAttack?.effect || effectiveAttack?.description || ''
           ),
+          damageContext,
         });
         if (choice) {
           draft.pendingChoice = choice;
@@ -2195,6 +2229,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
                 attackTarget,
                 effectiveAttack,
                 damage: dmgDealt,
+                damageContext,
                 // Lost Boomerang-GX: the chosen targets' Knock Outs still go to the Lost Zone.
                 ...(draft.__attackLostZoneKnockouts != null
                   ? { lostZoneKnockouts: draft.__attackLostZoneKnockouts }

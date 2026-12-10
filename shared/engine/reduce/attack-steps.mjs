@@ -42,7 +42,7 @@ import { applyControlledAttack } from './controlled-attack.mjs';
  */
 export function buildAttackSearchChoice(
   draft,
-  { playerId, oppId, attackerId, stages, fromIndex = 0, reveal = false }
+  { playerId, oppId, attackerId, stages, fromIndex = 0, reveal = false, damageContext = null }
 ) {
   const player = draft.players[playerId];
   const deck = player?.zones?.deck || [];
@@ -91,6 +91,8 @@ export function buildAttackSearchChoice(
         searchStageIndex: i,
         // Design 059: the attack's text reveals what it searches into the hand.
         reveal,
+        // Design 075 slice 9: the damage settles after the last stage (choice.mjs).
+        ...(damageContext ? { damageContext } : {}),
       },
     });
   }
