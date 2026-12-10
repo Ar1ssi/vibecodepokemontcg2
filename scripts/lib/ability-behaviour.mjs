@@ -186,8 +186,12 @@ export function classifyRow(row) {
   const plan = abilityPlan(row.text, row.card);
   if (!plan.activated && plan.reason === 'passive') {
     const reads = rowPassiveReads(row);
+    // A lasting effect the engine starts outside the step plan (design 075 slice 3: Zamazenta
+    // VSTAR Shield Star lives on player.abilityEffects) shows on the oracle board, not in a
+    // passive read.
+    const lastingEffect = (row.tags || []).includes('own:ability-effect');
     return {
-      behaviour: reads.length ? 'consumed' : 'unconsumed',
+      behaviour: reads.length ? 'consumed' : lastingEffect ? 'runs' : 'unconsumed',
       unexecutable: [],
       reads,
       flags: rowFlags(row, { plan, reads }),

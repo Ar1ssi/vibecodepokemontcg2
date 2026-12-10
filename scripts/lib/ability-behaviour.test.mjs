@@ -225,6 +225,16 @@ test('an activated ability whose follow-up clause changed nothing is partial, by
   assert.ok(!both.flags.some((f) => f.startsWith('clause:')));
 });
 
+// Zamazenta VSTAR Shield Star (pkmn-pokemon-cards.json, Crown Zenith 099): no step plan and no
+// passive read; its timed effect on player.abilityEffects is what the oracle board shows.
+test('a planless Ability with a lasting effect on the oracle board runs; without one it is unconsumed', () => {
+  const SHIELD_STAR =
+    "During your turn, you may use this Ability. During your opponent's next turn, all of your Pokémon take 100 less damage from attacks from your opponent's Pokémon (after applying Weakness and Resistance). (This includes Pokémon that come into play during this turn or during your opponent's next turn.) (You can't use more than 1 VSTAR Power in a game.)";
+  const shieldStar = (tags) => ({ ...row(SHIELD_STAR, tags), card: 'Zamazenta VSTAR', name: 'Shield Star' });
+  assert.equal(classifyRow(shieldStar(['ability-used', 'own:ability-effect'])).behaviour, 'runs');
+  assert.equal(classifyRow(shieldStar(['ability-used'])).behaviour, 'unconsumed');
+});
+
 test('a skipped-only run is not cross-checked (the board could not meet the ability)', () => {
   const skipped = classifyRow(row(WHIRLPOOL, ['ability-used', 'skipped:no_target']));
   assert.ok(!skipped.flags.some((f) => f.startsWith('clause:')));
