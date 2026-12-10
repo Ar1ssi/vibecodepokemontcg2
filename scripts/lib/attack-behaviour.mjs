@@ -339,8 +339,12 @@ export function attackBoardFor(text) {
     });
   }
   // "If your opponent's Active Pokémon has any Special Energy attached" (customhb Krookodile Super
-  // Chomp): the stock board has Basic Energy only.
-  if (/your opponent's active pok[ée]mon has any special energy/i.test(t)) {
+  // Chomp) and "Discard a Special Energy attached to the Defending Pokémon" (customhb Garchomp
+  // Crunch): the stock board has Basic Energy only.
+  if (
+    /your opponent's active pok[ée]mon has any special energy/i.test(t) ||
+    /discard[^.]*special energy[^.]*(?:from|attached to) (?:your opponent[’']s active pok[ée]mon|the defending pok[ée]mon)/i.test(t)
+  ) {
     steps.push((state) => {
       const zone = state.players.p2.zones.active;
       const defender = zone.find((c) => !c.attachedTo);
