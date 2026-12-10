@@ -256,13 +256,21 @@ export function environmentOverride(storage, search = '') {
  * `slotFor`, pile-poses.mjs): `slabs` (Active, each Bench slot, the Prize block, deck, discard,
  * Lost Zone, Stadium) and `flats` (the Trainer-board rows, where a card can land anywhere along
  * the row).
+ *
+ * A Lost Zone pile off the mat (board-layout.mjs `offMatLostZone`) is not a slab: every board
+ * builds its frame (core, side bands, strips) from the slabs, and a pile in the table band would
+ * stretch that frame to the table's edge. The slab stays on the mat's own, now empty, slot
+ * (`lostZoneSlot`), so each board is laid out as it was with the pile there. `offMat` lists the
+ * piles themselves, which lie on the scenery like the deck box resting in the same band.
  * @param {ReturnType<typeof import('./board-layout.mjs').flatLayout>|null} layout
- * @returns {{ slabs: { x: number, y: number, w: number, h: number }[], flats: { x: number, y: number, w: number, h: number }[] }}
+ * @returns {{ slabs: { x: number, y: number, w: number, h: number }[], flats: { x: number, y: number, w: number, h: number }[],
+ *   offMat: { x: number, y: number, w: number, h: number }[] }}
  */
 export function environmentFootprints(layout) {
-  if (!layout?.self || !layout?.opp) return { slabs: [], flats: [] };
+  if (!layout?.self || !layout?.opp) return { slabs: [], flats: [], offMat: [] };
   const slabs = [];
   const flats = [];
+  const offMat = [];
   for (const side of SIDES) {
     const seat = layout[side];
     slabs.push(...activeRectsOf(layout, side), ...benchRectsOf(layout, side));
@@ -274,12 +282,19 @@ export function environmentFootprints(layout) {
     if (prizes.length) slabs.push(union(prizes));
     for (const zone of PILE_ZONES) {
       const pose = pilePose(side, zone, layout);
-      if (pose) slabs.push(cardRect(pose, pose.widthPx));
+      if (!pose) continue;
+      const slot = zone === 'lostZone' ? seat.lostZoneSlot : null;
+      if (!isRect(slot)) {
+        slabs.push(cardRect(pose, pose.widthPx));
+        continue;
+      }
+      offMat.push(cardRect(pose, pose.widthPx));
+      slabs.push(cardRect(centreOf(slot), seat.cardBox.lostZoneSlot.w));
     }
     if (isRect(seat.board)) flats.push(seat.board);
   }
   if (isRect(layout.stadium)) slabs.push(cardRect(centreOf(layout.stadium), layout.stadium.w));
-  return { slabs: slabs.filter(isRect), flats };
+  return { slabs: slabs.filter(isRect), flats, offMat: offMat.filter(isRect) };
 }
 
 /**

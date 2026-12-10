@@ -264,6 +264,7 @@ function mirrorSide(side, depth) {
     deck: mirrorRect(side.deck, depth),
     discard: mirrorRect(side.discard, depth),
     lostZone: mirrorRect(side.lostZone, depth),
+    ...(side.lostZoneSlot ? { lostZoneSlot: mirrorRect(side.lostZoneSlot, depth) } : {}),
     board: mirrorRect(side.board, depth),
     hand: {
       baselineY: 2 * depth - side.hand.baselineY,
@@ -282,7 +283,8 @@ function mirrorSide(side, depth) {
  *
  * The Lost Zone leaves the mat for the table band on the viewer's right, both seats' piles against
  * the seam, when an aspect profile's mat box leaves room there (offMatLostZone); otherwise it keeps
- * its profile zone.
+ * its profile zone. Off the mat, each seat also carries `lostZoneSlot` (and `cardBox.lostZoneSlot`):
+ * the mat's own slot, now empty, which the Stadium scenery still keeps clear.
  *
  * Card boxes (the card image inside each zone):
  * - active: `#active div { height: 100% }` + `.play-container img { height: 100%;
@@ -326,7 +328,8 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
   const deck = rectOf(zones.deck);
   const discard = rectOf(zones.discard);
   const offMat = offMatLostZone(frame.mat, discard, W, D);
-  const lostZone = offMat ?? rectOf(zones.lostZone);
+  const lostZoneSlot = rectOf(zones.lostZone);
+  const lostZone = offMat ?? lostZoneSlot;
   const boardBox = rectOf(zones.board);
   const boardW = boardBox.w + 2 * BOARD_PADDING_PX;
   const board = {
@@ -345,6 +348,8 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
     deck,
     discard,
     lostZone,
+    // The mat's own Lost Zone slot, left empty while the pile sits off the mat.
+    ...(offMat ? { lostZoneSlot } : {}),
     board,
     hand: { baselineY: -2 * cropPx, edgeY: -cropPx, width: W },
     cardBox: {
@@ -355,6 +360,7 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
       deck: containCard(deck, PILE_CARD_ASPECT),
       discard: containCard(discard, PILE_CARD_ASPECT),
       lostZone: containCard(lostZone, PILE_CARD_ASPECT),
+      ...(offMat ? { lostZoneSlot: containCard(lostZoneSlot, PILE_CARD_ASPECT) } : {}),
       hand: { w: handCardH * PLAY_CARD_ASPECT, h: handCardH },
     },
     benchPitch: geometry.pitch,
