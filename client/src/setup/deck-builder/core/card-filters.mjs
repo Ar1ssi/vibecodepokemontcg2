@@ -152,7 +152,7 @@ export function createEmptyFilters() {
     hpMax: null,
     hasAbility: false,
     inDeck: false,
-    attackText: '',
+    cardText: '',
   };
 }
 
@@ -228,18 +228,18 @@ export function setHpRange(filters, min, max) {
   return base;
 }
 
-export const ATTACK_TEXT_MAX_LENGTH = 80;
+export const CARD_TEXT_MAX_LENGTH = 80;
 
 /**
- * Sets the attack-text search. Whitespace collapses and the ends trim, so a
- * box holding only spaces is no filter; the length caps at ATTACK_TEXT_MAX_LENGTH.
+ * Sets the attack/Ability text search. Whitespace collapses and the ends trim, so a
+ * box holding only spaces is no filter; the length caps at CARD_TEXT_MAX_LENGTH.
  */
-export function setAttackText(filters, text) {
+export function setCardText(filters, text) {
   const base = withDefaults(filters);
-  base.attackText = String(text ?? '')
+  base.cardText = String(text ?? '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, ATTACK_TEXT_MAX_LENGTH);
+    .slice(0, CARD_TEXT_MAX_LENGTH);
   return base;
 }
 
@@ -326,12 +326,13 @@ function matchesHp(card, filters) {
   return true;
 }
 
-// Every word has to appear in one attack's name or effect, in any order, so
-// "discard energy" finds "Discard 2 Energy from this Pokémon." Abilities do not count.
-function matchesAttackText(card, words) {
+// Every word has to appear in one attack's or one Ability's name or effect, in
+// any order, so "discard energy" finds "Discard 2 Energy from this Pokémon."
+function matchesCardText(card, words) {
   const attacks = Array.isArray(card?.attacks) ? card.attacks : [];
-  return attacks.some((attack) => {
-    const text = foldText(`${attack?.name ?? ''} ${attack?.effect ?? ''}`);
+  const abilities = Array.isArray(card?.abilities) ? card.abilities : [];
+  return [...attacks, ...abilities].some((entry) => {
+    const text = foldText(`${entry?.name ?? ''} ${entry?.effect ?? ''}`);
     return words.every((word) => text.includes(word));
   });
 }
@@ -353,7 +354,7 @@ export function applyCardFilters(cards = [], filters = {}, context = {}) {
   const lowerRarities = state.rarities.map(lower);
   const lowerMarks = state.regulationMarks.map(lower);
   const lowerStages = state.stages.map(lower);
-  const attackWords = searchWords(state.attackText);
+  const textWords = searchWords(state.cardText);
 
   return list.filter((card) => {
     if (!card) return false;
@@ -404,7 +405,7 @@ export function applyCardFilters(cards = [], filters = {}, context = {}) {
       return false;
     }
     if (state.inDeck && !(quantities[card.id] > 0)) return false;
-    if (attackWords.length && !matchesAttackText(card, attackWords)) return false;
+    if (textWords.length && !matchesCardText(card, textWords)) return false;
 
     return true;
   });
@@ -551,7 +552,7 @@ export const BUILDER_FILTER_GROUPS = [
       label: value === 'Tool' ? 'Pokémon Tool' : value,
     })),
   },
-  { key: 'attackText', label: 'Attack text', kind: 'text', span: 2, options: [] },
+  { key: 'cardText', label: 'Attack or Ability text', kind: 'text', span: 2, options: [] },
   {
     key: 'toggles',
     label: 'Toggles',
@@ -624,9 +625,9 @@ export function describeActiveFilters(filters = {}, context = {}) {
       }
       continue;
     }
-    if (group.key === 'attackText') {
-      const text = String(state.attackText ?? '').trim();
-      if (text) chips.push({ group: 'attackText', value: text, label: `Attack: “${text}”` });
+    if (group.key === 'cardText') {
+      const text = String(state.cardText ?? '').trim();
+      if (text) chips.push({ group: 'cardText', value: text, label: `Text: “${text}”` });
       continue;
     }
     if (group.key === 'hp') {
@@ -656,8 +657,8 @@ export function removeFilterChip(filters, chip = {}) {
     base.format = '';
     return base;
   }
-  if (chip.group === 'attackText') {
-    base.attackText = '';
+  if (chip.group === 'cardText') {
+    base.cardText = '';
     return base;
   }
   if (chip.group === 'hp') {

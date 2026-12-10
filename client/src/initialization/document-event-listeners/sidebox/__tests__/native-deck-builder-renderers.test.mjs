@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import {
   BUILDER_FILTER_GROUPS,
   createEmptyFilters,
-  setAttackText,
+  setCardText,
   toggleFilter,
 } from '../../../../setup/deck-builder/core/card-filters.mjs';
 import { renderFilterDrawer, renderSearchResults } from '../native-deck-builder-renderers.js';
@@ -56,8 +56,8 @@ test('a redraw while focus is outside the drawer leaves focus alone', () => {
   assert.equal(dom.window.document.activeElement, dom.window.document.body);
 });
 
-test('the attack-text box updates the draft as you type, without a redraw, and Enter applies', () => {
-  let filters = setAttackText(createEmptyFilters(), 'prize');
+test('the card-text box updates the draft as you type, without a redraw, and Enter applies', () => {
+  let filters = setCardText(createEmptyFilters(), 'prize');
   let draws = 0;
   let applied = 0;
   const draw = () => {
@@ -67,7 +67,7 @@ test('the attack-text box updates the draft as you type, without a redraw, and E
       groups: BUILDER_FILTER_GROUPS,
       filters,
       onTextChange: (_group, text) => {
-        filters = setAttackText(filters, text);
+        filters = setCardText(filters, text);
       },
       onApply: () => {
         applied += 1;
@@ -75,20 +75,20 @@ test('the attack-text box updates the draft as you type, without a redraw, and E
     });
   };
   draw();
-  const input = drawerEl.querySelector('[data-filter-text="attackText"]');
+  const input = drawerEl.querySelector('[data-filter-text="cardText"]');
   assert.equal(input.value, 'prize');
-  const heading = () => drawerEl.querySelector('[data-fsec="attackText"] h4').textContent;
-  assert.equal(heading(), 'Attack text 1');
+  const heading = () => drawerEl.querySelector('[data-fsec="cardText"] h4').textContent;
+  assert.equal(heading(), 'Attack or Ability text 1');
 
   input.value = '';
   input.dispatchEvent(new dom.window.Event('input'));
-  assert.equal(filters.attackText, '');
-  assert.equal(heading(), 'Attack text');
+  assert.equal(filters.cardText, '');
+  assert.equal(heading(), 'Attack or Ability text');
 
   input.value = 'discard energy';
   input.dispatchEvent(new dom.window.Event('input'));
-  assert.equal(filters.attackText, 'discard energy');
-  assert.equal(drawerEl.querySelector('[data-filter-text="attackText"]'), input);
+  assert.equal(filters.cardText, 'discard energy');
+  assert.equal(drawerEl.querySelector('[data-filter-text="cardText"]'), input);
   assert.equal(draws, 1);
 
   input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter' }));

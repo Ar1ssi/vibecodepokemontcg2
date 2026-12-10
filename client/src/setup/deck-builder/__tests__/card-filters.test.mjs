@@ -11,7 +11,7 @@ import {
   describeActiveFilters,
   hasActiveFilters,
   removeFilterChip,
-  setAttackText,
+  setCardText,
   setHpRange,
   toggleFilter,
 } from '../core/card-filters.mjs';
@@ -525,7 +525,7 @@ test('the drawer offers every TCG rarity and Trainer type TCGdex lists', () => {
 });
 
 // Card text from out/pkmn-pokemon-cards.json: Charizard ex SVP 196 and Iron Hands ex PRE 154,
-// in TCGdex's attacks/abilities shape. Charizard's Ability mentions the deck; its attack does not.
+// in TCGdex's attacks/abilities shape. Charizard's Ability searches the deck; its attack does not.
 const ATTACKERS = [
   {
     id: 'svp-196',
@@ -563,34 +563,37 @@ const ATTACKERS = [
   { id: 'sv01-181', name: 'Nest Ball', supertype: 'Trainer', trainerType: 'Item' },
 ];
 
-const byAttack = (text) => ids(applyCardFilters(ATTACKERS, setAttackText(createEmptyFilters(), text)));
+const byText = (text) => ids(applyCardFilters(ATTACKERS, setCardText(createEmptyFilters(), text)));
 
-test('attack text matches every word inside one attack, ignoring case and accents', () => {
-  assert.deepEqual(byAttack('prize card'), ['svp-196', 'pre-154']);
-  assert.deepEqual(byAttack('PRIZE   for each'), ['svp-196']);
-  assert.deepEqual(byAttack('knocked out pokemon'), ['pre-154']);
+test('card text matches every word inside one attack, ignoring case and accents', () => {
+  assert.deepEqual(byText('prize card'), ['svp-196', 'pre-154']);
+  assert.deepEqual(byText('PRIZE   for each'), ['svp-196']);
+  assert.deepEqual(byText('knocked out pokemon'), ['pre-154']);
   // Words split across two attacks are not one attack's text.
-  assert.deepEqual(byAttack('arm knocked'), []);
+  assert.deepEqual(byText('arm knocked'), []);
   // Curly apostrophe in the box, straight one on the card.
-  assert.deepEqual(byAttack('opponent’s pokemon'), ['pre-154']);
+  assert.deepEqual(byText('opponent’s pokemon'), ['pre-154']);
 });
 
-test('attack text reads attack names, never Ability text', () => {
-  assert.deepEqual(byAttack('arm press'), ['pre-154']);
-  assert.deepEqual(byAttack('search your deck'), []);
+test('card text reads attack and Ability names and effects, one at a time', () => {
+  assert.deepEqual(byText('arm press'), ['pre-154']);
+  assert.deepEqual(byText('infernal reign'), ['svp-196']);
+  assert.deepEqual(byText('search deck basic energy'), ['svp-196']);
+  // "search" is in the Ability, "prize" only in the attack: not one entry's text.
+  assert.deepEqual(byText('search prize'), []);
 });
 
-test('attack text: blank is no filter; it is a chip, removable, client-side only', () => {
-  assert.equal(setAttackText(createEmptyFilters(), '   ').attackText, '');
-  assert.equal(hasActiveFilters(setAttackText(createEmptyFilters(), '  ')), false);
-  assert.equal(setAttackText(createEmptyFilters(), 'x'.repeat(200)).attackText.length, 80);
+test('card text: blank is no filter; it is a chip, removable, client-side only', () => {
+  assert.equal(setCardText(createEmptyFilters(), '   ').cardText, '');
+  assert.equal(hasActiveFilters(setCardText(createEmptyFilters(), '  ')), false);
+  assert.equal(setCardText(createEmptyFilters(), 'x'.repeat(200)).cardText.length, 80);
 
-  const filters = setAttackText(createEmptyFilters(), '  prize   card ');
-  assert.equal(filters.attackText, 'prize card');
+  const filters = setCardText(createEmptyFilters(), '  prize   card ');
+  assert.equal(filters.cardText, 'prize card');
   assert.equal(countActiveFilters(filters), 1);
   const [chip] = describeActiveFilters(filters);
-  assert.deepEqual(chip, { group: 'attackText', value: 'prize card', label: 'Attack: “prize card”' });
-  assert.equal(removeFilterChip(filters, chip).attackText, '');
+  assert.deepEqual(chip, { group: 'cardText', value: 'prize card', label: 'Text: “prize card”' });
+  assert.equal(removeFilterChip(filters, chip).cardText, '');
   assert.deepEqual(buildTcgdexFilterParams(filters), {});
-  assert.ok(BUILDER_FILTER_GROUPS.some((group) => group.key === 'attackText' && group.kind === 'text'));
+  assert.ok(BUILDER_FILTER_GROUPS.some((group) => group.key === 'cardText' && group.kind === 'text'));
 });

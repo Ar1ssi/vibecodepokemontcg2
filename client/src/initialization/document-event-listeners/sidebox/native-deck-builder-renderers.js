@@ -1,5 +1,5 @@
 import { cardSpriteFor } from '../../../setup/deck-builder/core/card-sprites.mjs';
-import { ATTACK_TEXT_MAX_LENGTH } from '../../../setup/deck-builder/core/card-filters.mjs';
+import { CARD_TEXT_MAX_LENGTH } from '../../../setup/deck-builder/core/card-filters.mjs';
 import { shownPokemonForm } from '../../../../../shared/engine/rules/pokemon-forms.mjs';
 import { ownedTileLabel } from '../../../setup/deck-builder/core/elite-trainer-box/etb-view.mjs';
 import {
@@ -192,7 +192,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
     const renderTextFilter = (group, filters) => {
       const value = escapeHtml(filters?.[group.key] ?? '');
       const label = escapeHtml(group.label);
-      return `<input type="search" class="native-deck-builder-ftext" data-filter-text="${escapeHtml(group.key)}" value="${value}" maxlength="${ATTACK_TEXT_MAX_LENGTH}" placeholder="e.g. discard energy" aria-label="${label}" spellcheck="false" autocomplete="off" />`;
+      return `<input type="search" class="native-deck-builder-ftext" data-filter-text="${escapeHtml(group.key)}" value="${value}" maxlength="${CARD_TEXT_MAX_LENGTH}" placeholder="e.g. discard energy" aria-label="${label}" spellcheck="false" autocomplete="off" />`;
     };
 
     /**
