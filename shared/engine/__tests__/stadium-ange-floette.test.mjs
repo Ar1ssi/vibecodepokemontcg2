@@ -195,7 +195,16 @@ test('a Trainer that puts the Mega in from the deck may Mega Evolve a Pokémon t
     const salvatore = card({ name: 'Salvatore', type: 'Trainer', trainerType: 'Supporter', subtypes: ['Supporter'], text: SALVATORE });
     p1.zones.hand.push(salvatore);
     const evolved = evolve(state, stage1.instanceId, skrelp.instanceId, rng);
-    const played = play(evolved.state, 'p1', 'moveCard', { instanceId: salvatore.instanceId, from: 'hand', to: 'board' }, rng);
+    const playSalvatore = (from) =>
+      play(from, 'p1', 'moveCard', { instanceId: salvatore.instanceId, from: 'hand', to: 'board' }, rng);
+    if (!withStadium) {
+      // Design 075 slice 14 (no-effect plays): a Pokémon that evolved this turn is no target
+      // (compendium 1000), so with no other Pokémon the card is not played.
+      assert.equal(playSalvatore(evolved.state).error, 'This card would have no effect.');
+      // A second Pokémon makes the play legal; the just-evolved one stays gated below.
+      evolved.state.players.p1.zones.bench.push(mon('Skrelp', { types: ['Darkness'], enteredPlayTurn: 1 }));
+    }
+    const played = playSalvatore(evolved.state);
     assert.equal(played.error, null);
     const offered = (played.state.pendingChoice?.options || []).some((o) => o.instanceId === mega.instanceId);
     assert.equal(offered, withStadium, withStadium ? 'Ange Floette offers the Mega' : 'no Stadium, no same-turn Mega');

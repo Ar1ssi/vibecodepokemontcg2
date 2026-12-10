@@ -88,3 +88,15 @@ export function prizeCountForFormat(format) {
 export function prizesTakenFor(remaining, format) {
   return Math.max(0, prizeCountForFormat(format) - (Number(remaining) || 0));
 }
+
+/**
+ * Prize cards a player has taken, preferring the counter kept on the player: an
+ * effect that returns a taken Prize card to the Prize zone (Injection-GX) does not
+ * un-take it, so the remaining-count math would under-count (ruling 1522).
+ * @param {object} player A state player ({ zones.prizes, deckFormat, prizesTaken })
+ */
+export function prizesTakenBy(player) {
+  if (!player) return 0;
+  if (Number.isFinite(player.prizesTaken)) return player.prizesTaken;
+  return prizesTakenFor((player.zones?.prizes || []).length, player.deckFormat);
+}

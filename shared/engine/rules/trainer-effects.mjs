@@ -66,7 +66,7 @@
 //   { type: 'damageCounters', count: N, target: '…' }
 //   { type: 'millSelf', count: N }
 //   { type: 'passive', detail?: '…' }
-//   { type: 'searchEvolve', noAbilities?: true, printedEvolveTiming?: true }
+//   { type: 'searchEvolve', target?: 'self'|'chooseOne'|'eachBenched'|'chooseUpTo', count?, typeFilter?, flipCount?, basicOnly?, chainStage2?, noAbilities?: true, printedEvolveTiming?: true } (design 075 slice 10)
 //   { type: 'searchStage2Evolve' }
 //   { type: 'prizeBargain', drawCount: N }
 //   { type: 'searchAttachEach', count: N, energy: '…', target: '…', poisonActive?: true }
@@ -82,6 +82,8 @@ import { cardPrintedText } from './trainer-card-text.mjs';
 import { SYMBOL_TO_TYPE, titleTypeForSymbol } from './energy-symbols.mjs';
 
 const POKEMON_TYPE_WORDS = Object.keys(WORD_POKEMON_TYPES).join('|');
+// Grass, Fire, Water, Lightning, Psychic, Fighting, Darkness, Metal, Fairy.
+const BASIC_ENERGY_TYPE_COUNT = 9;
 
 // "Search your deck for a Water Pokémon" / "up to 2 Basic Psychic Pokémon" name
 // the type in words. Without this, the generic Pokémon fallback drops the
@@ -521,7 +523,11 @@ function combinationDiscardWhat(clause) {
           ? 'Basic '
           : '';
       const word = sym ? titleTypeForSymbol(sym[1]) : null;
-      return word ? `${stage}${word} Pokémon` : `${stage}Pokémon`;
+      // Lana's Aid: "Pokémon that don't have a Rule Box" keeps its filter (search-match reads it).
+      const noRuleBox = /(?:don't|do not|doesn't|does not) have a rule box|without a rule box/.test(part)
+        ? " that don't have a Rule Box"
+        : '';
+      return word ? `${stage}${word} Pokémon${noRuleBox}` : `${stage}Pokémon${noRuleBox}`;
     }
     if (part.includes('supporter')) return 'Supporter';
     if (part.includes('trainer')) return 'Trainer';
@@ -760,6 +766,11 @@ function parseSpecialKindSearch(lower, destination, reveal) {
   if (differentTypes) {
     const what = differentTypes[2] === 'energy' ? 'Basic Energy' : 'Basic Pokémon';
     return { what, count: Number(differentTypes[1]), upTo: true, distinctTypes: true, ...base };
+  }
+  // Energy Search Pro (SSP 176): "any number of Basic Energy cards of different types" — one per
+  // type, so the count is the number of Basic Energy types (ruling 2063).
+  if (/search your deck for any number of basic energy cards of different types/.test(lower)) {
+    return { what: 'Basic Energy', count: BASIC_ENERGY_TYPE_COUNT, upTo: true, distinctTypes: true, ...base };
   }
   return null;
 }
@@ -1627,9 +1638,42 @@ export function parseTrainerEffect(text = '') {
   if (perType) {
     result.steps = result.steps.map((s) => (s.type === 'draw' ? { ...s, count: Number(perType[1]), perOwnType: perType[2] } : s));
   }
+  if (result.recognizable && Array.isArray(result.steps)) {
+    markSameNameSearch(result.steps, lower);
+    markDependentLastStep(result.steps, lower);
+  }
   return playCondition ? { ...result, playCondition } : result;
 }
 
+// Repeat Ball (corpus Primal Clash 136): "a Pokémon with the same name as 1 of your Pokémon in play".
+function markSameNameSearch(steps, lower) {
+  if (!/with the same name as 1 of your pokémon in play/.test(lower)) return;
+  for (const step of steps) {
+    if (step.type === 'searchDeck') step.sameNameInPlay = true;
+  }
+}
+
+const TRAILING_SHUFFLE_RE = /^(?:then, )?shuffle your deck(?: afterward)?\.?$/;
+const DEPENDENT_CLAUSE_RE = /^if you (?:do\b|[^.,]*\bin this way\b)/;
+const PAID_STEP_TYPES = new Set(['discardCost', 'optionalDiscardCost', 'playCopies']);
+
+// Design 075 slice 14: the last effect step of a card whose last sentence opens with
+// "If you do" / "If you … in this way" depends on the step before it (Ultra Ball's search
+// on its discard, Single Strike Style Mustard's draw on its search). Only the final
+// sentence is read, so a mid-text clause never marks a later, independent step.
+function markDependentLastStep(steps, lower) {
+  const sentences = lower
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/(?<=\.)\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence && !TRAILING_SHUFFLE_RE.test(sentence));
+  if (!DEPENDENT_CLAUSE_RE.test(sentences.at(-1) || '')) return;
+  const last = steps.at(-1);
+  if (steps.length < 2 || !last || PAID_STEP_TYPES.has(last.type)) return;
+  // A branch that already recorded the dependency (requiresAttach, requiresHandCost, …) keeps its own marker.
+  if (Object.keys(last).some((key) => key.startsWith('requires'))) return;
+  last.requiresPrevious = true;
+}
 
 // Costs printed in the first sentence are not part of every branch's parse, so
 // lift them out in one wrapper:
@@ -2468,6 +2512,21 @@ function parseTrainerStepsInner(lower) {
     return { steps, recognizable: true };
   }
 
+  // Flower Shop Lady (UD 74): "3 Pokémon and 3 basic Energy cards" — no "up to", so each kind
+  // takes as many as the discard pile holds, up to its count (ruling 1011). One pick per kind.
+  {
+    const twoKinds = lower.match(
+      /search your discard pile for (\d+) pokémon and (\d+) basic energy cards\. show them to your opponent and shuffle them into your deck/
+    );
+    if (twoKinds) {
+      steps.push(
+        { type: 'shuffleFromDiscard', what: 'Pokémon', count: Number(twoKinds[1]), exact: true },
+        { type: 'shuffleFromDiscard', what: 'Basic Energy', count: Number(twoKinds[2]), exact: true }
+      );
+      return { steps, recognizable: true };
+    }
+  }
+
   // legacy discard → deck — "Search your discard pile for X … shuffle them
   // into your deck." (Energy Returner, Night Maintenance, Palmer's Contribution)
   if (lower.includes('search your discard pile for') && lower.includes('into your deck')) {
@@ -2493,14 +2552,15 @@ function parseTrainerStepsInner(lower) {
     // two-clause filter, which the plain branch below drops (it saw `what:
     // 'card'` and a single-card pick).
     const combo = lower.match(
-      /put (?:up to )?(\d+) in any combination of (.+?) cards? from your discard pile into your hand/
+      /put (up to )?(\d+) in any combination of (.+?) cards? from your discard pile into your hand/
     );
     if (combo) {
       steps.push({
         type: 'recursion',
-        what: combinationDiscardWhat(combo[2]),
-        count: Number(combo[1]),
+        what: combinationDiscardWhat(combo[3]),
+        count: Number(combo[2]),
         from: 'discard',
+        ...(combo[1] ? { upTo: true } : {}),
       });
       appendTrailingDraw(steps, lower);
       return { steps, recognizable: true };
@@ -2579,6 +2639,17 @@ function parseTrainerStepsInner(lower) {
       steps.push({ type: 'discardEnergyFromHealed', count: discard[1] === 'an' ? 1 : Number(discard[1]) });
     }
     appendTrailingDraw(steps, lower);
+    return { steps, recognizable: true };
+  }
+
+  // Cheryl (BST 173): every damaged Evolution Pokémon is healed, then each one healed
+  // discards all its Energy (ruling 1518).
+  if (/heal all damage from each of your evolution pokémon/.test(lower)) {
+    steps.push({
+      type: 'heal',
+      target: 'each of your Evolution Pokémon',
+      discardEnergyOfHealed: /discard all energy from the pokémon that were healed/.test(lower),
+    });
     return { steps, recognizable: true };
   }
 
@@ -2827,6 +2898,21 @@ function parseTrainerStepsInner(lower) {
       type: 'reviveFromDiscard',
       what: 'Basic Pokémon',
       side: lower.includes("opponent's discard pile") ? 'opponent' : 'own',
+    });
+    appendTrailingDraw(steps, lower);
+    return { steps, recognizable: true };
+  }
+  // Archie's Ace in the Hole / Maxie's Hidden Ball Trick (corpus Primal Clash 157/158):
+  // "Put a {W} Pokémon from your discard pile onto your Bench" — any Stage of that type.
+  const typedRevive = lower.match(/put an? \{([a-z])\} pok[ée]mon from your discard pile onto your bench/);
+  if (typedRevive && SYMBOL_TO_TYPE[typedRevive[1]]) {
+    const typeWord = SYMBOL_TO_TYPE[typedRevive[1]];
+    steps.push({
+      type: 'reviveFromDiscard',
+      what: `${typeWord[0].toUpperCase()}${typeWord.slice(1)} Pokémon`,
+      side: 'own',
+      pokemonType: SYMBOL_TO_TYPE[typedRevive[1]],
+      anyStage: true,
     });
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };
@@ -3569,10 +3655,10 @@ function parseTrainerStepsInner(lower) {
 
   // Energy Retrieval / Super Energy Retrieval — trade hand cards for basic Energy
   {
-    const m = lower.match(/trade\s+(\d+)\s+of the other cards in your hand for (?:up to )?(\d+) basic energy/);
+    const m = lower.match(/trade\s+(\d+)\s+of the other cards in your hand for (up to )?(\d+) basic energy/);
     if (m) {
       steps.push({ type: 'discardCost', count: Number(m[1]) });
-      steps.push({ type: 'recursion', what: 'Basic Energy', count: Number(m[2]), from: 'discard' });
+      steps.push({ type: 'recursion', what: 'Basic Energy', count: Number(m[3]), from: 'discard', ...(m[2] ? { upTo: true } : {}) });
       return { steps, recognizable: true };
     }
   }
@@ -3885,6 +3971,16 @@ function parseTrainerStepsInner(lower) {
   ) {
     steps.push({ type: 'evolutionAttacksTurn' });
     return { steps, recognizable: true };
+  }
+
+  // Lt. Surge's Strategy (HIF 60): "During this turn, you can play 3 Supporter cards
+  // (including this card)." Its play condition is read by trainerPlayCondition.
+  {
+    const supporters = lower.match(/during this turn, you can play (\d+) supporter cards \(including this card\)/);
+    if (supporters) {
+      steps.push({ type: 'supporterLimitTurn', count: Number(supporters[1]) });
+      return { steps, recognizable: true };
+    }
   }
 
   // Will — choose the first coin flip this turn

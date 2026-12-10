@@ -2830,7 +2830,7 @@
    "name": "Wo-Chien ex",
    "attack": "Covetous Ivy",
    "family": "bench-damage",
-   "verdict": "ok"
+   "verdict": "ran-no-effect"
   },
   "cracking stomp#1j6itjw": {
    "name": "Tyranitar",
@@ -3502,7 +3502,7 @@
    "name": "Kakuna",
    "attack": "Dangerous Evolution",
    "family": "status-poisoned",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "dangerous nose#154t7r": {
    "name": "Copperajah VMAX",

@@ -4,6 +4,7 @@
 // Used by scripts/lib/attack-behaviour.mjs (the `pnpm audit:attacks` gate).
 import {
   buildState,
+  stageSearchEvolveText,
   snapshot,
   diffTags,
   DEFAULT_SEEDS,
@@ -207,7 +208,11 @@ export function richAttackBoard(holder, costPool, mutate) {
  * replay (condition-replay.mjs) uses it to make a printed condition true.
  */
 export function runAttackOnce(holder, attackIndex, seed, costPool, mutate) {
-  const state = richAttackBoard(holder, costPool, mutate);
+  const state = richAttackBoard(holder, costPool, (board) => {
+    // Design 075 slice 10: stage a matching Evolution for a search-evolve attack (row-level).
+    stageSearchEvolveText(board, holder()?.attacks?.[attackIndex]?.text || '', holder()?.name, holder()?.types);
+    mutate?.(board);
+  });
   const before = snapshot(state);
   const events = [];
   const choices = [];

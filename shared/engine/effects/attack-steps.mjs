@@ -19,14 +19,13 @@ import { textRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
   addConditionInPlay,
   clearConditions,
-  clearConditionsOnEvolve,
   cureConditions,
   hasAnyCondition,
   hasCondition,
   listConditions,
   removeCondition,
 } from '../rules/special-conditions.mjs';
-import { effectiveHp, stadiumBlocksHealing } from '../rules/stadium-effects.mjs';
+import { effectiveHp, stadiumBlocksHealing, stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
 import {
   isAceSpecCard,
   isExCard,
@@ -54,7 +53,7 @@ import { eachFilterMatches } from '../rules/each-filter.mjs';
 import { energyRemovalGuarded } from '../rules/legacy-attached-trainer.mjs';
 import { hybridsPaidByType } from '../rules/hybrid-cost.mjs';
 import { abilityPreventsAttackEffects, abilityGuardsActiveEnergy, healBlockedByAbility, sideContextFor, benchLimitOfSide, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
-import { rareCandyOptions, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { rareCandyOptions, ownedCards, resetOnEvolve } from '../rules/evolved-pokemon.mjs';
 import {
   activeOf,
   benchRootsOf,
@@ -66,6 +65,8 @@ import {
   topCardOf,
   watchStacks,
 } from '../pokemon-in-play.mjs';
+import { abilityEffectPrevention } from '../rules/ability-effects.mjs';
+
 import { discardCurrentStadium } from './trainer.mjs';
 import {
   BENCH_LIMIT,
@@ -117,7 +118,11 @@ function attackEffectShielded(ctx, owner, root, kind = 'effect') {
 
 function abilityShieldsEffects(ctx, owner, root, attacker) {
   const zone = [...(owner.zones?.active || []), ...(owner.zones?.bench || [])];
-  return abilityPreventsAttackEffects(evolvedView(zone, root), attacker, sideContextFor(ctx.draft, owner.playerId));
+  const sideCtx = sideContextFor(ctx.draft, owner.playerId);
+  if (abilityPreventsAttackEffects(evolvedView(zone, root), attacker, sideCtx)) return true;
+  // A used timed Ability's damage-AND-effects wording shields the Pokémon too
+  // (design 075 slice 3).
+  return abilityEffectPrevention(sideCtx.abilityEffects, root?.instanceId, sideCtx.turnNumber).preventEffects;
 }
 
 /** The attacking Pokémon as marker filters read it: its top card, with the stamped Energy count. */
@@ -180,9 +185,11 @@ function energyMatches(card, step) {
   if (step.basic && !isBasicEnergy(card)) return false;
   if (step.special && !isSpecialEnergy(card)) return false;
   if (step.energyType) {
+    // An attached Energy is read by what it provides (matchesSearch); off the board only a
+    // Basic Energy has a type (design 075 slice 17, compendium 668, 1776).
     return (
       matchesSearch(card, `{${step.energyType}} Energy`) ||
-      energyTypeMatches(card, step.energyType)
+      (isRoot(card) && isBasicEnergy(card) && energyTypeMatches(card, step.energyType))
     );
   }
   return true;
@@ -2943,7 +2950,21 @@ function returnSelfToDeckAbility(ctx) {
 
 // ── damage counters / Knock Out ─────────────────────────────────────────────
 
-function placeCounters(ctx, card, victimPlayerId, amount, { effectShield = true } = {}) {
+function placeCounters(ctx, card, victimPlayerId, amount, { effectShield = true } = {}) {  // Battle Cage (design 075 slice 12): effect-placed counters on Benched Pokémon are
+  // prevented (damage from attacks is still taken).
+  if (
+    victimPlayerId === ctx.opponent?.playerId &&
+    (ctx.opponent?.zones?.bench || []).some((c) => c.instanceId === card.instanceId) &&
+    stadiumBlocksBenchCountersFor(ctx.draft?.stadium?.card || ctx.draft?.stadium)
+  ) {
+    ctx.events.push({
+      type: 'damagePrevented',
+      instanceId: card.instanceId,
+      attackName: attackName(ctx),
+      reason: 'stadium-bench-counters',
+    });
+    return false;
+  }
   // Mist/Rocky/Wash/Wonder Energy: counters an opponent's attack places are an effect
   // of that attack, not damage, so the effect shield stops them per target. An attack's own
   // damage (Dragapult Dragon Launcher) is not an effect and skips the check.
@@ -3423,6 +3444,9 @@ function atkApplyCondition(ctx) {
   const { opponent, step } = ctx;
   const target = activeOf(opponent);
   if (!target) return skip(ctx, 'no_opponent_active');
+  // "The new Active Pokémon is now …": only a Pokémon this attack switched in (compendium 366).
+  const switched = ctx.events.some((e) => e.type === 'cardSwitched' && e.playerId === opponent.playerId && e.benchId === target.instanceId);
+  if (step.requiresSwitch && !switched) return skip(ctx, 'no_new_active');
   return applyConditionToActive(ctx, target, step.condition);
 }
 
@@ -3639,6 +3663,7 @@ function atkPrizeDiscovery(ctx) {
     });
   }
   ctx.events.push({ type: 'prizesTaken', playerId: player.playerId, count, cards: taken });
+  player.prizesTaken = (player.prizesTaken || 0) + count;
   for (const card of deck.splice(0, count)) {
     delete card.revealed;
     player.zones.prizes.push(card);
@@ -4183,7 +4208,7 @@ function evolveFromHand(ctx, card, root) {
     card.enteredPlayTurn = turnNumber;
     root.lastEvolvedTurn = turnNumber;
   }
-  clearConditionsOnEvolve(root);
+  resetOnEvolve(root, { stadium: ctx.draft?.stadium?.card || ctx.draft?.stadium });
   player.flags = player.flags || {};
   player.flags.evolved = { ...(player.flags.evolved || {}), [root.instanceId]: true };
   ctx.events.push({ type: 'pokemonEvolved', playerId: player.playerId, instanceId: card.instanceId, targetInstanceId: root.instanceId });
@@ -5055,6 +5080,31 @@ function atkMoveCountersFromNamed(ctx) {
   return null;
 }
 
+// Banette Ghost Head: the attacker picks a count, places it on itself, then on the Defending
+// Pokémon. `keepAlive` (ruling 727) caps the count so Banette keeps at least 10 HP.
+function atkSelfCountersToDefender(ctx) {
+  const { player, opponent, step } = ctx;
+  const self = activeOf(player);
+  const defender = activeOf(opponent);
+  if (!self) return skip(ctx, 'attacker_left_play');
+  if (!ctx.selection) {
+    const left = Math.ceil(remainingHp(ctx, player, self) / 10);
+    const max = Math.max(0, step.keepAlive ? left - 1 : left);
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Put how many damage counters on ${topCardOf(player, self)?.name || 'this Pokémon'}?`,
+      options: Array.from({ length: max + 1 }, (_, k) => ({ instanceId: k + 1, name: String(k), type: 'option' })),
+      min: 1,
+      max: 1,
+    });
+  }
+  const count = Math.max(0, Number(ctx.selection[0]) - 1);
+  if (count === 0) return skip(ctx, 'nothing_moved');
+  placeCounters(ctx, self, player.playerId, count * 10);
+  if (!defender) return skip(ctx, 'no_opponent_active');
+  placeCounters(ctx, defender, opponent.playerId, count * 10);
+  return null;
+}
+
 // Unown I Hidden Power: an Energy on the Defending Pokémon goes face down and provides only {C}
 // until the end of the opponent's next turn (reduce.mjs turns it face up; serverEnergyDescriptor
 // reads `asEnergy`).
@@ -5688,6 +5738,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkSwapTools: swapToolsWithOpponent,
   atkFaceDownOppEnergy,
   atkMoveCountersFromNamed,
+  atkSelfCountersToDefender,
   atkGuessHandCard,
   atkDiscardBenchEnergy,
   atkApplyCondition: optional(atkApplyCondition, (step) => `Leave your opponent's Active Pokémon ${step.condition}`),

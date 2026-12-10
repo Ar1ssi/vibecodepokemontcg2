@@ -19,9 +19,7 @@ import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
 import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
 import { runSpecialEnergyTriggers } from '../effects/special-energy.mjs';
 import { applyAutomaticEvolveAbility } from '../effects/ability.mjs';
-import {
-  isStadiumEnergyAttachHeal, isStadiumStatusPersistsOnEvolve,
-} from '../rules/stadium-effects.mjs';
+import { isStadiumEnergyAttachHeal } from '../rules/stadium-effects.mjs';
 import {
   abilityEnergyAttachCounters, healBlockedByAbility, abilityAttachMakesSelfAsleep, abilityDoubleHandAttach,
   abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide, stadiumFor,
@@ -30,12 +28,14 @@ import { pokemonNamesMatch } from '../rules/evolution.mjs';
 import { cardPrintedText } from '../rules/trainer-card-text.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { activeOf, cardItself, isAttached, rootsIn, topPokemonCard, watchStacks } from '../pokemon-in-play.mjs';
+import { resetOnEvolve } from '../rules/evolved-pokemon.mjs';
+import { stadiumBenchDamageApplies } from '../rules/stadium-effects.mjs';
 import { requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import { shuffleInPlace } from '../rng.mjs';
-import { addConditionInPlay, removeCondition, clearConditions, clearConditionsOnEvolve, listConditions } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, removeCondition, listConditions } from '../rules/special-conditions.mjs';
 import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext, conditionsUpdatedEvent } from './shared.mjs';
 import { handleKnockout } from './knockout.mjs';
-import { resolveCheckup, advanceTurn } from './turn.mjs';
+import { beginTurnEnd } from './turn.mjs';
 import { chaosGymBlocks } from './trainer.mjs';
 
 const energyOfType = (card, type) =>
@@ -210,8 +210,13 @@ export function settleAttachCounters(draft, { events }) {
   }
 }
 
-/** Runs the Ability triggers of an Energy attached from the hand (`parseOnEnergyAttachAbilities`). */
-function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, events }) {
+/**
+ * The Ability triggers of an Energy attached from the hand (`parseOnEnergyAttachAbilities`):
+ * the attacher's heals and recoveries. Every hand attach reaches this — the manual attach and,
+ * via settleHandAttachTriggers, every Trainer/Ability/Prize attach from the hand (design 075
+ * slice 15, rulings 92, 499, 177). The opponent's punisher is applyGnawingCurseCounters.
+ */
+function applyAttachAbilityEffects(draft, { host, energy, playerId, events }) {
   const effects = parseOnEnergyAttachAbilities(host, energy, abilitySideContext(draft, playerId));
   for (const { target, recover, heal, source } of effects) {
     if (recover) {
@@ -232,6 +237,41 @@ function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, eve
       });
     }
   }
+}
+
+/** Stadium on-attach triggers (Old Cemetery, Frozen City, …) for an Energy from the hand. */
+function applyAttachStadiumEffects(draft, { host, hostPlayerId, events }) {
+  const stadium = draft.stadium?.card || draft.stadium;
+  for (const effect of stadiumOnAttachTriggers(stadium, { hostTop: inPlayView(draft, host), fromZone: 'hand' })) {
+    applyStadiumTriggerEffect(draft, effect, { host, hostPlayerId, events });
+  }
+}
+
+/**
+ * Design 075 slice 15: an Energy attached from the hand by an effect (Welder, a Prize
+ * attach, …) triggers what a manual attach does — the Ability and Stadium hooks (rulings
+ * 177, 57, 91, 1644). Each `cardAttached` event carries its source zone in `from`; the
+ * manual attach runs its own hooks and marks `triggersApplied`. Called at the command tail.
+ */
+export function settleHandAttachTriggers(draft, events) {
+  for (const event of events.filter((e) => e.type === 'cardAttached' && e.from === 'hand' && !e.triggersApplied)) {
+    event.triggersApplied = true;
+    const energyRef = findCard(draft, event.instanceId);
+    if (!energyRef || !isEnergy(energyRef.card) || !isAttached(energyRef.card)) continue;
+    const hostRef = findCard(draft, energyRef.card.attachedTo);
+    if (!hostRef || !['active', 'bench'].includes(hostRef.zoneId)) continue;
+    const scope = { host: hostRef.card, hostPlayerId: hostRef.playerId, events };
+    if (hostRef.playerId === event.playerId) {
+      applyAttachAbilityEffects(draft, { ...scope, energy: energyRef.card, playerId: event.playerId });
+      applyGnawingCurseCounters(draft, { host: hostRef.card, energy: energyRef.card, playerId: event.playerId, events });
+    }
+    applyAttachStadiumEffects(draft, scope);
+  }
+}
+
+/** The manual hand attach's Ability hooks: the shared effects, then α Growth. */
+function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, events }) {
+  applyAttachAbilityEffects(draft, { host, hostPlayerId: playerId, energy, playerId, events });
 
   const side = abilitySideContext(draft, playerId);
   const top = hostTop || host;
@@ -252,7 +292,10 @@ function applyEnergyAttachTriggers(draft, { host, hostTop, energy, playerId, eve
   if (!growth && !harmonics) return;
   const handEnergy = (player?.zones?.hand || []).filter((c) => isEnergy(c));
   if (handEnergy.length === 0) return;
-  const count = Math.min(growth ? growth.count : 1, handEnergy.length);
+  // "You may attach 2 Energy cards" counts the attach that triggered α Growth, so the offer is
+  // 1 more (design 075 slice 15, compendium 19).
+  if (growth && growth.count < 2) return;
+  const count = Math.min(growth ? growth.count - 1 : 1, handEnergy.length);
   const name = harmonics || hostTop?.name || host?.name || 'α Growth';
   draft.pendingChoice = createPendingChoice({
     player: playerId,
@@ -373,7 +416,7 @@ export function resumeEnergyEvolution(draft, { selection, resumeToken, activeRng
     const turn = draft.turn?.number;
     picked.enteredPlayTurn = turn;
     host.lastEvolvedTurn = turn;
-    if (!isStadiumStatusPersistsOnEvolve(draft.stadium?.card || draft.stadium)) clearConditionsOnEvolve(host);
+    resetOnEvolve(host, { stadium: draft.stadium?.card || draft.stadium });
     player.flags = { ...(player.flags || {}), evolved: { ...(player.flags?.evolved || {}), [host.instanceId]: true } };
     events.push({ type: 'pokemonEvolved', playerId: token.initiatorPlayerId, instanceId: picked.instanceId, targetInstanceId: host.instanceId });
   }
@@ -406,8 +449,7 @@ function endTurnAfterMegaEvolve(draft, { playerId, instanceId, activeRng, events
   // Ending the turn runs the full between-turns sequence, as every other turn-ending path does.
   // Skipping Pokémon Checkup left Poison/Burn damage, status recovery and end-of-turn effects unapplied.
   if (isGameConcluded(draft)) return;
-  resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: playerId });
-  if (!isGameConcluded(draft)) advanceTurn(draft, { nextPlayerId: oppId, events });
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events });
 }
 
 /**
@@ -529,6 +571,23 @@ export function resumeStadiumEvolveSearch(draft, { selection, resumeToken, activ
   }
 }
 
+/**
+ * Risky Ruins (design 075 slice 12): "Whenever any player puts a Basic non-{D} Pokémon
+ * onto their Bench during their turn, place 2 damage counters on that Pokémon." Every
+ * bench-play path calls this once the card is on the Bench.
+ */
+export function applyBenchPlayStadium(draft, { card, playerId, events }) {
+  if (!card || !isPokemon(card) || isAttached(card)) return;
+  const stadium = draft.stadium?.card || draft.stadium;
+  const amount = stadiumBenchDamageApplies(card, stadium);
+  if (!amount) return;
+  card.damage = (card.damage || 0) + amount * 10;
+  events.push({ type: 'damageCountersPlaced', instanceId: card.instanceId, count: amount, playerId, reason: 'stadium-bench-play' });
+  events.push({ type: 'damageUpdated', instanceId: card.instanceId, damage: card.damage });
+  const victimPlayerId = playerId;
+  events.push({ type: 'damageCountersPlaced', instanceId: card.instanceId, victimPlayerId, attackerPlayerId: playerId, damage: card.damage });
+}
+
 export function attachCardCommand({ draft, payload, playerId, activeRng, events }) {
   const cardRef = findCard(draft, payload.instanceId);
   const targetRef = findCard(draft, payload.targetInstanceId);
@@ -646,14 +705,9 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
       hostRef.card.lastEvolvedTurn = draft.turn.number;
       // A host that entered play during this command is guarded from here on (stack-guard.mjs).
       watchStacks(draft);
-      // Sea of Nothingness: Special Conditions survive evolving.
-      if (
-        !isStadiumStatusPersistsOnEvolve(
-          draft.stadium?.card || draft.stadium
-        )
-      ) {
-        clearConditionsOnEvolve(hostRef.card);
-      }
+      // Sea of Nothingness keeps Special Conditions; evolving also ends the attack and
+      // retreat locks (design 075 slice 10, compendium 317).
+      resetOnEvolve(hostRef.card, { stadium: draft.stadium?.card || draft.stadium });
       events.push({
         type: 'pokemonEvolved',
         playerId,
@@ -755,6 +809,9 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
         instanceId: payload.instanceId,
         targetInstanceId: payload.targetInstanceId,
         playerId,
+        from: cardRef.zoneId,
+        // The hand-attach hooks here run inline; settleHandAttachTriggers skips this event.
+        triggersApplied: true,
       });
     }
 
@@ -778,17 +835,7 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
     // Stadium on-attach triggers (Calamitous Snowy Mountain, Frozen City,
     // Old Cemetery, Dawn Stadium, Island Cave) — any Energy from hand.
     if (isEnergy(cardRef.card) && cardRef.zoneId === 'hand') {
-      const attachStadium = draft.stadium?.card || draft.stadium;
-      for (const effect of stadiumOnAttachTriggers(attachStadium, {
-        hostTop: inPlayView(draft, hostRef.card),
-        fromZone: cardRef.zoneId,
-      })) {
-        applyStadiumTriggerEffect(draft, effect, {
-          host: hostRef.card,
-          hostPlayerId: hostRef.playerId,
-          events,
-        });
-      }
+      applyAttachStadiumEffects(draft, { host: hostRef.card, hostPlayerId: hostRef.playerId, events });
     }
   }
 }

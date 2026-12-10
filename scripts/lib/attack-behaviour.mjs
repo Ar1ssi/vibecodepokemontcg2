@@ -83,6 +83,12 @@ const MECH = [
   // Glaceon V Frozen Awakening (swsh7-175): "Search your deck for a card that evolves from this
   // Pokémon and put it onto this Pokémon to evolve it." The card ends up on the Pokémon, not in hand.
   ['search-to-evolve', /search your deck for [^.]*put it onto [^.]*to evolve it/, /^own:deck->attached$/],
+  // Design 075 slice 10: a search-evolve clause evolves in play — never search-to-hand.
+  [
+    'search-evolve',
+    /search your deck for [^.]*? that evolves from/,
+    /^own:evolved$/,
+  ],
   ['search-to-hand', /(search your deck for|look through your deck)/, /^own:deck->hand$/],
   ['draw', /(?<!can't )draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
   ['draw-opp', /your opponent draws/, /^opp:deck->hand$/],

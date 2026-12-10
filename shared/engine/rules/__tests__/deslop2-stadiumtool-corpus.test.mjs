@@ -55,6 +55,8 @@ test('Life Forest and Black Market print no damage prevention; the prevention St
     amount: Infinity,
     zone: 'any',
     ruleBoxOnly: true,
+    // "… by attacks from your opponent's Pokémon ex and Pokémon V" (design 075 slice 12).
+    attackerExV: true,
   });
 });
 

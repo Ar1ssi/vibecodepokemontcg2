@@ -169,6 +169,9 @@ test('playTrainer: an Item lock refuses the play, off-Active it does not', () =>
     ],
   });
   state.players.p2.zones.active.push(gothitelle);
+  // Design 075 slice 14: the search needs a deck to find in — an empty deck would
+  // make the play a no-effect play (the Ultra Ball row cites corpus DEX 102).
+  state.players.p1.zones.deck.push(createCard({ instanceId: 40, name: 'Deck Mon', supertype: 'Pokémon' }));
   const item = createCard({
     instanceId: 21,
     name: 'Ultra Ball',

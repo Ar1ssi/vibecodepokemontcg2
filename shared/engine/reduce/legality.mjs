@@ -6,6 +6,9 @@
 
 import { findCard, attachmentHostId } from '../state.mjs';
 import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
+import { buildBoardFacts, cardHasEffect } from '../rules/play-effect.mjs';
+import { resolveAbilitySteps } from '../effects/ability.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
 import { isGxAttack, isVstarPowerAttack } from '../rules/damage-parser.mjs';
@@ -37,18 +40,18 @@ import {
 import {
   parseStadiumOncePerTurn, isStadiumCard, isStadiumRetreatPrevention, isStadiumToolNegation,
   isRepeatableStadiumAction, stadiumCostDiscountFor, getStadiumAttackCostIncreaseFor,
-  stadiumAbilityBlockedFor, stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, evolvedThisTurn, stadiumAttackLockReason,
+  stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, evolvedThisTurn, stadiumAttackLockReason,
 } from '../rules/stadium-effects.mjs';
 import {
   isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
 } from '../rules/card-classify.mjs';
 import {
-  trainerPlayBlockReason, playConditionActiveReads, isToolOrMachineTrainer,
+  trainerPlayBlockReason, noEffectPlayReason, playConditionActiveReads, isToolOrMachineTrainer,
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
 import { activeOf, activesOf, isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
-import { isNextStage, isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch } from '../rules/evolution.mjs';
+import { isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch, evolutionStepBlockReason } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { hasCondition, listConditions } from '../rules/special-conditions.mjs';
@@ -57,13 +60,38 @@ import {
   isGameFrozen, abilitySideContext, effectiveOncePerGameKind, tiebreakActive, 
 } from './shared.mjs';
 import { attackViewFor } from './attack.mjs';
-import { computeEffectiveRetreatCost } from './retreat.mjs';
+import { computeEffectiveRetreatCost, retreatPaymentBlockReason } from './retreat.mjs';
 import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { normalizeAttackText } from '../rules/attack-text.mjs';
 import { titleTypeForSymbol } from '../rules/energy-symbols.mjs';
 import { energyAttachPlanMatch } from './attach.mjs';
 import { callEnergyStep, callEnergyBlockReason } from './ability.mjs';
+
+const USED_LAST_TURN_GATE = /if 1 of your pok[eé]mon used (.+?) during your last turn, this attack can['’]t be used/i;
+
+/**
+ * Design 075 slice 20: "If 1 of your Pokémon used <X> during your last turn, this attack can't
+ * be used" (Terrakion Cavern Tackle, Medicham V Yoga Loop; compendium 1115, 2094, 1610). Any of
+ * the player's Pokémon counts. "Your last turn" is turn N−2, or N−1 after an extra turn.
+ */
+function usedLastTurnBlockReason(state, player, attack) {
+  const gate = String(attack?.text || '').match(USED_LAST_TURN_GATE);
+  const last = player?.lastAttack;
+  if (!gate || !last) return null;
+  const turn = state.turn?.number || 1;
+  const wasLastTurn = last.turnNumber === turn - 1 || last.turnNumber === turn - 2;
+  if (!wasLastTurn || String(last.attack?.name || '').toLowerCase() !== gate[1].trim().toLowerCase()) return null;
+  return `${gate[1].trim()} was used during your last turn, so this attack can't be used.`;
+}
+
+// The steps an activated Ability runs — the same text read as executeAbility.
+function abilityStepsOf(card, abilityIndex) {
+  const ability = card.abilities?.[abilityIndex];
+  const text =
+    typeof ability === 'string' ? ability : ability?.text || card.abilityText || card.text || card.effect || '';
+  return resolveAbilitySteps(text, { selfName: card.name }).steps;
+}
 
 function attachLockReason(state, card, targetInstanceId) {
   const targetRef = findCard(state, targetInstanceId);
@@ -619,6 +647,7 @@ export function passiveCostDiscountReads(state, playerId, active) {
     ownHandCount: (player.zones?.hand || []).length,
     ownPrizesLeft: (player.zones?.prizes || []).length,
     opponentPrizesLeft: (opponent?.zones?.prizes || []).length,
+    opponentPrizesTaken: prizesTakenBy(opponent),
     opponentDeckFormat: opponent?.deckFormat,
     ownSideCards: [...(player.zones?.active || []), ...(player.zones?.bench || [])],
     opponentSideCards: [...(opponent?.zones?.active || []), ...(opponent?.zones?.bench || [])],
@@ -743,7 +772,18 @@ export function costDiscountsFor(state, card) {
 export function attackCostPayable(state, playerId, active, attack) {
   // Flapple V Sour Spit: "attacks cost {C} more" also taxes a free attack.
   const markerIncrease = markerCount(activeAttackMarkers(state, playerId, active), 'attackCostIncrease', 'count');
-  if (!(attack?.cost?.length > 0) && markerIncrease === 0) return true;
+  const shownStadium = stadiumFor(state, playerId);
+  const stadiumCard = shownStadium?.card || shownStadium || null;
+  const stadiumUser =
+    shownStadium?.user ??
+    shownStadium?.playedBy ??
+    stadiumCard?.ownerId ??
+    null;
+  // A printed free attack is still taxed by a Stadium increase (Pokémon League HQ, ruling 2001).
+  const stadiumIncrease = active
+    ? getStadiumAttackCostIncreaseFor(inPlayView(state, active), playerId, stadiumCard, stadiumUser)
+    : 0;
+  if (!(attack?.cost?.length > 0) && markerIncrease === 0 && stadiumIncrease === 0) return true;
   const player = state.players?.[playerId];
   if (!player || !active) return false;
   // The holder's own zone: a Benched holder (Honchkrow Dark Genes, design 049) prices its own
@@ -756,13 +796,6 @@ export function attackCostPayable(state, playerId, active, attack) {
   const attached = activeZoneCards.filter(
     (c) => c.attachedTo === active.instanceId && isEnergy(c)
   );
-  const shownStadium = stadiumFor(state, playerId);
-  const stadiumCard = shownStadium?.card || shownStadium || null;
-  const stadiumUser =
-    shownStadium?.user ??
-    shownStadium?.playedBy ??
-    stadiumCard?.ownerId ??
-    null;
   const energyContext = {
     stadiumCard,
     ...energyProvisionContext(state, playerId, active),
@@ -804,11 +837,14 @@ export function attackCostPayable(state, playerId, active, attack) {
   } else if (abilityCost.ignoreColorless) {
     effectiveCost = effectiveCost.filter((symbol) => symbol !== 'Colorless');
   }
+  // "Ignore all Energy in the attack cost" sets the cost: a later increase (a Stadium, a
+  // marker) cannot raise it again (design 075 slice 19, compendium 263).
   // Lugia ex Pressure (customhb): "your opponent's attacks cost {C} more" while it is Active.
-  const increase =
-    getStadiumAttackCostIncreaseFor(activeView, playerId, stadiumCard, stadiumUser) +
-    markerIncrease +
-    abilityOpponentAttackCostIncrease({ ...sideContextFor(state, playerId), attacker: activeView });
+  const increase = abilityCost.ignoreAll
+    ? 0
+    : stadiumIncrease +
+      markerIncrease +
+      abilityOpponentAttackCostIncrease({ ...sideContextFor(state, playerId), attacker: activeView });
   if (increase > 0) {
     effectiveCost = [
       ...effectiveCost,
@@ -946,6 +982,17 @@ export function validateLegality(state, command) {
     }
   }
 
+  // Ω Barrage / an extra-attack Ability (design 075 slice 20): after the first attack the
+  // turn stays open only for the second attack — no attach, Trainer, Ability or Bench play
+  // in between.
+  const attackedThisTurn = state.players?.[playerId]?.flags?.attackerAttacked && state.turn?.player === playerId;
+  const betweenAttacksAction =
+    ['attachCard', 'playTrainer', 'useAbility', 'stadium-effect', 'useVStarGX'].includes(type) ||
+    (type === 'moveCard' && payload?.from === 'hand');
+  if (attackedThisTurn && betweenAttacksAction) {
+    return { allowed: false, reason: 'You already attacked — only a second attack or ending your turn is left.' };
+  }
+
   // A genuine tie (both boards empty) enters the `tiebreak` phase to resolve the
   // winner on the next Prize taken; it is a resolution prompt, not normal play,
   // so board actions are rejected until `takePrizes` or `pass` resolves it (1.2).
@@ -988,7 +1035,8 @@ export function validateLegality(state, command) {
         }
       }
 
-      // Bench limit validation (Edge Case 9: bench full)
+      // Bench limit validation (Edge Case 9: bench full) — Stadium limits read via
+      // benchLimitFor (design 075 slice 12: Sky Field 8, Area Zero 8 with Tera, Collapsed 4).
       if (payload.to === 'bench' && payload.from !== 'bench') {
         const bench = player.zones?.bench || [];
         const benchPokemonCount = bench.filter(isRoot).length;
@@ -1315,11 +1363,11 @@ export function validateLegality(state, command) {
             reason: `${cardRef.card.name} is not an Evolution Pokémon.`,
           };
         }
-        if (!isNextStage(baseStage, evoStage)) {
-          return {
-            allowed: false,
-            reason: `${evoStage} can't evolve from ${baseStage} directly.`,
-          };
+        // VMAX/VSTAR/BREAK/LV.X step rules share one implementation with
+        // canEvolve (compendium ids 798, 795, 1168, 773, 1798).
+        const stepReason = evolutionStepBlockReason(topTarget, cardRef.card);
+        if (stepReason) {
+          return { allowed: false, reason: stepReason };
         }
         if (
           cardRef.card.evolvesFrom &&
@@ -1501,6 +1549,8 @@ export function validateLegality(state, command) {
           return { allowed: false, reason: `This Pokémon can't use ${lock.attackName} during this turn.` };
         }
       }
+      const usedLastTurn = usedLastTurnBlockReason(state, player, attack);
+      if (usedLastTurn) return { allowed: false, reason: usedLastTurn };
       if (!attackCostPayable(state, playerId, active, attack)) {
         return { allowed: false, reason: 'Not enough energy attached.' };
       }
@@ -1612,6 +1662,17 @@ export function validateLegality(state, command) {
           reason: 'Duplicate Energy chosen to discard.',
         };
       }
+      if (chosenIds.length > 0) {
+        const chosenContext = {
+          stadiumCard: state.stadium?.card || state.stadium || null,
+          ...energyProvisionContext(state, playerId, active),
+        };
+        const units = (player.zones?.active || [])
+          .filter((c) => chosenIds.includes(c.instanceId) && isEnergy(c))
+          .map((c) => expandEnergyEntries([serverEnergyDescriptor(c, chosenContext)]).length || 1);
+        const overpay = retreatPaymentBlockReason(retreatCostN, units);
+        if (overpay) return { allowed: false, reason: overpay };
+      }
       if (retreatCostN > 0) {
         // Audit B-4: an explicit discard list is what gets paid, so it — not every
         // attached Energy — is what must cover the cost.
@@ -1704,10 +1765,11 @@ export function validateLegality(state, command) {
           typeStr.includes('supporter') || subStr.includes('supporter');
         const supportersPlayed =
           player.flags?.supportersPlayedCount ?? (player.flags?.supporterPlayed ? 1 : 0);
-        if (
-          isSupporter &&
-          supportersPlayed >= abilitySupporterLimit(abilitySideContext(state, playerId))
-        ) {
+        const supporterLimit = Math.max(
+          abilitySupporterLimit(abilitySideContext(state, playerId)),
+          player.flags?.supporterLimitThisTurn || 1
+        );
+        if (isSupporter && supportersPlayed >= supporterLimit) {
           return {
             allowed: false,
             reason: 'Supporter already played this turn.',
@@ -1785,6 +1847,8 @@ export function validateLegality(state, command) {
           abilitySideContext(state, playerId)
         );
         if (playLock) return { allowed: false, reason: playLock.reason };
+        const noEffect = noEffectPlayReason(cardRef.card, buildBoardFacts(state, playerId));
+        if (noEffect) return { allowed: false, reason: noEffect };
       }
       return { allowed: true };
     }
@@ -1827,21 +1891,10 @@ export function validateLegality(state, command) {
               : cardRef.card
           ),
         });
+        // "Have no Abilities" Stadiums (Path to the Peak, Team Rocket's Watchtower) are lock
+        // sources inside abilityActivationBlockReason's isAbilitySuppressed (design 075 slice 16),
+        // which leaves a hand Ability alone unless the lock names the hand (compendium 1123).
         if (blockReason) return { allowed: false, reason: blockReason };
-        // "Have no Abilities" Stadiums (Team Rocket's Watchtower, Space Center,
-        // Battle Frontier) suppress abilities server-side too; previously the
-        // block existed only in the legacy client executors.
-        if (
-          stadiumAbilityBlockedFor(
-            inPlayView(state, cardRef.card),
-            state.stadium?.card || state.stadium || null
-          )
-        ) {
-          return {
-            allowed: false,
-            reason: "This Pokémon's Ability is blocked by the Stadium in play.",
-          };
-        }
         const attackLock = attackAbilityLockReason(state, cardRef, player, payload?.abilityIndex ?? 0);
         if (attackLock) return { allowed: false, reason: attackLock };
         const abilityView = inPlayView(state, cardRef.card);
@@ -1857,6 +1910,14 @@ export function validateLegality(state, command) {
           usedAbility?.effect || usedAbility?.text
         );
         if (attachEffectLock) return { allowed: false, reason: attachEffectLock };
+        // Design 075 slice 14: an Ability that cannot change the game state is not
+        // used (Pidgeot ex Quick Search with an empty deck, compendium 170).
+        // An Ability's own evolution bypasses the turn gates (trainer-steps searchEvolve).
+        const facts = buildBoardFacts(state, playerId);
+        const abilityFacts = { ...facts, evolvableTargets: facts.inPlayCount, evolvableIfJustPlayed: facts.inPlayCount };
+        if (!cardHasEffect(abilityStepsOf(cardRef.card, payload?.abilityIndex ?? 0), abilityFacts)) {
+          return { allowed: false, reason: 'This Ability would have no effect.' };
+        }
       }
       return { allowed: true };
     }

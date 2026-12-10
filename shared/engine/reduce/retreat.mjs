@@ -8,7 +8,7 @@ import { discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
 import { isEnergy, getRetreatCostCount } from '../cards.mjs';
 import { flipCoin } from '../rng.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
-import { combinedToolRetreatCost, toolRetreatEnergyToHand } from '../rules/tool-combat.mjs';
+import { combinedToolRetreatCost, toolRetreatEnergyToHand, hasNoRetreatCost } from '../rules/tool-combat.mjs';
 import { teamNoRetreatCostForActive } from '../rules/ability-executors.mjs';
 import { stadiumRetreatCoin } from '../rules/stadium-triggers.mjs';
 import { applyStadiumSwitchTriggers } from '../effects/stadium-trigger-apply.mjs';
@@ -20,6 +20,7 @@ import {
 } from '../rules/special-energy-parse.mjs';
 import { getStadiumRetreatCost, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
+import { resolveSpecialEnergyDiscard } from '../effects/special-energy.mjs';
 import { addConditionInPlay, clearConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, energyProvisionContext, markerCount, abilitySideContext, conditionsUpdatedEvent,
@@ -71,7 +72,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
     ...(opponentPlayer?.zones?.active || []),
     ...(opponentPlayer?.zones?.bench || []),
   ];
-  let cost = combinedToolRetreatCost(baseRetreat, card, activeZone, {
+  const toolContext = {
     blockTools,
     stadium,
     benchCards: player?.zones?.bench || [],
@@ -79,7 +80,10 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
     opponentSideCards,
     turnNumber: state.turn?.number ?? null,
     isActive,
-  });
+  };
+  // A set "no Retreat Cost" is never raised by a later increase (design 075 slice 19).
+  if (hasNoRetreatCost(card, activeZone, toolContext)) return 0;
+  let cost = combinedToolRetreatCost(baseRetreat, card, activeZone, toolContext);
 
   // 2. In-play ability retreat modifiers: the own-bench "your Active's Retreat
   // Cost is N less" wording and the opponent-side increases (A10). The position
@@ -201,6 +205,42 @@ export function benchCleanup(card) {
  * and the `retreat` PendingChoice resume path, so a player with 2+ Benched Pokémon can
  * click the one to switch in (design 017 / D19).
  */
+/**
+ * Design 075 slice 19: a Retreat pays exactly — a selection that covers the cost with a card
+ * to spare is refused (compendium 837, 2127); one Double Colorless may pay a cost of 1.
+ * @param {number} cost The effective Retreat Cost
+ * @param {number[]} unitsPerCard How many Energy each selected card provides
+ * @returns {string|null}
+ */
+export function retreatPaymentBlockReason(cost, unitsPerCard = []) {
+  if (unitsPerCard.length === 0) return null;
+  const total = unitsPerCard.reduce((sum, units) => sum + units, 0);
+  if (total <= cost) return null;
+  const spare = unitsPerCard.some((units) => total - units >= cost);
+  return spare ? `Discard only what the Retreat Cost needs (costs ${cost}).` : null;
+}
+
+/**
+ * Discards one Energy paid for Retreat. A Special Energy's own discard rule still applies
+ * (Recycle Energy goes to the hand, design 075 slice 17, compendium 690).
+ */
+function discardRetreatEnergy(draft, { player, playerId, active, card, toHand, events }) {
+  const redirect = toHand ? 'hand' : resolveSpecialEnergyDiscard(draft, {
+    energy: card,
+    host: active,
+    hostTop: inPlayView(draft, active),
+    hostPlayerId: playerId,
+    hostZoneId: 'active',
+  });
+  const zone = player.zones.active;
+  zone.splice(zone.indexOf(card), 1);
+  card.attachedTo = null;
+  let to = 'hand';
+  if (redirect === 'hand') player.zones.hand.push(card);
+  else to = discardCardToPlayerZone(player, card);
+  events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'active', to, playerId });
+}
+
 export function applyRetreatSwap(
   draft,
   { playerId, benchInstanceId = null, discardEnergyIds = [], events }
@@ -215,49 +255,16 @@ export function applyRetreatSwap(
     blockTools: isStadiumToolNegation(stadiumCard),
     stadium: stadiumCard,
   });
-  const payEnergy = (card) => {
-    card.attachedTo = null;
-    if (!toHand) return discardCardToPlayerZone(player, card);
-    player.zones.hand.push(card);
-    return 'hand';
-  };
-
   // Discard energy cost
   if (Array.isArray(discardEnergyIds) && discardEnergyIds.length > 0) {
     for (const id of discardEnergyIds) {
-      const idx = player.zones.active.findIndex((c) => c.instanceId === id);
-      if (idx >= 0) {
-        const [discarded] = player.zones.active.splice(idx, 1);
-        const to = payEnergy(discarded);
-        events.push({
-          type: 'cardMoved',
-          instanceId: id,
-          from: 'active',
-          to,
-          playerId,
-        });
-      }
+      const card = player.zones.active.find((c) => c.instanceId === id);
+      if (card) discardRetreatEnergy(draft, { player, playerId, active, card, toHand, events });
     }
   } else if (costN > 0) {
-    let discardedCount = 0;
-    for (
-      let i = player.zones.active.length - 1;
-      i >= 0 && discardedCount < costN;
-      i--
-    ) {
-      const card = player.zones.active[i];
-      if (card.attachedTo === active.instanceId && isEnergy(card)) {
-        player.zones.active.splice(i, 1);
-        const to = payEnergy(card);
-        discardedCount++;
-        events.push({
-          type: 'cardMoved',
-          instanceId: card.instanceId,
-          from: 'active',
-          to,
-          playerId,
-        });
-      }
+    const attachedEnergy = player.zones.active.filter((c) => c.attachedTo === active.instanceId && isEnergy(c));
+    for (const card of attachedEnergy.reverse().slice(0, costN)) {
+      discardRetreatEnergy(draft, { player, playerId, active, card, toHand, events });
     }
   }
 

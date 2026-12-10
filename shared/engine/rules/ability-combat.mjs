@@ -49,6 +49,8 @@ import {
   requiresFirstTurn,
   requiresWentSecondFirstTurn,
   requiresDamagedHolder,
+  forbidsFirstTurn,
+  requiresGoingSecond,
   requiresKoOnOpponentTurn,
   isEvolvePlayedTrigger,
   isBenchPlayedTrigger,
@@ -73,12 +75,12 @@ import {
   isTeraCard,
 } from './card-classify.mjs';
 import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isEnergy, isPokemon } from '../cards.mjs';
-import { stadiumBlocksToolEffects, parseStadiumBenchLimit, stadiumAbilityBlockedFor } from './stadium-effects.mjs';
+import { stadiumBlocksToolEffects, parseStadiumBenchLimit, stadiumAbilityBlockedFor, isStadiumAbilityNegation } from './stadium-effects.mjs';
 import { typeForSymbol } from './energy-symbols.mjs';
 import { cardPrintedText } from './trainer-card-text.mjs';
 import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
-import { isAbilityCard } from './ability-effects.mjs';
+import { isAbilityCard, parseTimedAbilityEffect, abilityEffectPrevention, abilityEffectReduction } from './ability-effects.mjs';
 import { evolvedView, isAttached, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { legacyPowerStopCondition, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
@@ -658,7 +660,17 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
       perOpponentPrize || perOwnPrize || perUniqueEnergy || perAttachedEnergy || perNamed || perOpponentGxEx || perDamageCounter;
     if (/for each/.test(t) && !scalesKnownWay) continue;
     // An activated power's "during your next turn … more damage" is its effect, not a passive.
-    if (/^(?:once during your turn|as often as you like)/.test(t)) continue;
+    // A when-played trigger's boost (Ludicolo Enthusiastic Dance, ruling 1586) is a
+    // turnDamageBonusAbility step on use, never a standing passive.
+    if (
+      /^(?:once during your turn|as often as you like|when you play this pok[eé]mon)/.test(t)
+    ) {
+      continue;
+    }
+    // A timed effect's own wording (design 075 slice 3) only describes what using
+    // the Ability does; the used effect lives on player.abilityEffects / the turn
+    // bonuses, never as a passive.
+    if (parseTimedAbilityEffect(t)) continue;
     if (!attackerQualifies(t, attacker, holder, ctx)) continue;
     if (!bonusConditionMet(t, holder, attacker, ctx, defender)) continue;
     if (!defenderQualifies(t, defender)) continue;
@@ -779,8 +791,22 @@ function inPlayEnergyBonus(attacker, ctx) {
  * `{ beforeWR, afterWR }`. Reuses tool-combat's conditional filters for the
  * attacker/defender requirements.
  */
+// "Attacks used by your opponent's (Active) Pokémon do N less damage" is an effect on the
+// attacking Pokémon, not on the Defending Pokémon (compendium 2346, 2214).
+const ATTACKER_SCOPED_REDUCTION = /attacks used by your opponent's (?:active )?pok[eé]mon[^.]*? do \d+ less damage/;
+
 export function abilityDamageReduction(defender, attacker, ctx = {}) {
-  const out = { beforeWR: 0, afterWR: 0 };
+  const { beforeWR, afterWR } = abilityDamageReductionScoped(defender, attacker, ctx);
+  return { beforeWR, afterWR };
+}
+
+/**
+ * abilityDamageReduction plus `attackerScoped: { beforeWR, afterWR }` — the share that is an
+ * effect on the attacking Pokémon and survives "isn't affected by any effects on the Defending
+ * Pokémon" (design 075 slice 18).
+ */
+export function abilityDamageReductionScoped(defender, attacker, ctx = {}) {
+  const out = { beforeWR: 0, afterWR: 0, attackerScoped: { beforeWR: 0, afterWR: 0 } };
   if (!defender) return out;
   for (const holder of nonStackingOnce(dedupe([defender, ...sideInPlay(ctx)]))) {
     // Older prints name the holder ("by attacks to Misty's Cloyster"): read as "this pokémon"
@@ -789,6 +815,9 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
     const t = selfNamedText(holder);
     if (!t || !parseDamageReduction(holder).reduce) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
+    // A timed activated wording ("all of your Pokémon take 100 less …") is its
+    // effect on use (player.abilityEffects), not a passive (design 075 slice 3).
+    if (parseTimedAbilityEffect(t)) continue;
     if (isSelfScoped(t) && !sameCard(holder, defender)) continue;
     // The printed text, not `t`: `t` reads the holder's own name as "this pokémon".
     const named = namedReductionTargets(lower(cardAbilityText(holder)));
@@ -799,9 +828,15 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
     const red = reductionForCard(holder, defender, attacker);
     if (!red) continue;
     const scaled = red * abilityHolderCount(t, ctx, holder);
-    if (/before applying weakness (?:and|or) resistance/.test(t)) out.beforeWR += scaled;
-    else out.afterWR += scaled;
+    const timing = /before applying weakness (?:and|or) resistance/.test(t) ? 'beforeWR' : 'afterWR';
+    out[timing] += scaled;
+    if (ATTACKER_SCOPED_REDUCTION.test(t)) out.attackerScoped[timing] += scaled;
   }
+  // A used timed effect (Shield Star) survives Ability locks and the holder
+  // leaving play (rulings 1569, 1801), so it is read with no suppression check.
+  const timed = abilityEffectReduction(ctx.abilityEffects, ctx.turnNumber);
+  out.beforeWR += timed.beforeWR;
+  out.afterWR += timed.afterWR;
   return out;
 }
 
@@ -898,6 +933,9 @@ export function abilityDamagePrevention(defender, attacker, ctx = {}) {
     const parsed = parseDamagePrevention(holder);
     if (!parsed.preventAll && !parsed.reduceHp) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
+    // A timed activated wording ("prevent all damage … until the end of your
+    // opponent's next turn") is its effect on use, not a passive.
+    if (parseTimedAbilityEffect(t)) continue;
     if (isSelfScoped(t) && !sameCard(holder, defender)) continue;
     if (/to this pok[eé]mon/.test(t) && !sameCard(holder, defender)) continue;
     if (!sourceConditionMet(t, holder, defender, attacker, ctx)) continue;
@@ -905,6 +943,10 @@ export function abilityDamagePrevention(defender, attacker, ctx = {}) {
     if (applied.preventAll) out.preventAll = true;
     else out.reduceHp += applied.reduceHp;
   }
+  // The used timed effect (Dummy Doll, Stance) survives locks and Bench moves
+  // (rulings 1569, 1913, 256): no suppression check here.
+  const timed = abilityEffectPrevention(ctx.abilityEffects, defender?.instanceId, ctx.turnNumber);
+  if (timed.preventAll) out.preventAll = true;
   return out;
 }
 
@@ -993,6 +1035,8 @@ function baseSideContext(state, playerId) {
     // Design 094: this side's arrays are exchanged right now, so `zones.bench` is its Active Spot
     // (benchLimitOfSide, activeLimitOfSide). A physical state outside a command (the view) has none.
     zoneFramed: Boolean(state.zoneFrame?.[playerId]),
+    // The side's timed activated-Ability effects (design 075 slice 3).
+    abilityEffects: player?.abilityEffects || [],
   };
 }
 
@@ -2125,27 +2169,93 @@ export function isAbilitySuppressed(card, ctx = {}) {
   const actives = [...(ctx.sideActive || []), ...(ctx.opponentActive || [])];
   const stillActive = actives.some((c) => c.instanceId === card.instanceId || c.instanceId === card.attachedTo);
   if (stillActive && attackLockedAbility(card, ctx.turnNumber)) return true;
-  const sources = dedupe([
-    ...inPlayViews(ctx.sideCards),
-    ...inPlayViews(ctx.opponentSideCards),
-    ...inPlayViews(ctx.inPlayCards),
-  ]).filter(isPokemon);
-  for (const holder of sources) {
-    const t = cardAbilityText(holder);
-    if (!t || !SUPPRESSION_CLAUSE.test(t)) continue;
-    if (isAncientTraitAbility(holder)) continue;
-    if (!holderPositionMet(t, holder, ctx)) continue;
-    if (!suppressionTargets(t, holder, card, ctx)) continue;
-    if (selfExemptFromSuppression(t, holder, card)) continue;
-    if (
-      /requires the pok[eé]mon using it to knock out itself/.test(t) &&
-      !SELF_KO_ABILITY.test(cardAbilityText(card))
-    ) {
-      continue;
-    }
-    return true;
+  return activeAbilityLocks(ctx).some((lock) => lockApplies(lock, card, ctx));
+}
+
+/**
+ * Every "has no Abilities" source in play whose own condition holds, in effect order
+ * (design 075 slice 16): Stadiums first — an Ability cannot stop a Stadium — then Pokémon
+ * by `lockSince` (stamped by reduce/ability.mjs settleLockOrder). Each entry is
+ * `{ kind: 'stadium', stadium, lockSince }` or `{ kind: 'pokemon', root, holder, text, side, lockSince }`.
+ */
+export function abilityLockSources(ctx = {}) {
+  const sources = [];
+  const stadium = ctx.stadium?.card || ctx.stadium;
+  if (stadium && isStadiumAbilityNegation(stadium)) {
+    sources.push({ kind: 'stadium', stadium, lockSince: stadium.lockSince ?? null });
   }
-  return false;
+  const sides = [
+    ['side', ctx.sideCards || ctx.inPlayCards],
+    ['opponent', ctx.opponentSideCards],
+  ];
+  const seen = [];
+  for (const [side, cards] of sides) {
+    for (const root of unattachedIn(cards || []).filter(isPokemon)) {
+      if (containsCard(seen, root)) continue;
+      seen.push(root);
+      const holder = evolvedView(cards, root);
+      const text = cardAbilityText(holder);
+      if (!text || !SUPPRESSION_CLAUSE.test(text) || isAncientTraitAbility(holder)) continue;
+      if (!lockConditionMet(text, holder, cards, ctx)) continue;
+      sources.push({ kind: 'pokemon', root, holder, text, side, lockSince: root.lockSince ?? null });
+    }
+  }
+  const order = (source) => (source.kind === 'stadium' ? -Infinity : (source.lockSince ?? Infinity));
+  return sources.sort((a, b) => order(a) - order(b));
+}
+
+/**
+ * The sources that are in effect: a source an earlier lock already covers is inert
+ * ("whichever comes into effect first", compendium 1674, 1824, 1825). Unstamped Pokémon
+ * sources (no command tail has run yet) cannot outrank each other, so both stay live.
+ */
+function activeAbilityLocks(ctx) {
+  const active = [];
+  for (const source of abilityLockSources(ctx)) {
+    const covered =
+      source.kind === 'pokemon' &&
+      active.some(
+        (lock) =>
+          (lock.kind === 'stadium' || (lock.lockSince != null && source.lockSince != null)) &&
+          lockApplies(lock, source.holder, ctx)
+      );
+    if (!covered) active.push(source);
+  }
+  return active;
+}
+
+/** "If this Pokémon has a Pokémon Tool card attached to it" (Garbotoxin) beside the position clauses. */
+function lockConditionMet(text, holder, zoneCards, ctx) {
+  if (!holderPositionMet(text, holder, ctx)) return false;
+  if (/if this pok[eé]mon has a pok[eé]mon tool(?: card)? attached to it/.test(text)) {
+    return attachedTools(holder, zoneCards).length > 0;
+  }
+  return true;
+}
+
+/** Poké-Powers, Poké-Bodies and Pokémon Powers are not Abilities (compendium 134). */
+function hasOnlyLegacyPowers(card) {
+  const entries = Array.isArray(card?.abilities) ? card.abilities : card?.ability ? [card.ability] : [];
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => /pok[eé]-power|pok[eé]-body|pok[eé]mon power/i.test(String(entry?.type || '')))
+  );
+}
+
+function lockApplies(lock, card, ctx) {
+  if (!card || hasOnlyLegacyPowers(card)) return false;
+  // A card in the hand is not "in play": only a lock that names the hand reaches it
+  // (Greninja-GX Elusive Master under Path to the Peak, compendium 1123; Garbotoxin does).
+  const inHand = ctx.zone === 'hand';
+  const t = lock.kind === 'stadium' ? lower(lock.stadium.text ?? lock.stadium.effect ?? '') : lock.text;
+  if (inHand && !/in each player's hand/.test(t)) return false;
+  if (lock.kind === 'stadium') return stadiumAbilityBlockedFor(card, lock.stadium);
+  if (!suppressionTargets(t, lock.holder, card, ctx)) return false;
+  if (selfExemptFromSuppression(t, lock.holder, card)) return false;
+  if (/requires the pok[eé]mon using it to knock out itself/.test(t) && !SELF_KO_ABILITY.test(cardAbilityText(card))) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -2183,8 +2293,27 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   if (!isActivatedAbility(card, abilityIndex)) {
     return "This Ability can't be activated; it works on its own.";
   }
+  // "You can't use more than 1 <Name> Ability each turn" is a game-state check:
+  // it holds for the whole turn, even after the holder leaves play or a second
+  // copy enters, and it outranks the per-instance once-per-turn flag (rulings
+  // 72, 1687, 1509).
+  // "Once at the end of your turn (after your attack), you may use this
+  // Ability" (Togekiss Precious Gift): offered by the turn-end sequence's
+  // endOfTurn window, never from the ability button mid-turn (design 075
+  // slice 8, rulings 2135, 1869, 1738).
+  const endOfTurnOwn = () => {
+    const ability = Array.isArray(card.abilities) ? card.abilities[abilityIndex] : null;
+    const ownText = String(
+      (typeof ability === 'string' ? ability : ability?.text) ?? cardAbilityText(card) ?? ''
+    ).toLowerCase();
+    return /^once at the end of your turn/.test(ownText) || /^at the end of your turn \(after your attack\), you may/.test(ownText);
+  };
+  if (rulesEnabled && endOfTurnOwn() && !ctx.endOfTurnWindow) {
+    return 'This Ability is used at the end of your turn.';
+  }
   if (isAbilitySuppressed(card, ctx)) {
-    return "This Pokémon's Ability is suppressed.";
+    const byStadium = activeAbilityLocks(ctx).some((lock) => lock.kind === 'stadium' && lockApplies(lock, card, ctx));
+    return byStadium ? "This Pokémon's Ability is blocked by the Stadium in play." : "This Pokémon's Ability is suppressed.";
   }
   if (requiresKoOnOpponentTurn(card) && !koedLastOppTurn) {
     return "None of your Pokémon were Knocked Out during your opponent's last turn.";
@@ -2248,6 +2377,13 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     if (enteredPlayTurn != null && Number(enteredPlayTurn) === Number(turnNumber)) {
       return "You can't use this Ability on the turn this Pokémon was put into play.";
     }
+  }
+  if (rulesEnabled && forbidsFirstTurn(card) && turnNumber >= 1 && turnNumber <= 2) {
+    return "This Ability can't be used during your first turn.";
+  }
+  // Turn 1 belongs to the player who went first (ruling 7).
+  if (rulesEnabled && requiresGoingSecond(card) && turnNumber === 1) {
+    return 'This Ability can be used only if you go second.';
   }
   // "If you have any {R} Mega Evolution Pokémon ex in play, you may use this Ability"
   // (Oricorio ex, I164). Callers without `sideCards` fail open.

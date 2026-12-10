@@ -117,6 +117,7 @@ function normalizeCheckup(text) {
   return {
     count,
     more,
+    insteadOf: instead ? Number(instead[1]) : null,
     condition,
     basic,
     type,
@@ -324,6 +325,7 @@ function attachEffect(clause, ref) {
  * The effects an Energy attached from the hand to `host` triggers (`ctx` is the attaching
  * player's `abilitySideContext`): `[{ target, recover, heal, source }]`, `heal` in damage
  * (Infinity = all). Self triggers come from the host; team triggers from the Active.
+ * The opponent's punisher (Gnawing Curse) is ability-combat.mjs abilityEnergyAttachCounters.
  */
 export function parseOnEnergyAttachAbilities(host, energy, ctx = {}) {
   const out = [];
@@ -429,6 +431,30 @@ export function parseAlphaGrowthAttach(host) {
  * deck"). Optional end-of-turn abilities are activated through useAbility, not
  * this hook. Returns `{ holder, playerId, kind: 'discardTop', n }`.
  */
+/**
+ * Holders of an optional "Once at the end of your turn (after your attack),
+ * you may use this Ability" wording (design 075 slice 8): the turn-end
+ * sequence offers each once per turn.
+ */
+export function listEndOfTurnAbilityHolders(entries = [], ctx = {}) {
+  const out = [];
+  for (const entry of entries || []) {
+    const { card, playerId } = entry;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const text = cardAbilityText(printed);
+    if (!text) continue;
+    const t = String(text).toLowerCase();
+    if (!/^once at the end of your turn/.test(t) && !/^at the end of your turn \(after your attack\), you may/.test(t)) continue;
+    if (!/you may use this ability/.test(t)) continue;
+    const abilityName = Array.isArray(printed.abilities) && printed.abilities[0]?.name
+      ? printed.abilities[0].name
+      : printed.name;
+    out.push({ holder: card, playerId, label: `${printed.name} — ${abilityName}` });
+  }
+  return out;
+}
+
 export function parseEndOfTurnAbilities(entries = [], ctx = {}) {
   const out = [];
   for (const entry of entries) {
@@ -654,6 +680,44 @@ export function parseOnKoAbilities(entries = [], ctx = {}) {
     });
   }
   return out;
+}
+
+const BY_OPPONENT_ATTACK =
+  "knocked out by damage from (?:an attack from your opponent[’']s pok[eé]mon|an opponent[’']s attack)";
+
+// Fainting Spell family: Gengar ex (30th Celebration 154), Chandelure (Phantom Forces 43), Weezing
+// Let's Have a Blast (151 110), Galarian Cursola Perish Body (Shining Fates SV050), Froslass Drag
+// Along (Generations RC8), and Stormfront Gengar (dp7-18) as errata'd by ruling 725 ("if Gengar
+// would be Knocked Out by damage from an attack, you may flip a coin"). Flipping never costs the
+// holder anything, so the "you may" is always taken. Group 1 marks the Active-only wordings.
+const FAINTING_SPELL =
+  /(?:if|when) [^,.]+? (?:(is in the active spot|is your active pok[eé]mon) and )?(?:is|would be) knocked out by damage from (?:an attack from your opponent[’']s pok[eé]mon|an opponent[’']s attack|an attack), (?:you may )?flip a coin\. if heads, the attacking pok[eé]mon is knocked out/;
+
+/**
+ * The Knocked Out Pokémon's own on-KO Ability (design 075 slice 21, rulings 1990, 2308).
+ * Both clauses need a Knock Out by damage from the opponent's attack:
+ *   toHand — Reuniclus Persistent Cells, Aegislash Durable Blade: "put it into your hand
+ *            instead of the discard pile" (attached cards are still discarded).
+ *   search — Radiant Jirachi Entrusted Wishes, Gengar Last Gift, Spiritomb Cursed Message:
+ *            "search your deck for up to N cards / a card and put them into your hand";
+ *            `activeOnly` for "if this Pokémon is in the Active Spot and is Knocked Out".
+ * `view` is the victim's evolved view; null when it prints neither or is suppressed.
+ */
+export function parseVictimKoAbility(view, ctx = {}) {
+  if (!holderCanTrigger(view, ctx)) return null;
+  const text = cardAbilityText(view);
+  if (!text) return null;
+  const toHand = new RegExp(`${BY_OPPONENT_ATTACK}, put it into your hand instead of the discard pile`).test(text);
+  const searchMatch = text.match(
+    new RegExp(
+      `(?:if|when) this pok[eé]mon (is in the active spot and )?is ${BY_OPPONENT_ATTACK}, search your deck for (?:up to (\\d+) cards|a card) and put (?:them|it) into your hand`
+    )
+  );
+  const search = searchMatch ? { upTo: Number(searchMatch[2]) || 1, activeOnly: Boolean(searchMatch[1]) } : null;
+  const spellMatch = text.match(FAINTING_SPELL);
+  const flipKoAttacker = spellMatch ? { activeOnly: Boolean(spellMatch[1]) } : null;
+  if (!toHand && !search && !flipKoAttacker) return null;
+  return { toHand, search, flipKoAttacker, source: view.name };
 }
 
 /**

@@ -14,6 +14,8 @@ import { abilityStatusImmune, abilityBouncesConditions } from './ability-combat.
 import { pokemonOf } from '../pokemon-in-play.mjs';
 
 export const MARKER_KEYS = { Poisoned: 'poisoned', Burned: 'burned' };
+// How many damage counters the marker places at Checkup, when a card says other than 1 / 2.
+const COUNTER_KEYS = { Poisoned: 'poisonCounters', Burned: 'burnCounters' };
 export const ROTATION_CONDITIONS = ['Asleep', 'Confused', 'Paralyzed'];
 
 function isMarker(condition) {
@@ -72,11 +74,18 @@ export function addCondition(card, condition, pokemon = card) {
   if (isMarker(condition)) {
     normalizeLegacyMarker(card);
     card[MARKER_KEYS[condition]] = true;
+    // Re-applying the marker replaces the previous counter count (design 075 slice 6, compendium
+    // 850): the new application starts at the Checkup default, and a "put N instead" wording then
+    // writes its own count (setPoisonCounters / setBurnCounters).
+    delete card[COUNTER_KEYS[condition]];
     return true;
   }
   if (!ROTATION_CONDITIONS.includes(condition)) return false;
   normalizeLegacyMarker(card);
   card.specialCondition = condition;
+  // A new rotation condition starts plain: Thumping Snore's extra Asleep coin (asleepFlips,
+  // design 075 slice 20) belongs to the Asleep it came with.
+  delete card.asleepFlips;
   return true;
 }
 
@@ -115,6 +124,7 @@ export function removeCondition(card, condition, { force = false } = {}) {
   }
   if (!ROTATION_CONDITIONS.includes(condition)) return false;
   if (card.specialCondition === condition) card.specialCondition = null;
+  if (condition === 'Asleep') delete card.asleepFlips;
   return true;
 }
 
@@ -146,6 +156,7 @@ export function burnCheckupDamage(card) {
 export function clearConditions(card) {
   if (!card) return;
   card.specialCondition = null;
+  delete card.asleepFlips;
   for (const key of Object.values(MARKER_KEYS)) delete card[key];
   delete card.poisonCounters;
   delete card.burnCounters;

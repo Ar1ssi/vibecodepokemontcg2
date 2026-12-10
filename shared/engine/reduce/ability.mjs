@@ -12,8 +12,9 @@ import { selfAttachTargets } from '../effects/trainer-steps.mjs';
 import { benchLimitFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import { isSpecialEnergyCard, parseSpecialEnergyEffects } from '../rules/special-energy-parse.mjs';
+import { abilityLockSources } from '../rules/ability-combat.mjs';
 import {
-  setGameEnded, ensureOncePerGame, isGameConcluded, effectiveOncePerGameKind, 
+  setGameEnded, ensureOncePerGame, isGameConcluded, effectiveOncePerGameKind, abilitySideContext,
 } from './shared.mjs';
 import { settleVacatedActive } from './attack-steps.mjs';
 import { handleKnockout } from './knockout.mjs';
@@ -21,6 +22,39 @@ import { endTurnFromEffect } from './turn.mjs';
 import { isRoot, rootsIn } from '../pokemon-in-play.mjs';
 
 export const CALL_ENERGY_EFFECT = 'callEnergy';
+
+/**
+ * Design 075 slice 16: stamps the order "has no Abilities" sources came into effect
+ * (compendium 1674, 1824). A source whose own condition holds (in play, in the Active Spot,
+ * a Tool attached, …) gets `lockSince = ++draft.lockSeq` once; sources new in the same
+ * command go current-turn player first, then the Stadium, then the opponent. A source whose
+ * condition fails, or a card out of play, loses its stamp. Called at the command tail.
+ */
+export function settleLockOrder(draft) {
+  const turnPlayerId = draft.turn?.player;
+  if (!turnPlayerId || !draft.players?.[turnPlayerId]) return;
+  const holding = abilityLockSources(abilitySideContext(draft, turnPlayerId));
+  const rank = { side: 0, stadium: 1, opponent: 2 };
+  const stampOf = (source) => (source.kind === 'stadium' ? source.stadium : source.root);
+  const fresh = holding
+    .filter((source) => stampOf(source).lockSince == null)
+    .sort((a, b) => rank[a.side ?? a.kind] - rank[b.side ?? b.kind]);
+  for (const source of fresh) {
+    draft.lockSeq = (draft.lockSeq || 0) + 1;
+    stampOf(source).lockSince = draft.lockSeq;
+  }
+  const live = new Set(holding.map(stampOf));
+  const stadium = draft.stadium?.card || draft.stadium;
+  if (stadium && !live.has(stadium)) delete stadium.lockSince;
+  for (const player of Object.values(draft.players)) {
+    for (const zone of Object.values(player.zones || {})) {
+      if (!Array.isArray(zone)) continue;
+      for (const card of zone) {
+        if (card?.lockSince != null && !live.has(card)) delete card.lockSince;
+      }
+    }
+  }
+}
 
 // Call Energy (I169): "Once during your turn, if the Pokémon Call Energy is attached to is your
 // Active Pokémon, you may search your deck for up to 2 Basic Pokémon and put them onto your
@@ -126,6 +160,7 @@ export function settleAbilityOutcomes(draft, { events }) {
       instanceId: ref.card.instanceId,
       targetInstanceId: outcome.targetId,
       playerId: outcome.playerId,
+      from: ref.zoneId,
     });
   }
   const win = events.find((e) => e.type === 'abilityWinsGame');

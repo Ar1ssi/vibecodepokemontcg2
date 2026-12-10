@@ -261,10 +261,18 @@ const TEMPLATES = [
     (m) => ({ type: 'atkDeferredActiveHeal', amount: Number(m[1]) }),
   ],
   // Unown Hidden Power (Unseen Forces I): after its switch, "The new Defending Pokémon is now
-  // Burned and Confused."
+  // Burned and Confused." Delcatty Captivating Tail (swsh3-142), Roserade Inviting Poison
+  // (sm5-5): "The new Active Pokémon is now …" — with no switch there is no new Active Pokémon,
+  // so nothing is affected (compendium 366, 498).
   [
-    new RegExp(String.raw`^the new defending pokémon is now (${CONDITION})(?: and (${CONDITION}))?$`),
-    (m) => conditionList(m.slice(1).filter(Boolean).join(' ')).map((condition) => ({ type: 'atkApplyCondition', condition })),
+    new RegExp(String.raw`^the new (?:defending|active) pokémon is now (${CONDITION})(?: and (${CONDITION}))?$`),
+    (m) =>
+      conditionList(m.slice(1).filter(Boolean).join(' ')).map((condition) => ({
+        type: 'atkApplyCondition',
+        condition,
+        requiresSwitch: true,
+      })),
+
   ],
   // Forretress Rapid Spin: the opponent switches first, then the attacker.
   [
@@ -923,6 +931,12 @@ const TEMPLATES = [
   [
     /^put (up to \d+|an?|\d+) (?:((?:trainer|item|supporter|pokémon tool|stadium|basic energy|energy|pokémon) )?)cards? from your discard pile into your hand$/,
     (m) => ({ type: 'atkRecover', ...attachCount(m[1]), what: m[2] ? recoverWhat(m[2].trim()) : null }),
+  ],
+  // Virizion Bail Out: "Put 2 Pokémon …" (xy7-12) takes as many as it can, at least 1 when any
+  // are there (compendium 1632); "Put up to 2 Pokémon …" (swsh8-15) may take 0 (2301).
+  [
+    /^put (up to \d+|an?|\d+) pokémon from your discard pile into your hand$/,
+    (m) => ({ type: 'atkRecover', ...attachCount(m[1]), what: 'Pokémon' }),
   ],
   // Ampharos-GX Power Recharge (design 048): every named card (e.g. Electropower) comes back.
   [
@@ -1846,6 +1860,12 @@ const BLOCKS = [
     /choose a card from your hand and put it face down\. your opponent guesses if the card is a pokémon, trainer, or energy card\. reveal the card\. if your opponent guessed wrong, draw (\d+) cards\. put the card back into your hand\./g,
     (m) => ({ type: 'atkGuessHandCard', draw: Number(m[1]) }),
   ],
+  // Banette Ghost Head (Secret Wonders 23, TCGdex dp3-23). Printed, the cap is Banette's remaining
+  // HP; the errata (ruling 727) must leave Banette at least 10 HP (`keepAlive`).
+  [
+    /put as many damage counters as you like on this pokémon\.( <noselfko>)? put that many damage counters on your opponent's active pokémon\./g,
+    (m) => ({ type: 'atkSelfCountersToDefender', keepAlive: Boolean(m[1]) }),
+  ],
   // Unown Z Hidden Power (Secret Wonders 72).
   [
     /remove as many damage counters as you like from each (unown) you have in play\. put that many damage counters on your opponent's active pokémon\./g,
@@ -2178,10 +2198,15 @@ const BLOCKS = [
     /look at your opponent's discard pile\. you may attach an energy card from there to 1 of your pokémon\./g,
     () => ({ type: 'atkAttach', source: 'oppDiscard', count: 1, upTo: true, target: 'any', lookAtOppDiscard: true }),
   ],
-  // Kakuna Dangerous Evolution, Glaceon V Frozen Awakening (evs-040), Magikarp Waterfall Evolution (cin-17): evolves the attacker from the deck.
+  // Design 075 slice 10: one searchEvolve family. Every attack that searches the deck for an
+  // Evolution puts the card onto the Pokémon it evolves from — never into the hand — and the
+  // attack-borne evolution bypasses the first-turn and just-played bans (compendium 342, 2054).
+  // Finizen Valiant Evolution (sv03-060): the mandatory switch happens first, the evolution
+  // follows ("If you do"). It must sit above the plain self wording, whose unanchored match
+  // would otherwise swallow the evolution clause and strand the switch.
   [
-    /search your deck for (?:an evolution|a) card that evolves from this pokémon and put it onto this pokémon(?: to evolve it)?\. (?:then, )?shuffle your deck(?: afterward)?\./g,
-    () => ({ type: 'searchEvolve', ontoSource: true }),
+    /switch this pokémon with 1 of your benched pokémon\. if you do, search your deck for a card that evolves from this pokémon and put it onto this pokémon( to evolve it)?\. then, shuffle your deck\./g,
+    () => [{ type: 'atkSwitchSelf' }, { type: 'searchEvolve', target: 'self' }],
   ],
   // customhb Necrozma GX Ascension GX: the named card evolves this Pokémon whatever its "evolves
   // from" line says, then the Energy search attaches to the evolved Pokémon.
@@ -2192,10 +2217,54 @@ const BLOCKS = [
       searchAttachStep(`search your deck for ${m[2]} energy cards and attach them to this pokémon.`, null, false),
     ],
   ],
-  // Technical Machine TS-1 Evoluter (Legends Awakened 136): evolves any of your Pokémon.
+  // Self: Kakuna Dangerous Evolution / Speed Evolution (hgss2-32), Dwebble Ascension (sv10-011),
+  // Team Rocket's Pupitar Explosive Ascension (sv10-095), Exeggcute Precocious Evolution
+  // (sv08-001), Magikarp Waterfall Evolution (sm4-17), Glaceon V Frozen Awakening (swsh7-40),
+  // Pupitar Rocket Evolution (swsh3-87). The shuffle tail is left to the sentence loop.
   [
-    /search your deck for a card that evolves from 1 of your pokémon and put it onto that pokémon\. shuffle your deck afterward\./g,
-    () => ({ type: 'searchEvolve' }),
+    /search your deck for (?:an evolution card|a card) that evolves from this pokémon and put it on(?:to)? this pokémon( to evolve it)?\./g,
+    () => ({ type: 'searchEvolve', target: 'self' }),
+  ],
+  // 1 of your Pokémon: Technical Machine TS-1 Evoluter (Legends Awakened 136), Diancie
+  // Sparkling Wish (sm3-94), Duosion Cellular Evolution (sv10.5b-038), Phione Evolution Wish
+  // (dp5-12), Spiritomb Darkness Grace and Unown M Hidden Power ("… put it onto that Pokémon.
+  // If you do, put 1 damage counter on this Pokémon.").
+  [
+    /search your deck for a card that evolves from 1 of your pokémon and put it on(?:to)? that pokémon( to evolve it)?\./g,
+    () => ({ type: 'searchEvolve', target: 'chooseOne' }),
+  ],
+  // Each Benched Pokémon: Vivillon Evo-Powder (sv08-007) and Celebi Amazing Bloom (swsh4-9;
+  // ruling 2054 — works on Pokémon just put into play), Leafeon-GX Grand Bloom-GX (sm5-13,
+  // Basic only).
+  [
+    /for each of your benched (basic )?pokémon, search your deck for a card that evolves from that pokémon and put it onto that pokémon( to evolve it)?\. then, shuffle your deck\./g,
+    (m) => ({ type: 'searchEvolve', target: 'eachBenched', ...(m[1] ? { basicOnly: true } : {}) }),
+  ],
+  // Team Rocket's Nidorina Dark Awakening (sv10-115): up to 2 Darkness Pokémon.
+  [
+    /choose up to (\d+) of your (?:\{([a-z])\} )?pokémon\. for each of those pokémon, search your deck for a card that evolves from that pokémon and put it onto that pokémon( to evolve it)?\. then, shuffle your deck\./g,
+    (m) => ({
+      type: 'searchEvolve',
+      target: 'chooseUpTo',
+      count: Number(m[1]),
+      ...(m[2] ? { typeFilter: m[2].toUpperCase() } : {}),
+    }),
+  ],
+  // Clefable Moonlit Miracle (swsh9-054): in play up to the number of heads.
+  [
+    /flip (\d+) coins\. choose a number of your pokémon in play up to the number of heads\. for each of those pokémon, search your deck for a card that evolves from that pokémon and put it onto that pokémon( to evolve it)?\. then, shuffle your deck\./g,
+    (m) => ({ type: 'searchEvolve', target: 'chooseUpTo', flipCount: Number(m[1]) }),
+  ],
+  // Rowlet & Alolan Exeggutor-GX Super Growth (sm11-1): one typed target, then the printed
+  // chain to Stage 2 (no stage skipping otherwise, compendium 1212).
+  [
+    /search your deck for a card that evolves from 1 of your \{([a-z])\} pokémon and put it onto that pokémon to evolve it\. if that pokémon is now a stage 1 pokémon, search your deck for a stage 2 pokémon that evolves from that pokémon and put it onto that pokémon to evolve it\. then, shuffle your deck\./g,
+    (m) => ({ type: 'searchEvolve', target: 'chooseOne', typeFilter: m[1].toUpperCase(), chainStage2: true }),
+  ],
+  // Leavanny Nurturing (bw2-7): the target is chosen first, then the search reads it.
+  [
+    /choose 1 of your pokémon\. search your deck for a card that evolves from that pokémon and put it onto that pokémon\.(?: then, shuffle your deck| shuffle your deck afterward)\./g,
+    () => ({ type: 'searchEvolve', target: 'chooseOne' }),
   ],
   // Technical Machine: Fluorite (customhb-521): the search for the primary kind falls back to a
   // Supporter and an Energy, paid for by the Technical Machine itself.
@@ -2571,6 +2640,14 @@ const CHAIN_TEMPLATES = [
     /^heal (\d+) damage from that pokémon$/,
     (m) => ({ type: 'healAbility', amount: Number(m[1]), target: 'attached Pokémon' }),
   ],
+  // "Search your deck for a card that evolves from 1 of your Pokémon and put it onto that
+  // Pokémon. If you do, put 1 damage counter on this Pokémon." (Spiritomb Darkness Grace,
+  // Unown M Hidden Power) — chained after searchEvolve with requiresEvolved. Chain-only: a
+  // plain "put N damage counters on this Pokémon" is the damage parser's self-damage.
+  [
+    /^put (\d+|a|an) damage counters? on this pokémon$/,
+    (m) => ({ type: 'damageCounters', count: countOf(m[1]), target: 'this pokémon' }),
+  ],
 ];
 
 /**
@@ -2612,6 +2689,8 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     // Lt. Surge's Raticate Focus Energy: the "(base damage and damage to itself)" note widens the
     // doubling to the recoil, so it survives the strip below.
     .replace(/attack's damage \(base damage and damage to itself\) is doubled/g, "attack's base damage and damage to itself are doubled")
+    // Banette Ghost Head's errata (ruling 727) lives in its reminder text, so it survives the strip.
+    .replace(/\s*\(you can't knock out this pokémon\.\)/g, ' <noselfko>')
     // Reminder text never carries an effect ("(Your opponent chooses the new Active Pokémon.)").
     .replace(/\s*\([^)]*\)/g, '');
   normalized = rewriteLegacyAttackWording(normalized);
@@ -2694,7 +2773,11 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     const handChain =
       Boolean(chained) && IF_YOU_DO.test(body) && (HAND_COST_TYPES.has(previous?.type) || previous?.type === 'atkDiscardOppHand');
     // Chomper: the opponent's hand card discarded by the ability is the cost the next step reads.
-    if (handChain && previous?.type === 'atkDiscardOppHand') previous.paysCost = true;
+    if (handChain && previous?.type === 'atkDiscardOppHand') previous.paysCost = true;    // "Search your deck for a card that evolves from 1 of your Pokémon and put it onto that
+    // Pokémon. If you do, put 1 damage counter on this Pokémon." (Spiritomb Darkness Grace):
+    // the follow-up runs only when the search-evolve actually evolved (design 075 slice 10).
+    const evolveChain = Boolean(chained) && IF_YOU_DO.test(body) && previous?.type === 'searchEvolve';
+
     // "You may <step>. If you do, <step>." (Palkia Pearl Blast): the optional step becomes the
     // cost the executor checks; a declined or skipped cost ends the effect.
     const optionalChain =
@@ -2709,11 +2792,12 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
     const switchChain =
       Boolean(chained) && IF_YOU_DO.test(body) && !optionalChain && SWITCH_STEP_TYPES.has(previous?.type);
     if (switchChain) previous.cost = true;
-    if (chained && !handChain && !isAttachStep(previous) && !optionalChain && !discardChain && !switchChain) continue;
+    if (chained && !handChain && !isAttachStep(previous) && !optionalChain && !discardChain && !switchChain && !evolveChain) continue;
     let { rest, flags } = stripGates(chained ? body.slice(chained[0].length) : body);
     if (extra) flags.requiresExtraEnergy = extra.requirements;
     if (attached) flags.requiresAttachedEnergy = attached.energyType;
     if (handChain) flags.requiresHandCost = true;
+    else if (evolveChain) flags.requiresEvolved = true;
     else if (discardChain) flags.requiresEnergyDiscard = true;
     else if (chained && !optionalChain && !switchChain) flags.requiresAttach = true;
     const templates = chained && !handChain && !optionalChain && !switchChain ? [...CHAIN_TEMPLATES, ...TEMPLATES] : TEMPLATES;

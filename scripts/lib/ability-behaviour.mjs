@@ -46,6 +46,7 @@ export const BEHAVIOUR_CLASSES = [
  */
 export function abilityPlan(text, selfName) {
   const { steps, parsedSteps } = resolveAbilitySteps(text, { selfName });
+  const stepTypes = steps.map((s) => s.type);
   if (steps.length === 0) {
     return {
       activated: false,
@@ -60,7 +61,7 @@ export function abilityPlan(text, selfName) {
       steps.map((s) => s.type).filter((t) => !isExecutableStepType(t))
     ),
   ].sort();
-  return { activated: true, unexecutable };
+  return { activated: true, unexecutable, stepTypes };
 }
 
 /**
@@ -158,7 +159,18 @@ export function rowFlags(row, { plan, reads }) {
   // Only a run that changed the board is cross-checked: a skipped step ("no Energy in hand")
   // means the board could not meet the ability, not that a clause was dropped.
   if (plan.activated && ranForReal(row)) {
-    for (const miss of attackMismatches(abilityClauseText(row.text), row.tags)) flags.push(`clause:${miss.mech}`);
+    for (const miss of attackMismatches(abilityClauseText(row.text), row.tags)) {
+      // Design 075 slice 10: a search-evolve clause is served either by the template's
+      // searchEvolve step (the staging makes it evolve) or by the general parser's search
+      // into the hand; neither is a missed search-to-hand.
+      if (
+        miss.mech === 'search-evolve' &&
+        ((plan.stepTypes || []).includes('searchEvolve') || (row.tags || []).includes('own:deck->hand'))
+      ) {
+        continue;
+      }
+      flags.push(`clause:${miss.mech}`);
+    }
   }
   for (const drop of stackDrops(reads, row.text)) flags.push(drop);
   flags.push(...flagsOf(row.twin));

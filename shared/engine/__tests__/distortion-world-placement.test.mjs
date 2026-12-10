@@ -244,7 +244,7 @@ test('R5: Rillaboom V Forest Feast (Shining Fates SV105) benches at most 1, into
   assert.ok(deckIds(none.state, 'p1').includes(30) && deckIds(none.state, 'p1').includes(31), 'no card lost');
 });
 
-test('R5: Miraidon ex Tandem Unit (Paldean Fates 243) benches at most 1, into the empty Active Spot; with the reserve there it is skipped bench_full', () => {
+test('R5: Miraidon ex Tandem Unit (Paldean Fates 243) benches at most 1, into the empty Active Spot; with the reserve there it is refused', () => {
   const miraidon = () => mon(11, { name: 'Miraidon ex', ...ability('Tandem Unit', TANDEM_UNIT) });
   const deck = () => [mon(30, { types: ['Lightning'] }), mon(31, { types: ['Lightning'] })];
   const empty = board({ p1: { active: [], bench: [miraidon()], deck: deck() }, p2: { active: [mon(20)], bench: [mon(21)] } });
@@ -254,11 +254,13 @@ test('R5: Miraidon ex Tandem Unit (Paldean Fates 243) benches at most 1, into th
   assert.deepEqual(ids(res.state, 'p1', 'active'), [30]);
 
   const occupied = board({ p1: { active: [mon(10)], bench: [miraidon()], deck: deck() }, p2: { active: [mon(20)], bench: [mon(21)] } });
-  const skipped = ok(useAbility(occupied, 11));
-  assert.ok(skipped.events.some((e) => e.type === 'effectStepSkipped' && e.reason === 'bench_full'));
-  assert.deepEqual(ids(skipped.state, 'p1', 'active'), [10]);
-  assert.deepEqual(ids(skipped.state, 'p1', 'bench'), [11]);
-  assert.ok(deckIds(skipped.state, 'p1').includes(30) && deckIds(skipped.state, 'p1').includes(31));
+  // Design 075 slice 14 (no-effect plays): an Ability whose only effect puts a Pokémon onto the
+  // Bench cannot be used with no room for it, like a to-Bench Trainer (compendium 1757).
+  const refused = useAbility(occupied, 11);
+  assert.equal(refused.error, 'This Ability would have no effect.');
+  assert.deepEqual(ids(refused.state, 'p1', 'active'), [10]);
+  assert.deepEqual(ids(refused.state, 'p1', 'bench'), [11]);
+  assert.ok(deckIds(refused.state, 'p1').includes(30) && deckIds(refused.state, 'p1').includes(31));
 });
 
 test('R5: Minior Falling Star (Celestial Storm 83) — "your Bench isn\'t full" reads the reserve: refused with it there; with it empty one fighter goes to the Active Spot and the row stays at 5', () => {

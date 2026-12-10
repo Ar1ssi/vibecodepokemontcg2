@@ -14,16 +14,16 @@ import { matchesSearch } from '../rules/search-match.mjs';
 import { setGameEnded, ensureOncePerGame, isGameConcluded, shuffleDeckWithRng, benchTargets } from './shared.mjs';
 import {
   flipAttackCoins, coinCountReader, NINJA_TRICK_EFFECT, resumeNinjaTrick, spendVstarAttack,
-  attackViewFor, resumeCopiedAttack, ninjaTrickSwitch,
+  attackViewFor, resumeCopiedAttack, ninjaTrickSwitch, resumeCopyGate,
 } from './attack.mjs';
 import { attackTargetOptions, distributedPrompt, applyAttackTargets } from './attack-damage.mjs';
 import {
-  buildAttackSearchChoice, discardScaleSelection, discardScalingEnergy, raiseSpreadAttachChoice,
-  attachMilledCards, moveAttachedEnergyToHand, payOptionalCost, discardHandCards,
+  buildAttackSearchChoice, discardScaleSelection, raiseSpreadAttachChoice,
+  attachMilledCards, payOptionalCost, discardHandCards, attachedEnergyCardsFor,
   attackResumeContext, runAttackSteps,
 } from './attack-steps.mjs';
 import {
-  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail,
+  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail, resolvePendingAttackKos, grantKoExtraTurn,
 } from './attack-effect.mjs';
 import {
   promoteBenchToActive, koEnergyTargets, moveKoEnergy, PRIZE_CHOICE_EFFECT, resolvePrizeChoice,
@@ -32,8 +32,9 @@ import {
   PRIZE_BENCH_EFFECT, PRIZE_ATTACH_EFFECT, resumePrizeAttach, resumePrizeToBench,
   PRIZE_TRAINER_EFFECT, resumePrizeTrainer, TOOL_ENERGY_BENCH_EFFECT, moveToolEnergyToBench,
   ATTACKER_ENERGY_HAND_EFFECT, returnAttackerEnergyToHand,
+  KO_SEARCH_EFFECT, resumeKoSearch,
 } from './knockout.mjs';
-import { resolveCheckup, advanceTurn, endTurnFromEffect } from './turn.mjs';
+import { beginTurnEnd, endTurnFromEffect } from './turn.mjs';
 import { continueRetreat, isExactRetreatPayment, applyRetreatSwap } from './retreat.mjs';
 import {
   GROWTH_ATTACH_EFFECT, resumeGrowthAttach, ENERGY_EVOLUTION_EFFECT, resumeEnergyEvolution,
@@ -56,8 +57,7 @@ function endAttackWithoutResolving(draft, { playerId, activeRng, events }) {
   const resumer = draft.players[playerId];
   if (!resumer.flags) resumer.flags = {};
   resumer.flags.attackerAttacked = true;
-  resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: playerId });
-  if (!isGameConcluded(draft)) advanceTurn(draft, { nextPlayerId: oppId, events });
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events });
 }
 
 export function resolveChoiceCommand({ draft, playerId, activeRng, events, payload }) {
@@ -160,6 +160,13 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     } else {
       resumer.flags.glimwoodUsedThisTurn = true;
     }
+    // A copy attack's gate coin, or a re-flip that rewinds to it (compendium 299).
+    if (token.copyGate || (token.rewindToCopyGate && wantsReflip)) {
+      draft.pendingChoice = null;
+      const keptCoin = token.copyGate && !wantsReflip ? token.coinResult?.coin || 'tails' : null;
+      resumeCopyGate(draft, { token, keptCoin, activeRng, events });
+      return;
+    }
     const attackIdx = token.attackIndex ?? 0;
     const attacker = activeOf(resumer);
     const attackerView = attackViewFor(draft, attacker);
@@ -249,27 +256,38 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
           endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
         }
       } else if (cont.tail) {
+        // The resumed tail still belongs to the attack's effect phase: its
+        // damage Knockouts queue and settle at the tail's end (design 075 slice 9).
+        draft.__attackEffectPhase = true;
         finishAttackTail(draft, { tail: cont.tail, activeRng, events });
       }
     }
   } else if (token.effectType === 'attackDiscardScale') {
-    // Discard-to-scale: discard the chosen Energy, then resume the attack's
-    // effect phase with the discarded count driving the damage.
+    // Discard-to-scale: the chosen Energy is PAID AFTER DAMAGE (design 075 slice
+    // 5, rulings 2423/2002) — the cards stay attached while the damage is
+    // computed, then move at once.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
     if (!resumeCtx) {
       endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
     } else {
       const { selection, allowedIds } = discardScaleSelection(token, payload.selection);
-      const energyDiscarded = discardScalingEnergy(draft, {
-        playerId: initiatorPlayerId,
-        selection,
-        allowedIds,
-        destination: token.destination,
-        activeRng,
-        events,
+      const ids = [...new Set(selection)].filter((id) => allowedIds.includes(id));
+      const deferredCostMoves = [
+        ...(token.deferredCostMoves || []),
+        ...(ids.length > 0
+          ? [{
+              ids,
+              destination: token.destination === 'deck' ? 'deck' : 'discard',
+              reason: 'attack-energy-discard',
+            }]
+          : []),
+      ];
+      resolveAttackEffectPhase(draft, {
+        ...resumeCtx,
+        energyDiscarded: ids.length,
+        deferredCostMoves,
       });
-      resolveAttackEffectPhase(draft, { ...resumeCtx, energyDiscarded });
     }
   } else if (token.effectType === 'attackSelfEnergyDiscard') {
     // "Discard 2 Energy from this Pokémon": record the player's picks for this part, then resume;
@@ -288,25 +306,32 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       resolveAttackEffectPhase(draft, { ...resumeCtx, selfDiscardPicks });
     }
   } else if (token.effectType === 'attackReturnEnergyBonus') {
-    // Ninja Spinner: move the chosen Energy to hand (yes) or keep it (no),
-    // then resume the attack with the bonus decision settled.
+    // Ninja Spinner: the accepted Energy returns to hand only AFTER damage
+    // (ruling 2385); declining keeps it attached.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
     if (!resumeCtx) {
       endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
     } else {
       const accepted = Number((payload.selection || [])[0]) === 1;
-      const moved =
-        accepted &&
-        moveAttachedEnergyToHand(draft, {
-          playerId: initiatorPlayerId,
-          attacker: resumeCtx.attacker,
-          energyType: token.energyType,
-          events,
-        });
+      const candidates = attachedEnergyCardsFor(
+        draft,
+        initiatorPlayerId,
+        resumeCtx.attacker,
+        token.energyType
+      );
+      const returnedId = accepted ? candidates[0]?.instanceId : undefined;
       resolveAttackEffectPhase(draft, {
         ...resumeCtx,
-        energyReturned: Boolean(moved),
+        energyReturned: returnedId != null,
+        ...(returnedId != null
+          ? {
+              deferredCostMoves: [
+                ...(token.deferredCostMoves || []),
+                { ids: [returnedId], destination: 'hand', reason: 'attack-return-energy' },
+              ],
+            }
+          : {}),
       });
     }
   } else if (token.effectType === 'attackHandDiscardProtector') {
@@ -344,21 +369,48 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       const charityReduction = (token.charityAmounts || [])[pick - 1] || 0;
       resolveAttackEffectPhase(draft, { ...resumeCtx, ...(token.values || {}), charityReduction });
     }
+  } else if (token.effectType === 'endOfTurnAbility') {
+    // Design 075 slice 8: the end-of-turn window runs the chosen Ability (the
+    // activation gate is open only inside this window), then the sequence
+    // re-offers the rest; an empty selection closes the window.
+    draft.pendingChoice = null;
+    const picked = (payload.selection || []).map(Number).find((id) => id > 0);
+    if (picked != null) {
+      const ref = findCard(draft, picked);
+      if (ref && (ref.zoneId === 'active' || ref.zoneId === 'bench')) {
+        executeAbility(draft, {
+          card: ref.card,
+          abilityIndex: 0,
+          playerId: initiatorPlayerId,
+          activeRng,
+          events,
+        });
+      }
+    }
   } else if (token.effectType === 'attackOptionalCostBonus') {
-    // "You may <cost>. If you do, …": pay the accepted cost, then resume with the answer.
+    // "You may <cost>. If you do, …": the Energy costs are recorded and paid
+    // after damage (design 075 slice 5); non-energy costs settle immediately.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
     if (!resumeCtx) {
       endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
     } else {
-      const { paid, count } = payOptionalCost(draft, {
+      const recordOnly = ['discardEnergy', 'returnEnergy', 'shuffleEnergy', 'discardStadium'].includes(token.cost?.kind);
+      const { paid, count, ids, destination, stadiumDiscard } = payOptionalCost(draft, {
         playerId: initiatorPlayerId,
         attacker: resumeCtx.attacker,
         token,
         selection: payload.selection,
         activeRng,
         events,
+        recordOnly,
       });
+      // "If the discarded card is a {R} Energy card, …" (Flareon Burn Booster,
+      // Magcargo Crushing Lava) reads the CHOSEN cards — known at choice time,
+      // even though they move only after damage.
+      if (recordOnly && ids?.length && destination !== 'hand') {
+        draft.attackDiscardedForDamage = [...(draft.attackDiscardedForDamage || []), ...ids];
+      }
       resolveAttackEffectPhase(draft, {
         ...resumeCtx,
         energyDiscarded: token.energyDiscarded,
@@ -366,6 +418,15 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         discardFlipHeads: token.discardFlipHeads,
         optionalCostPaid: paid,
         optionalCostCount: count,
+        ...(ids && ids.length
+          ? {
+              deferredCostMoves: [
+                ...(token.deferredCostMoves || []),
+                { ids, destination, reason: destination === 'hand' ? 'attack-return-energy' : 'attack-energy-discard' },
+              ],
+            }
+          : {}),
+        ...(stadiumDiscard ? { stadiumDiscardDeferred: true } : {}),
         // "If you discard a {R} Energy card in this way, … is now Burned" (Magcargo Crushing
         // Lava) reads the paid cost: re-read the status conditions after paying.
         statusConditionsMet: undefined,
@@ -440,14 +501,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         },
       });
     if (!asked && !isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else if (token.effectType === 'attackedSwitch') {
     // Emergency Exit: the attacked Pokémon's owner picked the Benched Pokémon; the attack's end follows.
@@ -456,8 +510,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     const picked = benchTargets(side).find((c) => c.instanceId === (payload.selection || [])[0]);
     if (picked) ninjaTrickSwitch(draft, side, picked, events);
     if (!token.extraRemains && !isGameConcluded(draft)) {
-      resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: initiatorPlayerId });
-      if (!isGameConcluded(draft)) advanceTurn(draft, { nextPlayerId: token.oppId, events });
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else if (token.effectType === 'attackAttachMilled') {
     // Raikou: attach the milled Energy to the chosen Pokémon, then end the turn
@@ -474,14 +527,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       attachMilledCards(player, token.cardIds || [], root, events);
     }
     if (!isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else if (token.effectType === 'attackMillCount') {
     // Deck mill "up to N" / "you may": option id = count + 1.
@@ -588,6 +634,8 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     draft.pendingChoice = null;
     returnAttackerEnergyToHand(draft, { move: token.move, energyId: (payload.selection || [])[0], events });
     draft.__attackerEnergyToHand = Array.isArray(token.remaining) ? [...token.remaining] : [];
+  } else if (token.effectType === KO_SEARCH_EFFECT) {
+    resumeKoSearch(draft, { token, selection: payload.selection, activeRng, events });
   } else if (token.effectType === 'stadium') {
     const result = executeStadium(draft, {
       playerId: initiatorPlayerId,
@@ -631,6 +679,10 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         activeRng,
         events,
       });
+      // Design 075 slice 9 (ruling 1925): the main-damage Knockout that queued
+      // while the attack was suspended resolves now, before the printed clause
+      // pays for every Knock Out of this attack.
+      resolvePendingAttackKos(draft, { activeRng, events });
       // A3: the chosen target may be the Knock Out the printed clause pays for.
       grantPrizeOnKoBonus(draft, {
         playerId: initiatorPlayerId,
@@ -697,15 +749,9 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         if (!targetPlayer.flags) targetPlayer.flags = {};
         targetPlayer.flags.attackerAttacked = true;
       }
+      grantKoExtraTurn(draft, { attack: token.effectiveAttack, playerId: initiatorPlayerId, oppId: token.oppId, events });
       if (!isGameConcluded(draft)) {
-        resolveCheckup(draft, {
-          rng: activeRng,
-          events,
-          endingPlayerId: initiatorPlayerId,
-        });
-        if (!isGameConcluded(draft)) {
-          advanceTurn(draft, { nextPlayerId: token.oppId, events });
-        }
+        beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
       }
       return;
     }
@@ -816,14 +862,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     draft.pendingChoice = null;
 
     if (!isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else {
     draft.pendingChoice = null;

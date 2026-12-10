@@ -280,6 +280,8 @@ export function installE2eApi() {
         deckList: user === 'self' ? systemState.ownDeckCards || [] : [],
         zoneSwapped: isZoneSwapped(user),
         verdicts: getAuthoritativeSideVerdicts(user),
+        deckCount: liveZoneArray(user, 'deck').length,
+        discard: liveZoneArray(user, 'discard'),
       });
     },
     // Design 004 slice 3: drives a single option (as returned by options()) through the

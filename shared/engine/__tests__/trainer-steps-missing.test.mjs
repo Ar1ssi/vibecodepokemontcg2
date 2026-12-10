@@ -1208,8 +1208,12 @@ test('Technical Machine TS-1 Evoluter evolves 1 of your Pokémon from the deck',
   game.p1.zones.deck.push(kirlia);
   const attacked = playTechnicalMachineTs(game, 'Technical Machine TS-1');
   assert.equal(attacked.error, null);
-  assert.deepEqual(attacked.pendingChoice.options.map((c) => c.name), ['Kirlia']);
-  const done = resolve(game, attacked, [kirlia.instanceId]);
+  // Design 075 slice 10: the searchEvolve family picks the target Pokémon first, then the
+  // Evolution card (compendium 342/2054 — attack-borne evolutions bypass the turn bans).
+  assert.deepEqual(attacked.pendingChoice.options.map((c) => c.name), ['Ralts']);
+  const picked = resolve(game, attacked, [game.p1.zones.active[0].instanceId]);
+  assert.deepEqual(picked.pendingChoice.options.map((c) => c.name), ['Kirlia']);
+  const done = resolve(game, picked, [kirlia.instanceId]);
   assert.equal(cardIn(done, kirlia.instanceId).attachedTo, game.p1.zones.active[0].instanceId);
 });
 

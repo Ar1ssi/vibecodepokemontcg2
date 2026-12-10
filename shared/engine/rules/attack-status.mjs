@@ -169,7 +169,12 @@ function conditionBranch(sentence) {
  * @returns {Array<{when: string|object, target: 'defender'|'attacker'|'both', statuses: string[]}>}
  */
 export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
-  const normalized = normalizeAttackText(text, selfName);
+  // "The new Active/Defending Pokémon is now …" belongs to the switch step (atkApplyCondition
+  // `requiresSwitch`), never to the Pokémon Active when the attack began (compendium 366, 498).
+  const normalized = normalizeAttackText(text, selfName).replace(
+    /(?:^|\s)the new (?:defending|active) pokémon is now [^.]*\./g,
+    ''
+  );
   if (!normalized) return [];
   // An "If you do" the reducer offers and settles (Flash Ray's self-counters cost) is gated on the
   // payment, unlike the always-paid "you may" steps below.

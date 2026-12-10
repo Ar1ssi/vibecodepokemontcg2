@@ -10,6 +10,7 @@ import { planAbilitySteps } from '../rules/ability-step-plan.mjs';
 import { parseAbilityEffectSteps, resolveCoinGates } from '../rules/attack-steps.mjs';
 import { executeSteps, isExecutableStepType } from './executor.mjs';
 import { flipCoin } from '../rng.mjs';
+import { parseTimedAbilityEffect, addAbilityEffect } from '../rules/ability-effects.mjs';
 
 /**
  * Executes a Pokemon ability or resumes a suspended ability choice.
@@ -78,6 +79,7 @@ export function executeAbility(draft, {
   const markUsed = () => {
     // "As often as you like during your turn" is never spent; it is still announced.
     if (!isRepeatableAbility(text)) spendAbility();
+    applyTimedAbilityEffects(draft, { card, text, playerId });
     events.push({
       type: 'abilityUsed',
       instanceId: card.instanceId,
@@ -145,6 +147,21 @@ export function executeAbility(draft, {
     }
   }
 
+  // A pure timed-effect Ability (Espathra Stance, Shield Star) parses to no
+  // executable steps — at most a whenPlayedAbility trigger — so using it IS the
+  // effect (design 075 slice 3).
+  const onlyTriggerSteps =
+    actionableSteps.length > 0 &&
+    actionableSteps.every((step) => step.type === 'whenPlayedAbility');
+  if (
+    (actionableSteps.length === 0 || onlyTriggerSteps) &&
+    parseTimedAbilityEffect(text)
+  ) {
+    markUsed();
+    draft.pendingChoice = null;
+    return { pendingChoice: null, completed: true, turnEnds: endsTurn };
+  }
+
   if (actionableSteps.length === 0) {
     draft.pendingChoice = null;
     return { pendingChoice: null, completed: true };
@@ -200,6 +217,26 @@ export function applyAutomaticEvolveAbility(draft, { evolvedCard, playerId, even
 
 // Steps that attach the Ability's own card to a Pokémon the player names.
 const SELF_ATTACH_STEPS = new Set(['selfAttachEnergyAbility', 'selfAttachToolAbility']);
+
+// A used activated Ability's timed shield/reduction effect (design 075 slice
+// 3): the printed "until the end of your opponent's next turn" wording only
+// describes what using it does. Recorded on the player, so it survives Bench
+// moves and later Ability locks (rulings 1507, 1569). Turn-scoped damage
+// boosts are NOT handled here — the turnDamageBonusAbility step executor owns
+// those (Feraligatr Torrential Heart, Ludicolo Enthusiastic Dance).
+function applyTimedAbilityEffects(draft, { card, text, playerId }) {
+  const player = draft.players[playerId];
+  if (!player || !text) return;
+  const timed = parseTimedAbilityEffect(text);
+  if (!timed) return;
+  // Damage and conditions live on the stack root: an evolution's effect is
+  // keyed to the root so the shields reading the defender match it.
+  addAbilityEffect(player, timed, {
+    turnNumber: draft.turn?.number,
+    holderId: card.attachedTo ?? card.instanceId,
+    source: card.name,
+  });
+}
 
 const ABILITY_ENDS_TURN = /if you use this ability, your turn ends/;
 

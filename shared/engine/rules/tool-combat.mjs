@@ -46,6 +46,8 @@ const lower = (v) =>
     .toLowerCase()
     .replace(/[‘’]/g, "'");
 
+const toolText = (card) => cardAbilityText(card);
+
 export const TYPE_LETTER = SYMBOL_TO_TYPE;
 
 export {
@@ -205,7 +207,14 @@ function attackerTypeRequirement(text) {
 export function reductionForCard(card, defender, attacker, ctx = {}) {
   if (!card) return 0;
   const t = cardAbilityText(card);
-  const red = parseDamageReduction(card).reduce;
+  let red = parseDamageReduction(card).reduce;
+  if (!red) {
+    // Eviolite (design 075 slice 13, ruling 995): a Tool's "damage ... is reduced
+    // by N" is printed in HP and read by the prevention parser. Only Tools — an
+    // Ability with the same wording is read once by abilityDamagePrevention.
+    const isTool = /tool/i.test(`${card?.type || ''} ${(card?.subtypes || []).join(' ')}`);
+    if (isTool) red = parseDamagePrevention(card).reduceHp || 0;
+  }
   if (!red) return 0;
   if (!toolConditionMet(parseToolCondition(card), { ...ctx, defender, attacker })) {
     return 0;
@@ -309,11 +318,37 @@ function bonusForTool(
   // "…for each Prize card you have taken" (Beastite): × taken Prizes, from the
   // attacker's remaining Prizes; unknown remaining fails to 0 (audit S&M F5).
   if (parsedBonus.perPrizeTaken) {
-    const remaining = ctx?.flags?.prizesRemaining;
-    const taken = Number.isFinite(remaining) ? prizesTakenFor(remaining, ctx?.flags?.deckFormat) : 0;
+    // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+    const taken = Number.isFinite(ctx?.flags?.prizesTaken)
+      ? ctx.flags.prizesTaken
+      : Number.isFinite(ctx?.flags?.prizesRemaining)
+        ? prizesTakenFor(ctx.flags.prizesRemaining, ctx?.flags?.deckFormat)
+        : 0;
     bonus *= taken;
   }
   return bonus;
+}
+
+// ── Tool triggers that never fired (design 075 slice 13) ──────────────────
+
+/**
+ * "Between turns" Tool effects, run at Pokémon Checkup: Lum Berry cures all Special
+ * Conditions then discards (compendium 738); Sitrus Berry heals 30 once the holder has
+ * 3+ damage counters, then discards (1170).
+ * @returns {Array<{kind:'cureAll'|'heal', amount?:number, minCounters?:number, tool:object}>}
+ */
+export function toolBetweenTurnsEffects(holder, zoneCards) {
+  const out = [];
+  for (const tool of attachedTools(holder, zoneCards)) {
+    const t = lower(toolText(tool));
+    if (/recovers? from all (?:of them|special conditions)/.test(t) && /discard this card/.test(t)) {
+      out.push({ kind: 'cureAll', tool });
+      continue;
+    }
+    const m = /has (?:3|three) or more damage counters on it, heal (\d+) damage from it and discard this card/.exec(t);
+    if (m) out.push({ kind: 'heal', amount: parseInt(m[1], 10) || 0, minCounters: 3, tool });
+  }
+  return out;
 }
 
 /** Defender-side prevention from Pokémon + attached Tools. */
@@ -429,6 +464,7 @@ export function combinedToolAttackBonus(
     defenderPoisoned = false,
     attackerTrailingPrizes = false,
     attackerPrizesRemaining,
+    attackerPrizesTaken,
     attackerDeckFormat,
     stadium = null,
   } = {}
@@ -445,6 +481,7 @@ export function combinedToolAttackBonus(
       defenderPoisoned,
       trailingPrizes: attackerTrailingPrizes,
       prizesRemaining: attackerPrizesRemaining,
+      prizesTaken: attackerPrizesTaken,
       deckFormat: attackerDeckFormat,
     },
   };
@@ -575,6 +612,28 @@ export function toolRetreatEnergyToHand(pokemon, zoneCards, { blockTools = false
   return attachedTools(pokemon, zoneCards).some((tool) =>
     /discards energy for its retreat cost, put that energy into your hand instead of the discard pile/.test(cardAbilityText(tool))
   );
+}
+
+/**
+ * Design 075 slice 19: the Pokémon's own text or a Tool says it "has no Retreat Cost" (Field
+ * Runner with a Stadium in play, Rescue Board at 30 HP or less). That is a set cost: no
+ * later increase — a Stadium, Gravity Gemstone, a marker — raises it (compendium 122, 1971).
+ */
+export function hasNoRetreatCost(
+  pokemon,
+  zoneCards,
+  { blockTools = false, stadium = null, benchCards = null, sideCards = null, opponentSideCards = null } = {}
+) {
+  const holder = holderView(pokemon, zoneCards);
+  const own = parseRetreatCostModifier(holder, { zoneCards, stadium, benchCards, sideCards, opponentSideCards });
+  if (own?.delta === -Infinity) return true;
+  if (toolBlocked(blockTools, stadium)) return false;
+  return attachedTools(pokemon, zoneCards).some((tool) => {
+    if (toolRetreatDeltaFor(tool, { holder, zoneCards }) === -Infinity) return true;
+    if (!/remaining hp is 30 or less/i.test(cardAbilityText(tool))) return false;
+    const hp = holder?.hp || 0;
+    return hp > 0 && hp - (pokemon?.damage || 0) <= 30;
+  });
 }
 
 /**
