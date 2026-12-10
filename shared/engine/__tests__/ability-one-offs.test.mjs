@@ -1114,7 +1114,7 @@ test('ability: Victory Star offers a re-flip of an attack\'s coins once per turn
   const res2 = resolveWith(res1, [2], rng);
   assert.equal(res2.error, null);
   assert.ok(res2.events.some((e) => e.type === 'attackCoinFlipped' && e.reflip === true));
-  assert.equal(res2.state.players.p1.flags.victoryStarUsedThisTurn, true);
+  assert.deepEqual(res2.state.players.p1.flags.coinRerollAbilitiesUsed, ["victory star"]);
 });
 
 // ── setup / Prize placement ─────────────────────────────────────────────

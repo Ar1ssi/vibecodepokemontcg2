@@ -138,6 +138,16 @@ function enrich(state, costPool) {
       z.discard.push(trainer(named.trim(), 'Item'));
     }
   }
+  // "Search your deck for up to 2 Litwick and put them onto your Bench" (Lampent Candlemaker,
+  // customhb-1277) names a Pokémon the stock deck lacks: seed that many so the search has matches.
+  for (const attack of holderAttacks) {
+    const m = /search your deck for (up to \d+|\d+|an?) ([a-z0-9' -]+?) and put (?:it|them) (?:onto|on) your bench/i.exec(
+      attack?.text || ''
+    );
+    if (!m || /\b(?:basic|pok[eé]mon|energy|trainer|item|supporter|stadium|cards?|evolution|stage)\b/i.test(m[2])) continue;
+    const count = Number(/\d+/.exec(m[1])?.[0] || 1);
+    for (let i = 0; i < count; i++) z.deck.push(mon(m[2].trim(), { hp: 50 }));
+  }
   // A Pokémon with an attack in the Lost Zone, so "choose 1 of your Pokémon's attacks from the Lost
   // Zone and use it as this attack" (Mew Lost Link) has something to copy, and "for each card in the
   // Lost Zone" scaling has cards to count.

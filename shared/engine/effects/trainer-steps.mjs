@@ -1973,9 +1973,10 @@ function moveOwnDamageToOpponent(ctx) {
   }
 
   if (step.requiresAttachedEnergy) {
+    const anyEnergy = step.requiresAttachedEnergy === 'any';
     const what = `{${step.requiresAttachedEnergy.toUpperCase()}} Energy`;
     const hasEnergy = attachedCards(player, sourceRoot(ctx)?.instanceId).some(
-      (c) => isEnergy(c) && matchesSearch(c, what)
+      (c) => isEnergy(c) && (anyEnergy || matchesSearch(c, what))
     );
     if (!hasEnergy) return skip(ctx, 'energy_condition_unmet');
   }

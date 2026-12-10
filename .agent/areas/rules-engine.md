@@ -47,6 +47,7 @@ shared/engine/rules/attack-status.mjs - printed Special-Condition clauses → `{
 shared/engine/rules/attack-copy.mjs - copy-attack parser (`parseCopyAttack`: sources, filters, inline conditions, last-turn via `player.lastAttack`); reduce/attack.mjs offers the copied attack before coins (`offerCopiedAttack`, design 031/039)
 shared/engine/rules/each-filter.mjs - "each of your opponent's Pokémon that …" filters shared by counter-spread steps and reduce damage-each (design 036 A9)
 shared/engine/rules/turn-damage-bonus.mjs - Trainer/Ability "during this turn, your … attacks do N more damage" bonuses (`turnDamageBonusTotal`; possessive, per-Prize, Basic-only, instance-scoped)
+shared/engine/rules/prize-history.mjs - Prize cards each player took per recent turn (`flags.prizesTakenLog`, written after every command; read for "Prize cards your opponent took during their last turn")
 ## Opening coin flip (designs 013, 072)
 shared/engine/rules/rules-turnorder.mjs — deterministic coin-flip caller selection (no-room local board only: rooms use the server's turn order, designs 013/087)
 shared/engine/rules/turn-order-flip.mjs — pure opening-coin helpers in absolute playerId space: `flipCoinFace`, `pickCoinCaller`, `resolveCoinWinnerPlayerId`, `resolveStarterFromChoice`; the server authority's side of the coin call (D50, D212)

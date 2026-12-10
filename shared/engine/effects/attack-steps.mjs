@@ -511,6 +511,26 @@ function moveEnergyEnds(ctx) {
               : rootsOf(player),
       };
     }
+    // Zweilous Split the difference: heads takes an Energy from any of their Pokémon onto one of
+    // yours, tails gives one of yours to any of theirs (the Energy changes owner: moveEnergyTo).
+    case 'opponentToOwn':
+      return {
+        owner: opponent,
+        targetOwner: player,
+        energies: removableEnergy(
+          ctx,
+          opponent,
+          rootsOf(opponent).flatMap((root) => attachedCards(opponent, root.instanceId)).filter(matches)
+        ),
+        targets: rootsOf(player),
+      };
+    case 'ownToOpponent':
+      return {
+        owner: player,
+        targetOwner: opponent,
+        energies: rootsOf(player).flatMap((root) => attachedCards(player, root.instanceId)).filter(matches),
+        targets: rootsOf(opponent),
+      };
     case 'opponentAny':
       return {
         owner: opponent,

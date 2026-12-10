@@ -155,8 +155,9 @@ const REWRITES = [
   [/\b(this pok[ée]mon) can't attack next turn\b/gi, "$1 can't attack during your next turn"],
   // Shieldon Rock Tomb (customcheck-004): "… can't retreat until the start of your next turn" holds
   // through your opponent's next turn, the printed "during your opponent's next turn".
+  // Chandelure Enclosing Darkness (customhb-1278) writes "till" for "until".
   [
-    /\b((?:your opponent's active pok[ée]mon|the defending pok[ée]mon|they)) can't (attack|retreat) until the start of your next turn\b/gi,
+    /\b((?:your opponent's active pok[ée]mon|the defending pok[ée]mon|they)) can't (attack|retreat) (?:until|till) the start of your next turn\b/gi,
     "$1 can't $2 during your opponent's next turn",
   ],
   // Alolan Ninetales-GX Moonblast (customhb): "Your opponent's Active Pokémon does 30 less damage

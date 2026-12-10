@@ -25,6 +25,7 @@ import {
   inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets, listEndOfTurnAbilityHolders,
   parseEndOfTurnAbilities, parseEndOfTurnHealAbilities, parseSleepRecoveryLocks, sleepRecoveryBlocked,
   parseOpponentTurnStartDraws, parseOwnTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
+  turnStartDrawSkipped,
 } from '../rules/ability-triggers.mjs';
 import { flipCoin } from '../rng.mjs';
 import { isDrawLocked, expirePlayLocks } from '../rules/draw-lock.mjs';
@@ -62,6 +63,7 @@ import {
   settleKoToolCounters,
 } from './knockout.mjs';
 import { settleZoneRoles } from '../rules/zone-roles.mjs';
+import { recordPrizesTakenFromEvents } from '../rules/prize-history.mjs';
 
 /**
  * Cresselia Lunar Healing: while its Ability is in play, a side's Active Pokémon can't be Asleep,
@@ -1240,6 +1242,8 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
   // Legacy Energy prize reduction was spent again on a later KO.
   const legacyPrizeReductionUsed = !!draft.players[nextPlayerId].flags?.legacyPrizeReductionUsed;
 
+  // Prizes taken earlier in this command belong to the turn that is ending.
+  recordPrizesTakenFromEvents(draft, events);
   draft.turn.player = nextPlayerId;
   draft.turn.number = (draft.turn.number || 1) + 1;
   draft.turn.phase = 'main';
@@ -1305,10 +1309,17 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
     applyOpponentTurnStartDraws(draft, { nextPlayerId, events });
     return;
   }
-  if (deck.length === 0) {
+  // Litwick Waxy: the turn's own draw is skipped (so a skipped draw cannot deck the player out);
+  // the extra turn-start draws below are separate effects and still run.
+  const drawSkipped = turnStartDrawSkipped(
+    inPlayEntries(draft),
+    abilitySideContext(draft, nextPlayerId),
+    nextPlayerId
+  );
+  if (!drawSkipped && deck.length === 0) {
     const oppId = Object.keys(draft.players).find((id) => id !== nextPlayerId);
     setGameEnded(draft, { winner: oppId, reason: 'deck-out', events });
-  } else {
+  } else if (!drawSkipped) {
     const [card] = deck.splice(0, 1);
     hand.push(card);
     events.push({

@@ -31,7 +31,7 @@ import { isAbilityCard } from './ability-effects.mjs';
 import { hasCondition } from './special-conditions.mjs';
 import { attackerTypes, TYPE_LETTER } from './tool-combat.mjs';
 import { resolveAttachedEnergyType } from './energy-effects.mjs';
-import { isBasicEnergy, isExCard } from './card-classify.mjs';
+import { isBasicEnergy, isExCard, isRuleBoxPokemon } from './card-classify.mjs';
 import { evolvedView, isRoot } from '../pokemon-in-play.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
@@ -813,6 +813,28 @@ export function parseOwnTurnStartDraws(entries = [], ctx = {}, playerId) {
     out.push({ holder: entry.card, playerId: entry.playerId, source: printed.name });
   }
   return out;
+}
+
+// customhb Litwick Waxy (set.json record customhb-1276, from cardback): "As long as this Pokémon is
+// in the Active Spot, if your opponent's Active Pokémon has a Rule Box, they no longer draw a card
+// at the start of their turn."
+const TURN_DRAW_SKIP_CLAUSE =
+  /as long as this pok[eé]mon is in the active spot, if your opponent's active pok[eé]mon has a rule box, they no longer draw a card at the start of their turn/;
+
+/**
+ * True when a live holder in its side's Active Spot stops `playerId` taking the turn's own draw:
+ * the holder is on the other side and `playerId`'s Active Pokémon has a Rule Box.
+ */
+export function turnStartDrawSkipped(entries = [], ctx = {}, playerId) {
+  const active = entries.find((entry) => entry.playerId === playerId && entry.zone === 'active');
+  if (!active || !isRuleBoxPokemon(printedOf(active))) return false;
+  return entries.some((entry) => {
+    if (entry.playerId === playerId || entry.zone !== 'active') return false;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) return false;
+    const text = cardAbilityText(printed).replace(/’/g, "'");
+    return Boolean(text) && TURN_DRAW_SKIP_CLAUSE.test(text);
+  });
 }
 
 // customhb Scizor GX Flight: "As long as this Pokémon is in play, every time you play a Supporter

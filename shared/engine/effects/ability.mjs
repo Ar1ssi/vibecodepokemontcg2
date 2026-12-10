@@ -299,7 +299,7 @@ export function resolveAbilitySteps(rawText, { selfName } = {}) {
   // Excadrill Excavation: the parser reads the attach alone, the template owns the whole look-at-the-bottom move.
   const templateReadsMore =
     (templateSteps.length > actionable.length ||
-      actionable.some((step) => step.type === 'lookAtTopAbility') ||
+      actionable.some((step) => step.type === 'lookAtTopAbility' || step.templateOwned) ||
       templateSteps.some((step) => step.type === 'atkLookBottomAttachElseHand')) &&
     !/vstar power|^when you play/i.test(String(text || '').trim());
   if ((parserFallsShort || templateReadsMore) && templateSteps.length > 0) {

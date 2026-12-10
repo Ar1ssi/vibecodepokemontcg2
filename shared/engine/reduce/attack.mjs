@@ -16,7 +16,7 @@ import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { parseGrantedAttacks, toolGrantsAttackTo } from '../rules/tool-attacks.mjs';
 import { attachedTools, isTeraCard } from '../rules/tool-combat.mjs';
 import {
-  isAbilitySuppressed, abilityAttackFlipGate, abilityVictoryStar, stadiumFor,
+  isAbilitySuppressed, abilityAttackFlipGate, coinRerollAbility, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import { replaceSelfName, symbolizeTypeWords } from '../rules/attack-text.mjs';
@@ -734,18 +734,31 @@ function flipAndResolveAttack(draft, ctx) {
   resolveAttackEffectPhase(draft, { ...ctx, coin, headsCount, flips });
 }
 
+const titleCase = (words) => String(words).replace(/(^| )[a-z]/g, (c) => c.toUpperCase());
+
 /**
  * A keep-or-re-flip offer the attacker may still use on this attack's coins, or null. Glimwood
- * Tangle (once per turn, spent by the offer), Victini Victory Star (design 034 slice 6; once per
- * turn, spent by a re-flip), Sabrina's ESP (gym1-117; once per card). Offered before any effect
- * resolves, so a re-flip never has to undo damage or a KO.
+ * Tangle (once per turn, spent by the offer), a coin re-roll Ability such as Victory Star
+ * (design 034 slice 6; once per turn per Ability name, spent by a re-flip), Sabrina's ESP
+ * (gym1-117; once per card). Offered before any effect resolves, so a re-flip never has to
+ * undo damage or a KO.
  */
 function availableReflip(draft, { playerId, attackerPlayer, attacker }) {
   if (isStadiumGlimwoodReFlip(draft.stadium?.card || draft.stadium) && !attackerPlayer?.flags?.glimwoodUsedThisTurn) {
     return { source: 'glimwood', label: 'Glimwood Tangle', choiceSource: 'stadium' };
   }
-  if (!attackerPlayer?.flags?.victoryStarUsedThisTurn && abilityVictoryStar(abilitySideContext(draft, playerId))) {
-    return { source: 'victoryStar', label: 'Victory Star', choiceSource: 'ability' };
+  // Victory Star / Serene Grace: "can't use more than 1 <name> Ability each turn" is per ability name.
+  const rerollAbility = coinRerollAbility(
+    abilitySideContext(draft, playerId),
+    attackerPlayer?.flags?.coinRerollAbilitiesUsed || []
+  );
+  if (rerollAbility) {
+    return {
+      source: 'victoryStar',
+      label: titleCase(rerollAbility.name),
+      choiceSource: 'ability',
+      rerollAbilityName: rerollAbility.name,
+    };
   }
   const esp = attachedLegacyTrainers(attackerPlayer?.zones?.active || [], attacker).find(
     ({ card, spec }) => spec.effect.kind === 'reflipAttackCoins' && !card.reflipUsed
@@ -768,6 +781,7 @@ function offerReflip(draft, { reflip, playerId, attack, atkIdx, targetInstanceId
     resumeToken: {
       effectType: 'glimwood',
       reflipSource: reflip.source,
+      ...(reflip.rerollAbilityName ? { rerollAbilityName: reflip.rerollAbilityName } : {}),
       ...(reflip.card ? { reflipCardId: reflip.card.instanceId } : {}),
       initiatorPlayerId: playerId,
       attackIndex: atkIdx,
