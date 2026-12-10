@@ -139,7 +139,7 @@
     },
     "ability:opponent-disrupt": {
       "n": 222,
-      "observed": 126
+      "observed": 127
     },
     "ability:passive": {
       "n": 170,
@@ -403,7 +403,7 @@
     },
     "attack:unknown": {
       "n": 1437,
-      "observed": 33
+      "observed": 32
     }
   }
 }
