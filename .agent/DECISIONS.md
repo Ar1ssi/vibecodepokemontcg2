@@ -8,7 +8,7 @@
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
 #   Next id = highest D number in this file and the archives + 1 (next: D270).
 
-- D269 2026-12-10 [netcode] cardStats entries carry the card's name and id; the server skips an entry naming another card — a replaced deck's late batch addressed the new deck by syncInstance (an Energy filed as a Supporter).
+- D269 2026-12-10 [netcode] cardStats entries carry the card's name and id; the server skips one naming another card (a replaced deck's late batch filed an Energy as a Supporter). Protocol 2.4.0: old tabs reload.
 - D268 2026-12-09 [tooling] `pnpm audit:distorted` replays each corpus attack, Ability and Trainer on a swapped twin board (lib/distorted-twin.mjs); a different outcome fails. Not in CI (~20 min). Limits: 094 Deviations.
 - D267 2026-12-09 [rules] Distortion World rulings (user; 094 R1–R19): "onto your Bench" goes to the Active Spot, fails if full; conditions clear on a flip; Cloud Nine reads the physical Active Spot (R19, unconfirmed).
 - D266 2026-12-09 [rules] With several Actives the engine derives which one an effect means, asking only when the answer changes the outcome; an attack always asks its target; no cancel after a coin or hidden read.

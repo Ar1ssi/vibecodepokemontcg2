@@ -16,7 +16,8 @@ export const SPECIAL_CONDITIONS = [
   'Poisoned',
 ];
 
-export const PROTOCOL_VERSION = '2.3.0';
+// 2.4.0: cardStats entries carry the card's name and id (D269); older tabs must reload to send them.
+export const PROTOCOL_VERSION = '2.4.0';
 
 /** Design 074 D7: the seats a solo room's one socket may name on a command (`cmd.seat`). */
 export const COMMAND_SEATS = ['p1', 'p2'];
