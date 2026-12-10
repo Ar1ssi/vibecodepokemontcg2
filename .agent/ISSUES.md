@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I317). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I318). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,7 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I317 2026-12-10 P2 [rules] Radiant Eternatus Climactic Gate (Crown Zenith 105, out/pkmn-pokemon-cards.json: "search your deck for up to 2 Pokémon VMAX and put them onto your Bench … your turn ends") parses as passive and does nothing. Found while fixing ex/V searches.
 - I316 2026-12-09 P3 [rules] Under Distortion World a "which Active?" question that follows a look-only read (a card looked at, none moved, no coin) can still be cancelled, keeping what was seen (`readHidden`, reduce/zone-focus.mjs; 094 § Deviations)
 - I315 2026-12-09 P2 [rules] Pokémon Catcher ("Flip a coin. If heads, switch…", Perfect Order 082, Crown Zenith 138) never flips: trainer-behaviour-baseline.json records it as switchOpponent; the parser drops the coin gate
 - I314 2026-12-09 P3 [engine] `leaveAllCommand` (reduce/board.mjs) moves Pokémon with no Bench- or Active-capacity check (found in 094; the other placements go through benchLimitOfSide/activeLimitOfSide)

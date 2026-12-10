@@ -1516,6 +1516,14 @@ export function loadDeckCommand({ draft, playerId, payload, events }) {
   });
 }
 
+// A batch resolved for a deck the player has since replaced still addresses syncInstances 0..n,
+// so without this check it stamps the old deck's data (an Energy filed as a Supporter) onto the
+// new one. Entries from clients that send no identity apply as before.
+function statsMatchCard(entry, card) {
+  const differs = (sent, held) => typeof sent === 'string' && sent && held && sent !== held;
+  return !differs(entry.name, card.name) && !differs(entry.id, card.id);
+}
+
 // Design 002 I26: applies printed card data the deck rows never carried. Addresses by
 // syncInstance across every zone (cards have usually been dealt into hand/prizes by the
 // time TCGdex enrichment resolves) and updates in place — it must never rebuild a zone,
@@ -1535,7 +1543,7 @@ export function cardStatsCommand({ draft, playerId, payload, events }) {
   let updated = 0;
   for (const entry of stats) {
     const card = bySyncInstance.get(entry.syncInstance);
-    if (!card) continue;
+    if (!card || !statsMatchCard(entry, card)) continue;
     // A non-numeric hp would store NaN, which cardEffectiveHp reads as 0: the card could never be
     // Knocked Out. Keep the HP the card already has instead.
     if (entry.hp != null && Number.isFinite(Number(entry.hp)) && Number(entry.hp) >= 0) {
