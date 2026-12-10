@@ -28,6 +28,8 @@ import {
   offTablePose,
   poseLowestZ,
   restFootprintPx,
+  restClearancePx,
+  restLengthPx,
   restPose,
   splitBoxMesh,
   stackDepthAfter,
@@ -114,6 +116,17 @@ test('restPose mirrors to the left band for the far seat’s deck left of centre
   assert.equal(rest.dir, -1);
   assert.ok(near(rest.x, -480 - 245 / 2));
   assert.equal(rest.yawDeg, REST_YAW_DEG);
+});
+
+test('restPose moves the box down the band off a Lost Zone that shares it, and ignores one elsewhere', () => {
+  const lostZone = { x: 560, y: 200, w: 88, h: 123 };
+  const rest = restPose({ deck: selfDeck, art, table, clear: lostZone });
+  assert.ok(near(rest.y + restLengthPx(rest.scale) / 2, lostZone.y - restClearancePx(rest.scale)));
+  // A Lost Zone lower down the band than the deck pushes the box up instead.
+  const above = restPose({ deck: selfDeck, art, table, clear: { ...lostZone, y: 100 } });
+  assert.ok(near(above.y - restLengthPx(above.scale) / 2, 100 + lostZone.h + restClearancePx(above.scale)));
+  assert.equal(restPose({ deck: selfDeck, art, table, clear: { ...lostZone, y: 600 } }).y, 180);
+  assert.equal(restPose({ deck: selfDeck, art, table, clear: { ...lostZone, x: -600 } }).y, 180);
 });
 
 test('restPose refuses a band too narrow to hold the box', () => {

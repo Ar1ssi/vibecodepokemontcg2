@@ -13,7 +13,7 @@ import {
   benchGridGeometry,
 } from '../board-layout.mjs';
 import { pilePose } from '../pile-poses.mjs';
-import { BOX_HEIGHT, BOX_WIDTH, REST_YAW_DEG, restPose } from '../../netcode/mat-fx/deck-box-math.mjs';
+import { restClearancePx, restLengthPx, restPose } from '../../netcode/mat-fx/deck-box-math.mjs';
 
 const close = (actual, expected, message, tolerance = 0.5) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} vs ${expected}`);
@@ -245,11 +245,10 @@ test('benchGridGeometry grows the Bench toward the Active Spot, short of the zon
   assert.equal(flipped.opp.bench.length, 8);
 });
 
-// The Lost Zone leaves the mat for the table band on the viewer's right (where the Lost Zone panel
-// sits) when an aspect profile leaves room: both seats, clear of the mat, the table edge and the
-// deck box resting beside the deck (deck-box-math restPose).
-test('flatLayout puts the Lost Zone off the mat in the right band, clear of the deck box', () => {
-  const yaw = (REST_YAW_DEG * Math.PI) / 180;
+// The Lost Zone leaves the mat for the table band on the viewer's right, against the seam (where
+// the Lost Zone panel sits), when an aspect profile leaves room: both seats, clear of the mat and the
+// table edge; the deck box resting in the same band moves off it (deck-box-math restPose `clear`).
+test('flatLayout puts the Lost Zone off the mat in the right band at the seam, clear of the deck box', () => {
   for (const viewport of [VIEWPORT, { w: 1280, h: 720 }, { w: 1366, h: 768 }]) {
     for (const id of ['one-player', 'two-player', 'edge-to-edge']) {
       const profile = getMatLayout(id);
@@ -261,7 +260,8 @@ test('flatLayout puts the Lost Zone off the mat in the right band, clear of the 
       const at = `${id} @ ${viewport.w}`;
       assert.ok(lz.x >= matW / 2 + 10, `${at}: right of the mat`);
       assert.ok(lz.x + lz.w <= W / 2 - 10, `${at}: on the table`);
-      assert.ok(lz.y >= 0 && lz.y + lz.h <= layout.depth, `${at}: on its own half`);
+      // Against the seam, with room there for its count label and the opponent's.
+      close(lz.y + lz.h, layout.depth - 10 - 0.2 * lz.h, `${at}: against the seam`);
       const { cardBox } = layout.self;
       close(cardBox.lostZone.w, cardBox.discard.w, `${at}: discard-sized w`);
       close(cardBox.lostZone.h, cardBox.discard.h, `${at}: discard-sized h`);
@@ -273,10 +273,12 @@ test('flatLayout puts the Lost Zone off the mat in the right band, clear of the 
         deck: pilePose('self', 'deck', layout),
         art: { x0: -matW / 2, x1: matW / 2 },
         table: { x0: -W / 2, x1: W / 2 },
+        clear: lz,
       });
       assert.ok(rest, `${at}: the deck box rests in the band`);
-      const boxHalfY = (rest.scale * (BOX_HEIGHT * Math.cos(yaw) + BOX_WIDTH * Math.sin(yaw))) / 2;
-      assert.ok(rest.y - boxHalfY >= lz.y + lz.h + 10, `${at}: clear of the deck box`);
+      const boxHalfY = restLengthPx(rest.scale) / 2;
+      assert.ok(rest.y + boxHalfY <= lz.y - restClearancePx(rest.scale) + 1e-6, `${at}: the deck box rests below it`);
+      assert.ok(rest.y - boxHalfY >= 0, `${at}: the deck box stays on its half`);
     }
   }
 });
