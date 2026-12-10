@@ -224,6 +224,40 @@ function stadiumRect(zone, { half, viewport, scale, profile }) {
   };
 }
 
+/** Clear table px the off-mat Lost Zone keeps from the mat, the table's edges and the deck box. */
+const LOST_ZONE_BAND_MARGIN_PX = 10;
+/**
+ * The deck box rests in the same band, level with the deck, and reaches about a tenth of a deck
+ * card below it (deck-box-math restPose); the Lost Zone's top stays this many of its card heights
+ * below the deck card.
+ */
+const LOST_ZONE_DECK_GAP = 0.3;
+
+/**
+ * The Lost Zone off the mat, in the table band right of an aspect profile's mat box: a pile the
+ * size of the discard's card, centred across the band and level with the discard's card, dropped
+ * toward the near edge where that would crowd the deck box resting beside the deck.
+ * Null when the profile has no mat box or the band can't hold the pile with its margins.
+ */
+function offMatLostZone(mat, { discard, deck }, W) {
+  if (!mat) return null;
+  const card = containCard(discard, PILE_CARD_ASPECT);
+  const inner = mat.offsetX + mat.width - W / 2;
+  const band = W / 2 - inner;
+  if (!(band >= card.w + 2 * LOST_ZONE_BAND_MARGIN_PX)) return null;
+  const deckCardBottom = deck.y + (deck.h - containCard(deck, PILE_CARD_ASPECT).h) / 2;
+  const levelTop = discard.y + (discard.h + card.h) / 2;
+  const top = Math.min(levelTop, deckCardBottom - LOST_ZONE_DECK_GAP * card.h);
+  const y = Math.max(LOST_ZONE_BAND_MARGIN_PX, top - card.h);
+  return { x: inner + (band - card.w) / 2, y, w: card.w, h: card.h };
+}
+
+/**
+ * The opponent's off-mat Lost Zone: the same band on the viewer's right (where the Lost Zone panel
+ * sits; the left band holds their deck box), level with their discard across the seam.
+ */
+const oppOffMatLostZone = (rect, depth) => ({ ...rect, y: 2 * depth - (rect.y + rect.h) });
+
 /** 180° rotation about the seam centre `(0, depth)`, kept as a positive-size rect. */
 function mirrorRect(rect, depth) {
   return { x: -(rect.x + rect.w), y: 2 * depth - (rect.y + rect.h), w: rect.w, h: rect.h };
@@ -252,6 +286,9 @@ function mirrorSide(side, depth) {
  * Zone rects for both seats in flat table px. Rects are `{ x, y, w, h }` with
  * `(x, y)` the corner nearest the origin's (-x, -y) side: left edge and the
  * edge nearest the near table edge.
+ *
+ * The Lost Zone leaves the mat for the table band on the viewer's right, for both seats, when an
+ * aspect profile's mat box leaves room there (offMatLostZone); otherwise it keeps its profile zone.
  *
  * Card boxes (the card image inside each zone):
  * - active: `#active div { height: 100% }` + `.play-container img { height: 100%;
@@ -294,7 +331,8 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
   const prizes = prizeSlots(prizesRect);
   const deck = rectOf(zones.deck);
   const discard = rectOf(zones.discard);
-  const lostZone = rectOf(zones.lostZone);
+  const offMat = offMatLostZone(frame.mat, { discard, deck }, W);
+  const lostZone = offMat ?? rectOf(zones.lostZone);
   const boardBox = rectOf(zones.board);
   const boardW = boardBox.w + 2 * BOARD_PADDING_PX;
   const board = {
@@ -328,11 +366,12 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
     benchPitch: geometry.pitch,
   };
 
+  const opp = mirrorSide(self, D);
   return {
     half: { w: half.w, h: half.h },
     depth: D,
     self,
-    opp: mirrorSide(self, D),
+    opp: { ...opp, lostZone: offMat ? oppOffMatLostZone(lostZone, D) : opp.lostZone },
     stadium: stadiumRect(zones.stadium, { half, viewport: view, scale: matScale, profile: resolved }),
   };
 }

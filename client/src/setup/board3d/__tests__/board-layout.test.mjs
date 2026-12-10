@@ -12,6 +12,8 @@ import {
   withBenchCapacity,
   benchGridGeometry,
 } from '../board-layout.mjs';
+import { pilePose } from '../pile-poses.mjs';
+import { BOX_HEIGHT, BOX_WIDTH, REST_YAW_DEG, restPose } from '../../netcode/mat-fx/deck-box-math.mjs';
 
 const close = (actual, expected, message, tolerance = 0.5) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} vs ${expected}`);
@@ -241,4 +243,53 @@ test('benchGridGeometry grows the Bench toward the Active Spot, short of the zon
   assert.ok(grid.card.h > ((bench.y1 - bench.y0) / 2) * 1.2);
   const flipped = withBenchCapacity(base, { self: 8, opp: 8 });
   assert.equal(flipped.opp.bench.length, 8);
+});
+
+// The Lost Zone leaves the mat for the table band on the viewer's right (where the Lost Zone panel
+// sits) when an aspect profile leaves room: both seats, clear of the mat, the table edge and the
+// deck box resting beside the deck (deck-box-math restPose).
+test('flatLayout puts the Lost Zone off the mat in the right band, clear of the deck box', () => {
+  const yaw = (REST_YAW_DEG * Math.PI) / 180;
+  for (const viewport of [VIEWPORT, { w: 1280, h: 720 }, { w: 1366, h: 768 }]) {
+    for (const id of ['one-player', 'two-player', 'edge-to-edge']) {
+      const profile = getMatLayout(id);
+      const half = halfFromViewport(viewport);
+      const layout = flatLayout(profile, half);
+      const W = half.w;
+      const matW = Math.min(W, layout.depth * profile.aspectRatio);
+      const lz = layout.self.lostZone;
+      const at = `${id} @ ${viewport.w}`;
+      assert.ok(lz.x >= matW / 2 + 10, `${at}: right of the mat`);
+      assert.ok(lz.x + lz.w <= W / 2 - 10, `${at}: on the table`);
+      assert.ok(lz.y >= 0 && lz.y + lz.h <= layout.depth, `${at}: on its own half`);
+      const { cardBox } = layout.self;
+      close(cardBox.lostZone.w, cardBox.discard.w, `${at}: discard-sized w`);
+      close(cardBox.lostZone.h, cardBox.discard.h, `${at}: discard-sized h`);
+      // The opponent's stays on the viewer's right too, level with theirs across the seam.
+      closeRect(layout.opp.lostZone, { ...lz, y: 2 * layout.depth - (lz.y + lz.h) }, `${at}: opponent`);
+      assert.equal(slotIndexAt(layout, 'self', 'lostZone', { x: lz.x + lz.w / 2, y: lz.y + lz.h / 2 }), 0);
+
+      const rest = restPose({
+        deck: pilePose('self', 'deck', layout),
+        art: { x0: -matW / 2, x1: matW / 2 },
+        table: { x0: -W / 2, x1: W / 2 },
+      });
+      assert.ok(rest, `${at}: the deck box rests in the band`);
+      const boxHalfY = (rest.scale * (BOX_HEIGHT * Math.cos(yaw) + BOX_WIDTH * Math.sin(yaw))) / 2;
+      assert.ok(rest.y - boxHalfY >= lz.y + lz.h + 10, `${at}: clear of the deck box`);
+    }
+  }
+});
+
+test('flatLayout keeps the Lost Zone on the mat when the profile leaves no band', () => {
+  for (const id of ['sim', 'edge-to-edge-two-player']) {
+    const layout = flatLayout(getMatLayout(id), HALF);
+    const lz = layout.self.lostZone;
+    assert.ok(lz.x < 0, `${id}: the profile's top-left zone`);
+    closeRect(layout.opp.lostZone, { x: -(lz.x + lz.w), y: 2 * layout.depth - (lz.y + lz.h), w: lz.w, h: lz.h }, `${id}: mirrored`);
+  }
+  // A one-player mat filling the whole width leaves no band either.
+  const narrow = { w: 600, h: 540 };
+  const layout = flatLayout(getMatLayout('one-player'), narrow);
+  assert.ok(layout.self.lostZone.x < 0, 'on the mat');
 });
