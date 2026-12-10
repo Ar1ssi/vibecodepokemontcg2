@@ -4,8 +4,9 @@
 
 import { isPokemon } from '../cards.mjs';
 import { isRoot, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
-import { normalizeStage, pokemonNamesMatch, STAGE1_EVOLVES_FROM, cleanPokemonName } from './evolution.mjs';
+import { normalizeStage, pokemonNamesMatch, STAGE1_EVOLVES_FROM, cleanPokemonName, persistsConditionsOnEvolve } from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
+import { clearConditionsOnEvolve } from './special-conditions.mjs';
 
 function isToolKind(card) {
   const subtypes = Array.isArray(card?.subtypes) ? card.subtypes.join(' ') : card?.subtypes || '';
@@ -114,4 +115,22 @@ export function trainerTargetCounts(player, knownCards = [], turnNumber = null) 
       (root) => !inPlay.some((c) => c.attachedTo === root.instanceId && isToolKind(c))
     ).length,
   };
+}
+
+/**
+ * Evolving resets the Pokémon (design 075 slice 10; compendium 317): Special Conditions are
+ * removed — except under Sea of Nothingness, whose stadium keeps them — and the attack and
+ * retreat locks end, exactly as moving the card between Active and Bench would
+ * ("can't attack during your next turn" / "can't retreat" are effects on the Pokémon, ended
+ * normally by evolving). Called from the hand-evolution attach path and from searchEvolve.
+ * @param {object} host The in-play Pokémon root the new Evolution landed on
+ * @param {{ stadium?: object }} opts The Stadium card (or {card}) in play, if any
+ */
+export function resetOnEvolve(host, { stadium } = {}) {
+  if (!host) return;
+  // A statusLock Pokémon (Dead End GX) keeps its conditions through the evolution.
+  if (!persistsConditionsOnEvolve(stadium?.card || stadium)) clearConditionsOnEvolve(host);
+  delete host.cannotAttackUntilTurn;
+  delete host.cannotAttackAttackName;
+  delete host.cannotRetreatUntilTurn;
 }

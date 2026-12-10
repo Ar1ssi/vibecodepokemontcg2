@@ -4,6 +4,8 @@
  */
 import { unguarded } from './stack-guard.mjs';
 
+import { applyErrata } from './rules/errata.mjs';
+
 /**
  * Mint a new integer instanceId stable for the life of the game.
  *
@@ -75,7 +77,8 @@ export function createCard(props = {}) {
     }
   }
 
-  return card;
+  // Official errata replace printed wording by TCGdex id (design 075 slice 24).
+  return applyErrata(card);
 }
 
 /**
@@ -196,6 +199,8 @@ const NON_BASIC_STAGES = new Set([
   'restored',
   'break',
   'legend',
+  'levelup',
+  'lvx',
 ]);
 
 export function isBasicPokemon(card) {

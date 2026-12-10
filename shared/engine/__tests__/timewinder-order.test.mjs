@@ -3,8 +3,10 @@
 // devolve it by putting the highest Stage Evolution card on it into your opponent's hand."
 // Order per the PokeGym compendium (Mega Drain, Aug 31 2000 WotC chat): "All other effects from
 // attacks are done AFTER damage is assigned." So the damage hits the Evolved Pokémon (its HP and
-// Weakness), a Knock Out leaves nothing to devolve, and a devolved Pokémon whose damage now meets
-// its HP is Knocked Out (Ditto ruling: Knocked Out immediately). Devolving cures Special Conditions.
+// Weakness), and a devolved Pokémon whose damage now meets its HP is Knocked Out (Ditto ruling:
+// Knocked Out immediately). Lethal damage does not skip the devolve: "All effects of attacks must
+// be completed before checking for KO's", so the Evolution card goes to the hand before the Knock
+// Out (compendium 1925, Golurk V Rewind Beam; design 075 slice 9). Devolving cures Special Conditions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState, createPlayerZones } from '../state.mjs';
@@ -57,10 +59,12 @@ test('Timewinder: damage first, then devolve; the devolved Basic with lethal dam
   assert.equal(res.events.find((e) => e.type === 'pokemonKnockedOut').prizeCount, 1);
 });
 
-test('Timewinder: a Knock Out from the damage leaves nothing to devolve', () => {
-  const { types, stage1, p2 } = timewinder({ basicHp: 50, stage1Hp: 60 });
-  assert.ok(!types.includes('pokemonDevolved'));
-  assert.ok(p2.zones.discard.some((c) => c.instanceId === stage1.instanceId), 'the Stage 1 is discarded, not returned');
+test('Timewinder: lethal damage still devolves first — the Evolution card is returned, then the Knock Out (compendium 1925)', () => {
+  const { types, basic, stage1, p2 } = timewinder({ basicHp: 50, stage1Hp: 60 });
+  assert.ok(types.includes('pokemonDevolved'));
+  assert.ok(types.indexOf('pokemonDevolved') < types.indexOf('pokemonKnockedOut'));
+  assert.ok(p2.zones.hand.some((c) => c.instanceId === stage1.instanceId), 'the Stage 1 goes to the hand, not the discard');
+  assert.ok(p2.zones.discard.some((c) => c.instanceId === basic.instanceId), 'the Basic is Knocked Out');
 });
 
 test("Timewinder: Weakness is the Evolved Pokémon's, and the damage stays on the devolved Basic", () => {

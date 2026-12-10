@@ -178,6 +178,7 @@ export function energyProvisionContext(state, playerId, host) {
       ownStage2InPlay: roots.filter(
         (c) => String(c.stage ?? '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'stage2'
       ).length,
+      energyOverrides: energyOverridesFor(state, ref),
     },
   };
 }
@@ -206,6 +207,44 @@ function energyAlsoCountsPairs(state, playerId, roots) {
   }
   return pairs;
 }
+const SPECTRAL_BREACH =
+  /all special energy attached to pok[eé]mon \(both yours and your opponent's\) provide \{c\} energy and have no other effect/;
+const DARK_AURA = /all energy attached to this pok[eé]mon are \{([a-z])\} energy instead of their usual type/;
+const LETTER_TYPES = {
+  g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic', f: 'Fighting',
+  d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon', c: 'Colorless',
+};
+
+/**
+ * Design 075 slice 17: the in-play Abilities that rewrite attached Energy (server-energy.mjs
+ * applyInPlayEnergyOverrides). Spectral Breach reaches every Pokémon; Dark Aura only its
+ * own holder (`hostRef`, a findCard ref). A suppressed holder rewrites nothing.
+ */
+function energyOverridesFor(state, hostRef) {
+  const holdsWorking = (playerId, view, pattern) =>
+    pattern.test(abilityTextOf(view)) && !isAbilitySuppressed(view, sideContextFor(state, playerId));
+  const specialAsColorless = Object.entries(state.players || {}).some(([playerId, player]) =>
+    ['active', 'bench'].some((zoneId) =>
+      (player.zones?.[zoneId] || [])
+        .filter((c) => isRoot(c) && isPokemon(c))
+        .some((root) => holdsWorking(playerId, evolvedView(player.zones[zoneId], root), SPECTRAL_BREACH))
+    )
+  );
+  let attachedAs = null;
+  if (hostRef?.card && ['active', 'bench'].includes(hostRef.zoneId)) {
+    const hostView = evolvedView(hostRef.player.zones[hostRef.zoneId], hostRef.card);
+    const aura = abilityTextOf(hostView).match(DARK_AURA);
+    if (aura && holdsWorking(hostRef.playerId, hostView, DARK_AURA)) attachedAs = LETTER_TYPES[aura[1]] || null;
+  }
+  return specialAsColorless || attachedAs ? { specialAsColorless, attachedAs } : null;
+}
+
+const abilityTextOf = (card) =>
+  (Array.isArray(card?.abilities) ? card.abilities : [])
+    .map((ability) => (typeof ability === 'string' ? ability : ability?.text || ''))
+    .join(' ')
+    .toLowerCase()
+    .replace(/’/g, "'");
 
 export const cardText = (card) =>
   [card?.text, card?.effect, card?.cardText].find((v) => typeof v === 'string' && v) || '';

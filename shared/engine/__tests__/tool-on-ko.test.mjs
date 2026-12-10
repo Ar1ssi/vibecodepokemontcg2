@@ -655,6 +655,10 @@ test('Wishful Baton (Crimson Invasion 121): the Energy target is chosen before p
   assert.equal(target.options.length, 3);
   res = resolveAs(res, [benches[1].instanceId]);
   assert.equal(res.error, null);
+  // Design 075 slice 7 (compendium 817): the Prize is taken before the replacement is promoted.
+  assert.equal(res.state.pendingChoice?.resumeToken?.effectType, 'prizes');
+  res = resolveAs(res, [res.state.pendingChoice.options[0].instanceId]);
+  assert.equal(res.error, null);
   assert.equal(res.state.pendingChoice?.resumeToken?.effectType, 'promote');
   res = resolveAs(res, [benches[1].instanceId]);
   assert.equal(res.error, null);

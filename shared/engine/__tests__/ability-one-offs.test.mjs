@@ -400,7 +400,8 @@ test('ability: Stance Change swaps the evolved Aegislash for the hand copy, keep
   assert.equal(zones.active.find((c) => c.instanceId === 60).damage, 40);
   assert.equal(zones.active.find((c) => c.instanceId === 61).attachedTo, 60);
   assert.deepEqual(ids(zones.hand).sort(), [70, 81]);
-  assert.equal(zones.hand.find((c) => c.instanceId === 70).abilityUsed, false);
+  // design 075 slice 4: the off-board sweep deletes abilityUsed (ruling 1707).
+  assert.ok(!zones.hand.find((c) => c.instanceId === 70).abilityUsed);
 });
 
 test('ability: Schooling swaps an unevolved Wishiwashi, moving counters, Energy and conditions', () => {

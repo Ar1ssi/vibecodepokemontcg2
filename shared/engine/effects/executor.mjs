@@ -36,6 +36,7 @@ import {
   isSingleStrikeCard,
   isEvolutionCard,
   stadiumBlocksHealing,
+  stadiumBlocksStatusApplicationFor,
 } from '../rules/stadium-effects.mjs';
 import {
   EXTRA_STEP_HANDLERS,
@@ -57,6 +58,7 @@ import {
 } from './attack-steps.mjs';
 import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
+import { applyBenchPlayStadium } from '../reduce/attach.mjs';
 
 export { createPendingChoice };
 export const MAX_EFFECT_STEPS = 200;
@@ -339,7 +341,7 @@ function inPlayTypes(player) {
   return types;
 }
 
-/** Lowercase names of a player's Pokémon in play, by top card (Love Ball). */
+/** Lowercase names of a player's Pokémon in play, by top card (Love Ball, Repeat Ball). */
 function inPlayNames(player) {
   const zone = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])];
   return new Set(
@@ -348,14 +350,25 @@ function inPlayNames(player) {
 }
 
 export function attachToRoot(player, card, root, events) {
-  for (const zone of [player.zones.deck, player.zones.discard, player.zones.hand]) {
-    const i = (zone || []).indexOf(card);
-    if (i >= 0) zone.splice(i, 1);
+  // `from` lets the command tail run the hand-attach triggers (design 075 slice 15).
+  let from = null;
+  for (const zoneId of ['deck', 'discard', 'hand']) {
+    const zone = player.zones[zoneId] || [];
+    const i = zone.indexOf(card);
+    if (i < 0) continue;
+    zone.splice(i, 1);
+    from = zoneId;
   }
   card.attachedTo = root.instanceId;
   const rootZone = (player.zones.active || []).includes(root) ? player.zones.active : player.zones.bench;
   rootZone.push(card);
-  events.push({ type: 'cardAttached', instanceId: card.instanceId, targetInstanceId: root.instanceId, playerId: player.playerId });
+  events.push({
+    type: 'cardAttached',
+    instanceId: card.instanceId,
+    targetInstanceId: root.instanceId,
+    playerId: player.playerId,
+    ...(from ? { from } : {}),
+  });
 }
 
 /**
@@ -538,7 +551,15 @@ export function executeSteps(draft, {
     // attack"; Scizor Accelerate: "If the Defending Pokémon is Knocked Out by this attack".
     // The Defending Pokémon itself, not a Bench Knock Out from the same attack's spread.
     const defenderId = context.attack?.tail?.defenderId;
-    if (events.some((e) => e.type === 'pokemonKnockedOut' && e.playerId === oppId && (defenderId == null || e.instanceId === defenderId))) {
+    // Design 075 slice 9: the Knockout may still be queued (the attack's own
+    // effects run first, ruling 1925) — pending lethality counts as Knocked Out.
+    const queuedDefenderKo =
+      Array.isArray(draft.__pendingAttackKos) &&
+      draft.__pendingAttackKos.some((entry) => entry.victimId === defenderId);
+    if (
+      queuedDefenderKo ||
+      events.some((e) => e.type === 'pokemonKnockedOut' && e.playerId === oppId && (defenderId == null || e.instanceId === defenderId))
+    ) {
       context.defenderKnockedOut = true;
     }
     if (step.requiresDefenderSurvived && context.defenderKnockedOut) {
@@ -547,6 +568,12 @@ export function executeSteps(draft, {
     }
     if (step.requiresDefenderKnockedOut && !context.defenderKnockedOut) {
       events.push({ type: 'effectStepSkipped', reason: 'defender_not_knocked_out', step: step.type });
+      continue;
+    }
+    // "… put it onto that Pokémon. If you do, put 1 damage counter on this Pokémon."
+    // (Spiritomb Darkness Grace): the follow-up runs only when the search-evolve evolved.
+    if (step.requiresEvolved && !events.some((e) => e.type === 'pokemonEvolved' && e.playerId === playerId)) {
+      events.push({ type: 'effectStepSkipped', reason: 'nothing_evolved', step: step.type });
       continue;
     }
     if (
@@ -719,6 +746,8 @@ export function executeSteps(draft, {
             playerId,
             cards: discarded.map((c) => ({ instanceId: c.instanceId, name: c.name })),
           });
+          // The same card's recovery never takes back what paid for it (rulings 1179, 1056, 981).
+          context.costPaidIds = [...(context.costPaidIds || []), ...discarded.map((c) => c.instanceId)];
           break;
         }
 
@@ -798,10 +827,12 @@ export function executeSteps(draft, {
         const opponentTypes = step.sameTypeAsOpponent ? inPlayTypes(opponent) : null;
         const opponentNames = step.sameNameAsOpponent ? inPlayNames(opponent) : null;
         const oneEachOf = step.oneEachOf || null;
+        const ownNames = step.sameNameInPlay ? inPlayNames(player) : null;
         const cardMatches = (c) =>
           (oneEachOf ? oneEachTypeOf(c, oneEachOf) != null : matchesKind(c, { what, exclude: step.exclude })) &&
           (!opponentNames || opponentNames.has(String(c?.name || '').toLowerCase())) &&
           (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter)) &&
+          (!ownNames || ownNames.has(String(c?.name || '').toLowerCase())) &&
           (!evolvesFrom || String(c?.evolvesFrom || '').toLowerCase() === evolvesFrom) &&
           (!opponentTypes || (c?.types || []).some((t) => opponentTypes.has(String(t).toLowerCase()))) &&
           !(dest === 'bench' && pokemonBarredFromPlay(draft, playerId, c));
@@ -1059,6 +1090,7 @@ export function executeSteps(draft, {
                 player.zones.bench.push(c);
                 // Dunsparce Strike and Run: "If you put any Pokémon onto your Bench in this way".
                 draft.attackBenchedFromDeck = true;
+                applyBenchPlayStadium(draft, { card: c, playerId, events });
               } else if (dest === 'discard') {
                 player.zones.discard.push(c);
               } else {
@@ -1132,14 +1164,18 @@ export function executeSteps(draft, {
           effectiveMaxCount = Math.min(maxCount, availableBenchSlots);
         }
 
+        // A private-zone search can fail to find a kind of card, but never "a card": any card
+        // qualifies, so one must be taken unless the text says "up to" (ruling 347).
+        const anyCard = what === 'card' && !step.exclude && !nameFilter && !evolvesFrom && !opponentTypes && !ownNames;
+        const minPick = anyCard && !step.upTo ? 1 : 0;
         const choice = createPendingChoice({
           player: playerId,
           prompt: `${sourceTitle || 'Search'}: Select up to ${effectiveMaxCount} ${step.distinctNames ? 'different ' : ''}${step.distinctTypes ? 'different-type ' : ''}card${effectiveMaxCount > 1 ? 's' : ''} (${what}) from your deck`,
           source: sourceTitle,
           options: matches,
-          min: 0, // In PTCG, private zone searches can fail to find
+          min: minPick,
           max: Math.min(effectiveMaxCount, matches.length),
-          cancellable: true,
+          cancellable: minPick === 0,
           stateVersion: draft.stateVersion,
           stepIndex: idx,
           resumeToken: {
@@ -1593,7 +1629,15 @@ export function executeSteps(draft, {
           });
           // Pecharunt ex: "If you do, the new Active Pokémon is now Poisoned."
           if (step.poisonNewActive) {
-            addConditionInPlay(draft, benchCard, 'Poisoned');
+            if (
+              !stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                benchCard,
+                draft.players[playerId]?.zones?.bench || []
+              )
+            ) {
+              addConditionInPlay(draft, benchCard, 'Poisoned');
+            }
             events.push({ type: 'specialConditionUpdated', instanceId: benchCard.instanceId, condition: 'Poisoned' });
           }
         }
@@ -1732,7 +1776,15 @@ export function executeSteps(draft, {
             benchId: oppBenchCard.instanceId,
           });
           if (step.thenCondition) {
-            addConditionInPlay(draft, oppBenchCard, step.thenCondition);
+            if (
+              !stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                oppBenchCard,
+                opponent?.zones?.bench || []
+              )
+            ) {
+              addConditionInPlay(draft, oppBenchCard, step.thenCondition);
+            }
             events.push({
               type: 'statusApplied',
               playerId: opponent.playerId,
@@ -1777,8 +1829,12 @@ export function executeSteps(draft, {
         // "Pokémon that have “Hisuian” in their names" (Professor Laventon).
         const nameFilter = step.nameFilter ? String(step.nameFilter).toLowerCase() : '';
         const destination = isShuffle ? 'deck' : 'hand';
+        const costPaid = new Set(context.costPaidIds || []);
         const nameMatches = (c) =>
-          canLeaveDiscardTo(c, destination) && (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter));
+          canLeaveDiscardTo(c, destination) &&
+          !costPaid.has(c?.instanceId) &&
+          (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter));
+
 
         if (stepSelection) {
           const destZone = isShuffle ? player.zones.deck : player.zones.hand;
@@ -1823,12 +1879,15 @@ export function executeSteps(draft, {
 
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceTitle || 'Recover'}: Select up to ${count} card${count > 1 ? 's' : ''} from discard`,
+          prompt: `${sourceTitle || 'Recover'}: Select ${step.exact ? '' : 'up to '}${count} card${count > 1 ? 's' : ''} from discard`,
           source: sourceTitle,
+
           options: candidates,
-          min: 0,
+          // The discard pile is public: a wording without "up to" takes what it can (ruling 1011);
+          // a Trainer's or Ability's "up to" takes at least 1 (ruling 2301). Never declinable.
+          min: step.upTo && !step.exact ? 1 : Math.min(count, candidates.length),
           max: Math.min(count, candidates.length),
-          cancellable: true,
+          cancellable: false,
           stateVersion: draft.stateVersion,
           stepIndex: idx,
           resumeToken: {
@@ -1908,7 +1967,17 @@ export function executeSteps(draft, {
         };
 
         if (/each of your/i.test(step.target || '')) {
-          inPlay.forEach(healOne);
+          for (const card of inPlay) {
+            const healed = healOne(card);
+            if (step.discardEnergyOfHealed && healed > 0) {
+              for (const energy of attachedCards(player, card.instanceId).filter(isEnergy)) {
+                removeFromZones(player, energy);
+                energy.attachedTo = null;
+                const to = discardCardToPlayerZone(player, energy);
+                events.push({ type: 'cardMoved', instanceId: energy.instanceId, from: 'inPlay', to, playerId });
+              }
+            }
+          }
           break;
         }
 
@@ -2413,6 +2482,16 @@ export function executeSteps(draft, {
             continue;
           }
           for (const condition of conditions) {
+            if (
+              stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                targetActive,
+                [...(player?.zones?.active || []), ...(player?.zones?.bench || [])]
+              )
+            ) {
+              events.push({ type: 'effectStepSkipped', reason: 'stadium_status_immune', step: step.type });
+              continue;
+            }
             if (!addConditionInPlay(draft, targetActive, condition)) continue;
             // Hazard Star / Tri-Poison: "put 3 damage counters on that Pokémon instead of 1".
             if (condition === 'Poisoned') {

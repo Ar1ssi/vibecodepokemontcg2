@@ -471,10 +471,14 @@ const MARKER_BODIES = [
   ],
   // Oranguru: only the Weakness type changes, not its amount.
   [
-    /^your opponent's active pokémon's weakness is now \{([a-z])\}$/,
+    // Spiritomb Ticking Terror (TCGdex swsh9-089) prints the type as a word: "is now Darkness".
+    /^your opponent's active pokémon's weakness is now (?:\{([a-z])\}|(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy|dragon|colorless))$/,
     'opponentActive',
     'throughYourNextTurn',
-    (m) => (TYPE_LETTER[m[1]] ? { kind: 'weaknessOverride', type: TYPE_LETTER[m[1]] } : null),
+    (m) => {
+      const type = m[1] ? TYPE_LETTER[m[1]] : m[2];
+      return type ? { kind: 'weaknessOverride', type } : null;
+    },
   ],
   // Flapple V / Mawile: read by attackCostPayable and computeEffectiveRetreatCost.
   [

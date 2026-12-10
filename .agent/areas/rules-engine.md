@@ -47,7 +47,7 @@ shared/engine/rules/attack-status.mjs - printed Special-Condition clauses → `{
 shared/engine/rules/attack-copy.mjs - copy-attack parser (`parseCopyAttack`: sources, filters, inline conditions, last-turn via `player.lastAttack`); reduce/attack.mjs offers the copied attack before coins (`offerCopiedAttack`, design 031/039)
 shared/engine/rules/each-filter.mjs - "each of your opponent's Pokémon that …" filters shared by counter-spread steps and reduce damage-each (design 036 A9)
 shared/engine/rules/turn-damage-bonus.mjs - Trainer/Ability "during this turn, your … attacks do N more damage" bonuses (`turnDamageBonusTotal`; possessive, per-Prize, Basic-only, instance-scoped)
-shared/engine/rules/prize-history.mjs - Prize cards each player took per recent turn (`flags.prizesTakenLog`, written after every command; read for "Prize cards your opponent took during their last turn")
+shared/engine/rules/prize-history.mjs - Prize cards each player took per recent turn (`flags.prizesTakenLog`, written at each command's tail and, for Prizes taken before a turn change inside the command, in advanceTurn; read for "Prize cards your opponent took during their last turn")
 ## Opening coin flip (designs 013, 072)
 shared/engine/rules/rules-turnorder.mjs — deterministic coin-flip caller selection (no-room local board only: rooms use the server's turn order, designs 013/087)
 shared/engine/rules/turn-order-flip.mjs — pure opening-coin helpers in absolute playerId space: `flipCoinFace`, `pickCoinCaller`, `resolveCoinWinnerPlayerId`, `resolveStarterFromChoice`; the server authority's side of the coin call (D50, D212)
@@ -55,6 +55,9 @@ server/game/turn-order-transport.mjs — opening coin over sockets (TCG Live Sta
 ## WotC legacy wording, classification, markers
 shared/engine/rules/baby-rule.mjs — Baby Rule (attacker flips vs an Active Baby, tails ends the turn) and Baby → Basic evolution table; read by reduce 'attack'/evolve legality and evolution.mjs canEvolve (I230)
 shared/engine/rules/legacy-attached-trainer.mjs — WotC non-Tool attach Trainers (PlusPower, Defender, Charity, Magnifier, Sabrina's ESP, Brock's Protection, Koga's Ninja Trick): attach target, discard timer, damage markers (I224)
+shared/engine/rules/bench-limit.mjs — `benchLimitFor`/`benchSpaceFor`: the server's bench limit (Sky Field 8, Area Zero 8 with a Tera in play, Collapsed Stadium 4), read by legality and the effect handlers (design 075 slice 12)
+shared/engine/rules/play-effect.mjs — `stepCanChangeState`/`cardHasEffect`: a Trainer or Ability play with no possible effect is illegal (design 075 slice 14, D274)
+shared/engine/rules/errata.mjs — `applyErrata(card)`: official errata keyed by TCGdex id (Brick Smash, Ghost Head, Fainting Spell, Feebas Ascension, six PlusPowers), applied in createCard and cardStats (design 075 slice 24, D276)
 shared/engine/rules/legacy-attack-wording.mjs — WotC attack phrasing → modern phrasing before parseAttackSteps templates (design 062 D, D202)
 shared/engine/rules/legacy-set-ids.mjs — short set code to TCGdex set id mapping
 shared/engine/rules/legacy-power-wording.mjs — WotC Pokémon Power phrasing → modern (applied in parseAbility and cardAbilityText), legacy damage modifiers (Invisible Wall, Kabuto Armor…), Power stop clauses (D202)

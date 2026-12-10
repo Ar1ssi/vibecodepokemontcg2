@@ -162,6 +162,8 @@ function toxicGasBoard() {
     createCard({ instanceId: 21, name: 'Water Energy', supertype: 'Energy', subtypes: ['Basic'], energyType: 'Water', type: 'Energy' }),
     trainer(30, 'Bill', BILL)
   );
+  // Design 075 slice 14: a draw from an empty deck would be a no-effect play.
+  state.players.p1.zones.deck.push(createCard({ instanceId: 22, name: 'Deck Card', supertype: 'Trainer' }));
   return state;
 }
 

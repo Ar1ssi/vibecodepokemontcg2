@@ -23,11 +23,22 @@ export function prizesTakenOnTurn(player, turnNumber) {
   return log.find((e) => e.turn === turnNumber)?.count || 0;
 }
 
-/** Logs every `prizesTaken` event of one command against the turn it settled on. */
+// How far each command's event list has been logged, so the call before the turn advances and the
+// call at the command's tail never count one Prize twice.
+const loggedUpTo = new WeakMap();
+
+/**
+ * Logs the `prizesTaken` events of one command that are not logged yet, against the current turn.
+ * The turn-end sequence takes Prizes and hands the turn over inside one command (design 075), so
+ * `advanceTurn` calls this before the turn number rises and the command's tail calls it again.
+ */
 export function recordPrizesTakenFromEvents(draft, events) {
+  if (!Array.isArray(events)) return;
   const turnNumber = draft.turn?.number;
-  for (const event of events) {
+  for (let index = loggedUpTo.get(events) || 0; index < events.length; index++) {
+    const event = events[index];
     if (event?.type !== 'prizesTaken') continue;
     recordPrizesTaken(draft.players?.[event.playerId], turnNumber, event.count);
   }
+  loggedUpTo.set(events, events.length);
 }

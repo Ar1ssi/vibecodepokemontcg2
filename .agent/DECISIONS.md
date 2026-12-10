@@ -6,8 +6,16 @@
 # Pruned, folded or shortened lines, verbatim: .agent/archive/DECISIONS-pruned-2026-11-13.md, DECISIONS-pruned-2026-10-15.md (grep the D-number).
 # Full pre-2026-09-24 wording of every line: .agent/archive/DECISIONS-full-2026-09-24.md (grep it).
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
-#   Next id = highest D number in this file and the archives + 1 (next: D269).
+#   Next id = highest D number in this file and the archives + 1 (next: D277).
 
+- D276 2026-12-09 [rules] Official errata are a TCGdex-id table (rules/errata.mjs), applied in createCard and in cardStats hydration. A copy attack records itself as lastAttack (rulings 656, 657, 1942) (design 075).
+- D275 2026-12-09 [rules] Stadium effects run on the server through pure `fooFor(stadium, …)` twins, which the client wrappers call (design 075 O8).
+- D274 2026-12-09 [rules] A play whose parsed steps can't change state is illegal (rules/play-effect.mjs `cardHasEffect`; Meta 906, T 924/925/939/1757; design 075 O7).
+- D273 2026-12-09 [rules] Ability locks apply in the order they took effect: `lockSince` is stamped at the command tail (rulings 1674, 1824; design 075 O6).
+- D272 2026-12-09 [rules] Turn end is a resumable `draft.turnEnd` sequence, advanced by continueTurnEnd at each command tail: Prizes, then promotion, end-of-turn Abilities, Checkup, next turn (design 075 O3).
+- D271 2026-12-09 [rules] An activated Ability's lasting effect lives on `player.abilityEffects`, read with no Ability-lock check (rulings 1569, 1801). Same shape as playLocks/benchTraps (design 075 O2).
+- D270 2026-12-10 [ui] Players see the turn number as a round (Turn 1 = both players' first turns; flow-pose roundOfTurn); the engine's turn.number still counts each player's turn, which its rules compare. (user)
+- D269 2026-12-10 [netcode] cardStats entries carry the card's name and id; the server skips one naming another card (a replaced deck's late batch filed an Energy as a Supporter). Protocol 2.4.0: old tabs reload.
 - D268 2026-12-09 [tooling] `pnpm audit:distorted` replays each corpus attack, Ability and Trainer on a swapped twin board (lib/distorted-twin.mjs); a different outcome fails. Not in CI (~20 min). Limits: 094 Deviations.
 - D267 2026-12-09 [rules] Distortion World rulings (user; 094 R1–R19): "onto your Bench" goes to the Active Spot, fails if full; conditions clear on a flip; Cloud Nine reads the physical Active Spot (R19, unconfirmed).
 - D266 2026-12-09 [rules] With several Actives the engine derives which one an effect means, asking only when the answer changes the outcome; an attack always asks its target; no cancel after a coin or hidden read.
@@ -88,7 +96,7 @@
 - D92 2026-09-21 [render] Coin material realism is one shared CSS system `css/coin/`; `resolveCoinEffect` derives finish from the catalog description; fixed light, never cursor. (S234)
 - D87 2026-09-20 [rules] Ancient Traits are identified only by the printed Δ/θ/Ω/α marker (or "Delta …" name) via `ancientTraitIn`, tagged once in `parseAbility`; own audit script. (Supersedes D69, D72.) (S224)
 - D84 2026-09-20 [deck-builder] Coin catalog normalized by committed `scripts/normalize-coin-catalog.mjs`; ids unique; the 202 Gen IX ids stay frozen (decks persist `coin.id`). (S219)
-- D76 2026-09-19 [rules] One classification contract, `card-classify.mjs` (`prizesForKO`: VMAX/TAG TEAM/V-UNION/modern Mega ex 3, M/Primal-EX 2); `isExCard`/`isGxCard` need a separator before the suffix. (Folds D73)
+- D76 2026-09-19 [rules] One classification contract, `card-classify.mjs` (`prizesForKO`: VMAX/TAG TEAM/V-UNION/modern Mega ex 3, M/Primal-EX 2); `isExCard`/`isGxCard` need a separator before the suffix. (Folds D73) `isRuleBoxPokemon` follows compendium 1508: no Rule Box before Black & White (EX-era ex, LEGEND), BREAK has one (075 O11, user 2026-12-09).
 - D71 2026-09-20 [rules] `handleKnockout` counts win WAYS per player; tiebreak only when both boards empty with equal ways; `isGameFrozen` (ended) vs `isGameConcluded` (ended or tiebreak). (Supersedes D62.) (S200)
 - D66 2026-09-19 [rules] Two name normalisers stay distinct: evolution's `cleanPokemonName` vs deck-validation's `officialCardName`; only LV-stripping is shared. (S197)
 - D61 2026-09-19 [rules] GX/VSTAR limits are per-player per-game `player.oncePerGame {vstarUsed,gxUsed}` (not `flags`, which `advanceTurn` rebuilds); GX = name ends "GX". (design 018)

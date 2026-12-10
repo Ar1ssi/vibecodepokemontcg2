@@ -7,11 +7,10 @@
 // read straight off the root of an evolved Pokémon throws (stack-guard.mjs). Pure and DOM-free.
 
 import { isAttached, isPokemon, isRoot } from './cards.mjs';
-import { normalizeStage } from './rules/evolution.mjs';
+import { normalizeStage, STAGE_RANK } from './rules/evolution.mjs';
 import { PRINTED_FIELDS, armInOpenSession, guardSession, unguarded } from './stack-guard.mjs';
 
 const IN_PLAY_ZONES = ['active', 'bench'];
-const STAGE_RANK = { Basic: 0, 'Stage 1': 1, 'Stage 2': 2, MEGAHB: 3, TERAHB: 3, VMAXHB: 3, BREAK: 3 };
 
 // The two card-level predicates live with the other card predicates; they are part of this accessor.
 export { isAttached, isRoot };

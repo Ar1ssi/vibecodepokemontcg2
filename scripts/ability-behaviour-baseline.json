@@ -2,11 +2,11 @@
   "corpusRows": 4228,
   "totals": {
     "n": 4228,
-    "runs": 1708,
-    "partial": 250,
-    "dead": 52,
-    "consumed": 1401,
-    "unconsumed": 816,
+    "runs": 1721,
+    "partial": 246,
+    "dead": 44,
+    "consumed": 1423,
+    "unconsumed": 793,
     "unparsed": 1
   },
   "families": {
@@ -282,9 +282,9 @@
     },
     "look-at-top": {
       "n": 67,
-      "runs": 56,
+      "runs": 63,
       "partial": 4,
-      "dead": 7,
+      "dead": 0,
       "consumed": 0,
       "unconsumed": 0,
       "unparsed": 0
@@ -318,10 +318,10 @@
     },
     "opponent-disrupt": {
       "n": 222,
-      "runs": 48,
+      "runs": 49,
       "partial": 30,
       "dead": 0,
-      "consumed": 69,
+      "consumed": 68,
       "unconsumed": 75,
       "unparsed": 0
     },
@@ -339,8 +339,8 @@
       "runs": 2,
       "partial": 0,
       "dead": 0,
-      "consumed": 16,
-      "unconsumed": 34,
+      "consumed": 36,
+      "unconsumed": 14,
       "unparsed": 0
     },
     "recursion": {
@@ -357,14 +357,14 @@
       "runs": 0,
       "partial": 0,
       "dead": 0,
-      "consumed": 101,
-      "unconsumed": 68,
+      "consumed": 104,
+      "unconsumed": 65,
       "unparsed": 0
     },
     "search": {
       "n": 295,
-      "runs": 215,
-      "partial": 71,
+      "runs": 219,
+      "partial": 67,
       "dead": 3,
       "consumed": 1,
       "unconsumed": 5,
@@ -399,9 +399,9 @@
     },
     "status": {
       "n": 501,
-      "runs": 195,
+      "runs": 196,
       "partial": 30,
-      "dead": 11,
+      "dead": 10,
       "consumed": 136,
       "unconsumed": 129,
       "unparsed": 0
@@ -490,13 +490,6 @@
         "clause:move-energy"
       ]
     },
-    "Caterpie|pupate#tgkwzg": {
-      "card": "Caterpie",
-      "name": "Pupate",
-      "flags": [
-        "clause:search-to-evolve"
-      ]
-    },
     "Charizard|peal of thunder#1f5cfjj": {
       "card": "Charizard",
       "name": "Peal of Thunder",
@@ -532,13 +525,6 @@
         "clause:search-to-hand"
       ]
     },
-    "Duskull|spiritborne evolution#1o72pt": {
-      "card": "Duskull",
-      "name": "Spiritborne Evolution",
-      "flags": [
-        "clause:search-to-evolve"
-      ]
-    },
     "Eelektross|electric swamp#1oakeu9": {
       "card": "Eelektross",
       "name": "Electric Swamp",
@@ -551,13 +537,6 @@
       "name": "Energy Evolution",
       "flags": [
         "clause:attach-from-hand"
-      ]
-    },
-    "Eevee|resonant evolution#kk4fjk": {
-      "card": "Eevee",
-      "name": "Resonant Evolution",
-      "flags": [
-        "clause:search-to-evolve"
       ]
     },
     "Electrode|buzzap generator#yhsrqh": {
@@ -681,13 +660,6 @@
         "clause:attach-from-deck"
       ]
     },
-    "Inkay|upside-down evolution#18tv5rv": {
-      "card": "Inkay",
-      "name": "Upside-Down Evolution",
-      "flags": [
-        "clause:search-to-hand"
-      ]
-    },
     "Linoone|excited dash#e4xcpf": {
       "card": "Linoone",
       "name": "Excited Dash",
@@ -756,13 +728,6 @@
       "name": "Super Connectivity",
       "flags": [
         "clause:attach-from-deck"
-      ]
-    },
-    "Metapod|emerge#1pf1zd4": {
-      "card": "Metapod",
-      "name": "Emerge",
-      "flags": [
-        "clause:search-to-evolve"
       ]
     },
     "Minior|falling star#155i0g6": {
@@ -868,6 +833,20 @@
       "name": "Bug Transmission",
       "flags": [
         "clause:attach-from-hand"
+      ]
+    },
+    "Radiant Eternatus|climactic gate#udw18e": {
+      "card": "Radiant Eternatus",
+      "name": "Climactic Gate",
+      "flags": [
+        "clause:search-to-bench"
+      ]
+    },
+    "Radiant Venusaur|sunny bloom#1adh3vk": {
+      "card": "Radiant Venusaur",
+      "name": "Sunny Bloom",
+      "flags": [
+        "twin:unplayed"
       ]
     },
     "Raikou|thunder rumble#1kll7xt": {
@@ -988,6 +967,13 @@
       "name": "Charmed Charm",
       "flags": [
         "clause:attach-from-hand"
+      ]
+    },
+    "Togekiss|precious gift#1lw5wgm": {
+      "card": "Togekiss",
+      "name": "Precious Gift",
+      "flags": [
+        "twin:unplayed"
       ]
     },
     "Togekiss|serene grace#13bvhyh": {

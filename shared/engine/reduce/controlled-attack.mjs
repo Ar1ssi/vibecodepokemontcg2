@@ -111,6 +111,8 @@ export function applyControlledAttack(draft, { userId, ownerId, targetId, attack
     abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
     abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
     abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+    abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,
+    abilityAttackerReductionAfterWR: abilityReads.abilityAttackerReductionAfterWR,
     abilityPrevention: abilityReads.abilityPrevention,
     weaknessOverride: abilityReads.weaknessOverride,
     defenderMarkers: activeAttackMarkers(draft, ownerId, target),

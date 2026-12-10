@@ -397,7 +397,10 @@ function counterCount(unit, ctx) {
   // Dusknoir Hard Feelings: the opponent started with their format's Prizes (Standard 6, B&B 4).
   if (/^prize cards? your opponent has taken$/.test(unit) && typeof ctx.opponentPrizes === 'number') {
     return {
-      count: prizesTakenFor(ctx.opponentPrizes, ctx.opponentDeckFormat),
+      // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+      count: Number.isFinite(ctx.opponentPrizesTaken)
+        ? ctx.opponentPrizesTaken
+        : prizesTakenFor(ctx.opponentPrizes, ctx.opponentDeckFormat),
       label: 'Prize cards your opponent has taken',
     };
   }

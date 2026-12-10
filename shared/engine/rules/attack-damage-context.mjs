@@ -8,6 +8,7 @@
 
 import { isEnergy, isPokemon, isTrainer, isBasicPokemon, getRetreatCostCount } from '../cards.mjs';
 import { serverEnergyDescriptor } from './server-energy.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 import { prizesTakenOnTurn } from './prize-history.mjs';
 import { expandEnergyEntries } from './attack-engine.mjs';
 import { normalizeStage } from './evolution.mjs';
@@ -348,6 +349,7 @@ export function buildServerAttackContext(
       .filter((card) => classifyEnergyEffect(card) === 'basic')
       .map((card) => String(serverEnergyDescriptor(card).type || '').toLowerCase()),
     opponentPrizes: zoneOf(opponent, 'prizes').length,
+    opponentPrizesTaken: prizesTakenBy(opponent),
     opponentDeckFormat: opponent?.deckFormat,
     ownDeckFormat: own?.deckFormat,
     turnCount: Math.max(1, Number(state?.turn?.number) || 1),

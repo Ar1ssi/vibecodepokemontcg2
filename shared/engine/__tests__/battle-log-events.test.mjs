@@ -49,6 +49,10 @@ function makeState() {
 
 test('playing an Item emits trainerPlayed, phrased for each player', () => {
   const state = makeState();
+  // Design 075 slice 14: a play with an effect needs a board to act on.
+  state.players.p1.zones.active.push(
+    createCard({ instanceId: 8, name: 'Active Mon', supertype: 'Pokémon', hp: 100, damage: 40 })
+  );
   state.players.p1.zones.hand.push(
     createCard({
       instanceId: 7,

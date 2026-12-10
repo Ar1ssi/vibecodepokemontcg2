@@ -7,7 +7,7 @@
  */
 
 import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
-import { shuffleInPlace } from '../rng.mjs';
+import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { isAttachedAsTool, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
@@ -21,11 +21,12 @@ import { normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs'
 import {
   addConditionInPlay,
   clearConditions,
-  clearConditionsOnEvolve,
   cureConditions,
   copyConditions,
   hasAnyCondition,
 } from '../rules/special-conditions.mjs';
+import { stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
+
 import {
   addAttackMarker,
   clearAttackMarkers,
@@ -42,7 +43,7 @@ import {
   stadiumAllowsSameTurnMegaEvolution,
   stadiumBlocksHealing,
 } from '../rules/stadium-effects.mjs';
-import { rareCandyOptions, evolvableBasics, stage2EvolvesFromBasic, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { rareCandyOptions, evolvableBasics, stage2EvolvesFromBasic, ownedCards, resetOnEvolve } from '../rules/evolved-pokemon.mjs';
 import {
   activeOf,
   activesOf,
@@ -339,6 +340,10 @@ export function discardCard(draft, card, events) {
 }
 
 export function attachTo(player, card, root, events) {
+  // `from` lets the command tail run the hand-attach triggers (design 075 slice 15).
+  const from = Object.keys(player?.zones || {}).find(
+    (zoneId) => Array.isArray(player.zones[zoneId]) && player.zones[zoneId].includes(card)
+  );
   removeFromZones(player, card);
   card.attachedTo = root.instanceId;
   player.zones[zoneIdOf(player, root)].push(card);
@@ -347,6 +352,7 @@ export function attachTo(player, card, root, events) {
     instanceId: card.instanceId,
     targetInstanceId: root.instanceId,
     playerId: player.playerId,
+    ...(from ? { from } : {}),
   });
 }
 
@@ -430,6 +436,7 @@ export function rootMatchesTarget(player, root, target = '') {
   if (t.includes('stage 2') && stageOf(top) !== 'Stage 2') return false;
   if (/\bbasic (?:\{[a-z]\} )?pok[eé]mon\b/.test(t) && stageOf(top) !== 'Basic') return false;
   if (t.includes('evolved') && top === root) return false;
+  if (/\bevolution pok[eé]mon\b/.test(t) && !t.includes('mega evolution') && stageOf(top) === 'Basic') return false;
   if (t.includes('mega evolution') && !/^mega .* ex$/i.test(top.name || '')) return false;
   if (/\bultra beast\b/.test(t) && !isUltraBeastCard(top)) return false;
   if (/\bancient pok[eé]mon\b/.test(t) && !isAncientCard(top)) return false;
@@ -1151,7 +1158,8 @@ function evolveInPlay(ctx, evolution, base) {
     evolution.enteredPlayTurn = turnNumber;
     base.lastEvolvedTurn = turnNumber;
   }
-  clearConditionsOnEvolve(base);
+  // Conditions and "can't attack / can't retreat" effects leave on evolving (compendium 317).
+  resetOnEvolve(base, { stadium: ctx.draft?.stadium?.card || ctx.draft?.stadium });
   if (!player.flags) player.flags = {};
   if (!player.flags.evolved) player.flags.evolved = {};
   player.flags.evolved[base.instanceId] = true;
@@ -1794,11 +1802,24 @@ function damageCounters(ctx) {
     });
     return true;
   };
-  const targets = (/active/i.test(step.target || '') ? [activeOf(side)].filter(Boolean) : rootsOf(side)).filter(
+  // Battle Cage (design 075 slice 12): effect-placed counters on Benched Pokémon are
+  // prevented (damage from attacks is still taken, so only this counter path is gated).
+  const benchCountersBlocked = stadiumBlocksBenchCountersFor(
+    ctx.draft?.stadium?.card || ctx.draft?.stadium
+  );
+  const targets = (
+    /this pokémon|^self$/.test(step.target || '')
+      ? [rootsOf(side).find((c) => c.instanceId === (ctx.sourceCard?.attachedTo ?? ctx.sourceCard?.instanceId))].filter(Boolean)
+      : /active/i.test(step.target || '')
+        ? [activeOf(side)].filter(Boolean)
+        : rootsOf(side)
+  ).filter(
     (root) =>
       (!step.gxExOnly || isGxOrEx(topCardOf(side, root) || root)) &&
       !shieldBlocks(root) &&
-      !effectShieldBlocks(ctx, side, root)
+      !effectShieldBlocks(ctx, side, root) &&
+      !(benchCountersBlocked && zoneIdOf(side, root) === 'bench')
+
   );
 
   const apply = (card, placed = amount) => {
@@ -2351,18 +2372,32 @@ function evolvesFromTop(player, card) {
 }
 
 // Salvatore: search the deck for an Evolution card and put it onto the Pokémon it evolves from.
-// Grand Tree sets `step.chainStage2`, which offers the matching Stage 2 from the deck as a second,
-// chained evolve onto the same Pokémon (printed exception on that card). `step.ontoSource` evolves
-// only the source card (Kakuna Dangerous Evolution: "… evolves from Kakuna and put it onto Kakuna").
+// Design 075 slice 10 target family (rules/attack-steps.mjs): `self` evolves only the source
+// Pokémon (Kakuna Dangerous Evolution, Dwebble Ascension…), `chooseOne` picks 1 of your
+// Pokémon first (Diancie Sparkling Wish, Leavanny Nurturing; typeFilter narrows it, Super
+// Growth sets chainStage2), `eachBenched` evolves every Benched Pokémon (Vivillon Evo-Powder,
+// Celebi Amazing Bloom; basicOnly for Leafeon-GX Grand Bloom-GX), `chooseUpTo` picks up to
+// `count` (Team Rocket's Nidorina Dark Awakening) or up to a coin tally (`flipCount`,
+// Clefable Moonlit Miracle). An attack-borne searchEvolve bypasses the first-turn and
+// just-played bans (compendium 342, 2054); a trainer needs the printed Wally exception
+// (`printedEvolveTiming`, which never lifts the evolved-this-turn gate). Grand Tree sets `step.chainStage2`, which offers the matching
+// Stage 2 from the deck as a second, chained evolve onto the same Pokémon (printed exception
+// on that card; the chain never skips a stage, compendium 1212). `step.ontoSource` is the
+// legacy spelling of `self` (Kakuna: "… evolves from Kakuna and put it onto Kakuna").
 function searchEvolve(ctx) {
   const { player, step } = ctx;
   const deck = player.zones.deck;
-  // No evolving on the first turn of either player (turns 1–2), whatever searches the evolution.
-  // A printed "first turn or … put into play this turn" card (Wally) lifts that and the just-played gate.
+  // No evolving on the first turn of either player (turns 1–2) and no evolving a Pokémon
+  // played this turn — unless the evolution is the effect itself: an attack's search-evolve
+  // (compendium 342, 2054) or an Ability's (compendium Emerge/Pupate) both bypass the bans.
+  // A Trainer's printed "first turn or … put into play this turn" (Wally, Salvatore) lifts the
+  // first-turn and just-played gates only: a Pokémon that evolved this turn stays gated.
+  const effectEvolves = ctx.effectType === 'attackSteps' || ctx.effectType === 'ability';
   const gameTurn = ctx.draft?.turn?.number;
-  const onFirstTurns = gameTurn != null && gameTurn <= 2;
+  const onFirstTurns = !effectEvolves && !step.printedEvolveTiming && gameTurn != null && gameTurn <= 2;
   // The just-played and once-per-turn gates from canEvolve; an evolution-speed Stadium lifts them.
   const evolvedOrPlayedThisTurn = (root) =>
+    !effectEvolves &&
     gameTurn != null &&
     ((!step.printedEvolveTiming && root.enteredPlayTurn === gameTurn) || Boolean(player.flags?.evolved?.[root.instanceId]));
   // Ascension GX names the card it puts onto this Pokémon, so its "evolves from" line is not read.
@@ -2370,11 +2405,18 @@ function searchEvolve(ctx) {
   const isNamed = (card) => !step.named || nameKey(card.name) === nameKey(step.named);
   const rootsFor = (card) =>
     step.named ? [sourceRoot(ctx)].filter(Boolean) : evolvesFromTop(player, card);
+  const selfOnly = (root) => root.instanceId === sourceRoot(ctx)?.instanceId;
+  const matchesType = (root) =>
+    !step.typeFilter || pokemonHasType(topCardOf(player, root), String(step.typeFilter).toLowerCase());
+  const inZone = (root, zone) => zoneIdOf(player, root) === zone;
+
   const evolveTargets = (card) => {
-    if (onFirstTurns && !step.printedEvolveTiming) return [];
+    if (onFirstTurns) return [];
     return rootsFor(card).filter(
       (root) =>
-        (!step.ontoSource || root.instanceId === sourceRoot(ctx)?.instanceId) &&
+        (step.target === 'self' || step.ontoSource ? selfOnly(root) : true) &&
+        (step.target === 'eachBenched' ? inZone(root, 'bench') : true) &&
+        matchesType(root) &&
         (!evolvedOrPlayedThisTurn(root) ||
           stadiumAllowsSameTurnEvolution(ctx.draft?.stadium, { playerId: player.playerId, pokemon: root, evolution: card }) ||
           // Ange Floette: a Pokémon that evolved this turn may Mega Evolve, whatever puts the Mega in.
@@ -2432,6 +2474,143 @@ function searchEvolve(ctx) {
     }
     evolveOnto(card, root);
     return chainStage2(card, root);
+  }
+
+  // ── Target-first flows (design 075 slice 10): pick the Pokémon, then its Evolution card. ──
+  const deckEvolutionsFrom = (root) =>
+    deck.filter(
+      (c) => isPokemon(c) && evolvesFromTop(player, c).some((r) => r.instanceId === root.instanceId)
+    );
+  const rootsWithCandidates = (roots) => roots.filter((root) => deckEvolutionsFrom(root).length > 0);
+  const allRoots = () => rootsOf(player).filter(matchesType);
+
+  // Walk a queue of chosen roots, evolving each from the deck; shuffle once at the end.
+  const evolveQueue = (queue) => {
+    const memo = ctx.memo?.phase === 'queue' ? ctx.memo : { queue: queue.map((r) => r.instanceId), index: 0 };
+    if (ctx.selection && ctx.memo?.phase === 'queue') {
+      const root = rootsOf(player).find((c) => c.instanceId === memo.queue[memo.index]);
+      const card = deck.find((c) => c.instanceId === ctx.selection?.[0]);
+      if (!root || !card) {
+        shuffleDeck(player, ctx);
+        return null;
+      }
+      evolveOnto(card, root);
+      memo.index += 1;
+    }
+    for (; memo.index < memo.queue.length; memo.index++) {
+      const root = rootsOf(player).find((c) => c.instanceId === memo.queue[memo.index]);
+      if (!root) continue;
+      const candidates = deckEvolutionsFrom(root);
+      if (candidates.length === 0) continue;
+      return ctx.ask({
+        prompt: `${sourceName(ctx, 'Trainer')}: Select a card that evolves from ${topCardOf(player, root).name}`,
+        options: candidates,
+        min: 0,
+        max: 1,
+        memo: { phase: 'queue', queue: memo.queue, index: memo.index },
+      });
+    }
+    shuffleDeck(player, ctx);
+    return null;
+  };
+
+  if (step.target === 'self') {
+    const root = sourceRoot(ctx);
+    if (!root) {
+      shuffleDeck(player, ctx);
+      return null;
+    }
+    return evolveQueue([root]);
+  }
+
+  if (step.target === 'eachBenched') {
+    const bench = benchRootsOf(player).filter(
+      (root) => (!step.basicOnly || topCardOf(player, root) === root) && matchesType(root)
+    );
+    return evolveQueue(rootsWithCandidates(bench));
+  }
+
+  if (step.target === 'chooseUpTo') {
+    // Resume: the target pick was answered — walk the chosen roots (Moonlit Miracle's
+    // flip tally stays memoized from the fresh run).
+    if (ctx.selection && ctx.memo?.phase === 'queue') return evolveQueue([]);
+    if (ctx.selection && ctx.memo?.phase === 'targets') {
+      return evolveQueue(
+        ctx.selection
+          .map((id) => rootsOf(player).find((c) => c.instanceId === id))
+          .filter(Boolean)
+      );
+    }
+    let max = step.count;
+    if (step.flipCount) {
+      const memo = ctx.memo?.phase === 'targets' ? ctx.memo : { phase: 'targets', heads: null };
+      if (memo.heads == null) {
+        let heads = 0;
+        for (let i = 0; i < Math.max(1, Number(step.flipCount) || 1); i++) {
+          const face = ctx.activeRng ? flipCoin(ctx.activeRng) : 'heads';
+          if (face === 'heads') heads += 1;
+          ctx.events.push({ type: 'coinFlipped', playerId: player.playerId, face });
+        }
+        memo.heads = heads;
+      }
+      max = memo.heads;
+    }
+    const pool = rootsWithCandidates(allRoots());
+    if (!max || max <= 0 || pool.length === 0) {
+      shuffleDeck(player, ctx);
+      return null;
+    }
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose up to ${max} of your Pokémon`,
+      options: pool,
+      min: 0,
+      max: Math.min(max, pool.length),
+      memo: { phase: 'targets' },
+    });
+  }
+
+  if (step.target === 'chooseOne') {
+    if (ctx.memo?.phase === 'chooseOneTarget') {
+      const root = rootsOf(player).find((c) => c.instanceId === ctx.selection?.[0]);
+      if (!root) {
+        shuffleDeck(player, ctx);
+        return null;
+      }
+      const candidates = deckEvolutionsFrom(root);
+      if (candidates.length === 0) {
+        shuffleDeck(player, ctx);
+        return null;
+      }
+      return ctx.ask({
+        prompt: `${sourceName(ctx, 'Trainer')}: Select a card that evolves from ${topCardOf(player, root).name}`,
+        options: candidates,
+        min: 0,
+        max: 1,
+        memo: { phase: 'chooseOneCard', rootId: root.instanceId },
+      });
+    }
+    if (ctx.memo?.phase === 'chooseOneCard') {
+      const root = rootsOf(player).find((c) => c.instanceId === ctx.memo.rootId);
+      const card = deck.find((c) => c.instanceId === ctx.selection?.[0]);
+      if (!root || !card) {
+        shuffleDeck(player, ctx);
+        return null;
+      }
+      evolveOnto(card, root);
+      return chainStage2(card, root);
+    }
+    const pool = rootsWithCandidates(allRoots());
+    if (pool.length === 0) {
+      shuffleDeck(player, ctx);
+      return null;
+    }
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose 1 of your Pokémon`,
+      options: pool,
+      min: 0,
+      max: 1,
+      memo: { phase: 'chooseOneTarget' },
+    });
   }
 
   const candidates = deck.filter(
@@ -2492,6 +2671,7 @@ function prizeBargain(ctx) {
         const prize = p.zones.prizes.shift();
         if (!prize) continue;
         p.zones.hand.push(prize);
+        p.prizesTaken = (p.prizesTaken || 0) + 1;
         ctx.events.push({ type: 'prizeTaken', playerId: p.playerId, count: 1 });
       }
     } else {
@@ -2979,11 +3159,14 @@ function reviveFromDiscard(ctx) {
   if (!side) return skip(ctx, 'no_opponent');
   if (benchRootsOf(side).length >= benchLimitIn(ctx, side)) return skip(ctx, 'bench_full');
   // Max Revive (customcheck-001): any Pokémon that was Knocked Out, of any stage.
+  // Archie's Ace in the Hole: any Stage of the printed type (`anyStage` + `pokemonType`).
   const basics = (side.zones.discard || []).filter(
     (c) =>
       isPokemon(c) &&
-      (step.knockedOut ? c.knockedOut : stageOf(c) === 'Basic') &&
+      (step.knockedOut ? c.knockedOut : step.anyStage || stageOf(c) === 'Basic') &&
+      (!step.pokemonType || (c.types || []).some((t) => String(t).toLowerCase() === step.pokemonType)) &&
       !pokemonBarredFromPlay(ctx.draft, side.playerId, c)
+
   );
   if (ctx.selection) {
     const card = basics.find((c) => c.instanceId === ctx.selection[0]);
@@ -3002,7 +3185,8 @@ function reviveFromDiscard(ctx) {
   }
   if (basics.length === 0) return skip(ctx, 'empty_discard');
   return ctx.ask({
-    prompt: `${sourceName(ctx, 'Trainer')}: Choose ${step.knockedOut ? 'a Knocked Out' : 'a Basic'} Pokémon from ${
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose ${step.knockedOut ? 'a Knocked Out Pokémon' : `a ${step.what || 'Basic Pokémon'}`} from ${
+
       side === player ? 'your' : "your opponent's"
     } discard pile to put onto the Bench`,
     options: basics,
@@ -5881,6 +6065,14 @@ function chooseFirstCoin(ctx) {
   });
 }
 
+// Lt. Surge's Strategy: this turn's Supporter limit becomes `count` (ruling 1071). Player
+// flags are rebuilt each turn, so the raise ends with the turn.
+function supporterLimitTurn(ctx) {
+  const { player, step } = ctx;
+  player.flags.supporterLimitThisTurn = Math.max(player.flags.supporterLimitThisTurn || 1, step.count || 1);
+  return null;
+}
+
 // Cyrus Prism Star: the opponent keeps 2 Benched Pokémon; the others and all
 // cards attached to them shuffle into their deck.
 function opponentShuffleBenchToDeck(ctx) {
@@ -6999,6 +7191,7 @@ export const EXTRA_STEP_HANDLERS = {
   ignoreDefenderEffectsTurn,
   evolutionAttacksTurn,
   chooseFirstCoin,
+  supporterLimitTurn,
   opponentShuffleBenchToDeck,
   // I154: parsed Trainer step kinds that had no server executor.
   returnStadiumToHand,
