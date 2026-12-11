@@ -68,6 +68,7 @@ import { prop, tornado, vine } from './max/max-drawers-gbf.js';
 // design 092 water-ice
 import { alphaOf, dissolveOf, elementsLive, emit, rgb01, stageAngle, stageLen, stageOf } from './elements/_emit.js';
 import { electricElements } from './elements/electric.js';
+import { emitUnitVolume } from './elements/_volumes.js';
 import { auroraVeilPose, chiCrescentCentre, chiCrescentPose, splashCrownPose, surgeStonesPose } from './max/water-ice-poses.mjs';
 
 const TAU = Math.PI * 2;
@@ -136,6 +137,8 @@ const drawUnit = (ctx, material, unit, s, body) => {
     return;
   }
   if (!(body.alpha > 0)) return;
+  // Design 095: with element kits live a unit is built from lit volumes (_volumes.js).
+  if (elementsLive(ctx) && emitUnitVolume(ctx, unit, body, material.palette, s)) return;
   ctx.save();
   ctx.globalAlpha *= body.alpha;
   withFxMod(ctx, LIT_UNITS.has(unit) ? UNIT_VOLUME : null, () => UNITS[unit](ctx, body.x, body.y, body.r, body.headingDeg, s, material.palette));

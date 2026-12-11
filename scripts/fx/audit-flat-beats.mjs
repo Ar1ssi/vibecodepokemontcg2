@@ -41,6 +41,41 @@ const attackerRect = { left: 440, top: 520, width: 100, height: 140 };
 const defenderRect = { left: 440, top: 220, width: 100, height: 140 };
 const lane = localLane(laneGeometry(attackerRect, defenderRect), { left: 0, top: 0 });
 
+/**
+ * `--methods`: the material kit wrapped so each kit method's own path vertices (its nested kit
+ * calls excluded) are counted, by `<material>.<method>`: which kit methods draw flat.
+ */
+const byMethod = argv.includes('--methods') ? {} : null;
+const methodWrapped = new WeakMap();
+function wrapKit(material) {
+  if (!byMethod || !material || typeof material !== 'object') return material;
+  if (methodWrapped.has(material)) return methodWrapped.get(material);
+  const wrapped = { ...material };
+  let depth = 0;
+  for (const [name, fn] of Object.entries(material)) {
+    if (typeof fn !== 'function' || name === 'withPalette' || name === 'drawBeat') continue;
+    wrapped[name] = (...args) => {
+      const before = canvas.recording().vertexCount;
+      depth += 1;
+      const nestedBefore = nestedVertices;
+      try {
+        return fn.apply(material, args);
+      } finally {
+        depth -= 1;
+        const own = canvas.recording().vertexCount - before - (nestedVertices - nestedBefore);
+        nestedVertices += own;
+        if (own > 0) {
+          const key = `${material.key ?? '?'}.${name}`;
+          byMethod[key] = (byMethod[key] ?? 0) + own;
+        }
+      }
+    };
+  }
+  methodWrapped.set(material, wrapped);
+  return wrapped;
+}
+let nestedVertices = 0;
+
 /** One beat at progress `s`: path vertices recorded and kinds emitted. */
 function drawOnce(spec, beat, s, material) {
   canvas.reset();
@@ -53,8 +88,8 @@ function drawOnce(spec, beat, s, material) {
       elapsedMs,
       time: 7 * 0.37 + elapsedMs / 1000,
       seed: 7,
-      material: resolved.material,
-      materialAt: resolved.materialAt,
+      material: wrapKit(resolved.material),
+      materialAt: (i) => wrapKit(resolved.materialAt(i)),
       spec,
       params: resolved.params,
       beatMs: beat.until - beat.at,
@@ -114,6 +149,10 @@ if (argv.includes('--json')) {
   console.log('\ndrawer(:kind)            flat mixed   3d empty  materials drawn flat');
   for (const [key, v] of Object.entries(byDrawer).sort((a, b) => b[1].flat + b[1].mixed - (a[1].flat + a[1].mixed))) {
     console.log(`${key.padEnd(24)} ${String(v.flat).padStart(4)} ${String(v.mixed).padStart(5)} ${String(v['3d']).padStart(4)} ${String(v.empty).padStart(5)}  ${[...v.materials].sort().join(' ')}`);
+  }
+  if (byMethod) {
+    console.log('\nflat vertices by kit method (material.method):');
+    for (const [key, n] of Object.entries(byMethod).sort((a, b) => b[1] - a[1])) console.log(`${key.padEnd(28)} ${n}`);
   }
   const errors = rows.filter((row) => row.error);
   if (errors.length) console.log(`\nerrors ${errors.length}:`, errors.slice(0, 5).map((row) => `${row.move}/${row.drawer}: ${row.error}`));
