@@ -88,6 +88,11 @@ test('dims darken toward their tint, fully inside half the radius, none past it'
   const dim = normalizeDim({ at: { x: 0, y: 0 }, radius: 100, amount: 0.5, tint: [0.2, 0.2, 0.4] });
   assert.deepEqual(dimAt({ x: 20, y: 0 }, [dim]), [0.6, 0.6, 0.7]);
   assert.deepEqual(dimAt({ x: 120, y: 0 }, [dim]), [1, 1, 1]);
+  // A spotlight: with `inner`, the middle stays lit and the ring round it darkens.
+  const ring = normalizeDim({ at: { x: 0, y: 0 }, radius: 160, inner: 55, amount: 0.5, tint: [0.2, 0.2, 0.4] });
+  assert.deepEqual(dimAt({ x: 30, y: 0 }, [ring]), [1, 1, 1]);
+  const peak = ring.inner + 0.45 * (ring.radius - ring.inner);
+  assert.deepEqual(dimAt({ x: peak, y: 0 }, [ring]), [0.6, 0.6, 0.7]);
 });
 
 test('lambert: a light low on the table lights less straight under it than one overhead', () => {

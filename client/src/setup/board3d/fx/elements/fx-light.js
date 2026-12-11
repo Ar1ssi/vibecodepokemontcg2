@@ -85,6 +85,7 @@ export function createRelightPass(three) {
     uOccluderCount: { value: 0 },
   };
   const material = new three.RawShaderMaterial({
+    name: 'fx-relight',
     glslVersion: three.GLSL3,
     vertexShader: VERTEX,
     fragmentShader: RELIGHT_FRAGMENT,
@@ -110,7 +111,7 @@ export function createRelightPass(three) {
     });
     uniforms.uDimCount.value = dims.length;
     dims.forEach((dim, i) => {
-      uniforms.uDims.value[i].set(dim.at.x, dim.at.y, dim.at.z, dim.radius);
+      uniforms.uDims.value[i].set(dim.at.x, dim.at.y, dim.inner, dim.radius);
       uniforms.uDimTint.value[i].set(dim.tint[0], dim.tint[1], dim.tint[2], dim.amount);
     });
     uniforms.uOccluderCount.value = occluders.length;

@@ -32,14 +32,18 @@ export function normalizeLight(params) {
   return { at, rgb: colour, radius };
 }
 
-/** `{ at, radius, amount, tint }` → a dim, or null. `tint` is what the light becomes there (1 = none). */
+/**
+ * `{ at, radius, inner?, amount, tint }` → a dim, or null. `tint` is what the light becomes there
+ * (1 = none). With `inner` (px) the middle stays lit, a spotlight: the dim rises from `inner`.
+ */
 export function normalizeDim(params) {
   if (!params) return null;
   const at = stagePoint(params.at);
   const radius = positive(params.radius);
   const amount = unit(params.amount, 0);
   if (!at || !radius || !(amount > 0)) return null;
-  return { at, radius, amount, tint: rgb(params.tint, [0.35, 0.35, 0.4]).map((v) => Math.min(1, Math.max(0, v))) };
+  const inner = finite(params.inner) ? Math.min(Math.max(0, params.inner), radius * 0.9) : 0;
+  return { at, radius, inner, amount, tint: rgb(params.tint, [0.35, 0.35, 0.4]).map((v) => Math.min(1, Math.max(0, v))) };
 }
 
 /** `{ corners: [4 × {x, y}], z }` → an occluder, or null. */
@@ -72,20 +76,21 @@ export function lightFalloff(distance, radius) {
   return window / (1 + 16 * k * k);
 }
 
-/** The dim's darkening at a distance: full inside half its radius, smooth to none at its edge. */
-export function dimFalloff(distance, radius) {
-  if (!(radius > 0)) return 0;
-  const k = distance / radius;
-  if (k >= 1) return 0;
-  if (k <= 0.5) return 1;
-  const t = (k - 0.5) / 0.5;
-  return 1 - t * t * (3 - 2 * t);
-}
-
 const smoothstep = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+/**
+ * The dim's darkening at a distance: without `inner`, full inside half its radius; with it, rising
+ * from `inner` to its peak 45 % of the way out (the old vignette's ring); smooth to none at its edge.
+ */
+export function dimFalloff(distance, radius, inner = 0) {
+  if (!(radius > 0) || distance >= radius) return 0;
+  const mid = inner > 0 ? inner + 0.45 * (radius - inner) : 0.5 * radius;
+  const rise = inner > 0 ? smoothstep(inner, mid, distance) : 1;
+  return rise * (1 - smoothstep(mid, radius, distance));
+}
 
 /**
  * A relit colour (linear, any channel may pass 1) back into range by its brightest channel, so it
@@ -153,7 +158,7 @@ export function lightAt(p, lights, occluders = []) {
 export function dimAt(p, dims) {
   const factor = [1, 1, 1];
   for (const dim of dims) {
-    const amount = dim.amount * dimFalloff(Math.hypot(dim.at.x - p.x, dim.at.y - p.y), dim.radius);
+    const amount = dim.amount * dimFalloff(Math.hypot(dim.at.x - p.x, dim.at.y - p.y), dim.radius, dim.inner);
     for (let i = 0; i < 3; i += 1) factor[i] *= 1 + (dim.tint[i] - 1) * amount;
   }
   return factor;
@@ -272,8 +277,12 @@ void main() {
   vec3 dimFactor = vec3(1.0);
   for (int i = 0; i < ${MAX_DIMS}; i++) {
     if (i >= uDimCount) break;
-    float k = length(uDims[i].xy - p) / uDims[i].w;
-    float amount = uDimTint[i].a * (1.0 - smoothstep(0.5, 1.0, k));
+    float d = length(uDims[i].xy - p);
+    float inner = uDims[i].z;
+    float radius = uDims[i].w;
+    float mid = inner > 0.0 ? inner + 0.45 * (radius - inner) : 0.5 * radius;
+    float rise = inner > 0.0 ? smoothstep(inner, mid, d) : 1.0;
+    float amount = uDimTint[i].a * rise * (1.0 - smoothstep(mid, radius, d));
     dimFactor *= 1.0 + (uDimTint[i].rgb - 1.0) * amount;
   }
   vec3 base = toLinear(board.rgb);
@@ -284,5 +293,5 @@ void main() {
 
 /** Emits for scripts/fx/check-element-shaders.mjs (the collectors draw nothing). */
 export const lightSamples = () => [{ at: { x: 0, y: 0, z: 60 }, rgb: [2, 1.6, 0.4], radius: 300 }];
-export const dimSamples = () => [{ at: { x: 0, y: 0, z: 0 }, radius: 300, amount: 0.4, tint: [0.3, 0.35, 0.5] }];
+export const dimSamples = () => [{ at: { x: 0, y: 0, z: 0 }, radius: 300, inner: 60, amount: 0.4, tint: [0.3, 0.35, 0.5] }];
 export const occluderSamples = () => [{ corners: [{ x: -50, y: -70 }, { x: 50, y: -70 }, { x: 50, y: 70 }, { x: -50, y: 70 }], z: 12 }];
