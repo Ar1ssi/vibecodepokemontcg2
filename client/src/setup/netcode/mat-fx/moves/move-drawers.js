@@ -893,7 +893,8 @@ const shadePath = (ctx, kind, x, y, rx, ry) => {
 };
 
 /** Shade kinds that become shader volumes on the GPU canvas (a 092 bubble keeps its own lit canvas). */
-const VOLUME_KINDS = new Set(['dome', 'sphere', 'disc', 'giant']);
+// Design 095: a 092 bubble is a sphere of energy like any other (it kept a lit canvas of its own).
+const VOLUME_KINDS = new Set(['dome', 'sphere', 'disc', 'giant', 'bubble']);
 /** Materials whose shade is ink: the inside of their dome is smoke, not light. */
 const INK_MATERIALS = new Set(['dark', 'ghost', 'poison']);
 /** A shell's largest radius, in card heights: it hugs the card it seals. */

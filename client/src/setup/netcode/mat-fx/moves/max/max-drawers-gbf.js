@@ -14,6 +14,8 @@ import { lanePoint } from '../move-geometry.mjs';
 import { anchorPoint } from '../move-poses.mjs';
 import { withFxMod } from '../materials/_mods.js';
 import { PROP_WIDTH, propPose, tornadoPose, vinePose } from './max-props.mjs';
+import { alphaOf, elementsLive, emit, rgb01, stageAngle, stageLen, stageOf } from '../elements/_emit.js';
+import { emitGlow, emitLightAt, emitPath, emitSphere, volumeColours } from '../elements/_volumes.js';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -278,6 +280,68 @@ function drawGrass(ctx, w, h) {
 
 const PROP_DRAWERS = Object.freeze({ apple: drawApple, root: drawRoot, mushroom: drawMushroom, dome: drawScaleDome });
 
+const LEAF_TEXTURE = 'T_VFX_Leaves_2x2.webp';
+const c01 = (palette) => volumeColours(palette);
+
+/**
+ * Design 095: the props as lit solids built of real volumes, in the prop's frame (foot at the
+ * origin, `h` up the screen = up off the ground once stood): an apple is a glossy ball with a stem
+ * and a leaf; a mushroom a stem under a cap with lit spots; a root a tapering trunk of bark curling
+ * over; the scale dome a translucent shell of light over the defender; grass blades round a foot.
+ */
+const PROP_VOLUMES = Object.freeze({
+  apple(ctx, w, h, palette) {
+    const c = c01(palette);
+    emitSphere(ctx, 0, -h * 0.48, Math.min(w, h) * 0.5, { body: c.body, hot: c.core, alpha: 1, grain: 0.1 });
+    emitPath(ctx, [[0, -h * 0.9], [w * 0.05, -h * 1.1]], { kind: 'rod', radius: w * 0.035, radiusEnd: w * 0.025, body: rgb01(STEM_BROWN), hot: rgb01(STEM_BROWN, 1.6), alpha: 1 });
+    emit(ctx, 'sprite', { texture: LEAF_TEXTURE, channel: 'rgba', blend: 'over', at: stageOf(ctx, w * 0.16, -h * 1.02), size: stageLen(ctx, w * 0.32), alignDeg: stageAngle(ctx, -30), rotation: -90, frame: 1, colour: [1, 1, 1], alpha: alphaOf(ctx, 1) });
+  },
+  mushroom(ctx, w, h, palette, seed) {
+    const c = c01(palette);
+    emitPath(ctx, [[0, 0], [0, -h * 0.58]], { kind: 'rod', radius: w * 0.17, radiusEnd: w * 0.14, body: c.core.map((v) => v * 0.85), hot: c.core, alpha: 1, grain: 0.4 });
+    emitPath(ctx, [[-w * 0.26, -h * 0.72], [w * 0.26, -h * 0.72]], { kind: 'rod', radius: h * 0.24, body: c.body, hot: c.hot, alpha: 1, grain: 0.2 });
+    for (let k = 0; k < 5; k += 1) {
+      const u = (k / 4 - 0.5) * w * 0.6;
+      emitSphere(ctx, u, -h * (0.82 + 0.06 * Math.sin(k * 2.3 + seed)), w * 0.05, { body: c.core, hot: [1, 1, 1], alpha: 1, dz: h * 0.1 });
+    }
+    emitGlow(ctx, 0, -h * 0.72, w * 0.7, c.hot, 0.4, { light: 0.8 });
+  },
+  root(ctx, w, h, palette, seed) {
+    const c = c01(palette);
+    const curl = 0.35 + 0.25 * seed;
+    const points = Array.from({ length: 9 }, (_, k) => {
+      const t = k / 8;
+      return [w * curl * t * t - w * 0.08 * Math.sin(Math.PI * t), -h * t];
+    });
+    emitPath(ctx, points, { kind: 'rod', radius: w * 0.5, radiusEnd: w * 0.06, body: c.body, hot: c.hot, alpha: 1, grain: 0.85, seed });
+  },
+  dome(ctx, w, h, palette) {
+    const c = c01(palette);
+    emit(ctx, 'plasma', { at: stageOf(ctx, 0, -h * 0.4), radius: stageLen(ctx, w * 0.5), alpha: alphaOf(ctx, 0.9), heat: 0, arcs: 0, shell: 1, seed: w, hot: c.hot.map((v) => v * 1.3), glow: c.body });
+    emitLightAt(ctx, 0, -h * 0.3, c.body, 1.2, { rise: 0.2, radius: (w / 100) * 1.5 + 0.8 });
+  },
+});
+
+/** Design 095: grass blades round a prop's foot, tapered rods green to lime. */
+function emitGrass(ctx, w, h) {
+  const blade = h * 0.32;
+  for (let k = 0; k < 7; k += 1) {
+    const u = (k + 0.5) / 7 - 0.5;
+    const x = u * w * 1.3;
+    const len = blade * (0.6 + 0.4 * Math.abs(Math.sin(k * 2.7)));
+    const lean = (u * 30 + Math.sin(k * 1.9) * 12) * DEG;
+    emitPath(ctx, [[x, 0], [x + Math.sin(lean) * len * 0.5, -Math.cos(lean) * len * 0.55], [x + Math.sin(lean) * len, -Math.cos(lean) * len]], {
+      kind: 'rod',
+      radius: w * 0.03,
+      radiusEnd: w * 0.004,
+      body: rgb01(GRASS.deep),
+      hot: rgb01(GRASS.tip),
+      alpha: 1,
+      seed: k,
+    });
+  }
+}
+
 /**
  * Giant props rising out of the ground round the defender (propPose), each stood up off its foot
  * and clipped at the ground line while it is still coming out of it.
@@ -295,14 +359,25 @@ export function prop(ctx, lane, s, info) {
     ctx.fxLift = standOn({ x, y });
     ctx.save();
     ctx.globalAlpha *= item.alpha;
-    // The ground line: what has not come up yet is still under the cloth.
-    ctx.beginPath();
-    ctx.rect(x - item.width * 2, y - item.full * 2.5, item.width * 4, item.full * 2.5);
-    ctx.clip();
+    // The ground line: what has not come up yet is still under the cloth (on the canvas; the
+    // volumes grow out of it instead).
+    if (!elementsLive(ctx)) {
+      ctx.beginPath();
+      ctx.rect(x - item.width * 2, y - item.full * 2.5, item.width * 4, item.full * 2.5);
+      ctx.clip();
+    }
     ctx.translate(x, y + item.full * (1 - item.rise));
     ctx.rotate(item.lean * DEG);
-    draw(ctx, item.width, item.full, palette, item.seed);
-    if (p.grass && p.kind !== 'root' && p.kind !== 'dome') drawGrass(ctx, item.width, item.full);
+    if (elementsLive(ctx)) {
+      // Design 095: it grows out of the ground rather than being clipped at its line.
+      ctx.translate(0, -item.full * (1 - item.rise));
+      ctx.scale(1, item.rise);
+      (PROP_VOLUMES[p.kind] ?? PROP_VOLUMES.apple)(ctx, item.width, item.full, palette, item.seed);
+      if (p.grass && p.kind !== 'root' && p.kind !== 'dome') emitGrass(ctx, item.width, item.full);
+    } else {
+      draw(ctx, item.width, item.full, palette, item.seed);
+      if (p.grass && p.kind !== 'root' && p.kind !== 'dome') drawGrass(ctx, item.width, item.full);
+    }
     ctx.restore();
   }
 }
@@ -403,7 +478,28 @@ export function vine(ctx, lane, s, info) {
   const { palette } = info.material;
   const pulse = 1 + 0.15 * Math.sin(info.time * 14);
   ctx.fxLift = travelLift({ x: lane.ax, y: lane.ay }, lanePoint(lane, Math.max(pose.f, 0.05)), { arc: 0.5 * (1 - pose.lashed) + 0.1 });
-  for (const side of [-1, 1]) drawVine(ctx, vinePoints(lane, pose, side), lane.h, palette, pose.alpha, pulse);
+  for (const side of [-1, 1]) {
+    const points = vinePoints(lane, pose, side);
+    if (elementsLive(ctx)) emitVine(ctx, points, lane.h, palette, pose.alpha, pulse);
+    else drawVine(ctx, points, lane.h, palette, pose.alpha, pulse);
+  }
+}
+
+/** Design 095: a vine as a tapering green stem (rod), leaf sprites along it, a glowing bud at its tip. */
+function emitVine(ctx, points, h, palette, alpha, pulse) {
+  emitPath(ctx, points.map((q) => [q.x, q.y]), { kind: 'rod', radius: (h * vineWidth(0)) / 2, radiusEnd: (h * vineWidth(1)) / 2, body: rgb01(VINE_GREEN.body), hot: rgb01(VINE_GREEN.hot), alpha, grain: 0.5 });
+  for (let k = 1; k <= 4; k += 1) {
+    const i = Math.round((k / 5) * (points.length - 1));
+    const a = points[i];
+    const b = points[Math.min(points.length - 1, i + 1)];
+    const out = Math.atan2(b.y - a.y, b.x - a.x) + (k % 2 ? 1 : -1) * 1.1;
+    const len = h * (0.11 - 0.04 * a.t);
+    emit(ctx, 'sprite', { texture: LEAF_TEXTURE, channel: 'rgba', blend: 'over', at: stageOf(ctx, a.x + Math.cos(out) * len * 0.5, a.y + Math.sin(out) * len * 0.5), size: stageLen(ctx, len * 1.3), alignDeg: stageAngle(ctx, (out * 180) / Math.PI), rotation: -90, frame: k % 4, colour: [1, 1, 1], alpha: alphaOf(ctx, alpha) });
+  }
+  const tip = points[points.length - 1];
+  const c = volumeColours(palette);
+  emitSphere(ctx, tip.x, tip.y, h * 0.075, { body: c.body, hot: c.core, alpha });
+  emitGlow(ctx, tip.x, tip.y, h * 0.24 * pulse, c.hot, alpha * 0.6, { light: 1 });
 }
 
 // ---- tornado ----------------------------------------------------------------------------------
@@ -510,6 +606,10 @@ export function tornado(ctx, lane, s, info) {
   ctx.lineCap = 'round';
   const tail = tubePoint(lane, pose.tail);
   const head = tubePoint(lane, pose.head);
+  if (elementsLive(ctx)) {
+    emitTornado(ctx, lane, pose, p, palette, tail, head);
+    return;
+  }
   // The air inside the tube, so the sheets read as one body.
   ctx.strokeStyle = rgbCss(mix(palette.body, SHADOW_INK, 0.3), 0.12);
   ctx.lineWidth = pose.radius * 1.9;
@@ -524,6 +624,34 @@ export function tornado(ctx, lane, s, info) {
     for (let k = 0; k < BANDS; k += 1) {
       const streak = Boolean(p.streak) && index % 2 === 0 && k === 0;
       drawBand(ctx, c, ring.r, turn, ring.phase + (k * TAU) / BANDS, palette, ring.alpha, streak);
+    }
+  });
+}
+
+/**
+ * Design 095: the tornado tube as volumes of wind: the air down its axis a faint wide tube, each
+ * ring's sheets arcs of translucent air tapering to their tips, lit on the side toward the light.
+ */
+function emitTornado(ctx, lane, pose, p, palette, tail, head) {
+  const c = volumeColours(palette);
+  emitPath(ctx, [[tail.x, tail.y], [head.x, head.y]], { radius: pose.radius * 0.9, body: c.body.map((v) => v * 0.5), hot: c.body, alpha: 0.18, glow: 0.4, flow: 3, grain: 0.8 });
+  const turn = Math.atan2(lane.uy, lane.ux);
+  pose.rings.forEach((ring, index) => {
+    if (!(ring.alpha > 0)) return;
+    const centre = tubePoint(lane, ring.f);
+    for (let k = 0; k < BANDS; k += 1) {
+      const streak = Boolean(p.streak) && index % 2 === 0 && k === 0;
+      const a0 = ring.phase + (k * TAU) / BANDS;
+      const arc = Array.from({ length: BAND_SAMPLES + 1 }, (_, i) => {
+        const a = a0 + (BAND_SWEEP * i) / BAND_SAMPLES;
+        const [x, y] = ringPoint(centre, ring.r, turn, a, 1);
+        // The near half of a ring passes over the tube's axis, the far half under it.
+        return [x, y, Math.sin(a) * ring.r * 0.5];
+      });
+      const mid = Math.floor(arc.length / 2);
+      const look = { body: streak ? c.deep : c.body, hot: c.hot, alpha: ring.alpha * 0.75, glow: 0.6, flow: 2, seed: index * 3 + k };
+      emitPath(ctx, arc.slice(0, mid + 1), { ...look, radius: ring.r * 0.02, radiusEnd: ring.r * BAND_THICK * 0.35 });
+      emitPath(ctx, arc.slice(mid), { ...look, radius: ring.r * BAND_THICK * 0.35, radiusEnd: ring.r * 0.02 });
     }
   });
 }

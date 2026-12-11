@@ -15,6 +15,8 @@ import { standOn } from '../beat-lift.mjs';
 import { dissolveTail, withFxMod } from '../materials/_mods.js';
 import { anchorPoint } from '../move-poses.mjs';
 import { hoopCoilPose, skyColumnPose } from './psychic-fairy-poses.mjs';
+import { elementsLive } from '../elements/_emit.js';
+import { ellipsePoints, emitLightAt, emitPath, volumeColours } from '../elements/_volumes.js';
 
 const TAU = Math.PI * 2;
 // A slow current runs round the tubes on the GPU canvas (gpu-canvas STYLE_PARAMS energy).
@@ -40,6 +42,24 @@ const strokeArc = (ctx, x, y, rx, ry, a0, a1) => {
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, 0, a0, a1);
   ctx.stroke();
+};
+
+/**
+ * Design 095: one hoop as a torus of light, its far side raised (seen from above and in front), a
+ * current running round it at the coil's spin.
+ */
+const emitHoop = (ctx, x, y, hoop, palette) => {
+  const c = volumeColours(palette);
+  emitPath(ctx, ellipsePoints(x, y, hoop.rx, hoop.ry, { tilt: hoop.ry * 0.35, count: 36 }), {
+    radius: Math.max(1, hoop.width * 0.55),
+    body: c.body,
+    hot: c.hot,
+    alpha: hoop.alpha,
+    closed: true,
+    glow: 1.2,
+    flow: 1.5 + hoop.spin * 0.05,
+    seed: hoop.spin,
+  });
 };
 
 /** One hoop: far half (screen-up, angles π..2π) dim, then the near half bright, then its run of light. */
@@ -77,10 +97,16 @@ export function hoopCoil(ctx, lane, s, info) {
     for (let k = hoops.length - 1; k >= 0; k -= 1) {
       const hoop = hoops[k];
       if (!(hoop.alpha > 0) || !(hoop.rx > 0)) continue;
-      drawHoop(ctx, c.x, c.y - hoop.lift, hoop, materialOf(info, k).palette);
+      if (elementsLive(ctx)) emitHoop(ctx, c.x, c.y - hoop.lift, hoop, materialOf(info, k).palette);
+      else drawHoop(ctx, c.x, c.y - hoop.lift, hoop, materialOf(info, k).palette);
     }
   });
   ctx.fxStyle = null;
+  // Design 095: the coil lights the card it comes down over.
+  if (elementsLive(ctx)) {
+    const top = hoops.find((hoop) => hoop.alpha > 0);
+    if (top) emitLightAt(ctx, c.x, c.y, volumeColours(info.material.palette).hot, 1.3 * top.alpha, { rise: 0.6, radius: 1.6 });
+  }
 }
 
 /** Item k's material: the hued one when the beat has hues, else the beat material. */
@@ -162,6 +188,14 @@ export function skyColumn(ctx, lane, s, info) {
     const { palette } = materialOf(info, shaft.index);
     const x = c.x + shaft.x;
     // Either way the open end is up the screen (the sky, or the head of a rising shaft).
+    if (elementsLive(ctx)) {
+      // Design 095: a shaft is a column of light (a tube thinning toward its open end) and its foot
+      // is light on the board, not a painted pool.
+      const col = volumeColours(palette);
+      emitPath(ctx, [[x, c.y + shaft.bottom], [x, c.y + shaft.top]], { radius: shaft.width * 0.5, radiusEnd: shaft.width * 0.28, body: col.body, hot: col.hot, alpha: shaft.alpha, glow: 1.6, flow: -3, seed: shaft.index });
+      emitLightAt(ctx, x, c.y + shaft.ground, col.hot, 1.6 * shaft.foot, { rise: 0.35, radius: (shaft.width / lane.h) * 3 + 0.6 });
+      return;
+    }
     drawShaft(ctx, x, c.y + shaft.top, c.y + shaft.bottom, shaft.width, shaft.alpha, palette);
     drawFoot(ctx, x, c.y + shaft.ground, shaft.width, shaft.foot, palette);
   });

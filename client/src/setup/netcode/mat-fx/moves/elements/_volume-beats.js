@@ -18,6 +18,8 @@ import { ellipsePoints, emitGlow, emitLightAt, emitPath, volumeColours } from '.
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 const HELIX_SAMPLES = 16;
+/** A beam's light at its two ends (strength, radius in card heights before its width adds). */
+const BEAM_LIGHT = Object.freeze({ tail: 0.5, tailRadius: 0.8, head: 1.1, headRadius: 1.1 });
 /** Earth cracks are dark recesses; anything else's crack glows with its own heat inside. */
 const EARTH = new Set(['ground', 'rock', 'ancient', 'fighting', 'mud']);
 
@@ -208,8 +210,10 @@ function beam(ctx, lane, s, info) {
   material.glow(ctx, tx, ty, pose.width * 1.1, 0.4);
   material.glow(ctx, hx, hy, pose.width * 1.8, 0.5);
   material.body(ctx, hx, hy, pose.width * 0.55, 0.9, 1);
-  emitLightAt(ctx, tx, ty, col.body, 0.9, { rise: 0.2, radius: (pose.width / lane.h) * 4 + 0.6 });
-  emitLightAt(ctx, hx, hy, col.hot, 1.8, { rise: 0.25, radius: (pose.width / lane.h) * 5 + 0.8 });
+  // Light in the beam's body colour (a pale hot light fogs the board white), local to its ends.
+  const span = Math.min(1, pose.width / lane.h);
+  emitLightAt(ctx, tx, ty, col.body, BEAM_LIGHT.tail, { rise: 0.2, radius: BEAM_LIGHT.tailRadius + span * 0.4 });
+  emitLightAt(ctx, hx, hy, col.body, BEAM_LIGHT.head, { rise: 0.25, radius: BEAM_LIGHT.headRadius + span * 0.5 });
   return undefined;
 }
 

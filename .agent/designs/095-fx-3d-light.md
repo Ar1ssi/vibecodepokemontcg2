@@ -210,6 +210,15 @@ n/a — cosmetic client code. Revert path: revert the branch's commits; no data.
   drift); the lips keep 35 % of their light at the tips (a dark ragged lip read as torn paper);
   the seal flash is ×2.4, not ×3.2 (it washed the pile card). Main had restyled the rift's 2D strokes
   (efdaa545) after the diagnosis; that look stays as the fallback.
+- Slices 5–8 (structural, re-pinned): the G1–G5 grouping by drawer gave way to the audit's own
+  attribution (`--methods`): flat paths came from (a) the 065/092 units → `drawUnit` emits lit
+  volumes (_volumes.js); (b) kit methods missing an element form (grass/petal body, glow,
+  projectile; stone glow; five sigils → _sigils.js); (c) drawers painting paths themselves →
+  shared element beats (_volume-beats.js); (d) the 092 Max drawers → `elementsLive` branches in
+  their own files. Slice 5 = kinds + units + kit gaps, 6 = (b)+(c), 7 = (d), 8 = the audit gate.
+  No `fissure` kind: a crack is a `rod` with `groove: true` (lit on its far wall), which the
+  sigils and terrain share. Beam lights take the body colour and stay ≤ 1.6 h: steel's near-white
+  hot colour at the beam's width-scaled radius fogged the whole board (frames c-steel-beam).
 
 ---
 Self-approval checklist:

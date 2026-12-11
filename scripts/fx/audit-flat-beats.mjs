@@ -4,7 +4,9 @@
 // decal, however it is shaded) or element emits (the GLSL kinds: bolt, plasma, fireball, water
 // drops and beams, flame jets, smoke, haze, lens, debris, and textured sprites). A beat that
 // records paths is "flat"; one that only emits is "3d".
-// usage: node scripts/fx/audit-flat-beats.mjs [--json] [--drawer <name>] [--move <id>]
+// usage: node scripts/fx/audit-flat-beats.mjs [--json] [--methods] [--drawer <name>] [--move <id>]
+// Design 095: the test (scripts/fx/__tests__/audit-flat-beats.test.mjs) holds it at zero.
+import { pathToFileURL } from 'node:url';
 import { ShapeUtils, Vector2 } from 'three';
 
 import { createGpuCanvas } from '../../client/src/setup/board3d/fx/gpu-canvas.mjs';
@@ -125,13 +127,22 @@ const tables = [
   ['signature', SIGNATURE_SPECS],
   ['max', MAX_SPECS],
 ];
-const rows = tables.flatMap(([table, specs]) =>
-  Object.values(specs)
-    .filter((spec) => !onlyMove || spec.id === onlyMove)
-    .flatMap((spec) => auditSpec(table, spec))
-);
 
-if (argv.includes('--json')) {
+/** Every beat of every shipped move spec (base, signature, Max), audited. */
+export function auditBeats() {
+  return tables.flatMap(([table, specs]) =>
+    Object.values(specs)
+      .filter((spec) => !onlyMove || spec.id === onlyMove)
+      .flatMap((spec) => auditSpec(table, spec))
+  );
+}
+
+const cli = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+const rows = cli ? auditBeats() : [];
+
+if (!cli) {
+  // Imported (the test): nothing printed.
+} else if (argv.includes('--json')) {
   console.log(JSON.stringify(rows, null, 1));
 } else {
   const count = (pred) => rows.filter(pred).length;

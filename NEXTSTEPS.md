@@ -29,5 +29,6 @@ oneshot 089-vfx-pass · worktree .claude/worktrees/088-vfx-pass · slices 1–10
 Design: .agent/designs/089-vfx-pass.md. Every slice inline (user: no fx-designer agent).
 
 # 095 effects in 3D — one-shot (branch claude/serene-ritchie-f8kk36)
-oneshot 095-fx-3d-light · worktree .claude/worktrees/fx-3d · slice 6/10 · design .agent/designs/095-fx-3d-light.md
-Slices: 1 light rig · 2 lightning · 3 glows & vignette · 4 rift · 5–9 drawer groups G1–G5 · 10 audit gate. Done: 1 light rig, 2 lightning, 3 glows+vignette, 4 rift, 5 tube/rod kinds + units + kit gaps, 6 drawer overrides + sigils.
+oneshot 095-fx-3d-light · worktree .claude/worktrees/fx-3d · slice 8/10 · design .agent/designs/095-fx-3d-light.md
+Done: 1 light rig · 2 lightning · 3 glows+vignette · 4 rift · 5 tube/rod kinds, units, kit gaps · 6 drawer overrides + sigils · 7 Max drawers · 8 audit gate (0 flat).
+Left: 9 look pass (frames of each group's moves, fix misses) · 10 full test, gates, review, PR.
