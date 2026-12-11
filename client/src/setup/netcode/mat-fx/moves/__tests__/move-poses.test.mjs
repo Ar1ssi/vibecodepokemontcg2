@@ -30,6 +30,11 @@ import {
   volleyPose,
   anchorPoint,
   boltPoses,
+  BOLT_OCTAVES,
+  fractalBolt,
+  STRIKE_TAIL,
+  strikeEnvelope,
+  strikeTailAt,
   chainPose,
   clusterPose,
   fanPose,
@@ -40,6 +45,7 @@ import {
   shadePose,
 } from '../move-poses.mjs';
 import { lanePoint, laneGeometry, skyLane } from '../move-geometry.mjs';
+import { seededRandom } from '../../flow-pose.mjs';
 
 const H = 200;
 const SEED = 7;
@@ -302,10 +308,13 @@ test('shardsPose bursts outward over the arc, spinning, and fades', () => {
   assert.ok(fan.every((s) => s.y < 0));
 });
 
-test('boltPose: fixed endpoints, `segments` joints, re-rolls only on the interval, branches', () => {
+test('boltPose: fixed endpoints, `segments` macro joints in two octaves, re-rolls only on the interval, forks', () => {
   const bolt = boltPose(0.3, lane, SEED, 100, { segments: 9, branches: 2, from: 'attacker' });
-  assert.equal(bolt.points.length, 10);
-  assert.equal(bolt.branches.length, 2);
+  // Design 095: 9 macro segments, each split twice by midpoint displacement.
+  assert.equal(bolt.points.length, 9 * 4 + 1);
+  // Each fork may fork once more.
+  assert.ok(bolt.branches.length >= 2 && bolt.branches.length <= 4);
+  for (const fork of bolt.branches) assert.ok(fork.length >= 4 && allFinite(fork));
   assert.deepEqual(bolt.points.at(-1), [lane.bx, lane.by]);
   const same = boltPose(0.3, lane, SEED, 110, { segments: 9, rerollMs: 45 });
   const next = boltPose(0.3, lane, SEED, 200, { segments: 9, rerollMs: 45 });
@@ -313,6 +322,51 @@ test('boltPose: fixed endpoints, `segments` joints, re-rolls only on the interva
   assert.notDeepEqual(same.points, next.points);
   const sky = boltPose(0.3, lane, SEED, 100, { from: 'sky' });
   assert.deepEqual(sky.points[0], [lane.bx, lane.by - 1.6 * lane.h]);
+});
+
+test('design 095: fractalBolt has bends inside its bends, exact ends, and is deterministic (edges 10, 11)', () => {
+  const run = (seed) => fractalBolt([0, 0], [400, 0], { kinks: 8, jag: 40, rand: seededRandom(seed) });
+  const path = run(11);
+  assert.deepEqual(run(11), path, 'same seed, same path');
+  assert.notDeepEqual(run(12), path);
+  assert.deepEqual(path[0], [0, 0]);
+  assert.deepEqual(path.at(-1), [400, 0]);
+  assert.equal(path.length, 8 * 4 + 1);
+  // Segment lengths vary: not the even zigzag of one jag scale.
+  const lengths = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
+  assert.ok(Math.max(...lengths) / Math.min(...lengths) > 1.5);
+  assert.ok(path.every(([, y]) => Math.abs(y) <= 40 * (1 + BOLT_OCTAVES[0] + BOLT_OCTAVES[1]) + 1e-9));
+  // Degenerate: one kink and no jag is a straight two-point line split by its octaves; a zero length is two points.
+  const straight = fractalBolt([0, 0], [100, 0], { kinks: 1, jag: 0, rand: seededRandom(1) });
+  assert.ok(straight.every(([, y]) => y === 0) && allFinite(straight));
+  assert.deepEqual(fractalBolt([5, 5], [5, 5], { kinks: 4, jag: 9, rand: seededRandom(1) }), [[5, 5], [5, 5]]);
+});
+
+test('design 095: strikeEnvelope is on in full at once, re-strikes or gaps per re-roll, then only glows (edge 12)', () => {
+  assert.deepEqual(strikeEnvelope(0, 0, SEED), { alpha: 1, afterglow: 0 });
+  const strokes = Array.from({ length: 40 }, (_, step) => strikeEnvelope(0.3, step + 1, SEED).alpha);
+  assert.ok(strokes.some((a) => a === 0.12), 'some re-rolls are dark gaps');
+  assert.ok(strokes.filter((a) => a !== 0.12).every((a) => a >= 0.55 && a <= 1));
+  assert.deepEqual(strikeEnvelope(0.3, 5, SEED), strikeEnvelope(0.3, 5, SEED));
+  const tail = strikeEnvelope(STRIKE_TAIL + 0.01, 7, SEED);
+  assert.equal(tail.alpha, 0);
+  assert.ok(tail.afterglow > 0 && tail.afterglow <= 0.35);
+  assert.equal(strikeEnvelope(1, 9, SEED).afterglow, 0);
+  const pose = boltPose(0, lane, SEED, 0, {});
+  assert.equal(pose.alpha, 1, 'a bolt has no fade-in');
+});
+
+test('design 095: strikeTailAt keeps a bolt striking through the contact frame it holds', () => {
+  // Nature's Madness: beat 485–1070, contact 970 → strokes to 1010 (beat end − 60 ms of glow).
+  const nm = strikeTailAt({ beatMs: 585, beatStartMs: 485, contactMs: 970 });
+  assert.ok(Math.abs(nm - (1 - 60 / 585)) < 1e-9);
+  assert.ok(485 + nm * 585 > 970, 'still striking on the contact frame');
+  assert.equal(strikeEnvelope(0.85, 4, SEED, nm).alpha > 0, true);
+  // A beat after contact, or before it, keeps the default tail.
+  assert.equal(strikeTailAt({ beatMs: 470, beatStartMs: 880, contactMs: 900 }), Math.max(STRIKE_TAIL, 20 / 470 + 90 / 470));
+  assert.equal(strikeTailAt({ beatMs: 500, beatStartMs: 0, contactMs: 1000 }), STRIKE_TAIL);
+  assert.equal(strikeTailAt({ beatMs: 0, beatStartMs: 0, contactMs: 10 }), STRIKE_TAIL);
+  assert.equal(strikeTailAt({ beatMs: 300, beatStartMs: NaN, contactMs: 10 }), STRIKE_TAIL);
 });
 
 test('ringPose staggers rings and ringPose / glyphPose obey their ranges', () => {

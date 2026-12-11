@@ -6,7 +6,7 @@ import { createGpuCanvas } from '../../../../../board3d/fx/gpu-canvas.mjs';
 import { DRAWERS } from '../../move-drawers.js';
 import { laneGeometry, localLane } from '../../move-geometry.mjs';
 import { drawParticle, parseCssColour, PARTICLE_SPRITES } from '../../particle-shapes.mjs';
-import { MATERIALS } from '../../materials/index.js';
+import { MATERIALS, materialFor } from '../../materials/index.js';
 import { alphaOf, dissolveOf, emit, stageAngle, stageLen, stageOf } from '../_emit.js';
 import { elementKit, withElements } from '../_kit.js';
 
@@ -109,6 +109,27 @@ test('a drawer hands its whole beat to the element kit while live, and draws its
   DRAWERS.impactFlash.draw(ctx, lane, 0.3, { ...info, params: { size: 1 } });
   assert.equal(seen.length, 1, 'cast pass: the drawer itself draws');
   assert.ok(canvas.recording().vertexCount >= before);
+});
+
+test('design 095: a vignette dims the scene round the target while live, and paints its ring otherwise (edge 5)', () => {
+  const lane = localLane(laneGeometry({ left: 0, top: 300, width: 90, height: 126 }, { left: 0, top: 0, width: 90, height: 126 }), { left: 0, top: 0 });
+  const material = materialFor('electric');
+  const info = { material, materialAt: () => material, params: { maxAlpha: 0.45, inner: 0.55, outer: 1.6 }, elapsedMs: 0, time: 0, seed: 1, spec: {} };
+  const live = recorderWithEmitter();
+  live.canvas.begin({ layer: 'back', z: 0.25, unit: lane.h });
+  DRAWERS.vignette.draw(live.ctx, lane, 0.5, info);
+  assert.equal(live.canvas.recording().vertexCount, 0, 'no flat ring');
+  assert.equal(live.emits.length, 1);
+  const { kind, params } = live.emits[0];
+  assert.equal(kind, 'dim');
+  assert.ok(Math.abs(params.radius - 1.6 * lane.h) < 1e-9 && Math.abs(params.inner - 0.55 * lane.h) < 1e-9);
+  assert.ok(params.amount > 0 && params.amount <= 0.6);
+  assert.ok(params.tint.every((v) => v > 0.2 && v < 1), 'toward the slate shade, never black');
+  const flat = recorderWithEmitter();
+  flat.canvas.begin({ layer: 'back', z: 0.25, unit: lane.h, cast: {} });
+  DRAWERS.vignette.draw(flat.ctx, lane, 0.5, info);
+  assert.ok(flat.canvas.recording().vertexCount > 0, 'not live: the canvas ring');
+  assert.equal(flat.emits.length, 0);
 });
 
 test('drawParticle: a mapped kind emits its TCG Live sprite while live; zzz and a 2D context keep shapes', () => {

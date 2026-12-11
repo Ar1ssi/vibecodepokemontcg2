@@ -3,6 +3,7 @@
 // Pure timing and shape: lost-zone-rift.js draws it in the board's FX layer. Lengths are in units
 // of the pile card's height; times in ms from the scene's start.
 import { seededRandom } from './flow-pose.mjs';
+import { fractalBolt, strikeEnvelope } from './moves/move-poses.mjs';
 
 export const RIFT_RGB = Object.freeze({
   deep: Object.freeze([28, 12, 64]),
@@ -180,4 +181,50 @@ export function burstMote(elapsed, index, count, timeline, seed = 1) {
 export function sinkIntoRift(pose, u) {
   const k = smooth((u - SINK_FROM) / (1 - SINK_FROM));
   return { ...pose, scale: (pose?.scale ?? 1) * (1 - (1 - SINK_SCALE) * k) };
+}
+
+/**
+ * Design 095 § D5: the rift's light on the board (a multiplier of its body colour): it grows as the
+ * tear opens and flashes when it seals, the flash decaying over RIFT_LIGHT.flashTau.
+ */
+export const RIFT_LIGHT = Object.freeze({ open: 1.4, flash: 2.4, flashTau: 90, rise: 0.4, radius: 2.0 });
+
+export function riftLightGain(elapsed, timeline) {
+  const open = Math.min(1, riftOpening(elapsed, timeline).width) * RIFT_LIGHT.open;
+  const since = elapsed - timeline.contact;
+  const flash = since >= 0 && since <= RIFT_AFTER_MS ? RIFT_LIGHT.flash * Math.exp(-since / RIFT_LIGHT.flashTau) : 0;
+  return open + flash;
+}
+
+/** How often the rift's crackle re-rolls (ms), as a bolt's does. */
+export const CRACKLE_REROLL_MS = 45;
+
+/**
+ * Design 095 § D5: a path made to crackle: each of its edges is split into a short fractal run
+ * (macro kink + one octave, up to `jag` off the edge), re-rolled every CRACKLE_REROLL_MS from
+ * `seed`. `closed` joins the last point back to the first. The original points stay on the path.
+ * @returns {Array<[number, number]>}
+ */
+export function crackle(points, { jag, seed, elapsed, closed = false }) {
+  if (!Array.isArray(points) || points.length < 2) return [];
+  const step = Math.floor(Math.max(0, Number(elapsed) || 0) / CRACKLE_REROLL_MS);
+  const rand = seededRandom(Math.floor(seed * 7 + step * 7919));
+  const ring = closed ? [...points, points[0]] : points;
+  const out = [ring[0]];
+  for (let i = 1; i < ring.length; i += 1) {
+    const run = fractalBolt(ring[i - 1], ring[i], { kinks: 2, jag, rand, octaves: 1 });
+    out.push(...run.slice(1));
+  }
+  return out;
+}
+
+/**
+ * Design 095 § D5: how bright the sealed seam's bolt is: struck in full on the seal, re-striking
+ * (strikeEnvelope's pattern) while the seam holds, fading with it.
+ */
+export function seamStrike(elapsed, timeline, seed) {
+  const { seam } = riftSeam(elapsed, timeline);
+  if (!(seam > 0.01)) return 0;
+  const step = Math.floor(Math.max(0, elapsed - timeline.contact) / CRACKLE_REROLL_MS);
+  return seam * strikeEnvelope(0, step, seed).alpha;
 }

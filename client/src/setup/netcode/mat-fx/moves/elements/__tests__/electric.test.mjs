@@ -42,7 +42,7 @@ test('jagPoints: ends on the axis, kinks between, re-rolled by the flicker clock
   assert.deepEqual(jagPoints(spec, { jag: 0.2, seed: 1, time: 0.01 }), points);
 });
 
-test('electric jagStroke → bolt segments for trunk and branches, plus a strike flash', () => {
+test('electric jagStroke → bolt segments for trunk and branches, and light where it strikes (design 095)', () => {
   const { canvas, ctx, emits } = live();
   materialFor('electric').jagStroke(ctx, [[[0, 0], [10, 0], [20, 5]], [[10, 0], [12, 10]]], { width: 4, alpha: 0.9 });
   const bolts = emits.filter((e) => e.kind === 'bolt');
@@ -50,8 +50,34 @@ test('electric jagStroke → bolt segments for trunk and branches, plus a strike
   // Design 089: the trunk runs thick from its source and thins as it goes.
   assert.ok(bolts[0].params.width > 4 * ELECTRIC_SCALE.bolt * 0.9 && bolts[0].params.width > bolts[1].params.width, 'the trunk tapers');
   assert.ok(bolts[2].params.width < bolts[1].params.width, 'branches are thinner');
-  assert.equal(emits.filter((e) => e.kind === 'sprite').length, 1);
+  // Design 095: the flat glow sprite at the end became light on the board: the strike end and the
+  // trunk's middle, both above the path, in the glow colour.
+  assert.equal(emits.filter((e) => e.kind === 'sprite').length, 0);
+  const lights = emits.filter((e) => e.kind === 'light').map((e) => e.params);
+  assert.equal(lights.length, 2);
+  const end = ctx.stagePoint(20, 5);
+  assert.equal(lights[0].at.x, end.x);
+  assert.ok(lights[0].at.z > end.z, 'the light hangs above the strike');
+  assert.ok(Math.max(...lights[0].rgb) > Math.max(...lights[1].rgb), 'the strike end is the strong light');
   assert.equal(canvas.recording().vertexCount, 0);
+});
+
+test('design 095: in its afterglow a bolt draws only its last path, dim, and a weaker light', () => {
+  const lines = [[[0, 0], [10, 0], [20, 5]], [[10, 0], [12, 10]]];
+  const { ctx, emits } = live();
+  materialFor('electric').jagStroke(ctx, lines, { width: 4, alpha: 0, afterglow: 0.3, afterimage: [[[0, 0], [8, 3], [20, 5]]] });
+  const bolts = emits.filter((e) => e.kind === 'bolt').map((e) => e.params);
+  assert.equal(bolts.length, 2, 'the afterimage path only, no trunk or fork');
+  assert.ok(bolts.every((b) => Math.abs(b.alpha - 0.3) < 1e-9));
+  const lights = emits.filter((e) => e.kind === 'light');
+  assert.equal(lights.length, 2);
+  const strong = live();
+  materialFor('electric').jagStroke(strong.ctx, lines, { width: 4, alpha: 1 });
+  const peak = (list) => Math.max(...list.filter((e) => e.kind === 'light')[0].params.rgb);
+  assert.ok(peak(emits) < peak(strong.emits) * 0.5);
+  const none = live();
+  materialFor('electric').jagStroke(none.ctx, lines, { width: 4, alpha: 0, afterglow: 0 });
+  assert.equal(none.emits.length, 0, 'nothing once both are gone');
 });
 
 test('design 089: a bolt leaves an afterimage of its last path, and its forks miss one re-roll in three', () => {

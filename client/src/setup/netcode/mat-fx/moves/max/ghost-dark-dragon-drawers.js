@@ -9,6 +9,7 @@ import { LIFT, burstLift, standOn, travelLift } from '../beat-lift.mjs';
 import { anchorPoint } from '../move-poses.mjs';
 import { alphaOf, elementsLive, emit, rgb01, stageLen, stageOf } from '../elements/_emit.js';
 import { crackleArcs, domeEyes, domePose, furniturePose, hexesRgb, ribbonPaths, tornadoPose } from './ghost-dark-dragon-poses.mjs';
+import { emitGlow, emitLightAt, emitPath, emitSphere, volumeColours } from '../elements/_volumes.js';
 
 const TAU = Math.PI * 2;
 const GLOW_TEXTURE = 'TEX_VFX_Gradient_Radial.webp';
@@ -118,12 +119,54 @@ function drawPiece(ctx, piece, x, y, r, angleDeg, alpha, palette) {
   ctx.restore();
 }
 
+/**
+ * Design 095: a haunted piece as lit ghost-matter built of capsules (rods): a chair's legs, seat and
+ * back; a teapot's belly, lid, spout and handle; a hat's crown and brim; a boot; a cup on its
+ * saucer — in the piece's frame (radius `r`, turned `angleDeg`), with a ghostly glow round it.
+ */
+function emitPiece(ctx, piece, x, y, r, angleDeg, alpha, palette) {
+  if (!(r > 0) || !(alpha > 0)) return;
+  const c = volumeColours(palette);
+  const a = (angleDeg * Math.PI) / 180;
+  const at = (u, v) => [x + (u * Math.cos(a) - v * Math.sin(a)) * r, y + (u * Math.sin(a) + v * Math.cos(a)) * r];
+  const rod = (points, radius, radiusEnd = radius, closed = false) =>
+    emitPath(ctx, points.map(([u, v]) => at(u, v)), { kind: 'rod', radius: radius * r, radiusEnd: radiusEnd * r, body: c.body, hot: c.hot, alpha, closed, grain: 0.25 });
+  const ring = (cu, cv, ru, rv, radius) =>
+    rod(Array.from({ length: 16 }, (_, k) => [cu + Math.cos((k / 16) * TAU) * ru, cv + Math.sin((k / 16) * TAU) * rv]), radius, radius, true);
+  const ball = (u, v, radius) => emitSphere(ctx, ...at(u, v), radius * r, { body: c.body, hot: c.hot, alpha });
+  if (piece === 'chair') {
+    rod([[-0.42, -0.95], [-0.42, -0.1]], 0.07);
+    rod([[0.42, -0.95], [0.42, -0.1]], 0.07);
+    rod([[-0.42, -0.9], [0.42, -0.9]], 0.06);
+    rod([[-0.5, -0.02], [0.5, -0.02]], 0.12);
+    for (const u of [-0.48, -0.26, 0.28, 0.48]) rod([[u, 0.08], [u, 0.95]], 0.05);
+  } else if (piece === 'teapot') {
+    ball(0, 0.18, 0.55);
+    ball(0, -0.45, 0.16);
+    rod([[0.5, 0.1], [0.75, -0.05], [0.95, -0.32]], 0.1, 0.05);
+    ring(-0.66, 0.12, 0.22, 0.26, 0.06);
+  } else if (piece === 'tophat') {
+    rod([[0, 0.3], [0, -0.82]], 0.38, 0.4);
+    ring(0, 0.36, 0.75, 0.15, 0.08);
+  } else if (piece === 'boot') {
+    rod([[-0.06, -0.92], [-0.04, 0.5]], 0.28, 0.3);
+    rod([[-0.04, 0.72], [0.72, 0.78]], 0.22, 0.18);
+  } else {
+    ball(0, 0, 0.5);
+    ring(0.62, -0.1, 0.17, 0.2, 0.05);
+    ring(0, 0.56, 0.8, 0.13, 0.06);
+  }
+  emitGlow(ctx, x, y, r * 1.7, c.body, alpha * 0.5);
+}
+
 /** Design 092: haunted furniture floats up round the attacker, flies down the lane and swarms the defender. */
 export const hauntedFurniture = (ctx, lane, s, info) => {
   const { palette } = info.material;
+  const live = elementsLive(ctx);
   for (const p of furniturePose(s, lane, info.params, info.seed)) {
     ctx.fxLift = burstLift({ x: p.x, y: p.y }, { z: p.z, stand: LIFT.bodyStand });
-    drawPiece(ctx, p.piece, p.x, p.y, p.r, p.angleDeg, p.alpha, palette);
+    if (live) emitPiece(ctx, p.piece, p.x, p.y, p.r, p.angleDeg, p.alpha, palette);
+    else drawPiece(ctx, p.piece, p.x, p.y, p.r, p.angleDeg, p.alpha, palette);
   }
 };
 
@@ -262,7 +305,10 @@ export const darkDome = (ctx, lane, s, info) => {
       }
     }
   }
-  if (pose.flash > 0) {
+  if (pose.flash > 0 && elementsLive(ctx)) {
+    // Design 095: the burst lights the board round the dome.
+    emitLightAt(ctx, c.x, c.y, rgb01(palette.core), 2.4 * pose.flash, { rise: 0.4, radius: (R / lane.h) * 2.2 });
+  } else if (pose.flash > 0) {
     // The burst: its veins' light floods out of the breaking shell.
     const light = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R * 1.25);
     light.addColorStop(0, rgbCss(mixRgb(palette.core, WHITE, 0.2), 0.75 * pose.flash));
@@ -297,7 +343,16 @@ export const darkDome = (ctx, lane, s, info) => {
       });
     }
   }
-  if (pose.alpha > 0) {
+  if (pose.alpha > 0 && elementsLive(ctx)) {
+    // Design 095: the gloss, a sliver of light on the shell's lit upper left, tapered to its tips.
+    const gloss = Array.from({ length: 9 }, (_, k) => {
+      const t = Math.PI * (1.08 + (0.34 * k) / 8);
+      return [c.x + Math.cos(t) * R * 0.84, c.y + Math.sin(t) * R * 0.84, R * 0.3];
+    });
+    const shine = rgb01(mixRgb(palette.hot, WHITE, 0.3));
+    emitPath(ctx, gloss.slice(0, 5), { radius: R * 0.006, radiusEnd: R * 0.026, body: shine, hot: shine, alpha: 0.55 * pose.alpha, glow: 0.8 });
+    emitPath(ctx, gloss.slice(4), { radius: R * 0.026, radiusEnd: R * 0.006, body: shine, hot: shine, alpha: 0.55 * pose.alpha, glow: 0.8 });
+  } else if (pose.alpha > 0) {
     // Gloss: a crescent of light along the shell's lit upper left.
     ctx.strokeStyle = rgbCss(mixRgb(palette.hot, WHITE, 0.3), 0.55 * pose.alpha);
     ctx.lineWidth = Math.max(1, R * 0.05);
@@ -337,6 +392,20 @@ export const darkDome = (ctx, lane, s, info) => {
 
 /** A ribbon of light drawn segment by segment: glow, body and a hot core, twisting as it goes. */
 function drawRibbonRun(ctx, points, halfOf, colourOf, alphaOf2, facingOf, coreWhite = 0.55) {
+  if (elementsLive(ctx)) {
+    // Design 095: a ribbon of light is a tube twisting along its run: each piece as wide as the
+    // ribbon there, in its colour, its core whiter where the ribbon faces the eye.
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const a = points[i];
+      const b = points[i + 1];
+      const alpha = (alphaOf2(a) + alphaOf2(b)) / 2;
+      if (!(alpha > 0.003)) continue;
+      const body = rgb01(colourOf(a));
+      const hot = rgb01(mixRgb(colourOf(a), WHITE, coreWhite * (0.4 + 0.6 * facingOf(a))));
+      emitPath(ctx, [[a.x, a.y], [b.x, b.y]], { radius: halfOf(a) * 0.8, radiusEnd: halfOf(b) * 0.8, body, hot, alpha: Math.min(1, alpha), glow: 1.4, flow: 2, along: i * 10 });
+    }
+    return;
+  }
   const normals = points.map((p, i) => {
     const a = points[Math.max(0, i - 1)];
     const b = points[Math.min(points.length - 1, i + 1)];
@@ -402,6 +471,22 @@ export const darkRibbons = (ctx, lane, s, info) => {
 /** A flame fin: a curved blade of fire, hot at its root, thinning to its tip. */
 function drawFin(ctx, x, y, size, angle, depth, alpha, colours) {
   if (!(alpha > 0)) return;
+  if (elementsLive(ctx)) {
+    // Design 095: a fin is a tongue of fire (the flame jet), root hot, leaning with the funnel.
+    const k = 0.75 + 0.25 * depth;
+    const lean = -0.5 + 0.4 * Math.cos(angle);
+    emit(ctx, 'flameJet', {
+      from: stageOf(ctx, x, y + size * 0.3 * k),
+      to: stageOf(ctx, x + Math.sin(lean) * size * k, y - Math.cos(lean) * size * k),
+      width: stageLen(ctx, size * 0.45 * k),
+      alpha: alphaOf(ctx, alpha),
+      heat: 0.6,
+      seed: angle * 7,
+      flow: 1.4,
+      palette: { deep: rgb01(colours[0], 0.8), body: rgb01(colours[0], 1), hot: rgb01(colours[1], 1.2), core: rgb01(colours[1], 1.4) },
+    });
+    return;
+  }
   ctx.save();
   ctx.translate(x, y);
   // It sweeps along the band: leaning the way the band turns, nearer ones larger.
@@ -458,6 +543,11 @@ export const wyrmTornado = (ctx, lane, s, info) => {
   for (const band of pose.bands) {
     if (!(band.alpha > 0)) continue;
     const centre = toScreen(0, band.y);
+    if (elementsLive(ctx)) {
+      // Design 095: the air inside the funnel, a churning haze of its colour.
+      emit(ctx, 'smoke', { at: stageOf(ctx, centre.x, centre.y), radius: stageLen(ctx, band.rx), alpha: alphaOf(ctx, 0.35 * band.alpha), seed: band.y * 0.1, tint: rgb01(palette.deep), light: rgb01(palette.body, 1.1), density: 0.4, rise: 0.3, glow: 0.15 });
+      continue;
+    }
     const haze = ctx.createRadialGradient(centre.x, centre.y, 0, centre.x, centre.y, band.rx);
     haze.addColorStop(0, rgbCss(palette.deep, 0.2 * band.alpha));
     haze.addColorStop(0.7, rgbCss(palette.body, 0.08 * band.alpha));
@@ -518,7 +608,19 @@ export const wyrmTornado = (ctx, lane, s, info) => {
     }
   }
 
-  if (pose.crackle > 0) {
+  if (pose.crackle > 0 && elementsLive(ctx)) {
+    // Design 095: the crackle running on the ground under the funnel, discharges of light.
+    const colour = rgb01(hexesRgb(p.crackleColour, 0, palette.hot));
+    const hot = rgb01(hexesRgb(p.crackleColour, 1, WHITE));
+    for (const arc of crackleArcs(7, p.r0 * lane.h * 1.25, info.elapsedMs ?? 0, info.seed, 45, lane.h * 0.3)) {
+      const path = arc.map((q) => {
+        const pt = toScreen(q.x, q.y);
+        return [pt.x, pt.y];
+      });
+      emitPath(ctx, path, { radius: lane.h * 0.008, body: colour, hot, alpha: pose.crackle, glow: 1.8 });
+    }
+    emitLightAt(ctx, base.x, base.y, colour, 1.2 * pose.crackle, { rise: 0.1, radius: 1.2 });
+  } else if (pose.crackle > 0) {
     const colour = hexesRgb(p.crackleColour, 0, palette.hot);
     const hot = hexesRgb(p.crackleColour, 1, WHITE);
     const arcs = crackleArcs(7, p.r0 * lane.h * 1.25, info.elapsedMs ?? 0, info.seed, 45, lane.h * 0.3);
