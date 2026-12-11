@@ -6,8 +6,12 @@
 # Pruned, folded or shortened lines, verbatim: .agent/archive/DECISIONS-pruned-2026-11-13.md, DECISIONS-pruned-2026-10-15.md (grep the D-number).
 # Full pre-2026-09-24 wording of every line: .agent/archive/DECISIONS-full-2026-09-24.md (grep it).
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
-#   Next id = highest D number in this file and the archives + 1 (next: D277).
+#   Next id = highest D number in this file and the archives + 1 (next: D281).
 
+- D280 2026-12-11 [mat-fx] With WebGL no attack beat draws flat GPU-canvas paths: units, kit methods and drawers emit element kinds; audit-flat-beats.test.mjs holds it (design 095). Canvas kits stay the fallback (D231).
+- D279 2026-12-11 [mat-fx] A bolt is struck, not faded: fractal path (macro kinks + 2 midpoint octaves, forks that fork), a stroke per re-roll through the contact frame, then afterglow (design 095 D3).
+- D278 2026-12-11 [mat-fx] Card-shaped glows (rim, rim twin, heat veil, rift card halo) and vignette rings are light and dims on the relit board while elements are live; 2D keeps them (design 095 D4).
+- D277 2026-12-11 [mat-fx] Effects light the board through one screen-space relight of the board copy (light/dim/occluder emits, albedo floor 0.18, hue-keeping roll-off per D249), not three.js lights (design 095).
 - D276 2026-12-09 [rules] Official errata are a TCGdex-id table (rules/errata.mjs), applied in createCard and in cardStats hydration. A copy attack records itself as lastAttack (rulings 656, 657, 1942) (design 075).
 - D275 2026-12-09 [rules] Stadium effects run on the server through pure `fooFor(stadium, …)` twins, which the client wrappers call (design 075 O8).
 - D274 2026-12-09 [rules] A play whose parsed steps can't change state is illegal (rules/play-effect.mjs `cardHasEffect`; Meta 906, T 924/925/939/1757; design 075 O7).

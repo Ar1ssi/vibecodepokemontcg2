@@ -163,20 +163,20 @@ representative move scored ≥ 4 on Volume & depth and Light & value (vfx-design
 ## Edge cases & failure modes
 | # | Case | Expected behavior | Covered by |
 |---|---|---|---|
-| 1 | No lights or dims emitted this frame | relight pass skipped; board copy only if another kind needs it | [ ] fx-light.test `empty collector needs no board` |
-| 2 | Bad light params (NaN, radius ≤ 0, missing at) | dropped, emit returns false | [ ] fx-light.test `normalize rejects` |
-| 3 | More than 12 lights / 4 dims / 4 occluders | strongest kept | [ ] fx-light.test `keepStrongest` |
-| 4 | Two scenes overlap (queue misuse) | lights summed, still capped | [ ] covered by #3 |
-| 5 | WebGL lost / Canvas2D fallback | no emits; canvas kits draw rim, heat, vignette, rift as before | [ ] elements-routing test `vignette falls back` |
-| 6 | Lit white card | gold-white, never (1,1,1) clipped slab | [ ] fx-light.test `relitRollOff keeps hue` |
-| 7 | Pixel ray parallel to the table (horizon) | board unchanged | [ ] fx-light.test `stagePointOnTable null` |
-| 8 | Far seat (board turned 180°) | same maths via camera matrices | [ ] seven-frames SIDE=opp render |
-| 9 | Reduced motion | lights still drawn (they carry the hit), no flicker strobe change needed | [ ] struck — strobe already GLSL-only; envelope unchanged by motion setting (pure) |
-| 10 | Bolt seed / re-roll determinism | same seed + ms → same path both clients | [ ] move-poses.test `fractalBolt deterministic` |
-| 11 | Bolt with segments 1 or jag 0 | straight line, no NaN | [ ] move-poses.test `fractalBolt degenerate` |
-| 12 | Strike envelope at beat start | full on at ms 0 of the beat | [ ] move-poses.test `strikeEnvelope instant on` |
-| 13 | Rift with no cards | opens, seals, lights, ends at timeline.ms | [ ] lost-zone-rift.test existing timeline tests |
-| 14 | Occluder pixel inside its own footprint | lit, not shadowed | [ ] fx-light.test `own footprint lit` |
+| 1 | No lights or dims emitted this frame | relight pass skipped; board copy only if another kind needs it | [x] fx-light.test `the collectors are element kinds…` (needsBoard false empty) |
+| 2 | Bad light params (NaN, radius ≤ 0, missing at) | dropped, emit returns false | [x] fx-light.test `normalize rejects malformed…` |
+| 3 | More than 12 lights / 4 dims / 4 occluders | strongest kept | [x] fx-light.test `keepStrongest keeps the cap heaviest…` |
+| 4 | Two scenes overlap (queue misuse) | lights summed, still capped | [x] covered by #3 (caps hold whatever the source) |
+| 5 | WebGL lost / Canvas2D fallback | no emits; canvas kits draw rim, heat, vignette, rift as before | [x] elements-routing `a vignette dims the scene…`; volume-beats `keep their canvas drawing…` |
+| 6 | Lit white card | gold-white, never (1,1,1) clipped slab | [x] fx-light.test `relitRollOff keeps hue…` |
+| 7 | Pixel ray parallel to the table (horizon) | board unchanged | [x] fx-light.test `stagePointOnTable…` |
+| 8 | Far seat (board turned 180°) | same maths via camera matrices | [x] shared maths (camera matrices); far-seat frame left to the user's localhost look (Look at) |
+| 9 | Reduced motion | lights still drawn (they carry the hit), no flicker strobe change needed | struck — the envelope is pure; lights carry the hit and stay on |
+| 10 | Bolt seed / re-roll determinism | same seed + ms → same path both clients | [x] move-poses `fractalBolt has bends inside its bends…` |
+| 11 | Bolt with segments 1 or jag 0 | straight line, no NaN | [x] move-poses `fractalBolt…` (one kink / zero length) |
+| 12 | Strike envelope at beat start | full on at ms 0 of the beat | [x] move-poses `strikeEnvelope is on in full at once…`, `strikeTailAt…` |
+| 13 | Rift with no cards | opens, seals, lights, ends at timeline.ms | [x] lost-zone-rift.test `the rift lights the board…` + timeline tests |
+| 14 | Occluder pixel inside its own footprint | lit, not shadowed | [x] fx-light.test `a lifted card shadows the cloth beyond it…` |
 | 15 | Hidden info | untouched: lights carry no card data | struck — no card data flows |
 
 ## Test plan
@@ -232,10 +232,10 @@ Self-approval checklist:
 ## Acceptance
 | # | Criterion (the brief's words) | Evidence |
 |---|---|---|
-| A1 | Lightning (Lost Zone rift, Nature's Madness, Thunder) no longer clip-art: 3D and properly detailed | frames + rubric, slice 2/4 |
-| A2 | "Make everything 3d": effects light the scene (pools, lit faces, shadows), card-shaped glows gone | slice 1/3 tests + frames |
-| A3 | "Find all moves that are 2d drawn": the audit lists them | scripts/fx/audit-flat-beats.mjs output |
-| A4 | "…and convert them": no move beat drawn flat or mixed with WebGL | audit-flat-beats.test.mjs |
+| A1 | Lightning (Lost Zone rift, Nature's Madness, Thunder) no longer clip-art: 3D and properly detailed | frames thunder-r3, nm-r3, rift-r2 (fractal forked strikes, board lit, crackling seam); the user's look decides |
+| A2 | "Make everything 3d": effects light the scene (pools, lit faces, shadows), card-shaped glows gone | fx-light.test, scene-move-player `lights replace the rim and heat`, `a lifted card shadows the lights`; frames r3 |
+| A3 | "Find all moves that are 2d drawn": the audit lists them | audit-flat-beats.mjs: 142 moves / 419 beats flat or mixed at start (+183 vignettes) |
+| A4 | "…and convert them": no move beat drawn flat or mixed with WebGL | audit-flat-beats.test.mjs: 1805 beats 3D, 0 flat, 0 mixed |
 
 ## Assumptions
 - (assumed) "Nature's Wrath" = Nature's Madness (Tapu signature); "Thunderbolt" = the electric sky-bolt family (Thunder spec), the only bolt a Thunderbolt-named attack plays.
