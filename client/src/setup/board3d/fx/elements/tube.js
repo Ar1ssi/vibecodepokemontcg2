@@ -75,6 +75,8 @@ void main() {
   // The round normal across the tube (view space: +z toward the camera).
   vec3 n = normalize(vec3(side * q.x + dir * q.y, sqrt(max(0.0, 1.0 - min(d * d, 1.0)))));
   vec3 L = normalize(vec3(-0.45, 0.55, 0.7));
+  // A groove (a crack, a seam) is the rod turned inside out: lit on its far wall, shaded near.
+  if (vE.z < 0.0) n.xy = -n.xy;
   float lambert = max(0.0, dot(n, L));
   float rim = pow(1.0 - n.z, 3.0);
   float glint = pow(max(0.0, dot(reflect(-L, n), vec3(0.0, 0.0, 1.0))), 28.0);
@@ -140,9 +142,10 @@ export function defineRod(options) {
     blend: 'over',
     depthWrite: true,
     renderOrder: 26,
+    // A rod has no halo; `groove: true` packs it as a recess (glow −1).
     normalize: (params) => {
       const row = normalizeTubeSegment(params);
-      return row ? { ...row, glow: 0 } : null;
+      return row ? { ...row, glow: params.groove ? -1 : 0 } : null;
     },
     pack: packTubeSegment,
   });

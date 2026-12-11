@@ -1650,9 +1650,10 @@ const IMPLEMENTATIONS = {
   // design 092 water-ice: each stone and curtain stands on its own ground point (they lift per item);
   // the crown and the crescents set their own lifts and fade cleanly (no burn).
   surgeStones,
-  auroraVeil,
+  // Design 095: the veil and the blades take element beats (_volume-beats.js) like every drawer.
+  auroraVeil: elementable('auroraVeil', auroraVeil),
   splashCrown,
-  chiCrescent,
+  chiCrescent: elementable('chiCrescent', chiCrescent),
 };
 
 /** The drawer registry: `{ draw, check, tonguesAt }` per drawer name. */
