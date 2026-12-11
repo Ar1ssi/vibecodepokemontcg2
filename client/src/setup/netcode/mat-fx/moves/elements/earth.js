@@ -293,7 +293,7 @@ function leafKit({ texture, channel, blend, tint }) {
    */
   function projectile(ctx, { x, y, r, headingDeg = 0, time = 0, seed = 0, alpha = 1 }) {
     if (!(r > 0) || !(alpha > 0)) return;
-    energyElements.methods.body.call(this, ctx, x, y, r * 0.8, alpha, 0.7);
+    seed0.call(this, ctx, x, y, r * 0.8, alpha, 0.7);
     const back = (headingDeg + 180) * DEG;
     for (let k = 0; k < TRAIL_LEAVES; k += 1) {
       const along = r * (1.1 + k * 0.85);
@@ -308,8 +308,28 @@ function leafKit({ texture, channel, blend, tint }) {
     }
   }
 
-  // Design 095: a seed or a spore cloud is the type's light (energy's force sphere and halo).
-  return elementKit({ tongue: leaf, projectile, body: energyElements.methods.body, glow: energyElements.methods.glow });
+  /**
+   * Design 095: a seed of light: a soft orb with a bright heart, no hard shell (energy's force
+   * sphere rim read as a hollow ring round a leaf volley), in the type's light.
+   */
+  function seed0(ctx, x, y, r, alpha, hot = 1) {
+    if (!(r > 0) || !(alpha > 0)) return;
+    emit(ctx, 'plasma', {
+      at: stageOf(ctx, x, y),
+      radius: stageLen(ctx, r) * 1.2,
+      alpha: alphaOf(ctx, alpha),
+      heat: Math.min(1, Math.max(0, hot)) * 0.9,
+      arcs: 0,
+      shell: 0.15,
+      seed: r * 0.37,
+      dissolve: dissolveOf(ctx),
+      hot: rgb01(this.base.palette.hot),
+      glow: rgb01(this.base.palette.body),
+    });
+  }
+
+  // Design 095: a seed or a spore cloud is the type's light (a soft orb and energy's halo).
+  return elementKit({ tongue: leaf, projectile, body: seed0, glow: energyElements.methods.glow });
 }
 
 /** Design 095: leaves shed behind a thrown seed. */
