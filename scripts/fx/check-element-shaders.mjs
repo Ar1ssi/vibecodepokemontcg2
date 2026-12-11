@@ -20,6 +20,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
 <script type="module">
 import * as three from 'three';
 import { createElementLayer } from '/src/setup/board3d/fx/elements/element-layer.js';
+import { createRelightPass } from '/src/setup/board3d/fx/elements/fx-light.js';
 import { ELEMENT_KINDS, ELEMENT_SAMPLES } from '/src/setup/board3d/fx/elements/index.js';
 import { FX_LAYER } from '/src/setup/board3d/fx/fx-layers.mjs';
 import { stageToWorldMatrix } from '/src/setup/board3d/fx/fx-stage.mjs';
@@ -38,7 +39,11 @@ window.runKind = async (name) => {
   camera.layers.set(FX_LAYER);
   const group = new three.Group();
   scene.add(group);
-  const layer = createElementLayer({ three, renderer, group, layer: FX_LAYER, kinds: { [name]: ELEMENT_KINDS[name] }, debug: (...a) => errors.push('debug: ' + a.join(' ')) });
+  // Design 095: an occluder only shadows a light, so it is checked with one; the collectors show
+  // through the relight pass, which multiplies the board copy.
+  const kinds = name === 'occluder' ? { occluder: ELEMENT_KINDS.occluder, light: ELEMENT_KINDS.light } : { [name]: ELEMENT_KINDS[name] };
+  const layer = createElementLayer({ three, renderer, group, layer: FX_LAYER, kinds, debug: (...a) => errors.push('debug: ' + a.join(' ')) });
+  const relight = createRelightPass(three);
   // A two-tone check, not one flat colour: a kind that only bends the board (haze) changes
   // nothing over a flat one, and would count as having drawn no pixels.
   const tones = new three.DataTexture(new Uint8Array([51, 85, 119, 255, 96, 132, 168, 255, 96, 132, 168, 255, 51, 85, 119, 255]), 2, 2, three.RGBAFormat);
@@ -72,6 +77,7 @@ window.runKind = async (name) => {
     layer.begin();
     layer.emitter.live = true;
     for (const params of ELEMENT_SAMPLES[name]()) layer.emitter.emit(name, params);
+    if (name === 'occluder') for (const params of ELEMENT_SAMPLES.light()) layer.emitter.emit('light', params);
     layer.finish({ timeSeconds: t, stageToWorld: stageToWorldMatrix(30) });
     drawBoard();
     check('board render');
@@ -81,6 +87,8 @@ window.runKind = async (name) => {
     camera.layers.set(FX_LAYER);
     renderer.render(scene, camera);
     check('element render');
+    const lighting = layer.lighting();
+    if (relight.draw(renderer, { board: lighting.board, lighting, camera, stageToWorld: stageToWorldMatrix(30) })) check('relight');
     renderer.autoClear = true;
   };
   // Let textures arrive (fetch + decode), then draw for real.
@@ -100,6 +108,7 @@ window.runKind = async (name) => {
     if (Math.abs(pixels[i] - alone[i]) + Math.abs(pixels[i + 1] - alone[i + 1]) + Math.abs(pixels[i + 2] - alone[i + 2]) > 12) lit += 1;
   }
   const counts = layer.counts();
+  relight.dispose();
   layer.dispose();
   renderer.dispose();
   return { errors, lit, counts, png: canvas.toDataURL('image/png') };

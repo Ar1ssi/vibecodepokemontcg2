@@ -8,6 +8,8 @@ import { debrisSamples } from './debris.mjs';
 import { defineFireball } from './fireball.js';
 import { fireballSamples } from './fireball.mjs';
 import { defineFlameJet } from './flame-jet.js';
+import { defineDim, defineLight, defineOccluder } from './fx-light.js';
+import { dimSamples, lightSamples, occluderSamples } from './fx-light.mjs';
 import { flameJetSamples } from './flame-jet.mjs';
 import { defineHaze } from './haze.js';
 import { hazeSamples } from './haze.mjs';
@@ -36,6 +38,10 @@ export const ELEMENT_KINDS = Object.freeze({
   smoke: defineSmoke,
   debris: defineDebris,
   haze: defineHaze,
+  // Design 095: collectors for the relight pass (they draw nothing themselves).
+  light: defineLight,
+  dim: defineDim,
+  occluder: defineOccluder,
 });
 
 /** Per kind, emits that exercise its shader paths (scripts/fx/check-element-shaders.mjs). */
@@ -51,4 +57,7 @@ export const ELEMENT_SAMPLES = Object.freeze({
   smoke: smokeSamples,
   debris: debrisSamples,
   haze: hazeSamples,
+  light: lightSamples,
+  dim: dimSamples,
+  occluder: occluderSamples,
 });
