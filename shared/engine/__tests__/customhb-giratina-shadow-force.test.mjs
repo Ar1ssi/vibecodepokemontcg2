@@ -102,10 +102,17 @@ test('Shadow Force: the 150 lands on whichever Pokémon is Active then, and its 
   assert.equal(p2Active(state).name, 'Small');
   state = pass(state, 'p2');
   assert.ok(state.players.p2.zones.discard.some((c) => c.name === 'Small'));
+  // Design 075 slice 7 (ruling 817): the Prize is taken before the replacement is promoted.
+  const prize = state.pendingChoice;
+  assert.equal(prize?.player, 'p1');
+  assert.match(prize?.prompt || '', /Prize/);
+  state = run(state, {
+    type: 'resolveChoice',
+    playerId: 'p1',
+    payload: { choiceId: prize.choiceId, selection: [prize.options[0].instanceId] },
+  });
   assert.equal(p2Active(state).name, 'Foe', 'promoted after the Knock Out');
   assert.equal(p2Active(state).damage, 0, 'the Pokémon that was Benched is spared');
-  assert.equal(state.pendingChoice?.player, 'p1');
-  assert.match(state.pendingChoice?.prompt || '', /Prize/);
 });
 
 test("Shadow Force: Trainer cards and Abilities can't affect it during the opponent's next turn", () => {

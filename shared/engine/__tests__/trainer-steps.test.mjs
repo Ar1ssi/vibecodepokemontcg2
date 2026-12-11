@@ -573,14 +573,35 @@ const WALLY_TEXT =
 const EVOSODA_TEXT =
   "Search your deck for a card that evolves from 1 of your Pokémon and put it onto that Pokémon. (This counts as evolving that Pokémon.) Shuffle your deck afterward. You can't use this card during your first turn or on a Pokémon that was put into play this turn.";
 
-test('searchEvolve (Wally): evolves a Pokémon put into play this turn on turn 1', () => {
+// Turn 2 is the second player's first turn; the player going first can't play Wally on
+// turn 1 at all (compendium 1498).
+test('searchEvolve (Wally): evolves a Pokémon put into play this turn on its player\'s first turn', () => {
   const game = setup();
-  game.state.turn.number = 1;
+  game.state.turn.number = 2;
   const ralts = game.p1.zones.active[0];
-  ralts.enteredPlayTurn = 1;
+  ralts.enteredPlayTurn = 2;
   const kirlia = pokemon('Kirlia', { stage: 'Stage 1', evolvesFrom: 'Ralts' });
   game.p1.zones.deck.push(kirlia);
   const { res } = play(game, WALLY_TEXT, { name: 'Wally', trainerType: 'Supporter' });
+  assert.deepEqual(ids(res.pendingChoice.options), [kirlia.instanceId]);
+  const done = resolve(game, res, [kirlia.instanceId]);
+  assert.equal(zone(done, 'p1', 'active').find((c) => c.instanceId === kirlia.instanceId).attachedTo, ralts.instanceId);
+});
+
+// Salvatore (pkmn-trainer-cards.json, Temporal Forces 212): its own timing sentence names the
+// Pokémon "put into play this turn", so the card is playable with only such a Pokémon.
+const SALVATORE_TEXT =
+  'Search your deck for a card that has no Abilities and evolves from 1 of your Pokémon, and put it onto that Pokémon to evolve it. Then, shuffle your deck. You can use this card on a Pokémon you put down when you were setting up to play or on a Pokémon that was put into play this turn.';
+
+test('searchEvolve (Salvatore): evolves a Pokémon put into play this turn', () => {
+  const game = setup();
+  const ralts = game.p1.zones.active[0];
+  ralts.enteredPlayTurn = game.state.turn.number;
+  const kirlia = pokemon('Kirlia', { stage: 'Stage 1', evolvesFrom: 'Ralts' });
+  game.p1.zones.deck.push(kirlia);
+  assert.equal(parseTrainerEffect(SALVATORE_TEXT).steps.find((s) => s.type === 'searchEvolve').printedEvolveTiming, true);
+  const { res } = play(game, SALVATORE_TEXT, { name: 'Salvatore', trainerType: 'Supporter' });
+  assert.equal(res.error, null);
   assert.deepEqual(ids(res.pendingChoice.options), [kirlia.instanceId]);
   const done = resolve(game, res, [kirlia.instanceId]);
   assert.equal(zone(done, 'p1', 'active').find((c) => c.instanceId === kirlia.instanceId).attachedTo, ralts.instanceId);

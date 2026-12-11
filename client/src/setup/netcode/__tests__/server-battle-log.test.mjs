@@ -16,13 +16,15 @@ const resolveName = (instanceId) => names[instanceId] || null;
 const lines = (event, selfPlayerId = SELF) =>
   serverBattleLogLines(event, selfPlayerId, resolveName);
 
-test('turnStarted is phrased by whose turn it is', () => {
-  assert.deepEqual(lines({ type: 'turnStarted', player: SELF, number: 4 }), [
-    'Turn 4 — your turn.',
+test('turnStarted is phrased by whose turn it is, numbered by round', () => {
+  assert.deepEqual(lines({ type: 'turnStarted', player: SELF, number: 3 }), [
+    'Turn 2 — your turn.',
   ]);
   assert.deepEqual(lines({ type: 'turnStarted', player: OTHER, number: 4 }), [
-    "Turn 4 — your opponent's turn.",
+    "Turn 2 — your opponent's turn.",
   ]);
+  assert.deepEqual(lines({ type: 'turnStarted', player: SELF, number: 1 }), ['Turn 1 — your turn.']);
+  assert.deepEqual(lines({ type: 'turnStarted', player: SELF }), ['Turn ? — your turn.']);
 });
 
 test('trainerPlayed uses the event name and marks a Stadium', () => {
@@ -244,7 +246,7 @@ test('069: with seat names, lines name the player instead of You/Your opponent',
   );
   assert.deepEqual(
     serverBattleLogLines({ type: 'turnStarted', player: SELF, number: 3 }, null, null, seats),
-    ["Turn 3 — Ash's turn."]
+    ["Turn 2 — Ash's turn."]
   );
   assert.deepEqual(
     serverBattleLogLines(

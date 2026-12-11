@@ -185,11 +185,24 @@ import test from 'node:test';
       assert.equal(isRuleBoxPokemon(card({ subtypes: ['ACE SPEC'] })), true);
       assert.equal(isRuleBoxPokemon(card({ subtypes: ['TAG TEAM'] })), true);
       assert.equal(isRuleBoxPokemon(card({ subtypes: ['V-UNION'] })), true);
-      assert.equal(isRuleBoxPokemon(card({ subtypes: ['LEGEND'] })), true);
+      assert.equal(isRuleBoxPokemon(card({ name: 'Greninja BREAK', stage: 'BREAK' })), true);
       assert.equal(isRuleBoxPokemon(card({ name: 'Pikachu' })), false);
       assert.equal(isRuleBoxPokemon(card({ name: 'Eevee', rarity: 'Common' })), false);
       assert.equal(isRuleBoxPokemon(card({ name: 'Toxapex' })), false);
       assert.equal(isRuleBoxPokemon(null), false);
+    });
+
+    // Compendium 1508: "the term Rule Box does not apply to anything prior to Black & White"; BREAK is covered.
+    // TCGdex ids: Hitmonchan ex ex1-98 (Ruby & Sapphire), Ho-Oh LEGEND hgss1-111, Charizard ex sv03-125.
+    test('isRuleBoxPokemon: pre-Black & White ex and LEGEND have no Rule Box; BREAK and modern ex do (1508)', () => {
+      assert.equal(isRuleBoxPokemon(card({ id: 'ex1-98', name: 'Hitmonchan ex' })), false);
+      assert.equal(isRuleBoxPokemon(card({ name: 'Hitmonchan ex', set: 'Ruby & Sapphire' })), false);
+      assert.equal(isRuleBoxPokemon(card({ id: 'hgss1-111', name: 'Ho-Oh LEGEND', subtypes: ['LEGEND'] })), false);
+      assert.equal(isRuleBoxPokemon(card({ id: 'sv03-125', name: 'Charizard ex' })), true);
+      assert.equal(isRuleBoxPokemon(card({ id: 'xy8-22', name: 'M Houndoom EX' })), true);
+      assert.equal(isRuleBoxPokemon(card({ name: 'Mandibuzz BREAK' })), true);
+      // Prize counts are a separate rule: the EX-era ex is still worth 2.
+      assert.equal(prizesForKO(card({ id: 'ex1-98', name: 'Hitmonchan ex' })), 2);
     });
 
     test('Toxapex is not an ex: 1 prize, not a Rule Box', () => {

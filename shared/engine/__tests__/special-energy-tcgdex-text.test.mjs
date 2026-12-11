@@ -79,8 +79,10 @@ test('TCGdex word notation executes the passive Gen 6 effects', () => {
   assert.equal(getSpecialEnergyAttackBonus(strong.host, strong.zone), 20);
   assert.equal(getSpecialEnergyAttackBonus({ ...strong.host, types: ['Water'] }, strong.zone), 0);
 
+  // Shield Energy's errata moves its -10 after Weakness and Resistance (compendium 696, design 075 slice 17).
   const shield = hostWith('Bronzong', ['Metal'], energy('Shield Energy', SHIELD));
-  assert.equal(getSpecialEnergyDamageReduction(shield.host, shield.zone, { afterWR: false }), 10);
+  assert.equal(getSpecialEnergyDamageReduction(shield.host, shield.zone, { afterWR: true }), 10);
+  assert.equal(getSpecialEnergyDamageReduction(shield.host, shield.zone, { afterWR: false }), 0);
 
   const flash = hostWith('Raikou', ['Lightning'], energy('Flash Energy', FLASH));
   assert.equal(hasSpecialEnergyNoWeakness(flash.host, flash.zone), true);

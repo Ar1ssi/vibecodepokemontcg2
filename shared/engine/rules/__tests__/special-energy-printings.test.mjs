@@ -151,12 +151,12 @@ test('SE14: Recycle N1 returns to hand, R Energy discards at end of turn, Miracl
   assert.equal(failedSpecialEnergyRestriction(miracle, { name: 'Shining Mew', subtypes: ['Basic'] }, [], { atAttach: true }), null);
 });
 
-test('SE13d: Double Rainbow MA 88 lowers damage after Weakness', () => {
+test('SE13d: Double Rainbow MA 88 lowers damage before Weakness — errata, compendium 718 (design 075 slice 17)', () => {
   const attacker = { name: 'Blaziken', types: ['Fire'], instanceId: 1 };
   const zone = hostWith(attacker, [card('Double Rainbow Energy', DOUBLE_RAINBOW_MA)]);
   const defender = { name: 'Bulbasaur', types: ['Grass'], hp: 200, weakness: { type: 'Fire', value: 2 } };
-  // Before W/R the penalty would give (30 - 10) × 2 = 40; after W/R it is 30 × 2 - 10 = 50.
-  assert.equal(computeAttackDamage(attacker, defender, { name: 'Flare', damage: 30 }, { attackerZoneCards: zone }).total, 50);
+  // The errata applies the penalty before W/R despite the "after" print: (30 - 10) × 2 = 40.
+  assert.equal(computeAttackDamage(attacker, defender, { name: 'Flare', damage: 30 }, { attackerZoneCards: zone }).total, 40);
 });
 
 test('I173: Heal Energy does nothing on attach to a Pokémon-ex', () => {

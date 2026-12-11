@@ -196,7 +196,7 @@
    "name": "Ninjask",
    "attack": "Afterimage Assault",
    "family": "search-deck",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "aftermath#2vfcf6": {
    "name": "Slowking",
@@ -670,7 +670,7 @@
    "name": "Zamazenta V",
    "attack": "Assault Tackle",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "assembly-gx#11i1ryo": {
    "name": "Stakataka-GX",
@@ -3226,7 +3226,7 @@
    "name": "Lucario V",
    "attack": "Crushing Punch",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "cry for help#1p6bdfe": {
    "name": "Skarmory",
@@ -3502,7 +3502,7 @@
    "name": "Kakuna",
    "attack": "Dangerous Evolution",
    "family": "status-poisoned",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "dangerous nose#154t7r": {
    "name": "Copperajah VMAX",
@@ -8023,7 +8023,7 @@
    "name": "Leafeon-GX",
    "attack": "Grand Bloom-GX",
    "family": "next-turn-lock",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "grand bolt#1kn815g": {
    "name": "Raichu BREAK",
@@ -11134,7 +11134,7 @@
    "name": "Farfetch'd",
    "attack": "Mach Cut",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "mach cyclone#1ec8lyb": {
    "name": "M Pidgeot-EX",
@@ -13402,7 +13402,7 @@
    "name": "Muk & Alolan Muk-GX",
    "attack": "Poison Absorption",
    "family": "status-poisoned",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "poison breath#7h0cib": {
    "name": "Dragalge",
@@ -13822,7 +13822,7 @@
    "name": "Ampharos-GX",
    "attack": "Power Recharge",
    "family": "discard-cost",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "power revenge#ncnttv": {
    "name": "Sceptile ex",
@@ -15334,7 +15334,7 @@
    "name": "Golurk V",
    "attack": "Rewind Beam",
    "family": "devolve-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "ride of the high king#hl8b1m": {
    "name": "Ice Rider Calyrex VMAX",
@@ -15352,7 +15352,7 @@
    "name": "Drampa-GX",
    "attack": "Righteous Edge",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "righteous edge#irfcfs": {
    "name": "Cobalion-EX",
@@ -17404,7 +17404,7 @@
    "name": "Mow Rotom",
    "attack": "Special Mow",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "special reaction#x6cmo8": {
    "name": "Venusaur",
@@ -18418,7 +18418,7 @@
    "name": "Rowlet & Alolan Exeggutor-GX",
    "attack": "Super Growth",
    "family": "search-deck",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "super intense poison#frruik": {
    "name": "Toxapex-GX",
@@ -19252,7 +19252,7 @@
    "name": "Galarian Zapdos V",
    "attack": "Thunderous Kick",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "thunderous noise#7fg1pz": {
    "name": "Thundurus-EX",
@@ -19474,7 +19474,7 @@
    "name": "Wishiwashi-GX",
    "attack": "Torrential Vortex",
    "family": "discard-opponent",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "toss and turn#1l2dwbh": {
    "name": "Snorlax",

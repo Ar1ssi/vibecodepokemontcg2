@@ -305,13 +305,21 @@ test('HB 025 Amoonguss Disarming Spore: KO on the opponent\'s turn makes the opp
   assert.equal(zone(control.state, 'p1', 'hand').length, 4);
 });
 
-test('HB 025 Amoonguss Disarming Spore: the discard waits for a pending promotion choice', () => {
+test('HB 025 Amoonguss Disarming Spore: the discard resolves before the Prize and the promotion', () => {
+  // Design 075 slice 7 (rulings 817, 244): the Knock Out's effect resolves, the attacker takes the
+  // Prize, and only then does the owner promote. Each choice waits for the one before it.
   const res = amoongussKo(true, 2);
-  assert.equal(res.state.pendingChoice?.player, 'p2', 'owner promotes first');
-  const promoted = choose(res, [ids(zone(res.state, 'p2', 'bench'))[0]]);
+  assert.equal(res.state.pendingChoice?.player, 'p1', 'the opponent discards first');
+  assert.equal(res.state.pendingChoice.options.length, 4);
+  const discarded = choose(res, ids(res.state.pendingChoice.options).slice(0, 3));
+  assert.equal(discarded.error, null);
+  assert.equal(discarded.state.pendingChoice?.source, 'Prize cards', 'then the Prize is taken');
+  const prized = choose(discarded, ids(discarded.state.pendingChoice.options).slice(0, 1));
+  assert.equal(prized.error, null);
+  assert.equal(prized.state.pendingChoice?.player, 'p2', 'then the owner promotes');
+  const promoted = choose(prized, [ids(zone(prized.state, 'p2', 'bench'))[0]]);
   assert.equal(promoted.error, null);
-  assert.equal(promoted.state.pendingChoice?.player, 'p1', 'then the opponent discards');
-  assert.equal(promoted.state.pendingChoice.options.length, 4);
+  assert.equal(promoted.state.pendingChoice, null);
 });
 
 test('HB 219 Jellicent Spiteful Spirit: Active KO\'d by an opponent\'s attack confuses and poisons the Attacking Pokémon', () => {

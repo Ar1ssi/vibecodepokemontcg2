@@ -11,6 +11,8 @@ import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { DECK_FORMAT_TCG, isDeckFormat } from '../formats.mjs';
 import { deckFormatMismatch, setupGame } from '../setup.mjs';
 import { legacyTrainerType } from '../rules/legacy-trainer-type.mjs';
+import { applyErrata } from '../rules/errata.mjs';
+import { cardPrintedText } from '../rules/trainer-card-text.mjs';
 import {
   legacyAttachedTrainer, attachedTrainerTurnEnd,
 } from '../rules/legacy-attached-trainer.mjs';
@@ -20,7 +22,7 @@ import {
 } from '../rules/tool-attacks.mjs';
 import { stadiumCheckupCoinModifiers } from '../rules/stadium-triggers.mjs';
 import {
-  inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets,
+  inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets, listEndOfTurnAbilityHolders,
   parseEndOfTurnAbilities, parseEndOfTurnHealAbilities, parseSleepRecoveryLocks, sleepRecoveryBlocked,
   parseOpponentTurnStartDraws, parseOwnTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
   turnStartDrawSkipped,
@@ -36,21 +38,32 @@ import { cardEffectShielded, pokemonHasType } from '../effects/trainer-steps.mjs
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,
 } from '../effects/special-energy.mjs';
+import { toolBetweenTurnsEffects } from '../rules/tool-combat.mjs';
+import { createPendingChoice } from '../effects/executor.mjs';
+import { pruneAbilityEffects } from '../rules/ability-effects.mjs';
 import {
   stadiumBetweenTurnsDamageFor, stadiumBlocksHealing, stadiumEnergyStatusImmunity, stadiumTypeStatusImmunity,
+  stadiumBlocksStatusApplicationFor,
   stadiumCheckupPoisonBonusFor, stadiumBlocksToolEffects,
 } from '../rules/stadium-effects.mjs';
 import {
   healBlockedByAbility, abilitySleepLock, abilityTeamStatusImmunity, isAbilitySuppressed, sideContextFor, abilityPoisonHeal,
-  stadiumEffectsPrevented, stadiumFor,
+  stadiumEffectsPrevented, stadiumFor, syncStadiumNegation,
 } from '../rules/ability-combat.mjs';
 import {
   removeCondition, hasCondition, hasAnyCondition, addConditionInPlay, listConditions, poisonCheckupDamage, burnCheckupDamage,
+  clearConditions,
 } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, cardEffectiveHp, setGameEnded, isGameConcluded, abilitySideContext, inPlayView,
 } from './shared.mjs';
-import { settleKnockOutWins, handleKnockout } from './knockout.mjs';
+import {
+  settleKnockOutWins, handleKnockout, settleKoEnergyMoves, settleKoSearches, settlePrizeEntitlements,
+  settlePromotionChoices, settleToolEnergyBenchMoves, settleAttackerEnergyToHand, settleKoHandDiscards,
+  settleKoToolCounters,
+} from './knockout.mjs';
+import { settleZoneRoles } from '../rules/zone-roles.mjs';
+import { recordPrizesTakenFromEvents } from '../rules/prize-history.mjs';
 
 /**
  * Cresselia Lunar Healing: while its Ability is in play, a side's Active Pokémon can't be Asleep,
@@ -112,6 +125,9 @@ export function applyAbilityStatusImmunity(draft, { events }) {
 export function applyStadiumStatusImmunity(draft, { events }) {
   const stadium = draft.stadium?.card || draft.stadium;
   if (!stadium || typeof stadium !== 'object') return;
+  // Festival Grounds: "Each Pokémon that has any Energy attached … recovers from all Special
+  // Conditions" (design 075 slice 12).
+  const anyEnergyGate = /energy attached/.test(cardPrintedText(stadium).toLowerCase());
   for (const playerId of Object.keys(draft.players || {})) {
     if (stadiumEffectsPrevented(draft, playerId)) continue;
     const zones = draft.players[playerId]?.zones || {};
@@ -121,7 +137,8 @@ export function applyStadiumStatusImmunity(draft, { events }) {
         if (isAttached(root) || !hasAnyCondition(root)) continue;
         if (
           !stadiumEnergyStatusImmunity(stadium, root, zone) &&
-          !stadiumTypeStatusImmunity(stadium, inPlayView(draft, root))
+          !stadiumTypeStatusImmunity(stadium, inPlayView(draft, root)) &&
+          !(anyEnergyGate && stadiumBlocksStatusApplicationFor(stadium, root, zone))
         ) continue;
         for (const condition of listConditions(root)) {
           removeCondition(root, condition, { force: true });
@@ -385,15 +402,20 @@ function applyDeferredActiveHeal(draft, { endingPlayerId, events }) {
 function discardEndOfTurnTools(draft, { endingPlayerId, events }) {
   if (!draft.players?.[endingPlayerId]) return;
   for (const player of Object.values(draft.players)) {
-    discardSideEndOfTurnTools(player, { ownTurn: player.playerId === endingPlayerId, events });
+    // A negated Tool has no effect, so its printed end-of-turn discard does not run
+    // either (design 075 slice 13, compendium 2006: a TM under Jamming Tower stays).
+    const shown = stadiumFor(draft, player.playerId);
+    const toolsNegated = stadiumBlocksToolEffects(shown?.card || shown);
+    discardSideEndOfTurnTools(player, { ownTurn: player.playerId === endingPlayerId, toolsNegated, events });
   }
 }
 
-function discardSideEndOfTurnTools(player, { ownTurn, events }) {
+function discardSideEndOfTurnTools(player, { ownTurn, toolsNegated, events }) {
   for (const zoneId of ['active', 'bench']) {
     const zone = player.zones?.[zoneId] || [];
     for (const card of [...zone]) {
       if (isRoot(card)) continue;
+      if (toolsNegated && !isEnergy(card)) continue;
       const expires = ownTurn
         ? card.discardAtEndOfTurn || toolDiscardsAtEndOfTurn(card)
         : toolDiscardsAtEndOfOpponentTurn(card);
@@ -411,6 +433,7 @@ function discardSideEndOfTurnTools(player, { ownTurn, events }) {
       });
     }
   }
+
 }
 
 /** Takes an attached attach-Trainer off its Pokémon to its owner's discard pile or hand. */
@@ -532,6 +555,22 @@ function applyToolCheckupEffects(draft, { events, affected }) {
 }
 
 /**
+ * "Put 6 damage counters instead of 2" replaces the condition's own counters, so two
+ * replacements of the same counters don't add up: only the largest one applies to each
+ * Pokémon (two Infernape Flaming Fighter, ruling 126). Maps target card → that effect.
+ */
+function largestReplacementPerTarget(effects) {
+  const best = new Map();
+  for (const effect of effects) {
+    if (effect.insteadOf == null) continue;
+    for (const { card } of effect.targets) {
+      if (!best.has(card) || effect.count > best.get(card).count) best.set(card, effect);
+    }
+  }
+  return best;
+}
+
+/**
  * Pokémon Checkup damage from abilities (design 034 slice 4): Froslass, Magmortar,
  * Pecharunt, Team Rocket's Tyranitar, Trevenant. Applied after the per-condition
  * Checkup damage and before between-turns Stadium damage, with a Knockout sweep.
@@ -545,11 +584,13 @@ function applyCheckupAbilities(draft, { events, ctx, betweenEffects = [], checku
     const targets = resolveBetweenTurnsTargets(effect, entries, effect.playerId);
     if (targets.length > 0) effects.push({ ...effect, targets });
   }
+  const replacement = largestReplacementPerTarget(effects);
   const affected = [];
   // Tools with their own Checkup text (Poison Barb): every Pokémon holding one, on both sides.
   const toolHeals = applyToolCheckupEffects(draft, { events, affected });
   for (const effect of effects) {
     for (const target of effect.targets) {
+      if (effect.insteadOf != null && replacement.get(target.card) !== effect) continue;
       // I219: "Prevent all effects of your opponent's Pokémon's Abilities done to this Pokémon."
       if (
         effect.fromAbility &&
@@ -765,7 +806,11 @@ function checkupActivePokemon(draft, pid, active, { rng, events, endingPlayerId,
     // Slumbering Forest: 2 coins instead of 1; either tails keeps it Asleep.
     // Stir and Snooze (Snorlax / Slaking) grants the same from the holder (I163).
     const asleepMods = stadiumCheckupCoinModifiers(checkupStadium, { condition: 'Asleep' });
-    const asleepFlips = asleepMods?.asleepFlips ?? (abilityAsleepFlips(active) || 1);
+    // Snorlax Thumping Snore (corpus Lost Origin 143): this Asleep flips 2 coins (compendium 1756).
+    const asleepFlips = Math.max(
+      asleepMods?.asleepFlips ?? (abilityAsleepFlips(active) || 1),
+      active.asleepFlips || 0
+    );
     let asleepHeads = 0;
     for (let i = 0; i < asleepFlips; i++) {
       if (flip('Asleep') === 'heads') asleepHeads++;
@@ -792,20 +837,258 @@ function checkupActivePokemon(draft, pid, active, { rng, events, endingPlayerId,
   }
 }
 
-export function resolveCheckup(
+/**
+ * Between-turns Tool effects (design 075 slice 13): Lum Berry cures all Special Conditions and
+ * is discarded (compendium 738); Sitrus Berry heals 30 once its holder has 3+ damage counters,
+ * then is discarded (1170). Both sides' Tools are read; a negated Tool does nothing.
+ */
+function applyBetweenTurnsTools(draft, { events }) {
+  for (const [playerId, player] of Object.entries(draft.players || {})) {
+    const shown = stadiumFor(draft, playerId);
+    if (stadiumBlocksToolEffects(shown?.card || shown)) continue;
+    for (const zoneId of ['active', 'bench']) {
+      const zone = player.zones?.[zoneId] || [];
+      for (const root of zone.filter(isRoot)) {
+        for (const effect of toolBetweenTurnsEffects(root, zone)) {
+          if (!applyBetweenTurnsTool(draft, { player, root, effect, events })) continue;
+          discardSpentTool(player, zoneId, effect.tool, events);
+        }
+      }
+    }
+  }
+}
+
+/** Applies one between-turns Tool effect; false when its condition isn't met (the Tool stays). */
+function applyBetweenTurnsTool(draft, { player, root, effect, events }) {
+  if (effect.kind === 'cureAll') {
+    if (!hasAnyCondition(root)) return false;
+    clearConditions(root);
+    events.push({ type: 'conditionsCleared', instanceId: root.instanceId, playerId: player.playerId, reason: 'lum-berry' });
+    return true;
+  }
+  if (effect.kind !== 'heal') return false;
+  if (Math.floor((root.damage || 0) / 10) < (effect.minCounters || 0)) return false;
+  if (stadiumBlocksHealing(draft.stadium?.card || draft.stadium || null) || healBlockedByAbility(draft, root)) return false;
+  const heal = Math.min(root.damage || 0, effect.amount || 0);
+  root.damage = (root.damage || 0) - heal;
+  events.push({ type: 'damageUpdated', instanceId: root.instanceId, damage: root.damage, healed: heal, source: effect.tool.name });
+  return true;
+}
+
+function discardSpentTool(player, zoneId, tool, events) {
+  const zone = player.zones[zoneId];
+  const index = zone.indexOf(tool);
+  if (index < 0) return;
+  zone.splice(index, 1);
+  tool.attachedTo = null;
+  const to = discardCardToPlayerZone(player, tool);
+  events.push({ type: 'cardMoved', instanceId: tool.instanceId, from: zoneId, to, playerId: player.playerId });
+}
+
+/**
+ * The turn-end sequence (design 075 slice 7): end-of-turn effects run BEFORE
+ * Pokemon Checkup ("at the end of your turn" happens before the between-turns
+ * step), and each Knockout wave settles Prizes first, promotions second, with
+ * the next-turn player first (rulings 815, 817, 818). `draft.turnEnd` holds the
+ * resumable step machine; every command tail's `continueTurnEnd` advances it
+ * until a pendingChoice suspends or the turn advanced.
+ */
+export function turnOrderFrom(draft) {
+  const ids = Object.keys(draft.players || {});
+  if (ids.length < 2) return ids;
+  const current = draft.turnEnd?.endingPlayerId || draft.turn?.player;
+  const next = ids.find((id) => id !== current) || ids[0];
+  return [next, current];
+}
+
+function knockoutsUnsettled(draft) {
+  const queued = ['__koSearches', '__koEnergyMoves', '__koHandDiscards', '__koToolCounters', '__toolEnergyBench', '__attackerEnergyToHand'];
+  if (queued.some((key) => draft[key]?.length > 0)) return true;
+  return Object.keys(draft.players || {}).some(
+    (pid) =>
+      (draft.players[pid].flags?.prizesOwed || 0) > 0 ||
+      draft.players[pid].promotionPending
+  );
+}
+
+/**
+ * Settles the Knockouts a command left behind, once. Knock Out effects (Energy moves, searches,
+ * hand discards, counters) resolve first; then Prizes are taken before any replacement is
+ * promoted, the player whose turn is next going first during a turn end (design 075 slice 7;
+ * compendium 817, 815, 818). Each step yields to a pendingChoice.
+ */
+export function settleKnockouts(draft, { events }) {
+  settleKoEnergyMoves(draft, { events });
+  settleToolEnergyBenchMoves(draft);
+  settleAttackerEnergyToHand(draft, { events });
+  // Design 094: a role-swap Stadium arriving or leaving flips roles; the promotion below then moves
+  // the lone Pokémon to the Bench row (entry) or fills an empty Active Spot (leaving).
+  // Cloud Nine is read first: a Stadium it prevents never flips the roles (R19).
+  syncStadiumNegation(draft);
+  settleZoneRoles(draft, { events });
+  settleKoSearches(draft, { events });
+  settleKoHandDiscards(draft, { events });
+  settleKoToolCounters(draft);
+  const order = draft.turnEnd ? turnOrderFrom(draft) : undefined;
+  settlePrizeEntitlements(draft, { events, order });
+  settlePromotionChoices(draft, { events, order });
+}
+
+/** Settles the Knockout queue to a fixpoint or a pendingChoice (the turn-end sequence's KO steps). */
+export function settleKnockoutQueue(draft, { events }) {
+  for (let pass = 0; pass < 8; pass++) {
+    if (isGameConcluded(draft) || draft.pendingChoice) return;
+    if (!knockoutsUnsettled(draft)) return;
+    settleKnockouts(draft, { events });
+  }
+}
+
+/** Begins the resumable turn-end sequence for `endingPlayerId`. */
+export function beginTurnEnd(draft, { endingPlayerId, nextPlayerId, events, rng = null, wasTiebreak = false }) {
+  // A tiebreak is not a conclusion: the sudden-death pass still runs the sequence.
+  if (draft.turn?.phase === 'ended') return;
+  const ids = Object.keys(draft.players || {});
+  const next = nextPlayerId || ids.find((id) => id !== endingPlayerId) || ids[0];
+  if (!next) return;
+  draft.turnEnd = { endingPlayerId, nextPlayerId: next, step: 'kos', wasTiebreak };
+  continueTurnEnd(draft, { rng, events });
+}
+
+/**
+ * Advances the turn-end step machine: [kos] -> end-of-turn effects ->
+ * [endOfTurnKos] -> Pokemon Checkup -> [checkupKos] -> advance. Returns on a
+ * pendingChoice (the answering command's tail resumes here), on game end, or
+ * after the turn advanced.
+ */
+export function continueTurnEnd(draft, { rng, events }) {
+  const turnEnd = draft.turnEnd;
+  if (!turnEnd) return;
+  for (let guard = 0; guard < 16; guard++) {
+    // A tiebreak is not a conclusion for the sequence: the sudden-death pass
+    // still hands the turn over (1.2).
+    if (draft.turn?.phase === 'ended') {
+      delete draft.turnEnd;
+      return;
+    }
+    if (draft.pendingChoice) return;
+    switch (turnEnd.step) {
+      case 'kos':
+        // Knockouts the ending play caused (the attack): Prizes and promotion
+        // settle here first (rulings 817, 815, 818).
+        settleKnockoutQueue(draft, { events });
+        if (draft.pendingChoice) return;
+        turnEnd.step = 'endOfTurn';
+        break;
+      case 'endOfTurn': {
+        // Optional "at the end of your turn" Abilities are offered before the
+        // mandatory end-of-turn effects (design 075 slice 8, rulings 2135,
+        // 1869, 1738). The choice resume (choice.mjs) records the holder that
+        // was used in `eotOffered`, so the rest are offered again; an empty
+        // selection sets `eotClosed`.
+        const holders = listEndOfTurnAbilityHolders(inPlayEntries(draft), {
+          ...abilitySideContext(draft, turnEnd.endingPlayerId),
+          endOfTurnWindow: true,
+        });
+        const used = draft.players[turnEnd.endingPlayerId]?.flags?.abilitiesUsed || {};
+        const eligible = turnEnd.eotClosed
+          ? []
+          : holders.filter(
+              (h) =>
+                !(turnEnd.eotOffered || []).includes(h.holder.instanceId) &&
+                !h.holder.abilityUsed &&
+                !used[h.holder.instanceId]
+            );
+        if (eligible.length > 0) {
+          draft.pendingChoice = createPendingChoice({
+            player: turnEnd.endingPlayerId,
+            source: 'End of turn',
+            prompt: 'End of turn: use an Ability?',
+            options: eligible.map((h) => ({ instanceId: h.holder.instanceId, name: h.label, type: 'option' })),
+            min: 0,
+            max: 1,
+            resumeToken: {
+              effectType: 'endOfTurnAbility',
+              initiatorPlayerId: turnEnd.endingPlayerId,
+            },
+          });
+          return;
+        }
+        runEndOfTurnEffects(draft, { events, endingPlayerId: turnEnd.endingPlayerId });
+        turnEnd.step = 'endOfTurnKos';
+        break;
+      }
+      case 'endOfTurnKos':
+        settleKnockoutQueue(draft, { events });
+        if (draft.pendingChoice) return;
+        turnEnd.step = 'checkup';
+        break;
+      case 'checkup':
+        // "Take another turn after this one. (Skip Pokémon Checkup.)" (Yoga Loop, Timeless-GX).
+        if (!draft.players[turnEnd.endingPlayerId]?.flags?.extraTurn) {
+          runPokemonCheckup(draft, { rng, events, endingPlayerId: turnEnd.endingPlayerId });
+        }
+        turnEnd.step = 'checkupKos';
+        break;
+      case 'checkupKos':
+        settleKnockoutQueue(draft, { events });
+        if (draft.pendingChoice) return;
+        turnEnd.step = 'advance';
+        break;
+      case 'advance': {
+        const { wasTiebreak, endingPlayerId } = turnEnd;
+        let { nextPlayerId } = turnEnd;
+        // An extra turn granted by the attack (design 075 slice 20) — even when its Knock Out
+        // suspended the turn end on a Prize or promotion choice — goes to the same player.
+        const endingFlags = draft.players[endingPlayerId]?.flags;
+        if (endingFlags?.extraTurn) {
+          delete endingFlags.extraTurn;
+          nextPlayerId = endingPlayerId;
+        }
+        delete draft.turnEnd;
+        // A tiebreak pass hands the turn over even when the Checkup created a
+        // tie (sudden death 1.2): the opponent must be able to contest.
+        if (wasTiebreak || !isGameConcluded(draft)) {
+          advanceTurn(draft, { nextPlayerId, events });
+        }
+        return;
+      }
+      default:
+        delete draft.turnEnd;
+        return;
+    }
+  }
+}
+
+/**
+ * End-of-turn effects: "at the end of your turn" cards (design 075 slice 7). Leftovers-type
+ * heals and end-of-turn Ability heals first, then the timers that expire with the turn.
+ */
+export function runEndOfTurnEffects(draft, { events, endingPlayerId = draft.turn?.player }) {
+  const triggerCtx = abilitySideContext(draft, endingPlayerId);
+  applyEndOfTurnToolHeals(draft, { endingPlayerId, events });
+  applyDeferredActiveHeal(draft, { endingPlayerId, events });
+  applyEndOfTurnAbilityHeals(draft, { endingPlayerId, ctx: triggerCtx, events });
+  runEndOfTurnSpecialEnergies(draft, { events });
+  discardEndOfTurnSpecialEnergies(draft, { endingPlayerId, events });
+  discardEndOfTurnTools(draft, { endingPlayerId, events });
+  discardExpiredSelfTools(draft, { events });
+  settleAttachedTrainersAtTurnEnd(draft, { events });
+  applyEndOfTurnAbilities(draft, { events, ctx: triggerCtx, endingPlayerId });
+}
+
+/** Pokemon Checkup: conditions, Checkup abilities, between-turns Stadium damage. */
+export function runPokemonCheckup(
   draft,
   { rng, events, endingPlayerId = draft.turn?.player }
 ) {
   resolveDeferredKnockouts(draft, { events });
-  applyEndOfTurnToolHeals(draft, { endingPlayerId, events });
-  applyDeferredActiveHeal(draft, { endingPlayerId, events });
+  applyBetweenTurnsTools(draft, { events });
   // A condition landed this command (the attack that ended the turn) on a Pokémon whose
   // special Energy makes it immune never reaches Checkup.
   applySpecialEnergyStatusImmunity(draft, { events });
   applyAbilitySleepLocks(draft, { events });
   applyStadiumStatusImmunity(draft, { events });
   const triggerCtx = abilitySideContext(draft, endingPlayerId);
-  applyEndOfTurnAbilityHeals(draft, { endingPlayerId, ctx: triggerCtx, events });
   // "Between turns" abilities (I163): the pre-Checkup wording family.
   const betweenEffects = parseBetweenTurnsAbilities(inPlayEntries(draft), triggerCtx);
   const checkupEffects = parseCheckupAbilities(inPlayEntries(draft), triggerCtx);
@@ -841,19 +1124,16 @@ export function resolveCheckup(
 
   // Between-turns Stadium damage resolves after Pokémon Checkup.
   applyBetweenTurnsStadiumDamage(draft, { events });
+}
 
-  // End-of-turn special-energy effects (legacy Darkness Energy): "at the end of
-  // every turn" applies to both players' in-play Pokémon.
-  runEndOfTurnSpecialEnergies(draft, { events });
-  discardEndOfTurnSpecialEnergies(draft, { endingPlayerId, events });
-
-  // "At the end of your turn, discard …" Tools (TM/Cube Items).
-  discardEndOfTurnTools(draft, { endingPlayerId, events });
-  discardExpiredSelfTools(draft, { events });
-  settleAttachedTrainersAtTurnEnd(draft, { events });
-
-  // Mandatory end-of-turn ability effects (Great Tusk ex Quaking Demolition).
-  applyEndOfTurnAbilities(draft, { events, ctx: triggerCtx, endingPlayerId });
+/**
+ * Compatibility wrapper (the oracle harness and older callers): the full
+ * between-turns sequence in one shot - end-of-turn effects first, then Checkup
+ * (design 075 slice 7 order).
+ */
+export function resolveCheckup(draft, { rng, events, endingPlayerId = draft.turn?.player }) {
+  runEndOfTurnEffects(draft, { events, endingPlayerId });
+  runPokemonCheckup(draft, { rng, events, endingPlayerId });
 }
 
 /**
@@ -962,6 +1242,8 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
   // Legacy Energy prize reduction was spent again on a later KO.
   const legacyPrizeReductionUsed = !!draft.players[nextPlayerId].flags?.legacyPrizeReductionUsed;
 
+  // Prizes taken earlier in this command belong to the turn that is ending.
+  recordPrizesTakenFromEvents(draft, events);
   draft.turn.player = nextPlayerId;
   draft.turn.number = (draft.turn.number || 1) + 1;
   draft.turn.phase = 'main';
@@ -999,6 +1281,8 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
       delete p.flags.freeEvolveRoots;
       delete p.flags.energyAttachPlan;
     }
+    // Timed activated-Ability effects whose window closed (design 075 slice 3).
+    pruneAbilityEffects(p, draft.turn.number);
   }
 
   // Reset once-per-turn ability markers on in-play Pokemon
@@ -1129,10 +1413,7 @@ export function endTurnFromEffect(draft, { playerId, activeRng, events }) {
   if (isGameConcluded(draft)) return;
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   if (!oppId) return;
-  resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: playerId });
-  if (!isGameConcluded(draft)) {
-    advanceTurn(draft, { nextPlayerId: oppId, events });
-  }
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events });
 }
 
 export function setupCommand({ state, draft, payload, activeRng, events }) {
@@ -1151,6 +1432,15 @@ export function setupCommand({ state, draft, payload, activeRng, events }) {
     firstPlayerId: payload?.firstPlayerId,
     rng: activeRng,
   });
+  if (setupResult.error) {
+    return {
+      state,
+      events: [],
+      pendingChoice: state.pendingChoice,
+      error: setupResult.error,
+      reason: `${setupResult.playerId}'s deck has no Basic Pokémon`,
+    };
+  }
   events.push(...setupResult.events);
 }
 
@@ -1163,14 +1453,7 @@ export function takeTurnCommand({ draft, activeRng, events, playerId }) {
   // a tie in this same command must not advance, or the tie would never be
   // resolvable — hence the entry-phase snapshot.
   const wasTiebreak = draft.turn?.phase === 'tiebreak';
-  resolveCheckup(draft, {
-    rng: activeRng,
-    events,
-    endingPlayerId: playerId,
-  });
-  if (wasTiebreak || !isGameConcluded(draft)) {
-    advanceTurn(draft, { nextPlayerId: oppId, events });
-  }
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events, wasTiebreak });
 }
 
 // Deck bootstrap (design 002 slice 3.4e / I16). Mints instanceId through the same
@@ -1233,6 +1516,14 @@ export function loadDeckCommand({ draft, playerId, payload, events }) {
   });
 }
 
+// A batch resolved for a deck the player has since replaced still addresses syncInstances 0..n,
+// so without this check it stamps the old deck's data (an Energy filed as a Supporter) onto the
+// new one. Entries from clients that send no identity apply as before.
+function statsMatchCard(entry, card) {
+  const differs = (sent, held) => typeof sent === 'string' && sent && held && sent !== held;
+  return !differs(entry.name, card.name) && !differs(entry.id, card.id);
+}
+
 // Design 002 I26: applies printed card data the deck rows never carried. Addresses by
 // syncInstance across every zone (cards have usually been dealt into hand/prizes by the
 // time TCGdex enrichment resolves) and updates in place — it must never rebuild a zone,
@@ -1252,7 +1543,7 @@ export function cardStatsCommand({ draft, playerId, payload, events }) {
   let updated = 0;
   for (const entry of stats) {
     const card = bySyncInstance.get(entry.syncInstance);
-    if (!card) continue;
+    if (!card || !statsMatchCard(entry, card)) continue;
     // A non-numeric hp would store NaN, which cardEffectiveHp reads as 0: the card could never be
     // Knocked Out. Keep the HP the card already has instead.
     if (entry.hp != null && Number.isFinite(Number(entry.hp)) && Number(entry.hp) >= 0) {
@@ -1284,6 +1575,8 @@ export function cardStatsCommand({ draft, playerId, payload, events }) {
       card.trainerType = entry.trainerType;
     if (Array.isArray(entry.subtypes))
       card.subtypes = entry.subtypes.map(String);
+    // Errata outrank the printed wording, and its Trainer typing (ruling 1104).
+    Object.assign(card, applyErrata(card));
     if (!card.trainerType) {
       const derived = legacyTrainerType(card);
       if (derived) card.trainerType = derived;

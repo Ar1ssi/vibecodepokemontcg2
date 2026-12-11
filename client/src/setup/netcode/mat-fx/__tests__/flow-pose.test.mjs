@@ -13,12 +13,13 @@ import {
   turnBannerText,
   abilityTagPose,
   abilityTagRect,
+  roundOfTurn,
   abilityTagText,
   sweepPose,
 } from '../flow-pose.mjs';
 
 test('turnBannerText: side-aware title, turn number optional, unknown side -> null', () => {
-  assert.deepEqual(turnBannerText('self', 3), { title: 'Your Turn', sub: 'Turn 3' });
+  assert.deepEqual(turnBannerText('self', 3), { title: 'Your Turn', sub: 'Turn 2' });
   assert.deepEqual(turnBannerText('opp', undefined), { title: "Opponent's Turn", sub: '' });
   assert.equal(turnBannerText(null, 3), null);
 });
@@ -132,9 +133,15 @@ test('confettiPieces: a third fall from the top, the rest fire from both corners
   assert.ok(confettiPiecePose(left, 1).y > apex.y, 'falls back down');
 });
 
+test('roundOfTurn: both players\' turns share a round', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(roundOfTurn), [1, 1, 2, 2, 3]);
+  assert.equal(roundOfTurn(0), null);
+  assert.equal(roundOfTurn(undefined), null);
+});
+
 // Design 069: a spectator has no "your" turn; the banner names the player.
 test('turnBannerText names the player for a spectator', () => {
-  assert.deepEqual(turnBannerText('opp', 4, 'Gary'), { title: "Gary's Turn", sub: 'Turn 4' });
-  assert.deepEqual(turnBannerText('self', 4, null), { title: 'Your Turn', sub: 'Turn 4' });
+  assert.deepEqual(turnBannerText('opp', 4, 'Gary'), { title: "Gary's Turn", sub: 'Turn 2' });
+  assert.deepEqual(turnBannerText('self', 4, null), { title: 'Your Turn', sub: 'Turn 2' });
   assert.equal(turnBannerText('nobody', 4, 'Gary'), null);
 });

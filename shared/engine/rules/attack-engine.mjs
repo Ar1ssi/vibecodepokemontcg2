@@ -6,6 +6,7 @@
 import {
   effectiveHp,
   stadiumNullifiesWeakness,
+  stadiumPreventsActiveDamageFor,
   isStadiumWeaknessTimesTwo,
   stadiumIgnoresResistance,
   getStadiumTypeDamageReduction,
@@ -29,6 +30,7 @@ import {
   hasSpecialEnergyNoWeakness,
   hasSpecialEnergyIgnoresResistance,
 } from './special-energy-parse.mjs';
+import { prizesTakenFor } from '../formats.mjs';
 import { turnDamageBonusTotal } from './turn-damage-bonus.mjs';
 import { attackerMatchesFilter, hasMarker } from './attack-markers.mjs';
 import { mergeDamagePrevention } from './ability-executors.mjs';
@@ -75,6 +77,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     defenderPrizesRemaining,
     attackerDeckFormat,
     defenderDeckFormat,
+    attackerPrizesTaken = prizesTakenFor(attackerPrizesRemaining, attackerDeckFormat),
+    defenderPrizesTaken = prizesTakenFor(defenderPrizesRemaining, defenderDeckFormat),
     defenderPoisoned = false,
     baseDamage = null,
     blockTools = false,
@@ -107,6 +111,11 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     abilityBonusAfterWR: readBonusAfterWR = 0,
     abilityReductionBeforeWR: readReductionBeforeWR,
     abilityReductionAfterWR: readReductionAfterWR,
+    // The part of the two reductions above that is an effect on the attacking Pokémon
+    // (Gloomy Garbage, Intimidating Fang): it still applies when the attack ignores effects
+    // on the Defending Pokémon (Salamence Shred, design 075 slice 18, compendium 2346, 2214).
+    abilityAttackerReductionBeforeWR: readAttackerReductionBeforeWR = 0,
+    abilityAttackerReductionAfterWR: readAttackerReductionAfterWR = 0,
     abilityPrevention: readPrevention,
     weaknessOverride: readWeaknessOverride = null,
   } = options;
@@ -122,6 +131,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   const abilityBonusAfterWR = ignoreAbilities ? 0 : readBonusAfterWR;
   const abilityReductionBeforeWR = ignoreAbilities ? 0 : readReductionBeforeWR;
   const abilityReductionAfterWR = ignoreAbilities ? 0 : readReductionAfterWR;
+  const abilityAttackerReductionBeforeWR = ignoreAbilities ? 0 : readAttackerReductionBeforeWR;
+  const abilityAttackerReductionAfterWR = ignoreAbilities ? 0 : readAttackerReductionAfterWR;
   const abilityPrevention = ignoreAbilities ? undefined : readPrevention;
   const weaknessOverride = ignoreAbilities ? null : readWeaknessOverride;
   const defenderEffects = ignoreDefenderEffects ? [] : defenderMarkers;
@@ -157,6 +168,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
         defenderPoisoned,
         attackerTrailingPrizes,
         attackerPrizesRemaining,
+        attackerPrizesTaken,
         attackerDeckFormat,
         stadium: attackerStadium,
       });
@@ -174,6 +186,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     : turnDamageBonusTotal(turnDamageBonuses, attacker, defender, {
         defenderIsActive,
         defenderPrizesRemaining,
+        defenderPrizesTaken,
         defenderDeckFormat,
       });
 
@@ -217,7 +230,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     base + attackerBonus + specialEnergyBonus + turnBonus + stadiumBonus + markerBonus + incomingBonusBeforeWR +
       (ignoreAttackerBoosts ? 0 : abilityBonusBeforeWR) - specialEnergyPenalty - markerReductionBeforeWR -
       specialEnergyReductionBeforeWR -
-      (ignoreDefenderEffects ? 0 : abilityReductionBeforeWR || 0)
+      (ignoreDefenderEffects ? abilityAttackerReductionBeforeWR : abilityReductionBeforeWR || 0)
   );
 
   // Continuous Stadium modifiers to Weakness/Resistance (taxonomy §E): some
@@ -236,9 +249,12 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   let flat = 0;
   // Tapu Fini GX Soak: "is now weak to {W}" gives the Defending Pokémon a x2 Weakness of that type.
   const weaknessSetType = defenderEffects.findLast((m) => m.kind === 'weaknessSet')?.type;
-  const weaknessType = weaknessSetType || weaknessOverride?.type || defender?.weakness?.type;
+  // A weaknessOverride marker (Oranguru, Spiritomb) swaps the type and keeps the amount; on a
+  // Pokémon with no printed Weakness it gives one at ×2 (design 075 slice 18, compendium 2057).
+  const markerType = weaknessSetType || defenderEffects.findLast((m) => m.kind === 'weaknessOverride')?.type;
+  const weaknessType = weaknessSetType || weaknessOverride?.type || defender?.weakness?.type || markerType;
   const weaknessValue =
-    weaknessOverride?.multiplier ?? defender?.weakness?.value;
+    weaknessOverride?.multiplier ?? defender?.weakness?.value ?? (markerType ? 2 : undefined);
   const weaknessApplies =
     !ignoreWeakness &&
     !weaknessNullified &&
@@ -247,10 +263,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     // Coating Metal / Weakness Guard / Flash / Holon FF Energy (audit SE7).
     !(!ignoreDefenderEffects && hasSpecialEnergyNoWeakness(defender, defenderZoneCards, defenderStadium));
   // An ability can give a Weakness the card does not print (Klefki Fairy Lock).
-  if (attacker?.types?.length && (defender?.weakness || weaknessOverride?.type || weaknessSetType) && weaknessType && weaknessApplies) {
-    // Any of a dual-typed attacker's types triggers Weakness (audit A-5). A
-    // weaknessOverride marker (Oranguru) swaps the type and keeps the amount.
-    const markerType = weaknessSetType || defenderEffects.findLast((m) => m.kind === 'weaknessOverride')?.type;
+  if (attacker?.types?.length && (defender?.weakness || weaknessOverride?.type || markerType) && weaknessType && weaknessApplies) {
+    // Any of a dual-typed attacker's types triggers Weakness (audit A-5).
     const hasWeakness = markerType
       ? attacker.types.some((t) => String(t).toLowerCase() === markerType)
       : attacker.types.includes(weaknessType);
@@ -314,8 +328,10 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
         attacker,
         afterWR: true,
       }, defenderStadium);
+  // Talonflame Jet Shoot "increased by 40 (after applying Weakness and Resistance)": only damage
+  // that is still there after W/R is increased (design 075 slice 18, compendium 501).
   const incomingBonusAfterWR =
-    damageBeforeWR > 0 ? markerSum(defenderEffects, (m) => m.kind === 'incomingBonus' && m.afterWR) : 0;
+    damageAfterWR > 0 ? markerSum(defenderEffects, (m) => m.kind === 'incomingBonus' && m.afterWR) : 0;
   const specialEnergyPenaltyAfterWR = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, { afterWR: true }, attackerStadium);
   // Darkness Energy AQ/EX: "+10 after applying Weakness and Resistance" only when it damages.
   const specialEnergyBonusAfterWR =
@@ -344,6 +360,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   const defenderFlags = {
     trailingPrizes: defenderTrailingPrizes,
     prizesRemaining: defenderPrizesRemaining,
+    prizesTaken: defenderPrizesTaken,
   };
   if (damageAfterWR > 0 && !ignoreDefenderEffects) {
     damageAfterReduction = applyToolDamageReduction(
@@ -363,6 +380,9 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       0,
       damageAfterReduction - (abilityReductionAfterWR || 0)
     );
+    reduced = damageAfterWR - damageAfterReduction;
+  } else if (damageAfterWR > 0 && abilityAttackerReductionAfterWR > 0) {
+    damageAfterReduction = Math.max(0, damageAfterWR - abilityAttackerReductionAfterWR);
     reduced = damageAfterWR - damageAfterReduction;
   }
 
@@ -400,6 +420,17 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       0,
       finalDamage - (prevention.reduce || 0) * 10 - (prevention.reduceHp || 0)
     );
+  }
+  // Design 075 slice 12: a stadium that prevents the damage outright
+  // (Neutralization Zone: non-Rule-Box defender vs an opponent's ex/V attacker).
+  if (
+    !prevented &&
+    finalDamage > 0 &&
+    defenderIsActive &&
+    stadiumPreventsActiveDamageFor(stadiumCard, { attacker, defender })
+  ) {
+    prevented = true;
+    finalDamage = 0;
   }
   // Deflector: the damage the Pokémon takes, halved and rounded down to the nearest 10.
   if (defenderEffects.some((m) => m.kind === 'incomingHalve')) finalDamage = Math.floor(finalDamage / 20) * 10;

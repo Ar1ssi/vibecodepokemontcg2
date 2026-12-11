@@ -348,7 +348,7 @@ test('row 45 and R15: Venusaur ex Tranquil Flower (Stellar Crown 001) works on a
   assert.deepEqual(paid.state.players.p1.zones.discard.map((c) => c.instanceId).sort(), [31, 32]);
 });
 
-test('row 46: Cobalion ex Metal Road (Chaos Rising 103) on the reserve promoted after its last fighter is Knocked Out — usable on its owner\'s turn', () => {
+test('row 46: Cobalion ex Metal Road (Chaos Rising 103) on the reserve promoted after its last fighter is Knocked Out — the move belongs to the Knock Out turn (compendium 343, 2265)', () => {
   const state = board({
     p1: { active: [mon(10)], bench: [mon(11, { attacks: [BIG_HIT] })] },
     p2: { active: [mon(20, { name: 'Cobalion ex', ...METAL_ROAD })], bench: [mon(21, { hp: 100 })] },
@@ -356,11 +356,14 @@ test('row 46: Cobalion ex Metal Road (Chaos Rising 103) on the reserve promoted 
   const knockedOut = takePrizes(ok(attack(state, { attackerInstanceId: 11 })));
   assert.equal(knockedOut.state.turn.player, 'p2');
   assert.deepEqual(ids(knockedOut.state, 'p2', 'bench'), [20], 'the reserve was promoted (row 26)');
-  assert.equal(card(knockedOut.state, 'p2', 20).movedToActiveTurn, knockedOut.state.turn.number, 'the move is stamped on its owner\'s turn');
-  assert.equal(useAbility(knockedOut.state, 20, 'p2').error, null, 'the trigger is live');
-  const stale = structuredClone(knockedOut.state);
-  card(stale, 'p2', 20).movedToActiveTurn = knockedOut.state.turn.number - 2;
-  assert.equal(useAbility(stale, 20, 'p2').error, 'This ability can only be used the turn this Pokémon moved to the Active Spot.');
+  // Design 075 slice 7 (compendium 817, 343, 2265): the promotion settles before the turn passes,
+  // so the move is stamped on the turn of the Knock Out and is not a move "during your turn".
+  const notThisTurn = 'This ability can only be used the turn this Pokémon moved to the Active Spot.';
+  assert.equal(card(knockedOut.state, 'p2', 20).movedToActiveTurn, knockedOut.state.turn.number - 1, 'the move is stamped on the Knock Out turn');
+  assert.equal(useAbility(knockedOut.state, 20, 'p2').error, notThisTurn);
+  const moved = structuredClone(knockedOut.state);
+  card(moved, 'p2', 20).movedToActiveTurn = knockedOut.state.turn.number;
+  assert.equal(useAbility(moved, 20, 'p2').error, null, 'a move on its owner\'s turn keeps the trigger live');
 });
 
 test('row 46: Cobalion ex Metal Road (Chaos Rising 103) moved from the Active Spot to the Bench row in its owner\'s turn moves {M} Energy to it', () => {

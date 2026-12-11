@@ -18,9 +18,9 @@ const board = ({ attacker, active, bench = [], prizesLeft = { p1: 6, p2: 6 } }) 
   state.players.p1.zones.active.push(attacker);
   state.players.p2.zones.active.push(active);
   state.players.p2.zones.bench.push(...bench);
-  for (const playerId of ['p1', 'p2']) {
+  for (const [base, playerId] of [[900, 'p1'], [950, 'p2']]) {
     for (let i = 0; i < prizesLeft[playerId]; i += 1) {
-      state.players[playerId].zones.prizes.push(createCard({ instanceId: `${playerId}-prize-${i}`, name: 'Prize' }));
+      state.players[playerId].zones.prizes.push(createCard({ instanceId: base + i, name: 'Prize' }));
     }
   }
   return state;
@@ -215,10 +215,22 @@ test('Kyurem ex Blizzard Burst with Knock Outs: every hit lands on its ripple ti
     ],
     prizesLeft: { p1: 6, p2: 4 },
   });
-  const { events, error } = applyCommand(state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' });
-  assert.equal(error, null);
-  const order = events.map((event) => `${event.type}${event.instanceId != null ? `:${event.instanceId}` : ''}`);
-  assert.ok(order.indexOf('pokemonKnockedOut:20') < order.indexOf('damageUpdated:21'), order.join(' > '));
+  let result = applyCommand(state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' });
+  assert.equal(result.error, null);
+  const order = result.events.map((event) => `${event.type}${event.instanceId != null ? `:${event.instanceId}` : ''}`);
+  // Knock Outs are checked once the whole attack has resolved (design 075 slice 9), yet each KO
+  // still plays on its own hit's ripple time below.
+  assert.ok(order.indexOf('pokemonKnockedOut:20') > order.indexOf('benchDamaged:23'), order.join(' > '));
+  // The turn ends only after the Prize pick and the new Active (design 075 slice 7); the client
+  // plays those batches behind the attack's, so they share one queue here.
+  const events = [...result.events];
+  while (result.state.pendingChoice) {
+    const choice = result.state.pendingChoice;
+    const selection = choice.options.slice(0, choice.min).map((option) => option.instanceId);
+    result = applyCommand(result.state, { type: 'resolveChoice', playerId: choice.player, payload: { choiceId: choice.choiceId, selection } });
+    assert.equal(result.error, null, result.reason);
+    events.push(...result.events);
+  }
 
   const landed = playBatch(events);
   const at = (what) => landed.find((entry) => entry.what === what)?.at;

@@ -7,6 +7,7 @@ import { resetAbilityCounters } from '../counters/reset-counters.js';
 import { moveCard } from '../move-card-bundle/move-card.js';
 import { discardBoard } from './board-actions.js';
 import { dispatchAuthoritativeZoneOp } from '../../setup/netcode/authoritative-dispatch.js';
+import { roundOfTurn } from '../../setup/netcode/mat-fx/flow-pose.mjs';
 
 export const takeTurn = (user, initiator, emit = true) => {
   const oInitiator = initiator === 'self' ? 'opp' : 'self';
@@ -34,7 +35,7 @@ export const takeTurn = (user, initiator, emit = true) => {
   if (deck.getCount() > 0) {
     systemState.turn++;
     moveCard(user, initiator, 'deck', 'hand', 0);
-    appendMessage('', 'Turn ' + systemState.turn, 'announcement', false);
+    appendMessage('', 'Turn ' + roundOfTurn(systemState.turn), 'announcement', false);
 
     ['active', 'bench'].forEach((zoneId) => {
       ['self', 'opp'].forEach((user) => {

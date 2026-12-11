@@ -121,6 +121,36 @@ test('Cetitan ex Crushing Press (Destined Rivals 210): discarding the Stadium ad
   assert.equal(damageOf(noStadium), 140);
 });
 
+// Roaring Moon ex Calamity Storm (Prismatic Evolutions 162) into Flygon ex Psychic Protector
+// (Power Keepers 94): the defender's own choice suspends the attack again before damage, and
+// the Stadium discard chosen as the cost is still paid after it (design 075 slice 5).
+test('a Stadium discard cost survives a second choice before damage', () => {
+  const text = 'You may discard a Stadium in play. If you do, this attack does 120 more damage.';
+  const { state } = board('Roaring Moon ex', { name: 'Calamity Storm', damage: '100+', text });
+  state.stadium = trainer('Artazon', { type: 'Trainer', subtypes: ['Stadium'], ownerId: 'p2' });
+  const flygon = state.players.p2.zones.active[0];
+  flygon.name = 'Flygon ex';
+  flygon.abilities = [
+    {
+      name: 'Psychic Protector',
+      type: 'Poké-BODY',
+      text: "If Flygon ex is damaged by an opponent's attack, you may discard up to 4 cards from your hand. If you do, any damage done to Flygon ex is reduced by 10 for each card you discarded.",
+    },
+  ];
+  state.players.p2.zones.hand.push(trainer('Spare Card'));
+  const paid = choose(attack(state), [1]);
+  assert.equal(paid.error, null);
+  assert.equal(paid.state.pendingChoice.player, 'p2', 'Psychic Protector asks its owner');
+  const kept = applyCommand(
+    paid.state,
+    { type: 'resolveChoice', playerId: 'p2', payload: { choiceId: paid.state.pendingChoice.choiceId, selection: [] } },
+    createRng(3)
+  );
+  assert.equal(kept.error, null);
+  assert.equal(damageOf(kept), 220);
+  assert.equal(kept.state.stadium, null, 'the Stadium was discarded for the bonus');
+});
+
 test('Hisuian Lilligant VSTAR Parallel Spin (Astral Radiance 190): the Energy goes to hand once', () => {
   const text =
     'You may put an Energy attached to this Pokémon into your hand. If you do, this attack does 100 more damage.';

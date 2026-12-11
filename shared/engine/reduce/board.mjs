@@ -10,7 +10,7 @@ import { flipCoin } from '../rng.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { stadiumOnBenchTriggers } from '../rules/stadium-triggers.mjs';
 import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
-import { discardCurrentStadium } from '../effects/trainer.mjs';
+import { discardCurrentStadium, placeStadiumFromHand } from '../effects/trainer.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
 import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
 import { resolveSpecialEnergyDiscard } from '../effects/special-energy.mjs';
@@ -19,6 +19,7 @@ import { inPlayView, conditionsUpdatedEvent } from './shared.mjs';
 import { attachedCards, discardCard } from '../effects/trainer-steps.mjs';
 import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
 import { isAttached } from '../pokemon-in-play.mjs';
+import { applyBenchPlayStadium } from './attach.mjs';
 
 const IN_PLAY_ZONES = ['active', 'bench'];
 
@@ -81,14 +82,18 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
     }
 
     if (payload.to === 'stadium') {
-      if (draft.stadium && draft.stadium.instanceId !== card.instanceId) {
-        discardCurrentStadium(draft, events, playerId);
-      }
-      card.ownerId = card.ownerId || playerId;
-      draft.stadium = card;
-      card.attachedTo = null;
-      for (const p of Object.values(draft.players || {})) {
-        if (p.flags) p.flags.stadiumUsedThisTurn = false;
+      if (payload.from === 'hand') {
+        placeStadiumFromHand(draft, { card, playerId, events });
+      } else {
+        if (draft.stadium && draft.stadium.instanceId !== card.instanceId) {
+          discardCurrentStadium(draft, events, playerId);
+        }
+        card.ownerId = card.ownerId || playerId;
+        draft.stadium = card;
+        card.attachedTo = null;
+        for (const p of Object.values(draft.players || {})) {
+          if (p.flags) p.flags.stadiumUsedThisTurn = false;
+        }
       }
       // Dropping the Stadium onto the Stadium slot is still "playing a
       // Stadium": without this flag a second Stadium could be played in the
@@ -139,25 +144,9 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
       // Only a hand→Bench play opens a "when you play onto your Bench" trigger.
       if (payload.from === 'hand' && payload.to === 'bench') {
         card.playedToBenchTurn = draft.turn.number;
-        const benchStadium = draft.stadium?.card || draft.stadium;
-        for (const effect of stadiumOnBenchTriggers(benchStadium, { pokemon: card })) {
-          // Rocket's Minefield Gym: only tails puts the counters on.
-          if (effect.coin) {
-            const face = flipCoin(activeRng);
-            events.push({
-              type: 'coinFlipped',
-              playerId,
-              face,
-              source: effect.source,
-            });
-            if (face !== effect.coin) continue;
-          }
-          applyStadiumTriggerEffect(draft, effect, {
-            host: card,
-            hostPlayerId: playerId,
-            events,
-          });
-        }
+        // Risky Ruins (design 075 slice 12): benching a Basic non-{D} Pokémon costs counters.
+        applyBenchPlayStadium(draft, { card, playerId, events });
+        applyBenchStadiumTriggers(draft, { card, playerId, rng: activeRng, events });
         // Torterra Land Shake (effects/attack-steps.mjs atkOppBenchTrap).
         const turnNumber = draft.turn.number;
         for (const trap of draft.players[playerId].benchTraps || []) {
@@ -196,7 +185,38 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
       to: payload.to,
       targetIndex: payload.targetIndex,
       playerId,
+      // The hand→Bench Stadium hooks ran above; settleHandBenchTriggers skips this event.
+      ...(payload.from === 'hand' && payload.to === 'bench' ? { triggersApplied: true } : {}),
     });
+  }
+}
+
+/** Stadium hooks for a Basic put onto its owner's Bench from the hand (Gapejaw Bog, …). */
+function applyBenchStadiumTriggers(draft, { card, playerId, rng, events }) {
+  const stadium = draft.stadium?.card || draft.stadium;
+  for (const effect of stadiumOnBenchTriggers(stadium, { pokemon: card })) {
+    // Rocket's Minefield Gym: only tails puts the counters on.
+    if (effect.coin) {
+      const face = flipCoin(rng);
+      events.push({ type: 'coinFlipped', playerId, face, source: effect.source });
+      if (face !== effect.coin) continue;
+    }
+    applyStadiumTriggerEffect(draft, effect, { host: card, hostPlayerId: playerId, events });
+  }
+}
+
+/**
+ * Design 075 slice 15: a Pokémon an effect puts onto the Bench from its owner's hand
+ * (Erika's Invitation, a Prize to the Bench, …) triggers the Stadium hooks a manual Bench
+ * play does (ruling 1919). Called at the command tail; the manual move marks its own event.
+ */
+export function settleHandBenchTriggers(draft, events, rng) {
+  for (const event of events.filter((e) => e.type === 'cardMoved' && e.from === 'hand' && e.to === 'bench' && !e.triggersApplied)) {
+    event.triggersApplied = true;
+    const ref = findCard(draft, event.instanceId);
+    // Still in play: Erika's Invitation switches the benched Basic in before the tail runs.
+    if (!ref || !['active', 'bench'].includes(ref.zoneId) || !isPokemon(ref.card) || isAttached(ref.card)) continue;
+    applyBenchStadiumTriggers(draft, { card: ref.card, playerId: ref.playerId, rng, events });
   }
 }
 
@@ -712,3 +732,4 @@ export function lostZoneBoardCommand({ draft, playerId, events }) {
     playerId,
   });
 }
+

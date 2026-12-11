@@ -21,7 +21,7 @@ import {
   abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
   abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
-import { inPlayEntries, parseOnKoAbilities } from '../rules/ability-triggers.mjs';
+import { inPlayEntries, parseOnKoAbilities, parseVictimKoAbility } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
 import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
@@ -37,7 +37,7 @@ import { activeOf, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemo
 import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,
-  abilitySideContext, tiebreakActive, 
+  abilitySideContext, tiebreakActive, shuffleDeckWithRng,
 } from './shared.mjs';
 import { trainerEffectText } from './trainer.mjs';
 import { parseTrainerEffect } from '../rules/trainer-effects.mjs';
@@ -433,6 +433,21 @@ export function handleKnockout(
 
   // Billowing Smoke: the attacker discards the Prizes instead of taking them.
   if (koToolOutcome.discardPrizes) prizeCount = 0;
+  // Attacker-side extra-Prize clauses cannot exceed the base count (ruling 336: a
+  // "can't take any Prize cards for it" victim stays at 0 even for +1 clauses).
+  const basePrizes = prizeCount;
+
+  // Black Market Prism Star (TEU 134, design 075 slice 12): "Whenever any player's
+  // Darkness Pokémon Knock Out an opponent's Active Pokémon, that player takes 1
+  // fewer Prize card."
+  if (wasActive && koByOpponentAttack && basePrizes > 0 && attackerActive) {
+    const bm = draft.stadium?.card || draft.stadium;
+    if (/black market/.test(String(bm?.name || '').toLowerCase())) {
+      const atkView = inPlayView(draft, attackerActive);
+      const types = (atkView?.types || []).map((t) => String(t).toLowerCase());
+      if (types.includes('darkness')) prizeCount = Math.max(0, prizeCount - 1);
+    }
+  }
 
   // Attacker-side on-KO Prize clause (Beast Bringer): the Tool sits on the attacker,
   // so the victim-side scan above never sees it. The printed clause needs the
@@ -442,6 +457,8 @@ export function handleKnockout(
   if (attackerActive && koByHolderAttack) {
     // Kartana Beast Boost reads the turn its holder last Knocked Out the opponent's Active.
     attackerActive.koedOpponentActiveTurn = Number(draft.turn?.number) || 1;
+  }
+  if (attackerActive && koByHolderAttack && basePrizes > 0) {
     const attackerZone = attacker.zones.active || [];
     const attackerCtx = {
       holder: inPlayView(draft, attackerActive),
@@ -461,7 +478,7 @@ export function handleKnockout(
 
   // Hydreigon ex Greedy Eater: the attacker's own Ability pays more Prize cards for a Knock Out its
   // attack caused (any victim, Benched included), so it reads the attacker's Active, not the victim.
-  if (attackerActive && byAttack && draft.turn?.player === attackerPlayerId) {
+  if (basePrizes > 0 && attackerActive && byAttack && draft.turn?.player === attackerPlayerId) {
     const greedy = abilityPrizeOnOwnKo(inPlayView(draft, attackerActive), abilitySideContext(draft, attackerPlayerId));
     const ruleBox = greedy?.ruleBox ? { ruleBox: greedy.ruleBox } : null;
     if (greedy && (byDamage || !greedy.byDamage) && prizeFilterMatches(ruleBox, prizeRuleBoxes(victimView))) {
@@ -471,7 +488,7 @@ export function handleKnockout(
 
   // Briar (Prismatic Evolutions 100, pkmncards): the opponent's Active, not only an ex, Knocked Out by
   // damage from an attack used by the player's Tera Pokémon.
-  if (attacker?.flags?.briarActive && koByOpponentAttack && wasActive && attackerActive && isTeraCard(attackerActive)) {
+  if (basePrizes > 0 && attacker?.flags?.briarActive && koByOpponentAttack && wasActive && attackerActive && isTeraCard(attackerActive)) {
     prizeCount += 1;
   }
 
@@ -482,7 +499,7 @@ export function handleKnockout(
     .filter((marker) => marker.kind === 'prizeBonus')
     .filter((marker) => prizeFilterMatches(marker.filter, prizeRuleBoxes(victimView)))
     .reduce((sum, marker) => sum + (marker.count || 0), 0);
-  prizeCount += markerBonus;
+  if (basePrizes > 0) prizeCount += markerBonus;
   // Poipole Knockout Reviver: "your opponent can't take any Prize cards for it".
   if (activeAttackMarkers(draft, victimPlayerId, victim).some((marker) => marker.kind === 'noPrizesOnKo')) prizeCount = 0;
   // Glimmora Shattering Crystal: the victim's owner flips; heads pays no Prize cards for it.
@@ -501,6 +518,16 @@ export function handleKnockout(
       denied = face === 'heads';
     }
     if (denied) prizeCount = 0;
+  }
+
+  // On-KO Abilities of the Knocked Out Pokémon itself (design 075 slice 21: Persistent Cells,
+  // Entrusted Wishes, Fainting Spell). The attacker's (Greedy Eater, Lost Out) are read above.
+  const victimKo = koByOpponentAttack ? parseVictimKoAbility(victimView, abilitySideContext(draft, victimPlayerId)) : null;
+  if (victimKo?.search && (wasActive || !victimKo.search.activeOnly)) {
+    draft.__koSearches = [
+      ...(draft.__koSearches || []),
+      { playerId: victimPlayerId, upTo: victimKo.search.upTo, source: victimKo.source },
+    ];
   }
 
   if (attacker) {
@@ -562,6 +589,11 @@ export function handleKnockout(
   if (targetZone) {
     for (let i = targetZone.length - 1; i >= 0; i--) {
       const c = targetZone[i];
+      // The Pokémon stack (compendium 1777/1151): the victim plus every Evolution card
+      // on it. Tools and Energy are attachments, not stack members.
+      const isStackMember =
+        c.instanceId === victim.instanceId ||
+        (isPokemon(c) && c.attachedTo === victim.instanceId);
       if (
         c.instanceId === victim.instanceId ||
         c.attachedTo === victim.instanceId
@@ -590,8 +622,8 @@ export function handleKnockout(
           }
           victimPlayer.zones.lostZone.push(c);
         } else if (
-          (koSpecial.returnToHand || koToolOutcome.returnToHand) &&
-          c.instanceId === victim.instanceId
+          (koSpecial.returnToHand || koToolOutcome.returnToHand || victimKo?.toHand) &&
+          isStackMember
         ) {
           victimPlayer.zones.hand.push(c);
           events.push({
@@ -657,6 +689,10 @@ export function handleKnockout(
     ruleBoxes: prizeRuleBoxes(victimView),
   });
 
+  if (victimKo?.flipKoAttacker && (wasActive || !victimKo.flipKoAttacker.activeOnly)) {
+    faintingSpell(draft, { victimPlayerId, attackerPlayerId, attacker: attackerActive, source: victimKo.source, activeRng, events });
+  }
+
   // Promotion of a new Active is NOT done here. `settlePromotionChoices` runs at the
   // end of every command: a single Benched Pokémon is promoted automatically, while 2+
   // raise a `PendingChoice` so the KO'd player clicks which one promotes (server
@@ -678,6 +714,26 @@ export function handleKnockout(
     );
     if (benchRoots.length > 0) victimPlayer.promotionPending = true;
   }
+}
+
+// Fainting Spell family (ruling 725): the Knocked Out holder's owner flips; heads Knocks Out the
+// Attacking Pokémon — an Ability's Knock Out, not attack damage, so it never chains another
+// Fainting Spell. The win check is the holder's own (or its batch's), which sees both KOs.
+function faintingSpell(draft, { victimPlayerId, attackerPlayerId, attacker, source, activeRng, events }) {
+  const face = flipCoin(activeRng);
+  events.push({ type: 'coinFlipped', playerId: victimPlayerId, face, source });
+  if (face !== 'heads' || !attacker) return;
+  const stillActive = rootsIn(draft.players[attackerPlayerId]?.zones?.active).some((c) => c.instanceId === attacker.instanceId);
+  if (!stillActive) return;
+  handleKnockout(draft, {
+    victimPlayerId: attackerPlayerId,
+    attackerPlayerId: victimPlayerId,
+    victim: attacker,
+    events,
+    byAttack: false,
+    activeRng,
+    deferWin: true,
+  });
 }
 
 /**
@@ -721,11 +777,14 @@ const PROMOTION_PROMPTS = {
   distortion: 'Your Active Spot is empty — choose a Benched Pokémon to move to the Active Spot',
 };
 
-export function settlePromotionChoices(draft, { events }) {
+export function settlePromotionChoices(draft, { events, order } = {}) {
   if (isGameConcluded(draft)) return;
   if (draft.pendingChoice) return;
 
-  for (const playerId of Object.keys(draft.players || {})) {
+  const playerOrder = Array.isArray(order) && order.length > 0
+    ? order
+    : Object.keys(draft.players || {});
+  for (const playerId of playerOrder) {
     const player = draft.players[playerId];
     if (!player?.promotionPending) continue;
     // `'discarded'`: the Active left play without a Knock Out (a Fossil discarded from play).
@@ -830,7 +889,9 @@ export function stampHealedPokemon(prev, next) {
  * the activation gate reads the stamp off whichever card the client addresses.
  */
 export function stampActivePromotions(prev, next) {
-  const turnNumber = next.turn?.number;
+  // Design 075 slice 7 (ruling 2265): a promotion during the turn-end sequence
+  // belongs to the turn that is ENDING (prev), not the one advanceTurn opens.
+  const turnNumber = prev?.turn?.number ?? next.turn?.number;
   if (turnNumber == null) return;
   for (const playerId of Object.keys(next.players || {})) {
     // Design 094 R13: roles flipping in place (a role-swap Stadium arriving or leaving) is not a move.
@@ -1165,6 +1226,62 @@ export function settleKoEnergyMoves(draft, { events }) {
   delete draft.__koEnergyMoves;
 }
 
+export const KO_SEARCH_EFFECT = 'koSearch';
+
+/**
+ * On-KO deck searches from the Knocked Out Pokémon's Ability (Radiant Jirachi Entrusted
+ * Wishes, Gengar Last Gift; design 075 slice 21). `handleKnockout` queues one obligation per
+ * Ability on `draft.__koSearches`; this offers the first as its owner's deck pick at the
+ * command tail, next to the KO Energy moves, and the rest ride the resume token.
+ */
+export function settleKoSearches(draft, { events }) {
+  if (draft.pendingChoice) return;
+  const pending = Array.isArray(draft.__koSearches) ? [...draft.__koSearches] : [];
+  delete draft.__koSearches;
+  while (pending.length > 0) {
+    const obligation = pending.shift();
+    const deck = draft.players?.[obligation.playerId]?.zones?.deck || [];
+    if (deck.length === 0) continue;
+    const max = Math.min(obligation.upTo, deck.length);
+    draft.pendingChoice = createPendingChoice({
+      player: obligation.playerId,
+      source: obligation.source,
+      prompt: `${obligation.source}: search your deck for up to ${max} card${max > 1 ? 's' : ''}`,
+      options: deck,
+      min: 0,
+      max,
+      cancellable: false,
+      stateVersion: draft.stateVersion,
+      resumeToken: {
+        effectType: KO_SEARCH_EFFECT,
+        initiatorPlayerId: obligation.playerId,
+        max,
+        obligations: pending,
+      },
+    });
+    events.push({ type: 'koSearchRequested', playerId: obligation.playerId, source: obligation.source });
+    return;
+  }
+}
+
+/** Resumes an on-KO search: the picks go to the hand, then the deck is shuffled. */
+export function resumeKoSearch(draft, { token, selection, activeRng, events }) {
+  draft.pendingChoice = null;
+  const player = draft.players?.[token.initiatorPlayerId];
+  if (player) {
+    const wanted = new Set(selection || []);
+    const picked = player.zones.deck.filter((c) => wanted.has(c.instanceId)).slice(0, token.max || 0);
+    for (const card of picked) {
+      player.zones.deck.splice(player.zones.deck.indexOf(card), 1);
+      player.zones.hand.push(card);
+      events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'hand', playerId: token.initiatorPlayerId });
+    }
+    shuffleDeckWithRng(player, activeRng);
+    events.push({ type: 'deckShuffled', playerId: token.initiatorPlayerId });
+  }
+  if (Array.isArray(token.obligations) && token.obligations.length > 0) draft.__koSearches = [...token.obligations];
+}
+
 /**
  * Gengar Catastrophe: the victim's opponent has an Active Pokémon whose Poké-Body puts its
  * opponent's Knocked Out Pokémon in the Lost Zone.
@@ -1212,6 +1329,7 @@ function collectPrizeEntitlement(draft, { playerId, events }) {
   for (const card of taken) delete card.revealed;
   const landing = prizeLandingZone(draft, playerId);
   landing.zone.push(...taken);
+  player.prizesTaken = (player.prizesTaken || 0) + actualCount;
   // Drop the key rather than leaving a zeroed one behind, so a fully settled state
   // is byte-identical to one that never saw a Knockout (views and the state hash
   // both carry player.flags verbatim).
@@ -1251,8 +1369,11 @@ export const PRIZE_CHOICE_EFFECT = 'prizes';
  * after the first resolves. Once the game has ended nobody is left to wait for, so
  * everything owed is collected directly.
  */
-export function settlePrizeEntitlements(draft, { events }) {
-  const owedPlayerIds = Object.keys(draft.players || {}).filter(
+export function settlePrizeEntitlements(draft, { events, order } = {}) {
+  const playerOrder = Array.isArray(order) && order.length > 0
+    ? order
+    : Object.keys(draft.players || {});
+  const owedPlayerIds = playerOrder.filter(
     (pid) => (draft.players[pid].flags?.prizesOwed || 0) > 0
   );
   if (owedPlayerIds.length === 0) return;
@@ -1391,6 +1512,7 @@ export function resolvePrizeChoice(draft, { playerId, selection, events }) {
   const landing = prizeLandingZone(draft, playerId);
   landing.zone.push(...taken);
   consumePrizeEntitlement(player, taken.length);
+  player.prizesTaken = (player.prizesTaken || 0) + taken.length;
   draft.pendingChoice = null;
 
   events.push({
@@ -1520,6 +1642,8 @@ export function resumePrizeAttach(draft, { token, selection, events }) {
     instanceId: card.instanceId,
     targetInstanceId: target.card.instanceId,
     playerId: token.initiatorPlayerId,
+    // A Prize attach comes from the hand: its attach triggers run at the tail (design 075 slice 15).
+    from: 'hand',
   });
 }
 
@@ -1555,6 +1679,7 @@ export function takePrizesCommand({ payload, draft, playerId, events }) {
   const drawnPrizes = prizes.splice(0, actualCount);
   landing.zone.push(...drawnPrizes);
   consumePrizeEntitlement(player, actualCount);
+  player.prizesTaken = (player.prizesTaken || 0) + actualCount;
 
   events.push({
     type: 'prizesTaken',
@@ -1590,6 +1715,8 @@ export function takePrizesByIndexCommand({ payload, draft, playerId, events }) {
     }
   }
   consumePrizeEntitlement(draft.players[playerId], taken.length);
+  draft.players[playerId].prizesTaken =
+    (draft.players[playerId].prizesTaken || 0) + taken.length;
 
   events.push({
     type: 'prizesTaken',

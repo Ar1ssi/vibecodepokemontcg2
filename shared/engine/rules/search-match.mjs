@@ -2,12 +2,14 @@
 import { energyMatchesSearchWhat } from './energy-effects.mjs';
 import { matchesBasicPokemonType, pokemonMatchesEnergyType } from './special-energy-effects.mjs';
 import {
+  isExCard,
   isGxCard,
   isPrismStarCard,
   isRuleBoxPokemon,
   isTagTeamCard,
   isTeraCard,
   isUltraBeastCard,
+  isVCard,
   isVmaxCard,
   isVstarCard,
 } from './card-classify.mjs';
@@ -244,6 +246,9 @@ export function matchesSearch(card, what = '') {
     if (/pok[eé]mon-gx\b/.test(w) && !isGxCard(card)) return false;
     if (/\bpok[eé]mon vmax\b/.test(w) && !isVmaxCard(card)) return false;
     if (/\bpok[eé]mon vstar\b/.test(w) && !isVstarCard(card)) return false;
+    // Lowercase "ex" after a space is the modern rule box; "Pokémon-EX" is the hyphenated one below.
+    if (/\bpok[eé]mon ex\b/.test(w) && !isExCard(card)) return false;
+    if (/\bpok[eé]mon v\b/.test(w) && !isVCard(card)) return false;
     if (/^basic pok[eé]mon-ex$/.test(w)) return normalizeStage(card.stage) === 'Basic' && /(?:-| )EX$/.test(String(card.name || ''));
     if (/pok[eé]mon-ex\b/.test(w) && !/(?:-| )ex$/i.test(String(card.name || ''))) return false;
     const noRuleBox =

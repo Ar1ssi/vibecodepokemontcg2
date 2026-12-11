@@ -347,7 +347,8 @@
    ],
    "playCondition": "lastCardInHand",
    "steps": [
-    "draw"
+    "draw",
+    "reviveFromDiscard"
    ]
   },
   "Archie#17munw": {
@@ -4616,12 +4617,11 @@
   },
   "Lt. Surge’s Strategy#gpy1qj": {
    "gaps": [
-    "passive-only",
     "twin:unplayed"
    ],
    "playCondition": "morePrizesThanOpponent",
    "steps": [
-    "passive"
+    "supporterLimitTurn"
    ]
   },
   "Lt. Surge’s Treaty#zmvhbx": {
@@ -4980,7 +4980,8 @@
    ],
    "playCondition": "lastCardInHand",
    "steps": [
-    "draw"
+    "draw",
+    "reviveFromDiscard"
    ]
   },
   "Maxie#16o75u5": {
@@ -8020,8 +8021,10 @@
    ]
   },
   "Switch Cart#sklx60": {
+   "playCondition": "activeStage=Basic",
    "steps": [
-    "healAmount"
+    "healAmount",
+    "switchOwn"
    ]
   },
   "Switch Raft#13fmom3": {

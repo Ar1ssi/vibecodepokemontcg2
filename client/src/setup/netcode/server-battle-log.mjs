@@ -9,6 +9,7 @@
 // resolves card names and appends.
 
 import { attackAnnouncementLines } from './attack-announcements.mjs';
+import { roundOfTurn } from './mat-fx/flow-pose.mjs';
 
 const ATTACK_EVENT_TYPES = new Set([
   'attackCoinFlipped',
@@ -68,7 +69,7 @@ export function serverBattleLogLines(event, selfPlayerId, resolveName, names = n
   switch (event.type) {
     case 'turnStarted':
       return [
-        `Turn ${Number.isFinite(event.number) ? event.number : '?'} — ${
+        `Turn ${roundOfTurn(event.number) ?? '?'} — ${
           actorName ? `${actorName}'s` : mine ? 'your' : "your opponent's"
         } turn.`,
       ];

@@ -110,16 +110,18 @@ test('prize choice: an entitlement survives the turn handover and both owed play
   state.players.p2.flags.prizesOwed = 2;
   const passRes = applyCommand(state, { type: 'pass', payload: {}, playerId: 'p1' }, TAILS);
   assert.equal(passRes.error, null);
-  assert.equal(passRes.state.pendingChoice.player, 'p1');
+  // Design 075 slice 7 (rulings 815/818): the next-turn player (p2) settles first.
+  assert.equal(passRes.state.pendingChoice.player, 'p2');
 
-  const first = resolve(passRes.state, 'p1', [100]);
+  const first = resolve(passRes.state, 'p2', [200, 201]);
   assert.equal(first.error, null);
   const second = first.state.pendingChoice;
-  assert.equal(second.player, 'p2', 'second owed player gets their choice after the first');
-  assert.equal(second.min, 2);
+  assert.equal(second.player, 'p1', 'second owed player gets their choice after the first');
+  assert.equal(second.min, 1);
 
-  const done = resolve(first.state, 'p2', [200, 201]);
+  const done = resolve(first.state, 'p1', [100]);
   assert.equal(done.error, null);
   assert.equal(done.state.pendingChoice, null);
   assert.equal(done.state.players.p2.zones.prizes.length, 4);
+  assert.equal(done.state.players.p1.zones.prizes.length, 5);
 });
