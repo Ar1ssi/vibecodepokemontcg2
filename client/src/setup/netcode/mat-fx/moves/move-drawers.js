@@ -30,6 +30,7 @@ import {
   boltAfterimage,
   boltPoses,
   boltStep,
+  strikeTailAt,
   chainPose,
   chargeCore,
   clusterPose,
@@ -688,9 +689,11 @@ const strokePolyline = (ctx, points) => {
 const BORROWED_BOLT_MAX_W = 0.09;
 
 const bolt = (ctx, lane, s, info) => {
-  const poses = boltPoses(s, lane, info.seed, info.elapsedMs, info.params);
+  // Design 095: a bolt that lands on the contact frame strikes through it before it glows out.
+  const timing = { tailAt: strikeTailAt({ beatMs: info.beatMs, beatStartMs: info.elapsedMs - s * info.beatMs, contactMs: info.spec?.contactMs }) };
+  const poses = boltPoses(s, lane, info.seed, info.elapsedMs, info.params, timing);
   const pose = poses[0];
-  if (!(pose.alpha > 0)) return;
+  if (!(pose.alpha > 0) && !(pose.afterglow > 0)) return;
   const lines = poses.flatMap((one) => [one.points, ...one.branches]);
   // A material with its own lightning (electric) strokes the polylines in its jag passes. It is
   // also told which lines are trunks (one per bolt), where the trunks ran one re-roll ago and
@@ -709,8 +712,9 @@ const bolt = (ctx, lane, s, info) => {
       // is authored twice as thick for its canvas stroke and, lit, washed the board out.
       width: ownJag ? pose.width : Math.min(pose.width, lane.h * BORROWED_BOLT_MAX_W),
       alpha: pose.alpha,
+      afterglow: pose.afterglow ?? 0,
       trunks,
-      afterimage: boltAfterimage(s, lane, info.seed, info.elapsedMs, info.params).map((one) => one.points),
+      afterimage: boltAfterimage(s, lane, info.seed, info.elapsedMs, info.params, timing).map((one) => one.points),
       step: boltStep(info.elapsedMs, info.params),
     };
     if (ownJag) info.material.jagStroke(ctx, lines, options);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  LIT_FLOOR,
   MAX_LIGHTS,
   RELIGHT_FRAGMENT,
   SHADOW,
@@ -74,6 +75,13 @@ test('relitRollOff keeps hue: a white card under gold light turns gold-white, ne
 
 test('no light, no dim: the board is unchanged (edge 1)', () => {
   assert.deepEqual(relitColour([0.2, 0.4, 0.6], { x: 10, y: 20 }), [0.2, 0.4, 0.6]);
+});
+
+test('a near-black cloth still takes a visible pool: the albedo floor', () => {
+  const light = { at: { x: 0, y: 0, z: 50 }, rgb: [2, 1.6, 0.3], radius: 400 };
+  const lit = relitColour([0.01, 0.01, 0.01], { x: 0, y: 0 }, { lights: [light] });
+  assert.ok(lit[0] > 0.01 + LIT_FLOOR * 1.5, `gold reaches the cloth: ${lit}`);
+  assert.ok(lit[0] > lit[2]);
 });
 
 test('dims darken toward their tint, fully inside half the radius, none past it', () => {

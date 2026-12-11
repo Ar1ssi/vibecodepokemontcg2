@@ -10,6 +10,12 @@ import { finite, positive, rgb, stagePoint, unit } from './element-params.mjs';
 export const MAX_LIGHTS = 12;
 export const MAX_DIMS = 4;
 export const MAX_OCCLUDERS = 4;
+/**
+ * The least albedo a lit surface is taken to have (linear). The board copy is the cloth as the
+ * dim room lights it, far darker than the cloth itself: multiplied alone, a near-black cloth stays
+ * near-black under any light. Card art is unlit (its copy is its albedo) and passes the floor.
+ */
+export const LIT_FLOOR = 0.18;
 /** How much of a light a shadowed pixel still gets, and the shadow's soft edge (share of the quad). */
 export const SHADOW = Object.freeze({ keep: 0.12, soft: 0.03 });
 
@@ -153,11 +159,14 @@ export function dimAt(p, dims) {
   return factor;
 }
 
-/** A board colour (linear) at table point `p`, relit: dimmed, lit, rolled off. The shader's maths. */
+/**
+ * A board colour (linear) at table point `p`, relit: dimmed, then each light adds its colour times
+ * the surface's albedo (the board, at least LIT_FLOOR), rolled off. The shader's maths.
+ */
 export function relitColour(board, p, { lights = [], dims = [], occluders = [] } = {}) {
   const lit = lightAt(p, lights, occluders);
   const dim = dimAt(p, dims);
-  return relitRollOff(board.map((b, i) => b * dim[i] * (1 + lit[i])));
+  return relitRollOff(board.map((b, i) => dim[i] * (b + Math.max(b, LIT_FLOOR) * lit[i])));
 }
 
 /**
@@ -267,7 +276,8 @@ void main() {
     float amount = uDimTint[i].a * (1.0 - smoothstep(0.5, 1.0, k));
     dimFactor *= 1.0 + (uDimTint[i].rgb - 1.0) * amount;
   }
-  vec3 colour = toLinear(board.rgb) * dimFactor * (1.0 + lit);
+  vec3 base = toLinear(board.rgb);
+  vec3 colour = dimFactor * (base + max(base, vec3(${f(LIT_FLOOR)})) * lit);
   outColor = vec4(toSrgb(relitRollOff(colour)), board.a);
 }
 `;

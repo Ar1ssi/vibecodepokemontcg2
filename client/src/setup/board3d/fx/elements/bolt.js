@@ -78,8 +78,9 @@ void main() {
   float shake = (elNoise3(vec3(along * 0.9, flicker * 0.37, seed)) - 0.5) * 1.1;
   // Capsule distance in core widths: across (shaken) and, past either end, along.
   float d = length(vec2(dot(off, side) / vWidth - shake, dot(off, dir) / vWidth));
-  // A bolt strobes: brightness steps between frames like a discharge.
-  float strobe = 0.78 + 0.22 * step(0.35, elHash3(vec3(flicker, seed, 2.0)));
+  // A bolt strobes: brightness steps between frames like a discharge (design 095: a real drop,
+  // 0.55, not a flutter; the strike envelope already carries the re-strikes and gaps).
+  float strobe = 0.55 + 0.45 * step(0.35, elHash3(vec3(flicker, seed, 2.0)));
   float core = 1.0 - smoothstep(0.14, 0.34, d);
   float inner = exp(-d * d * 1.3);
   // A tight sheath, and the lit air round it, which fades out before the quad's edge.

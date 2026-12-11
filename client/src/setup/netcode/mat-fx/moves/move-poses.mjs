@@ -550,48 +550,121 @@ export function shardsPose(s, h, seed, params) {
   return out;
 }
 
+/** Design 095: the midpoint-displacement octaves inside each macro segment, as shares of the macro jag. */
+export const BOLT_OCTAVES = Object.freeze([0.38, 0.16]);
+/** A bolt is a stroke on every re-roll until this share of its beat; after it, only its afterglow. */
+export const STRIKE_TAIL = 0.72;
+const STRIKE = Object.freeze({ gapChance: 0.25, gap: 0.12, min: 0.55, afterglow: 0.35 });
+
 /**
- * A jagged polyline from the attacker (or from 1.6 h above the defender on screen) to the
- * defender, re-rolled every `rerollMs` so it flickers. `lane` is host-local; points are
- * host-local px.
+ * Design 095 § D3: a discharge path from `start` to `end` ([x, y] pairs): `kinks` macro joints at
+ * seeded, uneven spacing pushed off the axis by up to `jag` px, then `octaves` rounds of midpoint
+ * displacement (BOLT_OCTAVES shares of `jag`), so the path has bends inside its bends. The ends are
+ * exact. `rand` is the caller's seeded generator.
+ * @returns {Array<[number, number]>}
  */
-export function boltPose(s, lane, seed, elapsedMs, params) {
-  const { from, segments, jag, branches, rerollMs, width } = withDefaults('bolt', params);
-  const c = clamp01(s);
-  const rand = seededRandom(Math.floor(seed + Math.floor(Math.max(0, elapsedMs) / rerollMs) * 7919));
-  const start =
-    from === 'sky'
-      ? { x: lane.bx, y: lane.by - 1.6 * lane.h }
-      : { x: lane.ax + lane.ux * lane.h * 0.42, y: lane.ay + lane.uy * lane.h * 0.42 };
-  const end = { x: lane.bx, y: lane.by };
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const len = Math.hypot(dx, dy) || 1;
+export function fractalBolt(start, end, { kinks = 9, jag = 0, rand, octaves = BOLT_OCTAVES.length }) {
+  const dx = end[0] - start[0];
+  const dy = end[1] - start[1];
+  const len = Math.hypot(dx, dy);
+  if (!(len > 0)) return [[...start], [...end]];
   const nx = -dy / len;
   const ny = dx / len;
-  const points = [];
-  for (let i = 0; i <= segments; i += 1) {
-    const f = i / segments;
-    const offset = i === 0 || i === segments ? 0 : (rand() * 2 - 1) * jag * lane.h;
-    points.push([start.x + dx * f + nx * offset, start.y + dy * f + ny * offset]);
+  const count = Math.max(1, Math.round(kinks));
+  let points = [];
+  for (let i = 0; i <= count; i += 1) {
+    const edge = i === 0 || i === count;
+    const f = edge ? i / count : (i + (rand() - 0.5) * 0.4) / count;
+    const offset = edge ? 0 : (rand() * 2 - 1) * jag;
+    points.push([start[0] + dx * f + nx * offset, start[1] + dy * f + ny * offset]);
   }
+  for (const share of BOLT_OCTAVES.slice(0, Math.max(0, octaves))) {
+    const next = [points[0]];
+    for (let i = 1; i < points.length; i += 1) {
+      const [ax, ay] = points[i - 1];
+      const [bx, by] = points[i];
+      const sx = bx - ax;
+      const sy = by - ay;
+      const span = Math.hypot(sx, sy) || 1;
+      const offset = (rand() * 2 - 1) * jag * share;
+      next.push([(ax + bx) / 2 - (sy / span) * offset, (ay + by) / 2 + (sx / span) * offset], points[i]);
+    }
+    points = next;
+  }
+  return points;
+}
+
+/**
+ * Design 095 § D3: how bright a bolt is on re-roll `step` at beat progress `c`: on at full on its
+ * first frame, then a re-strike per re-roll (0.55–1, one in four a dark gap at 0.12), and from
+ * STRIKE_TAIL on no stroke at all, only an afterglow fading from 0.35.
+ * @returns {{ alpha: number, afterglow: number }}
+ */
+export function strikeEnvelope(c, step, seed, tailAt = STRIKE_TAIL) {
+  if (c >= tailAt) return { alpha: 0, afterglow: STRIKE.afterglow * Math.max(0, 1 - (c - tailAt) / Math.max(1e-6, 1 - tailAt)) };
+  if (step <= 0) return { alpha: 1, afterglow: 0 };
+  const rand = seededRandom(Math.floor(seed * 131 + step * 977));
+  const alpha = rand() < STRIKE.gapChance ? STRIKE.gap : STRIKE.min + (1 - STRIKE.min) * rand();
+  return { alpha, afterglow: 0 };
+}
+
+/** A bolt that lands on the contact frame keeps striking this long after it, then glows out. */
+const CONTACT_HOLD_MS = 90;
+/** The shortest afterglow a bolt keeps at the end of its beat. */
+const MIN_GLOW_MS = 60;
+
+/**
+ * Design 095: where a bolt beat's strokes end (share of the beat). A beat that holds the contact
+ * frame strikes through it and CONTACT_HOLD_MS past, then glows for at least MIN_GLOW_MS; any other
+ * beat (a charge before the hit, a crackle after it) ends its strokes at STRIKE_TAIL.
+ */
+export function strikeTailAt({ beatMs, beatStartMs, contactMs }) {
+  if (!(beatMs > 0) || !Number.isFinite(beatStartMs) || !Number.isFinite(contactMs)) return STRIKE_TAIL;
+  const share = (contactMs - beatStartMs) / beatMs;
+  if (!(share > 0 && share <= 1)) return STRIKE_TAIL;
+  const latest = Math.max(0, 1 - MIN_GLOW_MS / beatMs);
+  return Math.min(latest, Math.max(STRIKE_TAIL, share + CONTACT_HOLD_MS / beatMs));
+}
+
+/** One fork off `trunk`: a short fractal path leaving at 25–55° from its local heading. */
+function boltFork(trunk, rand, reach, jag) {
+  const index = Math.max(1, Math.min(trunk.length - 2, Math.floor(trunk.length * (0.15 + 0.65 * rand()))));
+  const at = trunk[index];
+  const ahead = trunk[index + 1];
+  const heading = Math.atan2(ahead[1] - at[1], ahead[0] - at[0]);
+  const angle = heading + (rand() < 0.5 ? -1 : 1) * (0.44 + 0.52 * rand());
+  const end = [at[0] + Math.cos(angle) * reach, at[1] + Math.sin(angle) * reach];
+  return fractalBolt(at, end, { kinks: 3, jag, rand, octaves: 1 });
+}
+
+/**
+ * A discharge from the attacker (or from 1.6 h above the defender on screen) to the defender: a
+ * fractal path with forks that fork again, re-rolled every `rerollMs` (each re-roll a new stroke),
+ * its brightness from `strikeEnvelope`. `lane` is host-local; points are host-local px.
+ */
+export function boltPose(s, lane, seed, elapsedMs, params, { tailAt = STRIKE_TAIL } = {}) {
+  const { from, segments, jag, branches, rerollMs, width, count } = withDefaults('bolt', params);
+  const c = clamp01(s);
+  const step = Math.floor(Math.max(0, elapsedMs) / rerollMs);
+  const rand = seededRandom(Math.floor(seed + step * 7919));
+  const start =
+    from === 'sky'
+      ? [lane.bx, lane.by - 1.6 * lane.h]
+      : [lane.ax + lane.ux * lane.h * 0.42, lane.ay + lane.uy * lane.h * 0.42];
+  const end = [lane.bx, lane.by];
+  // A cage of many bolts keeps one octave: the bolt kind draws at most 1024 segments a frame.
+  const octaves = count > 4 ? 1 : BOLT_OCTAVES.length;
+  const points = fractalBolt(start, end, { kinks: segments, jag: jag * lane.h, rand, octaves });
   const forks = [];
   for (let b = 0; b < branches; b += 1) {
-    const at = points[1 + Math.floor(rand() * (segments - 1))];
-    const angle = Math.atan2(dy, dx) + (rand() < 0.5 ? -1 : 1) * (0.4 + 0.5 * rand());
-    const reach = lane.h * (0.2 + 0.25 * rand());
-    forks.push([
-      at,
-      [at[0] + Math.cos(angle) * reach * 0.5 + nx * (rand() - 0.5) * jag * lane.h, at[1] + Math.sin(angle) * reach * 0.5],
-      [at[0] + Math.cos(angle) * reach, at[1] + Math.sin(angle) * reach],
-    ]);
+    const reach = lane.h * (0.25 + 0.3 * rand());
+    const fork = boltFork(points, rand, reach, jag * lane.h * 0.5);
+    forks.push(fork);
+    // Half the forks fork once more, shorter.
+    if (rand() < 0.5) forks.push(boltFork(fork, rand, reach * 0.5, jag * lane.h * 0.3));
   }
-  return {
-    points,
-    branches: forks,
-    alpha: c < 0.1 ? c / 0.1 : 1 - Math.max(0, (c - 0.6) / 0.4),
-    width: lane.h * width,
-  };
+  const { alpha, afterglow } = strikeEnvelope(c, step, seed, tailAt);
+  return { points, branches: forks, alpha, afterglow, width: lane.h * width };
 }
 
 /** Expanding rings around the target (a floor shockwave or a face-on sonic ring). */
@@ -729,14 +802,14 @@ export function clusterPose(s, h, seed, params) {
  * the defender's footprint on screen, bowed `curve` h along each bolt's normal. One bolt with
  * no curve is 063's bolt.
  */
-export function boltPoses(s, lane, seed, elapsedMs, params) {
+export function boltPoses(s, lane, seed, elapsedMs, params, timing = {}) {
   const p = withDefaults('bolt', params);
-  if (p.count === 1 && p.curve === 0) return [boltPose(s, lane, seed, elapsedMs, p)];
+  if (p.count === 1 && p.curve === 0) return [boltPose(s, lane, seed, elapsedMs, p, timing)];
   const out = [];
   for (let i = 0; i < p.count; i += 1) {
     const shift = p.count > 1 ? (-p.spread / 2 + (p.spread * i) / (p.count - 1)) * lane.h : 0;
     const shifted = { ...lane, bx: lane.bx + shift };
-    const pose = boltPose(s, shifted, seed + i * 31, elapsedMs, p);
+    const pose = boltPose(s, shifted, seed + i * 31, elapsedMs, p, timing);
     if (p.curve !== 0) {
       const [x0, y0] = pose.points[0];
       const [x1, y1] = pose.points[pose.points.length - 1];
@@ -761,10 +834,10 @@ export const boltStep = (elapsedMs, params) => Math.floor(Math.max(0, Number(ela
  * Design 089: the bolts as they ran one re-roll ago (`[]` during the first): what the eye still
  * holds of a discharge that has already jumped to a new path.
  */
-export function boltAfterimage(s, lane, seed, elapsedMs, params) {
+export function boltAfterimage(s, lane, seed, elapsedMs, params, timing = {}) {
   const { rerollMs } = withDefaults('bolt', params);
   if (!(elapsedMs >= rerollMs)) return [];
-  return boltPoses(s, lane, seed, elapsedMs - rerollMs, params);
+  return boltPoses(s, lane, seed, elapsedMs - rerollMs, params, timing);
 }
 
 /**
