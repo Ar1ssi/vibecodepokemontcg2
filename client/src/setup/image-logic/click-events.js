@@ -16,7 +16,7 @@ import { findZoneCardIndex } from './zone-card-lookup.js';
 import { readCardInstanceId } from '../netcode/authoritative-dispatch.js';
 import { dispatchDiscardFossil } from '../netcode/manual-card-dispatch.js';
 import { closeCardPreview, openCardPreview } from './full-view.js';
-import { openDiscardPileViewer } from './discard-pile-viewer.js';
+import { openPileViewer } from './discard-pile-viewer.js';
 import { isViewingBoard, viewBoardTapRoute } from './view-board-toggle.mjs';
 import { openCarouselViewer } from './card-picker.js';
 import { attachedSlidesOf, openAttachedCardsCarousel } from './attached-carousel.js';
@@ -89,27 +89,21 @@ export const identifyCardElement = (target) => {
 
 export const identifyCard = (event) => identifyCardElement(event.target);
 
-export const coverClick = (event) => {
-  if (event.target.id === 'discardCover') {
-    event.stopPropagation();
-    const user = event.target.user === 'self' ? 'self' : 'opp';
-    // I57: no legacy count gate — under server authority that array is empty. The viewer
-    // reads the live pile itself and returns when there is nothing to show.
-    openDiscardPileViewer(user);
-    return;
-  }
+/** The face-up pile each cover opens in the carousel. */
+const COVER_PILES = Object.freeze({ discardCover: 'discard', lostZoneCover: 'lostZone' });
+/** Zones whose cards a click browses in their pile's carousel. */
+const PILE_ZONES = new Set(Object.values(COVER_PILES));
 
+export const coverClick = (event) => {
   // Deck cover click no longer opens the deck viewer — players can no
   // longer inspect their deck contents by clicking it. Right-click actions
   // (view top/bottom, shuffle, draw) still work via the card context menu.
-  if (event.target.id === 'deckCover') {
-    return;
-  }
-
-  const selectedZone = getZone(event.target.user, event.target.id);
-  if (selectedZone.elementCover) {
-    selectedZone.element.style.display = 'block';
-  }
+  if (!Object.hasOwn(COVER_PILES, event.target.id)) return;
+  event.stopPropagation();
+  const user = event.target.user === 'self' ? 'self' : 'opp';
+  // I57: no legacy count gate — under server authority that array is empty. The viewer
+  // reads the live pile itself and returns when there is nothing to show.
+  openPileViewer(COVER_PILES[event.target.id], user);
 };
 
 /**
@@ -359,7 +353,7 @@ const inspectWhileViewing = (event) => {
   identifyCard(event);
   const route = viewBoardTapRoute({ zoneId: mouseClick.zoneId });
   if (route === 'pile') {
-    openDiscardPileViewer(mouseClick.cardUser, mouseClick.cardIndex, mouseClick.cardInstanceId);
+    openPileViewer(mouseClick.zoneId, mouseClick.cardUser, mouseClick.cardIndex, mouseClick.cardInstanceId);
     return;
   }
   const card = resolvePreviewCard(mouseClick.card, event.target);
@@ -401,10 +395,11 @@ export const imageClick = (event) => {
     return;
   }
 
-  if (mouseClick.zoneId === 'discard') {
+  if (PILE_ZONES.has(mouseClick.zoneId)) {
     // I57: `cardIndex` is a legacy zone index and is meaningless for a server-drawn card,
     // so the clicked card is identified by the renderer's instanceId stamp when it has one.
-    openDiscardPileViewer(
+    openPileViewer(
+      mouseClick.zoneId,
       mouseClick.cardUser,
       mouseClick.cardIndex,
       mouseClick.cardInstanceId

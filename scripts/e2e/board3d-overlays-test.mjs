@@ -1,9 +1,9 @@
 // Design 074 slice D4: the HTML overlays over the three.js board. Spawns its own authoritative
 // server (e2e bridge armed, port 48xx), joins a solo room at `?board=3d`, deals both seats, and
 // drives the canvas with Playwright's real mouse: the card focus (flight from the mesh rect, hand
-// lowered, mesh hidden, auto-close when a picker opens), the discard viewer, the zone list popups
-// (Lost Zone viewer, deck viewer, look panel) as visible clickable panels inside the mirror's
-// shadow roots, the attachments view, the Stadium's context menu and the hover preview.
+// lowered, mesh hidden, auto-close when a picker opens), the discard pile's and the Lost Zone's
+// carousel, the zone list popups (deck viewer, look panel) as visible clickable panels inside the
+// mirror's shadow roots, the attachments view, the Stadium's context menu and the hover preview.
 // Usage: pnpm test:board3d-overlays   (PTCG_URL=http://host:port reuses a running server;
 //        CHROMIUM_PATH=/path/to/chrome picks the browser, as the other e2e harnesses do)
 import { spawn } from 'node:child_process';
@@ -135,6 +135,16 @@ async function playFromHand(page, pattern, dest) {
   return true;
 }
 
+/**
+ * The far seat's Starting Active (a solo player sets up both seats): the server refuses every other
+ * move until both players have chosen one, and turn 1 starts once they have.
+ */
+const playFarStartingActive = (page, pattern) =>
+  page.evaluate(async (source) => {
+    const index = window.__ptcg.zone('opp', 'hand').names.findIndex((n) => new RegExp(source).test(n));
+    return index >= 0 && Boolean(await window.__ptcg.playFromHand(index, 'active', 'opp'));
+  }, pattern);
+
 /** Waits until the card scene settles: the same rect for `id` across four reads over ~1 s. */
 async function settledRect(page, id) {
   const deadline = Date.now() + 8000;
@@ -204,7 +214,7 @@ async function dealSolo(browser, base, attempt) {
     window.__ptcg.readyUp();
   });
   await waitFor(page, () => window.__ptcg.zone('self', 'hand').count >= 7 && window.__ptcg.zone('opp', 'hand').count >= 7, 30000);
-  // The server lets only the turn player act past the Starting Active: put that seat near.
+  // Past both Starting Actives the server lets only the turn player act: put that seat near.
   const turn = await waitFor(page, () => window.__ptcg.rulesState.turnPlayer, 10000);
   if (turn === 'opp') {
     await page.locator('#flipBoardButton').dispatchEvent('click');
@@ -243,6 +253,9 @@ try {
 
   // (a) Card focus from the Active mesh.
   await playFromHand(page, BASIC, 'active');
+  await playFarStartingActive(page, BASIC);
+  T('1b. both seats chose a Starting Active, so turn 1 began',
+    await eventually(page, () => window.__ptcg.rulesState.phase === 'main' && window.__ptcg.rulesState.turnPlayer === 'self', 10000));
   const activeId = await waitFor(page, async () => {
     const { getBoardScene } = await import('/src/setup/board3d/board3d.js');
     const scene = getBoardScene();
@@ -361,19 +374,24 @@ try {
   await page.mouse.dblclick(activeAt.x, activeAt.y);
   await eventually(page, () => Boolean(document.querySelector('.card-focus')));
   const stack = await eventually(page, () => {
-    const count = document.querySelector('.card-focus__stack-count')?.textContent;
-    return count ? { count, energies: document.querySelectorAll('.card-focus__energies img').length } : null;
+    const energies = document.querySelectorAll('.card-focus__energies img').length;
+    return energies > 0 ? { energies, stackButton: Boolean(document.querySelector('.card-focus__stack')) } : null;
   });
-  T('4b. the focus lists the attachment (Stack count 1, one Energy token)', stack?.count === '1' && stack?.energies === 1, JSON.stringify(stack));
+  T('4b. the focus shows the attachment (one Energy token under the card) and a Stack button', stack?.energies === 1 && stack.stackButton, JSON.stringify(stack));
   await page.locator('.card-focus__stack').click();
-  const carousel = await eventually(page, () => {
-    const overlay = document.getElementById('cardPickerOverlay');
-    if (!overlay || document.querySelector('.card-focus')) return null;
-    return [...overlay.querySelectorAll('img.discard-pile-card')].map((img) => img.alt);
+  // The HUD's Stack button closes the focus and opens the stack view (stack-view.mjs): the
+  // Pokémon and its Energy in its carousel, the Energy counted in its Attached Energy row.
+  const stackView = await eventually(page, () => {
+    const root = document.querySelector('.tcgl-stack');
+    if (!root || document.querySelector('.card-focus')) return null;
+    return {
+      cards: root.querySelectorAll('.tcgl-stack__dot').length,
+      energy: root.querySelector('.tcgl-stack__attached--energy .tcgl-stack__attached-total b')?.textContent ?? null,
+    };
   });
-  T('4c. its Stack button opens the attachments carousel listing the Energy', Array.isArray(carousel) && carousel.includes(ENERGY), JSON.stringify(carousel));
+  T('4c. its Stack button opens the stack view with the Energy (two cards, Attached Energy x1)', stackView?.cards === 2 && stackView.energy === '1', JSON.stringify(stackView));
   await page.keyboard.press('Escape');
-  await eventually(page, () => !document.getElementById('cardPickerOverlay'));
+  await eventually(page, () => !document.querySelector('.tcgl-stack'));
   // Right-click → "View attached cards" (openAttachedCardsPanel): the carousel, never `.full-view`.
   const panelRoute = await page.evaluate(async (id) => {
     const root = document.getElementById('selfBoard').shadowRoot;
@@ -419,7 +437,7 @@ try {
     T('5c. Escape closes it', await eventually(page, () => !document.getElementById('cardPickerOverlay')));
   }
 
-  // (b') A zone list popup with cards: the Lost Zone viewer, a panel inside the mirror root.
+  // (b') The Lost Zone: clicking its pile browses it in the same carousel as the discard pile.
   await playFromHand(page, BASIC, 'lostZone');
   T('6. a card went to the near Lost Zone', await eventually(page, () => window.__ptcg.zone('self', 'lostZone').count >= 1, 8000));
   await page.waitForTimeout(800);
@@ -430,11 +448,12 @@ try {
     const hit = getBoardScene().hitTest(x, y);
     return document.elementFromPoint(x, y)?.id === 'board3dCanvas' ? hit : null;
   }, [lostAt.x, lostAt.y]));
-  if (lostHit?.zone === 'lostZone' && lostHit.pile) {
+  // A hit on its face-up top card is the pile too (input-gestures.mjs clickHitFor).
+  if (lostHit?.zone === 'lostZone' && !lostHit.plane) {
     await page.mouse.click(lostAt.x, lostAt.y);
   } else {
-    // The pile is not the top thing at its centre (this layout tucks it under the Prizes): send
-    // the click board-input.js sends for a pile hit, on the pile's mirror cover <img>.
+    // The pile is not the top thing at its centre: send the click board-input.js sends for a pile
+    // hit, on the pile's mirror cover <img>.
     console.log(`note: the canvas Lost Zone pile is covered at its centre (${JSON.stringify(lostHit)}); clicking its mirror cover as board-input.js does`);
     const dispatched = await page.evaluate(async ([x, y]) => {
       const { getZone } = await import('/src/setup/zones/get-zone.js');
@@ -446,19 +465,26 @@ try {
     T('6r. the Lost Zone pile has a mirror cover <img> to click', dispatched);
   }
   const lost = await eventually(page, async () => {
+    const overlay = document.getElementById('cardPickerOverlay');
+    if (!overlay) return null;
     const { getZone } = await import('/src/setup/zones/get-zone.js');
-    return getComputedStyle(getZone('self', 'lostZone').element).display !== 'none';
-  }) && (await panelState(page, 'self', 'lostZone'));
-  T('6a. the Lost Zone viewer shows as a visible, styled panel inside the mirror root', Boolean(lost?.shown) && lost.inMirror && lost.background !== 'rgba(0, 0, 0, 0)', JSON.stringify(lost && { box: lost.box, background: lost.background, inMirror: lost.inMirror }));
-  T('6b. … its card is a visible <img> on top at its own centre (not at a projected rect)',
-    Boolean(lost?.imgs?.length) && lost.imgs.every((img) =>
-      /^(Near|Far) /.test(img.alt) && img.width > 0 && img.height > 0 && img.top && within(lost.box, img.centre)), JSON.stringify(lost?.imgs));
-  T('6c. … its Close button is hit-testable', lost?.buttonId === 'closeLostZoneButton' && lost.buttonOnTop, JSON.stringify({ id: lost?.buttonId, onTop: lost?.buttonOnTop }));
-  if (lost?.buttonAt) await page.mouse.click(lost.buttonAt.x, lost.buttonAt.y);
-  T('6d. a real click on Close hides it', await eventually(page, async () => {
-    const { getZone } = await import('/src/setup/zones/get-zone.js');
-    return getComputedStyle(getZone('self', 'lostZone').element).display === 'none';
-  }, 4000));
+    const shown = getComputedStyle(overlay).display !== 'none' && overlay.getBoundingClientRect().width > 0;
+    const imgs = [...overlay.querySelectorAll('img.discard-pile-card')].map((img) => {
+      const r = img.getBoundingClientRect();
+      return { alt: img.alt, width: r.width, height: r.height };
+    });
+    return {
+      shown,
+      title: overlay.textContent.includes('Lost Zone'),
+      imgs,
+      listPanel: getComputedStyle(getZone('self', 'lostZone').element).display !== 'none',
+    };
+  });
+  T('6a. the Lost Zone opens in the carousel, titled Lost Zone, with the card as a visible <img>',
+    Boolean(lost?.shown && lost.title) && lost.imgs.some((img) => /^(Near|Far) /.test(img.alt) && img.width > 0 && img.height > 0), JSON.stringify(lost));
+  T('6b. … and not in the old list panel', lost?.listPanel === false, JSON.stringify(lost));
+  await page.keyboard.press('Escape');
+  T('6c. Escape closes it', await eventually(page, () => !document.getElementById('cardPickerOverlay')));
 
   // (c) `v`: the deck viewer panel of the player's own deck (keybinds.js: the initiator's #deck).
   // It lists the cards its zone holds (the client's own deck copy: the server view sends the
