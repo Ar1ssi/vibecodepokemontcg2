@@ -572,12 +572,13 @@ export function fractalBolt(start, end, { kinks = 9, jag = 0, rand, octaves = BO
   const ny = dx / len;
   const count = Math.max(1, Math.round(kinks));
   let points = [];
-  for (let i = 0; i <= count; i += 1) {
-    const edge = i === 0 || i === count;
-    const f = edge ? i / count : (i + (rand() - 0.5) * 0.4) / count;
-    const offset = edge ? 0 : (rand() * 2 - 1) * jag;
+  points.push([start[0], start[1]]);
+  for (let i = 1; i < count; i += 1) {
+    const f = (i + (rand() - 0.5) * 0.4) / count;
+    const offset = (rand() * 2 - 1) * jag;
     points.push([start[0] + dx * f + nx * offset, start[1] + dy * f + ny * offset]);
   }
+  points.push([end[0], end[1]]);
   for (const share of BOLT_OCTAVES.slice(0, Math.max(0, octaves))) {
     const next = [points[0]];
     for (let i = 1; i < points.length; i += 1) {

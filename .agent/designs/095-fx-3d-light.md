@@ -201,6 +201,15 @@ n/a — cosmetic client code. Revert path: revert the branch's commits; no data.
 | 10 gate | scripts/fx/__tests__/audit-flat-beats.test.mjs | — | rows flat+mixed = 0 | n/a | full test |
 
 ## Deviations (Builder appends here during build)
+- Slice 2 (cosmetic): the relight adds each light × max(board, LIT_FLOOR 0.18) instead of × board:
+  the board copy is the cloth as the dim room lights it, so a near-black cloth took no visible pool.
+- Slice 2 (cosmetic): `strikeTailAt` — a bolt beat holding the contact frame strikes through it
+  (+90 ms) before its afterglow; a fixed 72 % tail left Nature's Madness in afterglow at the hit.
+- Slice 3 (cosmetic): dims take an `inner` radius (vignettes keep the card lit: a spotlight).
+- Slice 4 (cosmetic): star parallax dropped (a still frame shows no parallax; the stars already
+  drift); the lips keep 35 % of their light at the tips (a dark ragged lip read as torn paper);
+  the seal flash is ×2.4, not ×3.2 (it washed the pile card). Main had restyled the rift's 2D strokes
+  (efdaa545) after the diagnosis; that look stays as the fallback.
 
 ---
 Self-approval checklist:
