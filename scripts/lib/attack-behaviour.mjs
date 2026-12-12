@@ -90,7 +90,8 @@ const MECH = [
     /^own:evolved$/,
   ],
   ['search-to-hand', /(search your deck for|look through your deck)/, /^own:deck->hand$/],
-  ['draw', /(?<!can't )draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
+  // customhb Garchomp Dragon Dive: "If tails, draw the bottom card of your deck."
+  ['draw', /(?<!can't )draw (a|an|\d+|\w+) cards?|draw cards until|draw the bottom card of your deck/, /^own:deck->hand$/],
   ['draw-opp', /your opponent draws/, /^opp:deck->hand$/],
   [
     'discard-opp-hand',
@@ -157,8 +158,8 @@ const MECH = [
   ['discard-opp-tool', /discard (a|all|\d+)? ?pokémon tools?[^.]*your opponent/, /^opp:attached->(discard|gone)$/],
   ['devolve', /devolve/, /^opp:(attached|active|bench)->(hand|deck)$/],
   // Guzzlord-GX Eat Sloppily: the milled Energy is attached, so it never rests in the discard pile.
-  ['mill-self', /discard the top (\d+ cards?|card) of your deck/, /^own:deck->discard$/, MILL_ATTACHES],
-  ['mill-opp', /discard the top (\d+ cards?|card) of your opponent's deck/, /^opp:deck->discard$/],
+  ['mill-self', /discard the (?:top|bottom) (\d+ cards?|card) of your deck/, /^own:deck->discard$/, MILL_ATTACHES],
+  ['mill-opp', /discard the (?:top|bottom) (\d+ cards?|card) of your opponent's deck/, /^opp:deck->discard$/],
   // Dusk Mane / Dawn Wings Necrozma-GX (customhb): both decks, so the opponent's must move too.
   ['mill-both', /discard the top \d+ cards? of both yours and your opponent's deck/, /^opp:deck->discard$/],
   ['lost-zone-both', /put the top \d+ cards? of both yours and your opponent's deck (in|into) the lost zone/, /^opp:deck->lostZone$/],
@@ -345,8 +346,10 @@ export function attackBoardFor(text) {
     });
   }
   // "If your opponent's Active Pokémon has any Special Energy attached" (customhb Krookodile Super
-  // Chomp): the stock board has Basic Energy only.
-  if (/your opponent's active pok[ée]mon has any special energy/i.test(t)) {
+  // Chomp): the stock board has Basic Energy only. customhb Garchomp Crunch discards one outright.
+  if (
+    /your opponent's active pok[ée]mon has any special energy|discard an? special energy(?: card)?(?:, if any,)? (?:from|attached to) (?:the defending|your opponent['’]s active) pok[ée]mon/i.test(t)
+  ) {
     steps.push((state) => {
       const zone = state.players.p2.zones.active;
       const defender = zone.find((c) => !c.attachedTo);
