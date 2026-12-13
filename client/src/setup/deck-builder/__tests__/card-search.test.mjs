@@ -12,6 +12,7 @@ import {
   setIdOfCardId,
 } from '../core/card-search.mjs';
 import { SET_RELEASE_DATES } from '../core/set-release-dates.generated.mjs';
+import { applyCardFilters, createEmptyFilters, setCardText } from '../core/card-filters.mjs';
 
 // ---------------------------------------------------------------------------
 // normalizeSearchQuery
@@ -197,6 +198,45 @@ test('normalizeTcgdexCard keeps the fields the filter drawer reads', () => {
   assert.deepEqual(card.legal, { standard: false, expanded: true });
   assert.equal(card.suffix, 'ex');
   assert.equal(card.supertype, 'Pokémon');
+});
+
+test('normalizeTcgdexCard keeps attack, Ability and Trainer text for the card-text bar', () => {
+  // Text from out/pkmn-pokemon-cards.json Charizard ex SVP 196 and out/pkmn-trainer-cards.json
+  // Nest Ball PAF 084, in TCGdex's record shape. Before this field the search dropped attacks
+  // and kept Ability names only, so no result could match attack or Ability text.
+  const charizard = normalizeTcgdexCard({
+    id: 'svp-196',
+    name: 'Charizard ex',
+    category: 'Pokemon',
+    abilities: [{ type: 'Ability', name: 'Infernal Reign', effect: 'When you play this Pokémon…' }],
+    attacks: [
+      {
+        name: 'Burning Darkness',
+        damage: '180+',
+        effect: 'This attack does 30 more damage for each Prize card your opponent has taken.',
+      },
+    ],
+  });
+  assert.deepEqual(charizard.abilities, ['Infernal Reign']);
+  assert.deepEqual(charizard.textEntries, [
+    {
+      name: 'Burning Darkness',
+      effect: 'This attack does 30 more damage for each Prize card your opponent has taken.',
+    },
+    { name: 'Infernal Reign', effect: 'When you play this Pokémon…' },
+  ]);
+  const nestBall = normalizeTcgdexCard({
+    id: 'sv04.5-084',
+    name: 'Nest Ball',
+    category: 'Trainer',
+    effect: 'Search your deck for a Basic Pokémon and put it onto your Bench. Then, shuffle your deck.',
+  });
+  assert.equal(nestBall.textEntries.length, 1);
+  const filters = setCardText(createEmptyFilters(), 'prize card');
+  assert.deepEqual(applyCardFilters([charizard, nestBall], filters).map((card) => card.id), ['svp-196']);
+  const shuffle = setCardText(createEmptyFilters(), 'bench shuffle');
+  assert.deepEqual(applyCardFilters([charizard, nestBall], shuffle).map((card) => card.id), ['sv04.5-084']);
+  assert.deepEqual(normalizeTcgdexCard({ id: 'x', name: 'Plain' }).textEntries, []);
 });
 
 test('normalizeTcgdexCard gives Trainers null HP/retreat and empty lists', () => {
