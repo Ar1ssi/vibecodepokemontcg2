@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I324). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I327). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,8 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I326 2026-12-13 P3 [mat-fx] The TCG Live impact prefab stack is lab-only since D281 (impact-stage.js, board3d attachSceneImpacts, fx-layer setImpacts, board-scene impactPlacement, rec-attack-hit/parity scripts): delete it, or keep it for parity work.
+- I325 2026-12-13 P3 [mat-fx] Moves still stamp graphic sprite textures (sparkle/star stamps in ~23 moves + star/twinkle particles, painted swipe slashes in ~60, flat leaf/petal sheets in ~15): `node scripts/fx/audit-flat-beats.mjs --textures --game` lists them; the audit counts sprites as 3D.
 - I323 2026-12-11 P3 [mat-fx] Board effects outside attacks still draw flat GPU-canvas paths: board-fx.js (block shield, heal, landing ring, Prize pulse/claim, GX/VSTAR flare: cardHalo/cardEdge, gradients) — the design 095 relight and tube/rod kinds fit them; user scoped them out of 095.
 - I322 2026-12-10 P2 [rules] A Special Energy providing 2+ Energy counts once in per-Energy attack bonuses: Blastoise (Boundaries Crossed 31) Hydro Pump with 2 Water + Neo Upper Energy (Temporal Forces 162) does 80; rulings 466/1776 say 100 (`attackerEnergyTypeList`, rules/attack-damage-context.mjs)
 - I321 2026-12-09 P3 [rules] Aaron's Collection (Rising Rivals 88) parses as recursion with no count, so it picks 1, not up to 2, and its "Pokémon SP" filter is dropped (found in design 075 slice 22)
@@ -89,6 +91,7 @@
 - I10 2026-09-09 P1 [netcode] Netcode verification debt since slice 8 (merged I10, I12, I15, I23, I34): Stadium wipe on null view.stadium (maybe fixed, D93/D115); reconnect recovery untested; overlay parity with Card.buildImage; dead VSTARGXFunction; legacy turn deadlock (refs: design 002)
 
 ## Closed (newest first; older history in the archive)
+- I324 2026-12-13 P2 [mat-fx] On the 3D board the TCG Live impact prefab drew hard-edged rectangles at contact → closed 2026-12-13: its additive Glow_Square textures and saturated Explode disks, not the GrabPass; the board now plays our own 3D contact per hit (hit-scene.js, D281)
 - I304 2026-12-02 P2 [engine] 12 engine tests failed on main (+1 Stadium-board test) → closed 2026-12-02: 11 pinned customhb text the set regen da2d5701 changed (tests updated); 2 stale after 08d37f8d/5ab2d180 (narrowed Close Combat rule to 'more')
 - I183 2026-09-26 P3 [tests] coin-flip-ceremony.test.mjs was load-sensitive (merged I183, I210, I244): fixed-delay probes failed in full `pnpm test` runs, passed alone → closed 2026-11-13: each probe waits for the state it reads; 8/8 three times under 6 busy processes
 - I262 2026-10-16 P3 [rules] attack-mirror-heal.test "Absorb Vitality" failed ('0' !== '20') → closed 2026-11-13: canPayAttackCost treats 'Dark' and 'Darkness' as one type; the legacy name guess read a typeless Darkness Energy as 'Dark' (attack-cost-darkness.test)

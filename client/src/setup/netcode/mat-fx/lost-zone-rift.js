@@ -8,7 +8,6 @@
 // Design 095: with element kits live the lips and the seam are discharges (the `bolt` kind,
 // crackling, tapered to the tips), the void shows its far wall under the far lip, and the rift
 // lights the board (`light`) instead of ringing the pile's card; the strokes stay the 2D fallback.
-import { boltSegments } from '../../board3d/fx/elements/bolt.mjs';
 import { getBoardScene } from '../../board3d/board3d.js';
 import { CARD_UNITS, cardScaleFor } from '../../board3d/card-geometry.mjs';
 import { LAYER_Z } from '../../board3d/fx/fx-stage.mjs';
@@ -22,8 +21,14 @@ import {
   TEAR_HALF_LENGTH,
   TEAR_LEAN,
   burstMote,
-  crackle,
   inflowMote,
+  lipTongues,
+  outlineS,
+  seamPath,
+  seamReach,
+  spineX,
+  tearBulge,
+  voidStar,
   riftOpening,
   riftSeam,
   riftLightGain,
@@ -36,8 +41,14 @@ import {
 const TEXTURES = Object.freeze({
   sparkle: 'TEX_VFX_Sparkle_2x2.webp',
   stars: 'TEX_VFX_Star_Variants_SubUV_2x2.webp',
+  // Live (WebGL): motes are streaks of light along their flight, far stars soft points, the void a nebula.
+  streak: 'TEX_VFX_Trail_Soft.webp',
+  point: 'TEX_VFX_Gradient_Radial_Small.webp',
+  nebula: 'T_VFX_Dark_Clouds_Cosmic.webp',
 });
 const INFLOW_MOTES = 14;
+/** How far back (ms) a mote is sampled to find its heading and speed. */
+const MOTE_DT = 12;
 const BURST_MOTES = 24;
 const VOID_STARS = 11;
 /** The pile's bottom layer sits this far off the cloth (pile-mesh.js PILE_LIFT_PX). */
@@ -59,43 +70,123 @@ const TIP_TAPER = Object.freeze([
 
 const rgba = ([r, g, b], a) => `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, a)).toFixed(3)})`;
 
-/**
- * Design 095 § D5, in tear units (× the pile card's height): the lips' and the seam's bolt core
- * widths and how far their crackle strays off the path; how deep the far wall shows.
- */
-const CRACKLE = Object.freeze({ lipWidth: 0.022, lipJag: 0.02, seamWidth: 0.026, seamJag: 0.035, scarWidth: 0.014 });
+/** How far toward the near lip the void's floor sits under the far wall (tear units), live. */
 const WALL_DEPTH = 0.08;
 const HOT = rgb01(RIFT_RGB.filament);
 const GLOW = rgb01(RIFT_RGB.body);
+const DEEP = rgb01(RIFT_RGB.deep);
+const LIP_HOT = rgb01(RIFT_RGB.hot, 1.15);
+/** Each wisp off a lip is puffs along its tongue: [share of its reach, size × its width, alpha]. */
+const WISP_PUFFS = Object.freeze([
+  [0.15, 0.9, 0.7],
+  [0.55, 1.25, 0.45],
+  [0.95, 1.6, 0.22],
+]);
+/**
+ * The lit lip, in tear units: its radius where the tear gapes most (a lip thins to nothing at the
+ * tips), and how far its brightness wanders along it (0 even … 1 patches out entirely).
+ */
+const LIP = Object.freeze({ radius: 0.034, minRadius: 0.004, patchy: 0.6 });
+const VOID_POINTS = 16;
+const DEG = 180 / Math.PI;
+/** The tear's length runs along its frame's y: on the stage that heading, in degrees. */
+const TEAR_HEADING = 90 + TEAR_LEAN * DEG;
 
-/** TIP_TAPER at `u` (0 one tip … 1 the other). */
-const taperAt = (u) => {
-  const c = Math.max(0, Math.min(1, u));
-  for (let i = 1; i < TIP_TAPER.length; i += 1) {
-    const [x1, k1] = TIP_TAPER[i];
-    const [x0, k0] = TIP_TAPER[i - 1];
-    if (c <= x1) return k0 + ((c - x0) / (x1 - x0)) * (k1 - k0);
-  }
-  return 0;
-};
+/** A cheap smooth noise along the lip (0 … 1), steady between frames, drifting with time. */
+const lipNoise = (s, t, seed) => 0.5 + 0.25 * Math.sin(s * 7.3 + t * 2.1 + seed) + 0.25 * Math.sin(s * 13.1 - t * 3.4 + seed * 1.7);
 
 /**
- * A tear-unit path as crackling `bolt` segments (stage px through the ctx's transform), each as
- * bright as TIP_TAPER says at its place along the tear (`halfLength`), so the discharge thins out
- * toward the tips as the strokes do.
+ * The lit lip round the open tear: a lit tube along the outline, thickest where the tear gapes and
+ * thinning to nothing at the tips, its brightness wandering in patches along it, so the edge reads
+ * as torn energy rather than a stroked outline.
  */
-function emitCrackle(ctx, path, { width, alpha, seed, halfLength, floor = 0 }) {
-  if (!(alpha > 0) || !(halfLength > 0)) return;
-  // A repeated point would make no segment and shift the rest off their place on the path.
-  const points = path.filter((p, i) => i === 0 || p[0] !== path[i - 1][0] || p[1] !== path[i - 1][1]);
-  if (points.length < 2) return;
-  const stage = points.map(([x, y]) => ctx.stagePoint(x, y));
-  const segments = boltSegments(stage, { width: width * ctx.stageScale(), alpha, seed, hot: HOT, glow: GLOW });
-  segments.forEach((segment, index) => {
-    const y = (points[index][1] + points[index + 1][1]) / 2;
-    const k = floor + (1 - floor) * taperAt((y / halfLength + 1) / 2);
-    if (k > 0.01) emit(ctx, 'bolt', { ...segment, alpha: segment.alpha * k });
+function emitLips(ctx, outline, open, elapsed, seed) {
+  const scale = ctx.stageScale();
+  const t = elapsed / 1000;
+  const n = outline.length;
+  for (let i = 0; i < n; i += 1) {
+    const j = (i + 1) % n;
+    const sa = outlineS(i);
+    const sb = outlineS(j);
+    // The two sides meet at each tip: no segment across the tip.
+    if (Math.sign(sa) !== Math.sign(sb) && Math.abs(sa) > 0.9) continue;
+    const ra = LIP.minRadius + (LIP.radius - LIP.minRadius) * tearBulge(sa) * open;
+    const rb = LIP.minRadius + (LIP.radius - LIP.minRadius) * tearBulge(sb) * open;
+    const patch = 1 - LIP.patchy * (1 - Math.min(1, Math.max(0, lipNoise((sa + sb) / 2 + (i > n / 2 ? 3 : 0), t, seed))));
+    const a = ctx.stagePoint(outline[i][0], outline[i][1]);
+    const b = ctx.stagePoint(outline[j][0], outline[j][1]);
+    // Its core in the rift's own hot violet: a near-white core drew the lip as a crisp pale edge.
+    emit(ctx, 'tube', { a, b, radius: ra * scale, radiusEnd: rb * scale, body: GLOW, hot: LIP_HOT, alpha: open * patch, seed, along: i * 9, flow: 1.6, glow: 1.6, grain: 0.7 });
+  }
+}
+
+/**
+ * The void leaking at its lips: soft wisps of violet vapour, lit from inside, drifting out of each
+ * lip and up off the board as they thin (flame jets here read as straight thorns).
+ */
+function emitWisps(ctx, opening, elapsed, seed) {
+  const scale = ctx.stageScale();
+  lipTongues(elapsed, opening, seed).forEach((tongue, index) => {
+    if (!(tongue.length > 0.004) || !(tongue.alpha > 0.02)) return;
+    for (const [along, grow, fade] of WISP_PUFFS) {
+      const at = ctx.stagePoint(tongue.x + tongue.out * tongue.length * along, tongue.y - tongue.length * 0.25 * along);
+      emit(ctx, 'smoke', {
+        at: { ...at, z: at.z + tongue.rise * along * scale },
+        radius: tongue.width * grow * scale,
+        alpha: tongue.alpha * fade,
+        seed: seed + index * 1.7 + along,
+        tint: DEEP,
+        light: rgb01(RIFT_RGB.hot, 1.3),
+        density: 0.45,
+        rise: 0.6,
+        glow: 0.55,
+      });
+    }
   });
+}
+
+/**
+ * Deep space through the tear: a nebula turning slowly far down (two layers at two depths) and
+ * points of light falling away from the lips toward the spine, shrinking as they recede.
+ */
+function emitDepths(ctx, opening, elapsed, seed) {
+  const open = Math.min(1, opening.width);
+  const scale = ctx.stageScale();
+  const centre = ctx.stagePoint(spineX(0, seed), 0);
+  const length = 2 * TEAR_HALF_LENGTH * opening.length * scale;
+  // Faint: the void stays the darkest thing on the board, with structure far down in it.
+  for (const [size, spin, gain, frame] of [
+    [1.05, 6, 0.32, 0],
+    [0.62, -11, 0.22, 0],
+  ]) {
+    emit(ctx, 'sprite', {
+      texture: TEXTURES.nebula,
+      channel: 'rgba',
+      at: centre,
+      size: length * size,
+      aspect: 0.42 * open,
+      alignDeg: TEAR_HEADING,
+      rotation: spin * Math.sin(elapsed / 900),
+      colour: [3.2 * gain, 1.3 * gain, 1.4 * gain],
+      alpha: open,
+      frame,
+    });
+  }
+  for (let index = 0; index < VOID_POINTS; index += 1) {
+    const star = voidStar(elapsed, index, VOID_POINTS, opening, seed);
+    if (!star || !(star.alpha > 0.01)) continue;
+    const colour = index % 3 === 0 ? rgb01(RIFT_RGB.filament, 1.6) : rgb01(RIFT_RGB.hot, 1.4);
+    emit(ctx, 'sprite', { texture: TEXTURES.point, at: ctx.stagePoint(star.x, star.y), size: star.size * scale, colour, alpha: star.alpha });
+  }
+}
+
+/**
+ * A mote as a streak of light along its flight: a stretched soft trail whose bright head leads,
+ * longer the faster it goes (tear units per ms → its length).
+ */
+function emitStreak(at, heading, speed, size, colour, alpha, ctx) {
+  const length = size * (1.2 + Math.min(2.5, speed * 500));
+  emit(ctx, 'sprite', { texture: TEXTURES.streak, at, size: length, aspect: Math.min(0.5, size / length) * 1.1, alignDeg: heading + 180, colour, alpha });
 }
 
 /** The Lost Zone pile of `user` as the scene draws it: stage centre, card size, top's height. Null when not drawn. */
@@ -130,10 +221,13 @@ function drawTear(ctx, outline, opening, elapsed, seed) {
   const halfLength = TEAR_HALF_LENGTH * opening.length;
   const live = Boolean(ctx.fxElements?.live);
   if (live) {
+    // The user's second look pass ("look at the stars and the outline"): no outline traced round
+    // the tear and no star stamps. Its edge is torn energy (a lit lip of uneven light, the void
+    // leaking off it as vapour) and inside it is deep space. Thin bolts here read as beaded stitching.
     drawVoid(ctx, outline, open, elapsed, seed);
-    // The lips stay lit nearer their tips than the strokes do (a floor on the taper): they are the
-    // tear's edge, and a dark ragged edge reads as torn paper.
-    emitCrackle(ctx, crackle(outline, { jag: CRACKLE.lipJag, seed, elapsed, closed: true }), { width: CRACKLE.lipWidth, alpha: open, seed, halfLength, floor: 0.35 });
+    emitDepths(ctx, opening, elapsed, seed);
+    emitLips(ctx, outline, open, elapsed, seed);
+    emitWisps(ctx, opening, elapsed, seed);
     return;
   }
   // The grained glow round the lips: under the void, so only its outer half shows.
@@ -198,6 +292,11 @@ function drawVoid(ctx, outline, open, elapsed, seed) {
     ctx.fill();
   }
 
+  if (ctx.fxElements?.live) {
+    // Live, the far stars and the inner light are emitDepths' (points of light and a nebula).
+    ctx.restore();
+    return;
+  }
   // Far stars and a faint inner light, drifting toward the spine, inside the lips only.
   tracePath(ctx, outline, true);
   ctx.clip();
@@ -227,13 +326,23 @@ function drawVoid(ctx, outline, open, elapsed, seed) {
  * glow, a soft hot body and a fine filament core with light crawling along it, each fading out at
  * the seam's ends.
  */
-function drawSeam(ctx, spine, seam, { strike = 0, elapsed = 0, seed = 1 } = {}) {
+function drawSeam(ctx, spine, seam, { strike = 0, elapsed = 0, seed = 1, timeline } = {}) {
   if (ctx.fxElements?.live) {
-    // Design 095: the seal is a discharge along the spine, re-striking while it holds; the scar its
-    // thin afterglow; both crackle and thin out to the tips.
-    const path = crackle(spine, { jag: CRACKLE.seamJag, seed: seed + 11, elapsed });
-    emitCrackle(ctx, path, { width: CRACKLE.seamWidth, alpha: strike, seed: seed + 3, halfLength: TEAR_HALF_LENGTH });
-    emitCrackle(ctx, path, { width: CRACKLE.scarWidth, alpha: 0.4 * seam.scar, seed: seed + 5, halfLength: TEAR_HALF_LENGTH });
+    // The seal: a seam of light along the spine that zips shut from both tips toward the middle
+    // (seamReach), thickest at its middle, flaring with each re-strike while it holds (no thin
+    // discharge along it: at this size a bolt's core reads as beaded stitching).
+    const reach = seamReach(elapsed, timeline);
+    const path = seamPath(seed, reach);
+    if (path.length < 2) return;
+    const scale = ctx.stageScale();
+    const glow = Math.max(seam.seam * (0.6 + 0.4 * strike), 0.5 * seam.scar);
+    for (let i = 1; i < path.length; i += 1) {
+      const sa = (-1 + (2 * (i - 1)) / (path.length - 1)) * reach;
+      const sb = (-1 + (2 * i) / (path.length - 1)) * reach;
+      const ra = (0.005 + 0.026 * tearBulge(sa / Math.max(reach, 1e-3))) * scale;
+      const rb = (0.005 + 0.026 * tearBulge(sb / Math.max(reach, 1e-3))) * scale;
+      emit(ctx, 'tube', { a: ctx.stagePoint(...path[i - 1]), b: ctx.stagePoint(...path[i]), radius: ra, radiusEnd: rb, body: GLOW, hot: HOT, alpha: glow, seed, along: i * 9, flow: 2.4, glow: 1.8, grain: 0.5 });
+    }
     return;
   }
   ctx.globalCompositeOperation = 'lighter';
@@ -311,12 +420,27 @@ export function playLostZoneRift(user, arrivals = []) {
         ctx.save();
         tearFrame(ctx);
         if (outline.length > 0) drawTear(ctx, outline, opening, elapsed, seed);
-        if (seam.scar > 0 || seam.seam > 0) drawSeam(ctx, spine, seam, { strike: seamStrike(elapsed, timeline, seed), elapsed, seed });
+        if (seam.scar > 0 || seam.seam > 0) drawSeam(ctx, spine, seam, { strike: seamStrike(elapsed, timeline, seed), elapsed, seed, timeline });
         ctx.restore();
+        const live = Boolean(ctx.fxElements?.live);
+        /** A mote's stage heading (degrees) and speed (tear units per ms), from where it was a moment ago. */
+        const flight = (mote, before) => {
+          if (!before) return { heading: TEAR_HEADING, speed: 0 };
+          const a = toStage(before.x, before.y);
+          const b = toStage(mote.x, mote.y);
+          return { heading: Math.atan2(b.y - a.y, b.x - a.x) * DEG, speed: Math.hypot(mote.x - before.x, mote.y - before.y) / MOTE_DT };
+        };
         for (let index = 0; index < INFLOW_MOTES; index += 1) {
           const mote = inflowMote(elapsed, index, INFLOW_MOTES, timeline, seed);
           if (!mote) continue;
           const at = toStage(mote.x, mote.y);
+          if (live) {
+            // Matter pulled in: it comes down out of the air as it spirals into the tear.
+            const { heading, speed } = flight(mote, inflowMote(elapsed - MOTE_DT, index, INFLOW_MOTES, timeline, seed));
+            const height = Math.hypot(mote.x, mote.y) * 0.35 * pile.h;
+            emitStreak({ ...at, z: pile.z + 2 + height }, heading, speed, mote.size * 0.4 * pile.h, rgb01(RIFT_RGB.hot, 1.5), mote.alpha, ctx);
+            continue;
+          }
           sprite(ctx, TEXTURES.sparkle, { ...at, z: pile.z + 2 }, mote.size * pile.h, RIFT_RGB.hot, 1.2, mote.alpha, { frame: mote.frame });
         }
         for (let index = 0; index < BURST_MOTES; index += 1) {
@@ -324,6 +448,12 @@ export function playLostZoneRift(user, arrivals = []) {
           if (!mote) continue;
           const at = toStage(mote.x, mote.y);
           const colour = index % 3 === 0 ? RIFT_RGB.filament : RIFT_RGB.hot;
+          if (live) {
+            // Sparks blown off the seam as it shuts, streaking out and slowing.
+            const { heading, speed } = flight(mote, burstMote(elapsed - MOTE_DT, index, BURST_MOTES, timeline, seed));
+            emitStreak({ ...at, z: pile.z + 3 + mote.size * pile.h }, heading, speed, mote.size * 0.35 * pile.h, rgb01(colour, 1.6), mote.alpha, ctx);
+            continue;
+          }
           sprite(ctx, TEXTURES.stars, { ...at, z: pile.z + 3 }, mote.size * pile.h * 1.3, colour, 1.3, mote.alpha, { frame: mote.frame, rotation: index * 41 });
         }
       });

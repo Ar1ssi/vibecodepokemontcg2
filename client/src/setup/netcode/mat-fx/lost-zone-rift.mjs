@@ -3,7 +3,7 @@
 // Pure timing and shape: lost-zone-rift.js draws it in the board's FX layer. Lengths are in units
 // of the pile card's height; times in ms from the scene's start.
 import { seededRandom } from './flow-pose.mjs';
-import { fractalBolt, strikeEnvelope } from './moves/move-poses.mjs';
+import { strikeEnvelope } from './moves/move-poses.mjs';
 
 export const RIFT_RGB = Object.freeze({
   deep: Object.freeze([28, 12, 64]),
@@ -196,27 +196,8 @@ export function riftLightGain(elapsed, timeline) {
   return open + flash;
 }
 
-/** How often the rift's crackle re-rolls (ms), as a bolt's does. */
-export const CRACKLE_REROLL_MS = 45;
-
-/**
- * Design 095 § D5: a path made to crackle: each of its edges is split into a short fractal run
- * (macro kink + one octave, up to `jag` off the edge), re-rolled every CRACKLE_REROLL_MS from
- * `seed`. `closed` joins the last point back to the first. The original points stay on the path.
- * @returns {Array<[number, number]>}
- */
-export function crackle(points, { jag, seed, elapsed, closed = false }) {
-  if (!Array.isArray(points) || points.length < 2) return [];
-  const step = Math.floor(Math.max(0, Number(elapsed) || 0) / CRACKLE_REROLL_MS);
-  const rand = seededRandom(Math.floor(seed * 7 + step * 7919));
-  const ring = closed ? [...points, points[0]] : points;
-  const out = [ring[0]];
-  for (let i = 1; i < ring.length; i += 1) {
-    const run = fractalBolt(ring[i - 1], ring[i], { kinks: 2, jag, rand, octaves: 1 });
-    out.push(...run.slice(1));
-  }
-  return out;
-}
+/** How often the seam re-strikes (ms), as a bolt re-rolls. */
+export const SEAM_REROLL_MS = 45;
 
 /**
  * Design 095 § D5: how bright the sealed seam's bolt is: struck in full on the seal, re-striking
@@ -225,6 +206,104 @@ export function crackle(points, { jag, seed, elapsed, closed = false }) {
 export function seamStrike(elapsed, timeline, seed) {
   const { seam } = riftSeam(elapsed, timeline);
   if (!(seam > 0.01)) return 0;
-  const step = Math.floor(Math.max(0, elapsed - timeline.contact) / CRACKLE_REROLL_MS);
+  const step = Math.floor(Math.max(0, elapsed - timeline.contact) / SEAM_REROLL_MS);
   return seam * strikeEnvelope(0, step, seed).alpha;
+}
+
+// ---- the rift as volumes (the second look pass: "look at the stars and the outline") ----------
+
+/** The outline's half-width at `s` (−1 … 1 along the tear) before its jag: the lips' bulge. */
+export const tearBulge = (s) => Math.max(0, 1 - s * s) ** 0.75;
+
+/**
+ * The tear's half-width at `s` that every jag of its outline clears (the outline jags 0.78–1.22 of
+ * it): a point within this of the spine is inside the lips.
+ */
+export const innerHalfWidth = (s, opening) => TEAR_HALF_WIDTH * Math.min(1, opening?.width ?? 0) * tearBulge(s) * 0.78;
+
+/** The spine's x at `s` for `seed` (the axis tearOutline and tearSpine wander along). */
+export const spineX = (s, seed = 1) => spineAt(s, phaseOf(seed));
+
+/** Where each outline point (tearOutline's order: down one side, back up the other) lies along the tear. */
+export const outlineS = (index) => (index <= OUTLINE_STEPS ? -1 + (2 * index) / OUTLINE_STEPS : 1 - (2 * (index - OUTLINE_STEPS - 1)) / OUTLINE_STEPS);
+
+/** Which side of the spine outline point `index` is on: −1 the first side, +1 the other. */
+export const outlineSide = (index) => (index <= OUTLINE_STEPS ? -1 : 1);
+
+/** How long a far star takes to fall from the lips to the spine (ms). */
+const STAR_FALL_MS = 1500;
+
+/**
+ * Far star `index` of `count` inside the open tear: a point of light that falls away from the lips
+ * toward the spine, shrinking and dimming as it recedes, then is replaced. Tear units; null while
+ * the tear is shut.
+ * @returns {{ x: number, y: number, size: number, alpha: number } | null}
+ */
+export function voidStar(elapsed, index, count, opening, seed = 1) {
+  if (!(opening?.width > 0) || !(opening.length > 0)) return null;
+  const rand = seededRandom(seed * 97 + index * 7919);
+  const s = (-0.8 + 1.6 * rand()) * opening.length;
+  const across = (rand() * 2 - 1) * 0.9;
+  const depth = (Math.max(0, elapsed) / STAR_FALL_MS + rand()) % 1;
+  const k = 1 - 0.75 * depth;
+  return {
+    x: spineX(s, seed) + across * k * innerHalfWidth(s, opening),
+    y: s * TEAR_HALF_LENGTH,
+    size: (0.012 + 0.014 * rand()) * (1 - 0.6 * depth),
+    alpha: Math.min(1, depth / 0.15) * (1 - depth) ** 1.2 * (0.5 + 0.5 * rand()) * Math.min(1, opening.width),
+  };
+}
+
+/** Wisps leaking off each lip: how many, how far each reaches and rises, how wide (× the lip's bulge). */
+export const LIP_TONGUES = Object.freeze({ perSide: 5, reach: 0.3, rise: 0.22, width: 0.1 });
+
+/**
+ * The wisps leaking off the lips: on each side LIP_TONGUES.perSide, spaced along the tear away
+ * from its tips, each reaching out of the lip (tear units: `x, y` its root on the lip, `out` −1 / +1
+ * which way across, `length` and `width`, `alpha`), flickering with `elapsed`.
+ */
+export function lipTongues(elapsed, opening, seed = 1) {
+  const open = Math.min(1, opening?.width ?? 0);
+  if (!(open > 0) || !(opening.length > 0)) return [];
+  const rand = seededRandom(seed * 53 + 11);
+  const out = [];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < LIP_TONGUES.perSide; k += 1) {
+      const s = (-0.7 + (1.4 * (k + 0.2 + 0.6 * rand())) / LIP_TONGUES.perSide) * opening.length;
+      const flicker = 0.6 + 0.4 * Math.sin(elapsed / 85 + k * 2.3 + side * 1.7 + rand() * 6);
+      const lip = innerHalfWidth(s, opening) / 0.78;
+      out.push({
+        x: spineX(s, seed) + side * lip,
+        y: s * TEAR_HALF_LENGTH,
+        out: side,
+        length: LIP_TONGUES.reach * tearBulge(s) * open * flicker * (0.7 + 0.6 * rand()),
+        rise: LIP_TONGUES.rise * tearBulge(s) * open * flicker,
+        width: LIP_TONGUES.width * tearBulge(s) * open,
+        alpha: open * (0.55 + 0.45 * flicker),
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * How much of the sealed seam is still lit, from its middle out (0 … 1 of its half-length): all of
+ * it as the tear shuts, then it zips closed from both tips toward the middle and is gone.
+ */
+export function seamReach(elapsed, timeline) {
+  const since = elapsed - timeline.contact;
+  if (!(since >= 0)) return 0;
+  const zip = since / (RIFT_AFTER_MS * 0.75);
+  if (zip >= 1) return 0;
+  return 1 - zip * zip * (3 - 2 * zip);
+}
+
+/** The lit seam's points (tear units): the spine trimmed to `reach` of its half-length about its middle. */
+export function seamPath(seed, reach, steps = 16) {
+  if (!(reach > 0)) return [];
+  const phase = phaseOf(seed);
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const s = (-1 + (2 * i) / steps) * reach;
+    return [spineAt(s, phase), s * TEAR_HALF_LENGTH];
+  });
 }

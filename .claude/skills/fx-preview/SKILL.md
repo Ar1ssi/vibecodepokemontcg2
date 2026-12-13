@@ -123,7 +123,7 @@ real hand card, writes frames, a video and frozen-time strips (`strip-self.png`,
 `rec/seven-frames.mjs` renders one move spec at the vfx-design skill's seven beats (rest ·
 anticipation · travel · contact · contact + 120 ms · dissipation · settle) on a frozen scene clock,
 cropped to the two cards at 2× density, to `.agent/scratch/vfx-frames/<move>/`; `SIDE=opp` is the
-far seat, `IMPACT=1` adds the TCG Live impact, `CARD_IMG=<png|webp>` puts art on the cards when
+far seat, the game's 3D hit contact plays at contact (`NOHIT=1` leaves it out), `CARD_IMG=<png|webp>` puts art on the cards when
 images.pokemontcg.io is blocked (a `client/src/assets/custom-sets/*/NNN/high.webp` works).
 `rec/seven-sheet.sh <dir> ours <reference-row.png>` labels, tiles and stacks them under a reference
 row for scoring. Use this, not `rec-move`, to judge a beat: SwiftShader records about one frame a

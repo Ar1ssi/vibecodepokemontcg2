@@ -315,6 +315,8 @@ export function playMoveInScene({
     attackerCard,
     move: spec.id,
     family: spec.family,
+    // I324: each hit's own contact lands in the move's material.
+    contactMaterial: material.key,
     ...strikeContext,
   });
 

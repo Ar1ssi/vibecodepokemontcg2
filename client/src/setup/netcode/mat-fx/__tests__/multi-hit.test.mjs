@@ -153,7 +153,7 @@ test('createStrikeBook: a hit queued after the impact queue flushed still gets i
     now = t;
   };
   const strike = {};
-  const ctx = { impactType: 'fire', hitDelays: { 21: 80 } };
+  const ctx = { contactMaterial: 'fire', hitDelays: { 21: 80 } };
   book.announce(strike, 200, ctx);
   impacts.strikeIn(200, ctx);
   runUntil(240);
