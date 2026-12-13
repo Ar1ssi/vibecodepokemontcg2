@@ -1,5 +1,5 @@
 # 095: Effects in 3D — scene light, lightning, and every flat-drawn move beat
-Status: approved (self — one-shot)
+Status: shipped (PR #371, merged 2026-12-13; self-approved one-shot)
 Date: 2026-12-11 · Session: S-fx3d (branch claude/serene-ritchie-f8kk36)
 
 ## Problem
