@@ -30,6 +30,7 @@ import {
   boltAfterimage,
   boltPoses,
   boltStep,
+  strikeTailAt,
   chainPose,
   chargeCore,
   clusterPose,
@@ -67,6 +68,7 @@ import { prop, tornado, vine } from './max/max-drawers-gbf.js';
 // design 092 water-ice
 import { alphaOf, dissolveOf, elementsLive, emit, rgb01, stageAngle, stageLen, stageOf } from './elements/_emit.js';
 import { electricElements } from './elements/electric.js';
+import { emitUnitVolume } from './elements/_volumes.js';
 import { auroraVeilPose, chiCrescentCentre, chiCrescentPose, splashCrownPose, surgeStonesPose } from './max/water-ice-poses.mjs';
 
 const TAU = Math.PI * 2;
@@ -135,6 +137,8 @@ const drawUnit = (ctx, material, unit, s, body) => {
     return;
   }
   if (!(body.alpha > 0)) return;
+  // Design 095: with element kits live a unit is built from lit volumes (_volumes.js).
+  if (elementsLive(ctx) && emitUnitVolume(ctx, unit, body, material.palette, s)) return;
   ctx.save();
   ctx.globalAlpha *= body.alpha;
   withFxMod(ctx, LIT_UNITS.has(unit) ? UNIT_VOLUME : null, () => UNITS[unit](ctx, body.x, body.y, body.r, body.headingDeg, s, material.palette));
@@ -688,9 +692,11 @@ const strokePolyline = (ctx, points) => {
 const BORROWED_BOLT_MAX_W = 0.09;
 
 const bolt = (ctx, lane, s, info) => {
-  const poses = boltPoses(s, lane, info.seed, info.elapsedMs, info.params);
+  // Design 095: a bolt that lands on the contact frame strikes through it before it glows out.
+  const timing = { tailAt: strikeTailAt({ beatMs: info.beatMs, beatStartMs: info.elapsedMs - s * info.beatMs, contactMs: info.spec?.contactMs }) };
+  const poses = boltPoses(s, lane, info.seed, info.elapsedMs, info.params, timing);
   const pose = poses[0];
-  if (!(pose.alpha > 0)) return;
+  if (!(pose.alpha > 0) && !(pose.afterglow > 0)) return;
   const lines = poses.flatMap((one) => [one.points, ...one.branches]);
   // A material with its own lightning (electric) strokes the polylines in its jag passes. It is
   // also told which lines are trunks (one per bolt), where the trunks ran one re-roll ago and
@@ -709,8 +715,9 @@ const bolt = (ctx, lane, s, info) => {
       // is authored twice as thick for its canvas stroke and, lit, washed the board out.
       width: ownJag ? pose.width : Math.min(pose.width, lane.h * BORROWED_BOLT_MAX_W),
       alpha: pose.alpha,
+      afterglow: pose.afterglow ?? 0,
       trunks,
-      afterimage: boltAfterimage(s, lane, info.seed, info.elapsedMs, info.params).map((one) => one.points),
+      afterimage: boltAfterimage(s, lane, info.seed, info.elapsedMs, info.params, timing).map((one) => one.points),
       step: boltStep(info.elapsedMs, info.params),
     };
     if (ownJag) info.material.jagStroke(ctx, lines, options);
@@ -886,7 +893,8 @@ const shadePath = (ctx, kind, x, y, rx, ry) => {
 };
 
 /** Shade kinds that become shader volumes on the GPU canvas (a 092 bubble keeps its own lit canvas). */
-const VOLUME_KINDS = new Set(['dome', 'sphere', 'disc', 'giant']);
+// Design 095: a 092 bubble is a sphere of energy like any other (it kept a lit canvas of its own).
+const VOLUME_KINDS = new Set(['dome', 'sphere', 'disc', 'giant', 'bubble']);
 /** Materials whose shade is ink: the inside of their dome is smoke, not light. */
 const INK_MATERIALS = new Set(['dark', 'ghost', 'poison']);
 /** A shell's largest radius, in card heights: it hugs the card it seals. */
@@ -1643,9 +1651,10 @@ const IMPLEMENTATIONS = {
   // design 092 water-ice: each stone and curtain stands on its own ground point (they lift per item);
   // the crown and the crescents set their own lifts and fade cleanly (no burn).
   surgeStones,
-  auroraVeil,
+  // Design 095: the veil and the blades take element beats (_volume-beats.js) like every drawer.
+  auroraVeil: elementable('auroraVeil', auroraVeil),
   splashCrown,
-  chiCrescent,
+  chiCrescent: elementable('chiCrescent', chiCrescent),
 };
 
 /** The drawer registry: `{ draw, check, tonguesAt }` per drawer name. */

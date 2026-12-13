@@ -211,7 +211,7 @@ class FakeBloom {
   dispose() {}
 }
 
-test('the FX layer compiles its meshes on the FX layer, the prepass, the bloom chain unlit and the composite', () => {
+test('the FX layer compiles its meshes on the FX layer, the prepass, the bloom chain unlit, the composite and the relight', () => {
   const renderer = fakeRenderer();
   const scene = new three.Scene();
   const camera = new three.PerspectiveCamera();
@@ -226,8 +226,8 @@ test('the FX layer compiles its meshes on the FX layer, the prepass, the bloom c
     lit: lightsFrom === scene,
     names: materials.map((material) => material.name),
   }));
-  const [fxPass, occluder, bloom, composite] = passes;
-  assert.equal(passes.length, 4);
+  const [fxPass, occluder, bloom, composite, relight] = passes;
+  assert.equal(passes.length, 5);
   assert.deepEqual([fxPass.root, fxPass.target, fxPass.mask, fxPass.lit], [layer.group, stand, 1 << FX_LAYER, true]);
   assert.ok(Object.keys(layer.elements.counts().sprite).length > 0, 'a sprite bucket exists to compile');
   assert.deepEqual([occluder.target, occluder.mask, occluder.lit], [stand, 1 << OCCLUDER_LAYER, true]);
@@ -235,8 +235,10 @@ test('the FX layer compiles its meshes on the FX layer, the prepass, the bloom c
   assert.deepEqual(bloom.names.sort(), ['blend', 'bloom-composite', 'blur-0', 'blur-1', 'high-pass']);
   assert.deepEqual([composite.root, composite.target], [layer.composite, null]);
   assert.deepEqual(composite.names, ['fx-composite-cover', 'fx-composite-light']);
+  // Design 095: the relight pass draws to the canvas like the composite.
+  assert.deepEqual([relight.target, relight.names], [null, ['fx-relight']]);
   assert.equal(renderer.getRenderTarget(), null);
   layer.dispose();
   layer.warmShaders(stand);
-  assert.equal(renderer.compiles.length, 4, 'a disposed layer warms nothing');
+  assert.equal(renderer.compiles.length, 5, 'a disposed layer warms nothing');
 });

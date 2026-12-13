@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I323). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I324). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,7 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I323 2026-12-11 P3 [mat-fx] Board effects outside attacks still draw flat GPU-canvas paths: board-fx.js (block shield, heal, landing ring, Prize pulse/claim, GX/VSTAR flare: cardHalo/cardEdge, gradients) — the design 095 relight and tube/rod kinds fit them; user scoped them out of 095.
 - I322 2026-12-10 P2 [rules] A Special Energy providing 2+ Energy counts once in per-Energy attack bonuses: Blastoise (Boundaries Crossed 31) Hydro Pump with 2 Water + Neo Upper Energy (Temporal Forces 162) does 80; rulings 466/1776 say 100 (`attackerEnergyTypeList`, rules/attack-damage-context.mjs)
 - I321 2026-12-09 P3 [rules] Aaron's Collection (Rising Rivals 88) parses as recursion with no count, so it picks 1, not up to 2, and its "Pokémon SP" filter is dropped (found in design 075 slice 22)
 - I320 2026-12-09 P3 [rules] About 1,900 compendium rulings were only triaged by the 2026-10-18 audit, never checked: a follow-up audit (docs/rules-compendium-audit-2026-10-18.md; design 075)

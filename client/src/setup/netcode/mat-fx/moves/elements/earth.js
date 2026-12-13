@@ -4,6 +4,7 @@
 // dust. Grass leaves become TCG Live leaf sprites turned along the leaf. Larger than the canvas
 // shapes (user: bigger effects, 2026-10-29).
 import { elementKit } from './_kit.js';
+import { energyElements } from './energy.js';
 import { smokeBeats } from './_smoke.js';
 import { alphaOf, dissolveOf, emit, rgb01, stageAngle, stageLen, stageOf } from './_emit.js';
 // design 092 ground-rock-steel
@@ -210,6 +211,8 @@ function stoneKit(look) {
     body,
     tongue,
     projectile,
+    // Design 095: a stone kit's glow (dust lit in the sun, a glint) is a light sprite, not a flat disc.
+    glow: energyElements.methods.glow,
     beats: {
       ...smokeBeats((info) => {
         const style = look(info.material.palette, info.material.smoke);
@@ -284,8 +287,53 @@ function leafKit({ texture, channel, blend, tint }) {
       });
     }
   }
-  return elementKit({ tongue: leaf });
+  /**
+   * Design 095: a living seed or bolt of nature thrown along `headingDeg`: a ball of the type's
+   * light (energy's force sphere) shedding leaves behind it, turning as they fall away.
+   */
+  function projectile(ctx, { x, y, r, headingDeg = 0, time = 0, seed = 0, alpha = 1 }) {
+    if (!(r > 0) || !(alpha > 0)) return;
+    seed0.call(this, ctx, x, y, r * 0.8, alpha, 0.7);
+    const back = (headingDeg + 180) * DEG;
+    for (let k = 0; k < TRAIL_LEAVES; k += 1) {
+      const along = r * (1.1 + k * 0.85);
+      const off = Math.sin(time * 6 + seed + k * 2.1) * r * 0.6;
+      leaf.call(this, ctx, {
+        x: x + Math.cos(back) * along - Math.sin(back) * off,
+        y: y + Math.sin(back) * along + Math.cos(back) * off,
+        angleDeg: headingDeg + 180 + 40 * Math.sin(seed * 3 + k + time * 4),
+        length: r * (1.1 - k * 0.15),
+        seed: seed + k * 0.7,
+      }, { alpha: alpha * (1 - k / (TRAIL_LEAVES + 1)) });
+    }
+  }
+
+  /**
+   * Design 095: a seed of light: a soft orb with a bright heart, no hard shell (energy's force
+   * sphere rim read as a hollow ring round a leaf volley), in the type's light.
+   */
+  function seed0(ctx, x, y, r, alpha, hot = 1) {
+    if (!(r > 0) || !(alpha > 0)) return;
+    emit(ctx, 'plasma', {
+      at: stageOf(ctx, x, y),
+      radius: stageLen(ctx, r) * 1.2,
+      alpha: alphaOf(ctx, alpha),
+      heat: Math.min(1, Math.max(0, hot)) * 0.9,
+      arcs: 0,
+      shell: 0.15,
+      seed: r * 0.37,
+      dissolve: dissolveOf(ctx),
+      hot: rgb01(this.base.palette.hot),
+      glow: rgb01(this.base.palette.body),
+    });
+  }
+
+  // Design 095: a seed or a spore cloud is the type's light (a soft orb and energy's halo).
+  return elementKit({ tongue: leaf, projectile, body: seed0, glow: energyElements.methods.glow });
 }
+
+/** Design 095: leaves shed behind a thrown seed. */
+const TRAIL_LEAVES = 3;
 
 export const grassElements = leafKit({ texture: LEAF_TEXTURE, channel: 'rgba', blend: 'over', tint: () => [1, 1, 1] });
 export const petalElements = leafKit({ texture: PETAL_TEXTURE, channel: 'a', blend: 'over', tint: (palette) => rgb01(palette.body, 1.1) });

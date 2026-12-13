@@ -4,7 +4,7 @@
 // body and gains a bright slash streak along it; an aura is a soft energy ring pulsing round the
 // card. A type's own element kit may still replace any of them.
 import { centreOf } from '../move-drawers.js';
-import { auraPose, flashPose, slashPose } from '../move-poses.mjs';
+import { auraPose, flashPose, slashPose, vignettePose } from '../move-poses.mjs';
 import { elementKit } from './_kit.js';
 import { alphaOf, dissolveOf, emit, rgb01, stageAngle, stageLen, stageOf } from './_emit.js';
 
@@ -192,4 +192,30 @@ function aura(ctx, lane, s, info) {
   emit(ctx, 'sprite', { texture: TEXTURES.glow, at, size: size * 0.8 * breath, colour: rgb01(palette.hot, 1.1), alpha: a * 0.3 });
 }
 
-export const sharedBeats = elementKit({ beats: { impactFlash, slashArc, aura } });
+/**
+ * Design 095 § D4: how a vignette dims the scene. `gain` × the pose's alpha is the dim's amount (up
+ * to `max`); the light becomes the material's shade, lifted `lift` of the way to white, so a fire
+ * storm darkens toward ember-brown and a thunderstorm toward slate, never to black.
+ */
+export const VIGNETTE_DIM = Object.freeze({ gain: 1.4, max: 0.6, lift: 0.25 });
+const DEFAULT_SHADE = Object.freeze([20, 20, 30]);
+
+/**
+ * Design 095 § D4: a vignette is the scene's light dropping round the target, not a painted ring:
+ * a `dim` on the relit board, clear over the card (the pose's inner radius) and darkest round it.
+ */
+function vignette(ctx, lane, s, info) {
+  const v = vignettePose(s, lane.h, info.params);
+  if (!(v.alpha > 0)) return;
+  const c = centreOf(lane, info.params.target);
+  const tint = rgb01(info.material.shade ?? DEFAULT_SHADE).map((value) => value + (1 - value) * VIGNETTE_DIM.lift);
+  emit(ctx, 'dim', {
+    at: stageOf(ctx, c.x, c.y),
+    radius: stageLen(ctx, v.outer),
+    inner: stageLen(ctx, v.inner),
+    amount: Math.min(VIGNETTE_DIM.max, v.alpha * VIGNETTE_DIM.gain),
+    tint,
+  });
+}
+
+export const sharedBeats = elementKit({ beats: { impactFlash, slashArc, aura, vignette } });

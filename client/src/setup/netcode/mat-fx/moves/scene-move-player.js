@@ -9,6 +9,7 @@ import { burstParticles } from '../particles.mjs';
 import { resolveBeatColours, tintCache } from './beat-colours.js';
 import { LIFT, burstLift } from './beat-lift.mjs';
 import { drawHeat, drawRim, tintedGlow } from './card-glow.mjs';
+import { emit, rgb01 } from './elements/_emit.js';
 import { TRAVELLING_MOTIONS, attackerPose, defenderPose } from './card-motion.mjs';
 import { AFTERMATH_DELAY_MS, AFTERMATH_MS, aftermathFor } from './elements/_aftermath.js';
 import { hitStopFor, sceneTimeAt } from './hit-stop.mjs';
@@ -18,6 +19,18 @@ import { terrainPose } from './move-poses.mjs';
 import { ECHO_PARAMS, fillDefaults, travelBeats, withDefaults } from './move-spec.mjs';
 import { materialFor } from './materials/index.js';
 import { drawParticle } from './particle-shapes.mjs';
+
+/**
+ * Design 095 § D4: the light a scene puts on its cards, in lane units: the attacker's charge
+ * (× its glow) over its own card, the hit's (× the defender's heat) over the struck card. They
+ * replace the card-shaped rim and heat glows wherever element kits draw.
+ */
+export const CARD_LIGHT = Object.freeze({
+  charge: { gain: 1.8, rise: 0.6, radius: 1.7 },
+  hit: { gain: 2.2, rise: 0.5, radius: 1.9 },
+  /** A card lifted less than this (stage px) casts no shadow worth testing. */
+  minLiftPx: 0.5,
+});
 
 /** The cast pass (gpu-canvas resolveCast): soft shadows and light pools on the cloth. */
 export const CAST = Object.freeze({ shadow: 0.3, light: 0.18, dx: 0.35, dy: 0.55, blur: 0.08 });
@@ -72,6 +85,38 @@ const drawBursts = (ctx, bursts, elapsed, colour) => {
     ctx.restore();
   }
 };
+
+/** A driven card's centre and corners in stage px, with its lift: where the drive has it now. */
+export function cardStageQuad(card, offset) {
+  const cx = card.centre.x + (offset?.dx ?? 0);
+  const cy = card.centre.y - (offset?.dy ?? 0);
+  const yaw = ((card.yawDeg ?? 0) + (offset?.yawDeg ?? 0)) * DEG;
+  const scale = offset?.scale ?? 1;
+  const hw = (card.width / 2) * scale;
+  const hh = (card.height / 2) * scale;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const corners = [
+    [-hw, -hh],
+    [hw, -hh],
+    [hw, hh],
+    [-hw, hh],
+  ].map(([x, y]) => ({ x: cx + x * cos - y * sin, y: cy + x * sin + y * cos }));
+  return { centre: { x: cx, y: cy }, corners, lift: Math.max(0, offset?.dz ?? 0) };
+}
+
+/** Design 095: a light over `card` (its drive applied) in `rgb` × `strength`; nothing at 0. */
+function emitCardLight(ctx, card, offset, rgb, strength, { gain, rise, radius }, laneH) {
+  if (!(strength > 0)) return;
+  const { centre, lift } = cardStageQuad(card, offset);
+  emit(ctx, 'light', { at: { ...centre, z: lift + rise * laneH }, rgb: rgb.map((v) => v * gain * strength), radius: radius * laneH });
+}
+
+/** Design 095: a lifted card shadows the scene's lights. */
+function emitOccluder(ctx, card, offset) {
+  const { corners, lift } = cardStageQuad(card, offset);
+  if (lift >= CARD_LIGHT.minLiftPx) emit(ctx, 'occluder', { corners, z: lift });
+}
 
 const warned = new Set();
 const runBeat = (beat, index, ctx, lane, progress, info) => {
@@ -279,12 +324,9 @@ export function playMoveInScene({
   };
   scene.drive(attackerId, driven(attackerAt), durationMs + stopMs);
   scene.drive(defenderId, driven(defenderAt), durationMs + stopMs);
-  // Design 078: the attacker's own edge glows in the move's colour as it charges and lunges.
-  if (!motionReduced()) {
-    const rimRgb = (glowColours ?? tintedGlow(material.key)).hot;
-    scene.cardFx?.(attackerId, { at: (wallMs) => ({ rim: attackerAt(sceneMs(wallMs)).glow }), ms: durationMs + stopMs, rimRgb });
-  }
+  // Design 095: the attacker's charge is light on the board (emitCardLight), not a rim twin round its card.
 
+  const glowRgb = glowColours ?? tintedGlow(material.key);
   const start = scene.clock.now();
   const pass = (canvas, layer, z, depthTest) => canvas.begin({ layer, z, depthTest, unit: lane.h, seed });
 
@@ -331,7 +373,16 @@ export function playMoveInScene({
           const behind = { ...a, along: a.along - echo.offset };
           drawCardArt(ctx, map, attacker, offsetWith(behind, elapsed), { alpha: echo.alpha * Math.max(0, 1 - elapsed / echo.fadeMs) });
         }
-        for (const [card, pose, offset] of [
+        if (ctx.fxElements?.live) {
+          // Design 095: light, not card-shaped glows: the charge lights the attacker's card and the
+          // cloth round it, the hit lights the struck card; lifted cards shadow both.
+          const hot = rgb01(glowRgb.hot);
+          emitCardLight(ctx, attacker, aOffset, hot, a.glow ?? 0, CARD_LIGHT.charge, lane.h);
+          emitCardLight(ctx, defender, dOffset, hot, d.heat ?? 0, CARD_LIGHT.hit, lane.h);
+          emitOccluder(ctx, attacker, aOffset);
+          emitOccluder(ctx, defender, dOffset);
+        }
+        for (const [card, pose, offset] of ctx.fxElements?.live ? [] : [
           [attacker, a, aOffset],
           [defender, d, dOffset],
         ]) {
@@ -340,8 +391,8 @@ export function playMoveInScene({
           drawRim(ctx, { width: card.width, height: card.height, alpha: pose.glow ?? pose.heat ?? 0, material: material.key, colours: glowColours });
           ctx.restore();
         }
-        // Heat on the struck card's face, at its height off the cloth.
-        if (d.heat > 0) {
+        // Heat on the struck card's face, at its height off the cloth (2D: element kits light it).
+        if (d.heat > 0 && !ctx.fxElements?.live) {
           pass(canvas, 'front', LAYER_Z.front + (dOffset.dz ?? 0), false);
           ctx.save();
           cardTransform(ctx, defender, dOffset);

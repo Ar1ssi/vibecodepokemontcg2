@@ -7,6 +7,7 @@ import { createGpuCanvas } from './gpu-canvas.mjs';
 import { createGpuCanvasMesh } from './gpu-canvas-mesh.js';
 import { stageToWorldMatrix } from './fx-stage.mjs';
 import { createElementLayer } from './elements/element-layer.js';
+import { createRelightPass } from './elements/fx-light.js';
 import { ROLL_OFF_GLSL, SPLIT_COVER_GLSL } from './tone.mjs';
 import { compileForPass } from '../shader-warmup.mjs';
 
@@ -104,6 +105,8 @@ export function createFxLayer({
   // Design 079: per-type shader meshes; element kits emit into them through the recorder's ctx.
   const elements = createElementLayer({ three, renderer, group, layer: FX_LAYER, kinds: elementKinds, debug });
   recorder.ctx.fxElements = elements.emitter;
+  // Design 095: effect light — the board relit from its copy before the FX go over it.
+  const relight = createRelightPass(three);
 
   const entries = new Set();
   const failed = new Set();
@@ -237,6 +240,7 @@ export function createFxLayer({
     try {
       // Refracting kinds read the board as drawn this frame, copied before the FX target binds.
       elements.captureBoard();
+      const lighting = elements.lighting();
       const fxTarget = ensureTarget();
       elements.setViewport(fxTarget.width, fxTarget.height);
       renderer.setRenderTarget(fxTarget);
@@ -263,6 +267,7 @@ export function createFxLayer({
       if (bloom && !motionReduced()) bloom.render(renderer, null, target, 0, false);
 
       renderer.setRenderTarget(previousTarget);
+      relight.draw(renderer, { board: lighting.board, lighting, camera, stageToWorld });
       compositeUniforms.uFx.value = target.texture;
       renderer.render(compositeScene, compositeCamera);
     } finally {
@@ -299,6 +304,7 @@ export function createFxLayer({
     for (const material of bloomMaterials()) post.add(new three.Mesh(fullScreen, material));
     compileForPass(renderer, post, compositeCamera, { target: stand });
     compileForPass(renderer, compositeScene, compositeCamera);
+    compileForPass(renderer, relight.scene, relight.camera);
   };
 
   /** The bloom pass's shader materials (its plain copy material only draws to the screen). */
@@ -317,6 +323,7 @@ export function createFxLayer({
     depthOnly.dispose();
     coverMaterial.dispose();
     lightMaterial.dispose();
+    relight.dispose();
     fullScreen.dispose();
     target?.dispose();
     bloom?.dispose();

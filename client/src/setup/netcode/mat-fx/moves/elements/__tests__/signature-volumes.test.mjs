@@ -83,7 +83,7 @@ test('a dome or sphere is a lit shell no wider than its card; dark ones hold ink
   assert.ok(kinds(dark).has('smoke') && kinds(dark).has('plasma'), 'ink under a lit shell');
 });
 
-test('a portal is a rift of smoke; a shadow giant a column of it with lit eyes; a 092 bubble stays canvas', () => {
+test('a portal is a rift of smoke; a shadow giant a column of it with lit eyes; a 092 bubble a sphere of energy', () => {
   const draw = (key, params) => {
     const { ctx, emits } = live();
     DRAWERS.shade.draw(ctx, lane, 0.5, info(key, params));
@@ -93,7 +93,9 @@ test('a portal is a rift of smoke; a shadow giant a column of it with lit eyes; 
   const giant = draw('ghost', { kind: 'giant', eyes: true });
   assert.equal(giant.filter((e) => e.kind === 'smoke').length, 5);
   assert.equal(giant.filter((e) => e.kind === 'sprite').length, 2);
-  assert.equal(draw('ground', { kind: 'bubble' }).length, 0);
+  // Design 095: the bubble was the one shade left on the canvas; it is a lit sphere of energy now.
+  const bubble = draw('ground', { kind: 'bubble' });
+  assert.ok(bubble.length > 0 && bubble.every((e) => ['plasma', 'sprite', 'smoke', 'light'].includes(e.kind)), bubble.map((e) => e.kind).join(' '));
 });
 
 test('a terrain wave throws up dust along its front instead of a ring on the cloth', () => {

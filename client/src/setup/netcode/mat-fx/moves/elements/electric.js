@@ -16,6 +16,8 @@ const TAPER = Object.freeze({ trunk: 0.5, branch: 0.3, jag: 0.35, fork: 0.3 });
 const TRUNK_ROOT = 1.2;
 const FORK_CYCLE = 3;
 const AFTERIMAGE = Object.freeze({ width: 0.5, alpha: 0.3 });
+/** Design 095 § D3: a strike's light, in lane units; `afterglow` scales what the lingering path gives. */
+export const LIGHT = Object.freeze({ end: 2.6, middle: 1.8, endRise: 0.35, endRadius: 2.2, middleRadius: 1.4, afterglow: 0.5 });
 const SPARKS = 6;
 const GLOW_TEXTURE = 'TEX_VFX_Gradient_Radial.webp';
 const SPARK_TEXTURE = 'TEX_VFX_Sparkle_2x2.webp';
@@ -64,15 +66,19 @@ export function jagPoints({ x, y, angleDeg, length }, { jag = 0.18, seed = 0, ti
  * names the lines that are trunks (default: the first); the rest are forks. `afterimage` is the
  * trunks' paths one re-roll ago and `step` the re-roll this is (the `bolt` drawer gives both).
  */
-function jagStroke(ctx, lines, { width, alpha = 1, trunks = [0], afterimage = [], step = 0 }) {
-  if (!(width > 0) || !(alpha > 0) || !lines?.length) return;
+function jagStroke(ctx, lines, { width, alpha = 1, afterglow = 0, trunks = [0], afterimage = [], step = 0 }) {
+  if (!(width > 0) || !(alpha > 0 || afterglow > 0) || !lines?.length) return;
   const { hot, glow } = colours(this.base);
   const stageWidth = stageLen(ctx, width) * ELECTRIC_SCALE.bolt;
   const a = alphaOf(ctx, alpha);
   const stagePoints = (line) => line.map(([px, py]) => stageOf(ctx, px, py));
+  // The path of one re-roll ago lingers thin and dim; once the strokes stop it is all that is left.
+  const linger = Math.max(a * AFTERIMAGE.alpha, alphaOf(ctx, afterglow));
   afterimage.forEach((line, index) => {
-    emitLine(ctx, stagePoints(line), { width: stageWidth * AFTERIMAGE.width, alpha: a * AFTERIMAGE.alpha, seed: 40 + index * 1.7, hot: glow, glow, taper: TAPER.trunk });
+    emitLine(ctx, stagePoints(line), { width: stageWidth * AFTERIMAGE.width, alpha: linger, seed: 40 + index * 1.7, hot: glow, glow, taper: TAPER.trunk });
   });
+  emitStrikeLight(ctx, stagePoints(lines[0] ?? []), glow, Math.max(a, linger * LIGHT.afterglow));
+  if (!(a > 0)) return;
   lines.forEach((line, index) => {
     // A trunk runs thick from its source and thins to the strike; forks are thinner, dimmer and
     // not there on every re-roll.
@@ -83,11 +89,20 @@ function jagStroke(ctx, lines, { width, alpha = 1, trunks = [0], afterimage = []
     if ((step + index) % FORK_CYCLE === 0) return;
     emitLine(ctx, stagePoints(line), { width: stageWidth * 0.6, alpha: a * 0.8, seed: index * 1.7, hot, glow, taper: TAPER.branch });
   });
-  // A flash of light where the trunk lands.
-  const end = lines[0]?.[lines[0].length - 1];
-  if (end) {
-    emit(ctx, 'sprite', { texture: GLOW_TEXTURE, at: stageOf(ctx, end[0], end[1]), size: stageWidth * 14, colour: rgb01(this.base.palette.body, 1.2), alpha: a * 0.55 });
-  }
+}
+
+/**
+ * Design 095 § D3: a bolt lights what is round it. The strike end carries the strong light, the
+ * trunk's middle a weaker one, both above the path (lane units → stage px through the unit).
+ */
+function emitStrikeLight(ctx, trunk, glow, strength) {
+  if (!(strength > 0) || trunk.length < 2) return;
+  const unit = ctx.stageUnit?.() ?? 100;
+  const at = (point, rise) => ({ x: point.x, y: point.y, z: (point.z ?? 0) + rise * unit });
+  const end = trunk[trunk.length - 1];
+  const middle = trunk[Math.floor(trunk.length / 2)];
+  emit(ctx, 'light', { at: at(end, LIGHT.endRise), rgb: glow.map((v) => v * LIGHT.end * strength), radius: LIGHT.endRadius * unit });
+  emit(ctx, 'light', { at: at(middle, LIGHT.endRise), rgb: glow.map((v) => v * LIGHT.middle * strength), radius: LIGHT.middleRadius * unit });
 }
 
 /** A jag from its base along `angleDeg`: a short bolt, faint at its root so fans do not stack. */

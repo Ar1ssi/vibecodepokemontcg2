@@ -1397,3 +1397,8 @@ feature 074-three-board - branch claude/awesome-pascal-m8afbp - 27/27 rows lande
 # oneshot 084-stadium-visual-audit · worktree .claude/worktrees/084-stadium-fixes · branch feature/084-stadium-visual-fixes · slice 27/27 (closed; Land: branch, awaiting the user's landing call)
 Spec: .agent/designs/084-stadium-visual-audit.md (§ Build; § Landing edits lists the harness lines). Stills: .agent/scratch/084/ (before/, final/).
 (landed on main 2026-11-03, S337)
+
+# 095 effects in 3D — one-shot (branch claude/serene-ritchie-f8kk36)
+oneshot 095-fx-3d-light · worktree .claude/worktrees/fx-3d · slice 10/10 (closed; landed on main via PR #371, 2026-12-13) · design .agent/designs/095-fx-3d-light.md
+Done: 1 light rig · 2 lightning · 3 glows+vignette · 4 rift · 5 tube/rod kinds, units, kit gaps · 6 drawer overrides + sigils · 7 Max drawers · 8 audit gate (0 flat), 9 look pass.
+Closed: full pnpm test 11002 pass / 0 fail, PR CI green; no independent review (the user merged).
