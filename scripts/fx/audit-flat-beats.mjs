@@ -4,7 +4,7 @@
 // decal, however it is shaded) or element emits (the GLSL kinds: bolt, plasma, fireball, water
 // drops and beams, flame jets, smoke, haze, lens, debris, and textured sprites). A beat that
 // records paths is "flat"; one that only emits is "3d".
-// usage: node scripts/fx/audit-flat-beats.mjs [--json] [--methods] [--drawer <name>] [--move <id>]
+// usage: node scripts/fx/audit-flat-beats.mjs [--json] [--methods] [--textures] [--game] [--drawer <name>] [--move <id>]
 // Design 095: the test (scripts/fx/__tests__/audit-flat-beats.test.mjs) holds it at zero.
 import { pathToFileURL } from 'node:url';
 import { ShapeUtils, Vector2 } from 'three';
@@ -18,6 +18,7 @@ import { materialFor } from '../../client/src/setup/netcode/mat-fx/moves/materia
 import { MAX_SPECS } from '../../client/src/setup/netcode/mat-fx/moves/max/specs/index.mjs';
 import { SIGNATURE_SPECS } from '../../client/src/setup/netcode/mat-fx/moves/signature/specs/index.mjs';
 import { SPECS } from '../../client/src/setup/netcode/mat-fx/moves/specs/index.mjs';
+import { withoutImpactBeats } from '../../client/src/setup/netcode/mat-fx/impact/impact-select.mjs';
 
 const SAMPLES = [0.15, 0.35, 0.55, 0.75, 0.9];
 const argv = process.argv.slice(2);
@@ -36,7 +37,7 @@ const triangulate = (contour, holes) =>
 
 const canvas = createGpuCanvas({ triangulate, debug: () => {} });
 const emits = [];
-canvas.ctx.fxElements = { live: false, emit: (kind) => (emits.push(kind), true) };
+canvas.ctx.fxElements = { live: false, emit: (kind, params) => (emits.push({ kind, texture: kind === 'sprite' ? params?.texture ?? '?' : null }), true) };
 
 // The board's own layout: the attacker's Active below, the defender's above, one card height apart.
 const attackerRect = { left: 440, top: 520, width: 100, height: 140 };
@@ -99,7 +100,7 @@ function drawOnce(spec, beat, s, material) {
   } catch (error) {
     return { vertices: 0, kinds: [], error: error.message };
   }
-  return { vertices: canvas.recording().vertexCount, kinds: [...emits] };
+  return { vertices: canvas.recording().vertexCount, kinds: emits.map((e) => e.kind), textures: emits.filter((e) => e.texture).map((e) => e.texture) };
 }
 
 function auditSpec(table, spec) {
@@ -109,16 +110,18 @@ function auditSpec(table, spec) {
     .map((beat) => {
       let vertices = 0;
       const kinds = {};
+      const textures = {};
       let error = null;
       for (const s of SAMPLES) {
         const out = drawOnce(spec, beat, s, material);
         vertices += out.vertices;
         for (const kind of out.kinds) kinds[kind] = (kinds[kind] ?? 0) + 1;
+        for (const texture of out.textures ?? []) textures[texture] = (textures[texture] ?? 0) + 1;
         error ??= out.error ?? null;
       }
       const emitted = Object.values(kinds).reduce((sum, n) => sum + n, 0);
       const verdict = vertices > 0 && emitted === 0 ? 'flat' : vertices > 0 ? 'mixed' : emitted > 0 ? '3d' : 'empty';
-      return { table, move: spec.id, material: spec.material, drawer: beat.drawer, kind: beat.params?.kind ?? null, verdict, vertices, kinds, error };
+      return { table, move: spec.id, material: spec.material, drawer: beat.drawer, kind: beat.params?.kind ?? null, verdict, vertices, kinds, textures, error };
     });
 }
 
@@ -133,7 +136,8 @@ export function auditBeats() {
   return tables.flatMap(([table, specs]) =>
     Object.values(specs)
       .filter((spec) => !onlyMove || spec.id === onlyMove)
-      .flatMap((spec) => auditSpec(table, spec))
+      // `--game`: as a damaging hit plays them, the contact dressing left to the TCG Live prefab.
+      .flatMap((spec) => auditSpec(table, argv.includes('--game') ? withoutImpactBeats(spec) : spec))
   );
 }
 
@@ -160,6 +164,22 @@ if (!cli) {
   console.log('\ndrawer(:kind)            flat mixed   3d empty  materials drawn flat');
   for (const [key, v] of Object.entries(byDrawer).sort((a, b) => b[1].flat + b[1].mixed - (a[1].flat + a[1].mixed))) {
     console.log(`${key.padEnd(24)} ${String(v.flat).padStart(4)} ${String(v.mixed).padStart(5)} ${String(v['3d']).padStart(4)} ${String(v.empty).padStart(5)}  ${[...v.materials].sort().join(' ')}`);
+  }
+  if (argv.includes('--textures')) {
+    // Sprites are flat billboards: which textures the beats stamp, how often, in how many moves.
+    const byTexture = {};
+    for (const row of rows) {
+      for (const [texture, n] of Object.entries(row.textures ?? {})) {
+        byTexture[texture] ??= { n: 0, moves: new Set(), drawers: new Set() };
+        byTexture[texture].n += n;
+        byTexture[texture].moves.add(row.move);
+        byTexture[texture].drawers.add(row.drawer);
+      }
+    }
+    console.log('\nsprite texture                          emits  moves  drawers');
+    for (const [texture, v] of Object.entries(byTexture).sort((a, b) => b[1].moves.size - a[1].moves.size)) {
+      console.log(`${texture.padEnd(40)} ${String(v.n).padStart(5)} ${String(v.moves.size).padStart(6)}  ${[...v.drawers].sort().join(' ')}`);
+    }
   }
   if (byMethod) {
     console.log('\nflat vertices by kit method (material.method):');
