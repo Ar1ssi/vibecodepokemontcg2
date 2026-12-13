@@ -31,7 +31,7 @@ import {
   healLocked, addAttackMarker, markerFromTurn, markerUntilTurn,
 } from '../rules/attack-markers.mjs';
 import { healBlockedByAbility, benchLimitOfSide, sideContextFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
-import { classifyEnergyEffect, energyMatchesSearchWhat, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
+import { attachedEnergyProvides, classifyEnergyEffect, energyMatchesSearchWhat, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import {
   isSingleStrikeCard,
   isEvolutionCard,
@@ -142,10 +142,8 @@ function healTargetAllowed(draft, player, root, step) {
     ? sideCards.filter((c) => c.attachedTo === root.instanceId && isEnergy(c))
     : [];
   if (step.minEnergy && energies.length < step.minEnergy) return false;
-  if (
-    step.energyType &&
-    !energies.some((e) => String(resolveAttachedEnergyType(e) || '').toLowerCase() === step.energyType)
-  ) {
+  // By what the Energy provides, not its one resolved type: Legacy Energy provides every type.
+  if (step.energyType && !energies.some((e) => attachedEnergyProvides(e, step.energyType))) {
     return false;
   }
   if (step.maxRemainingHp != null) {

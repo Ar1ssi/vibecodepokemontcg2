@@ -103,6 +103,29 @@ test('Fairy Drop (Fates Collide) needs {Y} Energy attached', () => {
   assert.equal(findIn(res.state, fairy.instanceId).damage, 30);
 });
 
+// Log ptcg-log_public_1_20261213 (n=103): Fairy Drop on Zacian ex with Legacy Energy + Basic Metal
+// Energy was skipped. Legacy Energy text is customhb-396's `effect` (client/src/assets/custom-sets/customhb/set.json).
+test('Fairy Drop counts an attached Energy that provides every type, like Legacy Energy', () => {
+  const text = 'Heal 50 damage from 1 of your Pokémon that has any {Y} Energy attached to it.';
+  const legacy = () =>
+    createCard({
+      instanceId: nextId++,
+      name: 'Legacy Energy',
+      type: 'Energy',
+      energyType: 'Special',
+      text: 'As long as this card is attached to a Pokémon, it provides every type of Energy but provides only 1 Energy at a time.',
+    });
+  const zacian = mon('Zacian ex', 'Metal', { damage: 150 });
+  const state = board({ p1: { active: [zacian, ...attach(zacian, legacy(), energy('Metal'))] } });
+  const res = play(state, trainer('Fairy Drop', 'Item', text));
+  assert.equal(res.error ?? null, null, res.reason);
+  assert.equal(findIn(res.state, zacian.instanceId).damage, 100);
+
+  const metalOnly = mon('Metal only', 'Metal', { damage: 150 });
+  const none = play(board({ p1: { active: [metalOnly, ...attach(metalOnly, energy('Metal'))] } }), trainer('Fairy Drop', 'Item', text));
+  assert.equal(findIn(none.state, metalOnly.instanceId).damage, 150);
+});
+
 test('Last Chance Potion (Celestial Storm) needs 30 HP or less remaining', () => {
   const text = 'Heal 120 damage from 1 of your Pokémon that has 30 HP or less remaining.';
   const healthy = mon('Healthy', 'Fire', { damage: 20 });
