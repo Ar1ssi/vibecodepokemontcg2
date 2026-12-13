@@ -22,3 +22,13 @@ export function setupDealPlan(deckCount, { format = DECK_FORMAT_TCG } = {}) {
 export function setupShuffleAnimates({ isTwoPlayer = false, serverAuthoritative = false } = {}) {
   return !(isTwoPlayer && serverAuthoritative);
 }
+
+/**
+ * Whether a setup arriving here is the opponent's own, relayed from their client, in a 2P room the
+ * server deals: the server's view already put their hand and Prizes on this board, held hidden
+ * until their deal flies them in. Replaying its legacy body would reset their zones and take those
+ * cards off the board before their flights, so they popped in at once; only its chat line is kept.
+ */
+export function peerSetupDealtByServer({ user, emit = true, isTwoPlayer = false, serverAuthoritative = false, solo = false } = {}) {
+  return user === 'opp' && !emit && isTwoPlayer && serverAuthoritative && !solo;
+}

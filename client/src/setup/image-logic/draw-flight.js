@@ -106,8 +106,12 @@ const sideBusyUntil = { self: 0, opp: 0 };
 
 const sideKey = (user) => (user === 'self' ? 'self' : 'opp');
 
-/** When the last queued draw flight lands (performance.now clock); the FX queue's own holds end before it. */
-export const drawFlightsEndAt = () => Math.max(sideBusyUntil.self, sideBusyUntil.opp);
+/**
+ * When the last queued draw flight lands (performance.now clock), on both sides or on `user`'s;
+ * the FX queue's own holds end before it.
+ */
+export const drawFlightsEndAt = (user) =>
+  user ? sideBusyUntil[sideKey(user)] : Math.max(sideBusyUntil.self, sideBusyUntil.opp);
 
 const runBatch = (user, items) => {
   const live = items.filter((item) => item.image?.isConnected);

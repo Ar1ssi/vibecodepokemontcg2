@@ -20,6 +20,7 @@ import {
   deckRevealRuns,
   effectKnockoutIds,
   drawnCards,
+  isOpeningDealBatch,
   prepareAttackBatch,
   settleDroppedPlan,
   strikeKnockouts,
@@ -106,6 +107,8 @@ let shuffleSounds = new Map();
 let revealRuns = new Map();
 // Design 064: the batch being applied arrived before the opening Active placement finished.
 let batchInSetup = false;
+// The batch being applied is the opening deal (isOpeningDealBatch).
+let batchDealsOpening = false;
 // Design 064: the batch's knockouts no damage caused.
 let effectKnockouts = new Set();
 // The batch's attacks, keyed by the first hit each one plays ahead of (attackLeads).
@@ -225,11 +228,14 @@ const holdDrawnCards = (plan) => {
   return { ...plan, drawn, backstop };
 };
 
-// Your own draw holds the queue for its scene; the opponent's flies alongside.
+// Your own draw holds the queue for its scene; the opponent's flies alongside, except their
+// opening hand: a step of the deal like yours, it holds until its last card has landed.
 const playDrawPlan = (plan) => {
   plan.backstop?.cancel();
   const played = playDrawBatch(plan.user, plan.drawn || []);
-  return plan.user === 'self' ? drawSceneHold(played) : 0;
+  if (plan.user === 'self') return drawSceneHold(played);
+  if (!plan.opening || played === 0) return 0;
+  return Math.max(0, drawFlightsEndAt(plan.user) - performance.now());
 };
 
 // Design 059: the reveal is a mat effect like the Trainer preview it reuses, so it
@@ -308,6 +314,7 @@ export function handleBeforeApply(events, selfPlayerId) {
   shuffleSounds = deckShuffles(events);
   revealRuns = deckRevealRuns(events);
   batchInSetup = !rulesState.startingActiveDone;
+  batchDealsOpening = isOpeningDealBatch(events);
   effectKnockouts = effectKnockoutIds(events);
   // Design 089: a suspended attack plays with its first hits; the batch's segment readers see
   // the batch with that early strike in it and without an attack that already played.
@@ -582,6 +589,7 @@ function queueEvent(event, selfPlayerId) {
     shuffleSound: shuffleSounds.get(event),
     revealRun: revealRuns.get(event),
     setup: batchInSetup,
+    openingDeal: batchDealsOpening,
     effectKo: effectKnockouts,
     hits: attackHits.get(event) ?? null,
     strike: strikesOf.get(event) ?? null,

@@ -9,18 +9,27 @@ import { drawHand, setOpeningPrizes } from '../zones/hand-actions.js';
 import { shuffleZone } from '../zones/shuffle-zone.js';
 import { reset } from './reset.js';
 import { OPENING_DEAL_WAIT_MS, waitForDealOrder } from '../../setup/netcode/deal-order.js';
-import { setupShuffleAnimates } from './setup-deal.mjs';
+import { peerSetupDealtByServer, setupShuffleAnimates } from './setup-deal.mjs';
 import { soloCommandSeat } from '../../setup/netcode/solo-seat.mjs';
 
 // In a 2P room the far side is set up by its own client; a solo room sets up both itself.
 const peerSetsUp = (user, emit) =>
   user === 'opp' && emit && systemState.isTwoPlayer && !systemState.solo;
 
+// The opponent's relayed setup when the server dealt it: the view already shows the deal, so
+// only the chat line is replayed (setup-deal.mjs peerSetupDealtByServer).
+const announcesServerDeal = (user, emit, message) => {
+  if (!peerSetupDealtByServer({ ...systemState, user, emit })) return false;
+  appendMessage(user, determineUsername(user) + message, 'player', false);
+  return true;
+};
+
 export const setup = async (user, indices, emit = true) => {
   if (peerSetsUp(user, emit)) {
     processAction(user, emit, 'setup', [indices]);
     return;
   }
+  if (announcesServerDeal(user, emit, ' drew starting hand and set prizes')) return;
   // Only wipe/rebuild when we have a serialized list. A 2P setup action can
   // arrive before exchangeData; resetting then would empty the live deck and
   // skip prizes. Deal from the cards already on the mat in that case.
@@ -49,6 +58,7 @@ export const setupPrizes = async (user, indices, emit = true) => {
     processAction(user, emit, 'setupPrizes', [indices]);
     return;
   }
+  if (announcesServerDeal(user, emit, ' set prizes')) return;
   // Only wipe/rebuild when we have a serialized list. A 2P setup action can
   // arrive before exchangeData; resetting then would empty the live deck and
   // skip prizes. Deal from the cards already on the mat in that case.

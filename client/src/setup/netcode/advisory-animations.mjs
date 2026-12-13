@@ -183,9 +183,10 @@ const coinPlan = (event, selfPlayerId, run) => {
  *   transitCardIds (a `cardsLostZoned` / `cardsPutInDeck` leaves those cards to their `cardMoved`);
  *   `power`: this `attackExecuted`'s entry from attackPowers ('gx' | 'vstar', on both attack plans).
  *   Design 094: `roleFlips`: this `zoneRolesChanged`'s entry from zoneRoleFlips.
+ *   `openingDeal`: the batch is the opening deal (isOpeningDealBatch); its deal plans are tagged.
  */
 export function advisoryAnimationPlan(event, selfPlayerId, coinRun, options = {}) {
-  const planned = planFor(event, selfPlayerId, coinRun, options);
+  const planned = withOpeningDeal(planFor(event, selfPlayerId, coinRun, options), event, options?.openingDeal);
   const strike = options?.strike;
   if (!strike || !planned) return planned;
   // Design 069: an attack's plans and its hits' plans share the attack event as their strike key;
@@ -551,6 +552,30 @@ export function effectKnockoutIds(events) {
 }
 
 const DEAL_EVENTS = new Set(['openingHandDealt', 'mulliganTaken']);
+
+// The opening deal's steps for each player: the shuffle, the hand, a redeal, a bonus draw, the Prizes.
+const OPENING_DEAL_EVENTS = new Set(['deckShuffled', ...DEAL_EVENTS, 'bonusDrawAwarded', 'prizesSet']);
+
+/**
+ * Whether a batch is the opening deal: the one that deals the opening hands (setup.mjs setupGame).
+ *
+ * @param {object[]} events
+ * @returns {boolean}
+ */
+export const isOpeningDealBatch = (events) =>
+  Array.isArray(events) && events.some((event) => event?.type === 'openingHandDealt');
+
+/**
+ * The opening deal plays as one sequence, the same on both sides of the mat: each step is
+ * `opening` (the opponent's hand holds until it has landed, as yours holds for its scene) and
+ * `blocking` (the FX queue's flood budget never cuts it short, so the later steps never pile
+ * onto one another).
+ */
+function withOpeningDeal(planned, event, openingDeal) {
+  if (!openingDeal || !planned || !OPENING_DEAL_EVENTS.has(event?.type)) return planned;
+  const tag = (plan) => (plan ? { ...plan, opening: true, blocking: true } : plan);
+  return Array.isArray(planned) ? planned.map(tag) : tag(planned);
+}
 
 /**
  * Deals a later mulligan replaced (design 044): only each player's last deal in
