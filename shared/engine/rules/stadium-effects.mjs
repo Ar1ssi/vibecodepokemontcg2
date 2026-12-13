@@ -1955,6 +1955,32 @@ export function evolvedThisTurn(zoneCards, root, turnNumber) {
   return topPokemonCard(zoneCards, root) !== root;
 }
 
+// Area Zero Underdepths (customhb-1142, the published cardback set's record): "Each player can
+// Terastilize their Pokémon on the same turn that Pokémon evolved. Whenever a player Terastilizes 1 of
+// their Pokémon, each player draws a card."
+const SAME_TURN_TERA_RE =
+  /can terast[ai]lize (?:their|your|his or her) pok[eé]mon (?:on|during) the same turn (?:that|the) pok[eé]mon evolved/;
+
+/**
+ * Whether the Stadium lets a Pokémon that already evolved this turn Terastilize (evolve into a Tera
+ * card) on that turn. Only a Tera card qualifies, and only onto a Pokémon that evolved this turn: a
+ * Basic played this turn has not evolved, so it stays gated.
+ * @param {object|null} stadiumCard
+ * @param {{ evolution?: object, evolvedThisTurn?: boolean }} opts
+ * @returns {boolean}
+ */
+export function stadiumAllowsSameTurnTeraEvolution(stadiumCard, { evolution, evolvedThisTurn } = {}) {
+  const card = stadiumCard?.card || stadiumCard;
+  if (!card || !evolvedThisTurn || !evolution || !isTeraCard(evolution)) return false;
+  return SAME_TURN_TERA_RE.test(textOf(card));
+}
+
+/** Whether the Stadium prints the same-turn Terastilize permission at all (Area Zero Underdepths). */
+export function stadiumPrintsSameTurnTeraEvolution(stadiumCard) {
+  const card = stadiumCard?.card || stadiumCard;
+  return Boolean(card) && SAME_TURN_TERA_RE.test(textOf(card));
+}
+
 /** Whether the Stadium waives the Mega Evolution turn end (Ange Floette). */
 export function stadiumKeepsTurnOnMegaEvolve(stadiumCard) {
   const card = stadiumCard?.card || stadiumCard;

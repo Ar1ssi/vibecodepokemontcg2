@@ -15,6 +15,7 @@ import {
 import { stadiumOnSwitchTriggers } from '../rules/stadium-triggers.mjs';
 import { inPlayEntries, parseOpponentSwitchDamage } from '../rules/ability-triggers.mjs';
 import { healBlockedByAbility, sideContextFor, stadiumFor } from '../rules/ability-combat.mjs';
+import { drawCards } from './trainer-steps.mjs';
 
 /**
  * Applies one Stadium trigger descriptor to a Pokémon. `draft` is read only for the
@@ -22,6 +23,14 @@ import { healBlockedByAbility, sideContextFor, stadiumFor } from '../rules/abili
  */
 export function applyStadiumTriggerEffect(draft, effect, { host, hostPlayerId, events }) {
   if (!host || !effect) return;
+  if (effect.kind === 'draw') {
+    // The player the trigger is about draws first, then the other.
+    const drawers = Object.values(draft.players || {}).sort(
+      (a, b) => Number(b.playerId === hostPlayerId) - Number(a.playerId === hostPlayerId)
+    );
+    for (const player of effect.eachPlayer ? drawers : drawers.slice(0, 1)) drawCards(player, effect.count || 1, events);
+    return;
+  }
   if (effect.kind === 'damage' && effect.amount > 0) {
     host.damage = (host.damage || 0) + effect.amount;
     events.push({

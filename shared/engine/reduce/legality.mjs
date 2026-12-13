@@ -40,7 +40,7 @@ import {
 import {
   parseStadiumOncePerTurn, isStadiumCard, isStadiumRetreatPrevention, isStadiumToolNegation,
   isRepeatableStadiumAction, stadiumCostDiscountFor, getStadiumAttackCostIncreaseFor,
-  stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, evolvedThisTurn, stadiumAttackLockReason,
+  stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, stadiumAllowsSameTurnTeraEvolution, evolvedThisTurn, stadiumAttackLockReason,
 } from '../rules/stadium-effects.mjs';
 import {
   isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
@@ -1323,6 +1323,11 @@ export function validateLegality(state, command) {
             evolution: cardRef.card,
           }) ||
           stadiumAllowsSameTurnMegaEvolution(stadiumFor(state, playerId), {
+            evolution: cardRef.card,
+            evolvedThisTurn: evolvedThisTurn(targetZoneCards, targetRoot, state.turn?.number),
+          }) ||
+          // Area Zero Underdepths: a Pokémon that evolved this turn may Terastilize on that turn too.
+          stadiumAllowsSameTurnTeraEvolution(stadiumFor(state, playerId), {
             evolution: cardRef.card,
             evolvedThisTurn: evolvedThisTurn(targetZoneCards, targetRoot, state.turn?.number),
           });

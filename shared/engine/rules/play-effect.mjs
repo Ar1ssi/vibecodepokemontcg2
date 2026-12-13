@@ -23,7 +23,11 @@ import { isEnergy, isPokemon, isTrainer, isBasicPokemon } from '../cards.mjs';
 import { hasAnyCondition } from './special-conditions.mjs';
 import { benchSpaceFor } from './bench-limit.mjs';
 import { cardItself, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
-import { stadiumAllowsSameTurnEvolution, stadiumPrintsSameTurnMegaEvolution } from './stadium-effects.mjs';
+import {
+  stadiumAllowsSameTurnEvolution,
+  stadiumPrintsSameTurnMegaEvolution,
+  stadiumPrintsSameTurnTeraEvolution,
+} from './stadium-effects.mjs';
 
 /** Steps that are paid before the effect; paying them is not an effect (compendium 906). */
 const COST_STEP_TYPES = new Set(['discardCost', 'optionalDiscardCost', 'playCopies']);
@@ -192,6 +196,7 @@ export function buildBoardFacts(state, playerId) {
   const inPlay = [...(zones.active || []), ...(zones.bench || [])];
   const stadiumOpens = (card) =>
     stadiumPrintsSameTurnMegaEvolution(stadium) ||
+    stadiumPrintsSameTurnTeraEvolution(stadium) ||
     stadiumAllowsSameTurnEvolution(stadium, { playerId, pokemon: topPokemonCard(inPlay, card) || card });
   const evolvedThisTurn = (card) => Boolean(player.flags?.evolved?.[card.instanceId]);
   return {
