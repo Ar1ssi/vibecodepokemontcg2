@@ -245,7 +245,7 @@ const normalTypeName = (type) => {
 };
 
 /** Whether an attached Energy provides `expected` (a lowercase type name) — its printed provision. */
-function attachedEnergyProvides(card, expected) {
+export function attachedEnergyProvides(card, expected) {
   const descriptor = rewriteEnergyDescriptor(
     { type: resolveAttachedEnergyType(card), family: classifyEnergyEffect(card) },
     { card }
