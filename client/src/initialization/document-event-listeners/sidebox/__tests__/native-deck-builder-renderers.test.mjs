@@ -5,7 +5,6 @@ import { JSDOM } from 'jsdom';
 import {
   BUILDER_FILTER_GROUPS,
   createEmptyFilters,
-  setCardText,
   toggleFilter,
 } from '../../../../setup/deck-builder/core/card-filters.mjs';
 import { renderFilterDrawer, renderSearchResults } from '../native-deck-builder-renderers.js';
@@ -54,45 +53,6 @@ test('a redraw while focus is outside the drawer leaves focus alone', () => {
   dom.window.document.activeElement?.blur();
   findControl('supertypes', 'Trainer').click();
   assert.equal(dom.window.document.activeElement, dom.window.document.body);
-});
-
-test('the card-text box updates the draft as you type, without a redraw, and Enter applies', () => {
-  let filters = setCardText(createEmptyFilters(), 'prize');
-  let draws = 0;
-  let applied = 0;
-  const draw = () => {
-    draws += 1;
-    renderFilterDrawer({
-      drawerEl,
-      groups: BUILDER_FILTER_GROUPS,
-      filters,
-      onTextChange: (_group, text) => {
-        filters = setCardText(filters, text);
-      },
-      onApply: () => {
-        applied += 1;
-      },
-    });
-  };
-  draw();
-  const input = drawerEl.querySelector('[data-filter-text="cardText"]');
-  assert.equal(input.value, 'prize');
-  const heading = () => drawerEl.querySelector('[data-fsec="cardText"] h4').textContent;
-  assert.equal(heading(), 'Attack or Ability text 1');
-
-  input.value = '';
-  input.dispatchEvent(new dom.window.Event('input'));
-  assert.equal(filters.cardText, '');
-  assert.equal(heading(), 'Attack or Ability text');
-
-  input.value = 'discard energy';
-  input.dispatchEvent(new dom.window.Event('input'));
-  assert.equal(filters.cardText, 'discard energy');
-  assert.equal(drawerEl.querySelector('[data-filter-text="cardText"]'), input);
-  assert.equal(draws, 1);
-
-  input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter' }));
-  assert.equal(applied, 1);
 });
 
 test('search tiles load the low TCGdex scan; the preview keeps the high one', () => {

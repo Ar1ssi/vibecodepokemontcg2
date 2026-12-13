@@ -152,6 +152,7 @@ export function createEmptyFilters() {
     hpMax: null,
     hasAbility: false,
     inDeck: false,
+    // Set from the search tab's card-text bar, not the drawer: no chip, no badge count.
     cardText: '',
   };
 }
@@ -176,7 +177,7 @@ export function countActiveFilters(filters = {}) {
 }
 
 export function hasActiveFilters(filters = {}) {
-  return countActiveFilters(filters) > 0;
+  return countActiveFilters(filters) > 0 || searchWords(filters?.cardText).length > 0;
 }
 
 /**
@@ -231,7 +232,7 @@ export function setHpRange(filters, min, max) {
 export const CARD_TEXT_MAX_LENGTH = 80;
 
 /**
- * Sets the attack/Ability text search. Whitespace collapses and the ends trim, so a
+ * Sets the card-text search (attacks, Abilities, Trainer and Energy text). Whitespace collapses and the ends trim, so a
  * box holding only spaces is no filter; the length caps at CARD_TEXT_MAX_LENGTH.
  */
 export function setCardText(filters, text) {
@@ -326,12 +327,22 @@ function matchesHp(card, filters) {
   return true;
 }
 
-// Every word has to appear in one attack's or one Ability's name or effect, in
-// any order, so "discard energy" finds "Discard 2 Energy from this Pokémon."
+// A search result carries `textEntries` (card-search.mjs normalizeTcgdexCard);
+// a raw TCGdex-shaped record is read directly. Normalized `abilities` are bare
+// names, so they are never mistaken for Ability text.
+function cardTextEntries(card) {
+  if (Array.isArray(card?.textEntries)) return card.textEntries;
+  const objects = (list) =>
+    Array.isArray(list) ? list.filter((item) => item && typeof item === 'object') : [];
+  const own = card?.effect ? [{ effect: card.effect }] : [];
+  return [...objects(card?.attacks), ...objects(card?.abilities), ...own];
+}
+
+// Every word has to appear in one attack's or one Ability's name or effect, or in
+// a Trainer's or Energy's own text, in any order, so "discard energy" finds
+// "Discard 2 Energy from this Pokémon."
 function matchesCardText(card, words) {
-  const attacks = Array.isArray(card?.attacks) ? card.attacks : [];
-  const abilities = Array.isArray(card?.abilities) ? card.abilities : [];
-  return [...attacks, ...abilities].some((entry) => {
+  return cardTextEntries(card).some((entry) => {
     const text = foldText(`${entry?.name ?? ''} ${entry?.effect ?? ''}`);
     return words.every((word) => text.includes(word));
   });
@@ -433,9 +444,26 @@ export const TCGDEX_FILTER_PARAM_DROP_ORDER = [
   'hp',
   'stage',
   'types',
+  'effect',
   ...FILTER_FORMATS.map((format) => `legal.${format}`),
   'category',
 ];
+
+// TCGdex's `effect` is Trainer and Energy text only (verified live 2026-12-13):
+// a Pokémon's attacks are not in it, so it may narrow only a Trainer/Energy-only
+// search. `like:` is a case-insensitive substring match but accent-sensitive, so
+// only the longest plain word goes (the client still checks every word).
+function serverEffectWord(state) {
+  const textOnly = ['Trainer', 'Energy'];
+  if (!state.supertypes.length || !state.supertypes.every((value) => textOnly.includes(value))) {
+    return '';
+  }
+  // Tested as typed: folding would turn "pokémon" into a "pokemon" TCGdex never matches.
+  const plain = lower(state.cardText)
+    .split(/\s+/)
+    .filter((word) => /^[a-z0-9]+$/.test(word));
+  return plain.reduce((longest, word) => (word.length > longest.length ? word : longest), '');
+}
 
 /**
  * The subset of the filters TCGdex can apply on `/cards` (verified live,
@@ -473,6 +501,8 @@ export function buildTcgdexFilterParams(filters = {}) {
   if (state.mechanics.length && state.mechanics.every((value) => SERVER_SUFFIX[value])) {
     params.suffix = join(state.mechanics.map((value) => SERVER_SUFFIX[value]));
   }
+  const effectWord = serverEffectWord(state);
+  if (effectWord) params.effect = `like:${effectWord}`;
   return params;
 }
 
@@ -502,9 +532,9 @@ const energyIconOptions = (types) =>
 
 /**
  * The drawer sections, as data. `kind` picks the control: pills, energy
- * `icons`, single-select, `range`, retreat `pips`, `toggles` (each option
- * value is the boolean state key it flips) or a free `text` box. `span: 2`
- * takes the full drawer width. `dynamic: 'sets'` means the options come from `deriveSetOptions`.
+ * `icons`, single-select, `range`, retreat `pips`, or `toggles` (each option
+ * value is the boolean state key it flips). `span: 2` takes the full drawer
+ * width. `dynamic: 'sets'` means the options come from `deriveSetOptions`.
  */
 export const BUILDER_FILTER_GROUPS = [
   {
@@ -552,7 +582,6 @@ export const BUILDER_FILTER_GROUPS = [
       label: value === 'Tool' ? 'Pokémon Tool' : value,
     })),
   },
-  { key: 'cardText', label: 'Attack or Ability text', kind: 'text', span: 2, options: [] },
   {
     key: 'toggles',
     label: 'Toggles',
@@ -625,11 +654,6 @@ export function describeActiveFilters(filters = {}, context = {}) {
       }
       continue;
     }
-    if (group.key === 'cardText') {
-      const text = String(state.cardText ?? '').trim();
-      if (text) chips.push({ group: 'cardText', value: text, label: `Text: “${text}”` });
-      continue;
-    }
     if (group.key === 'hp') {
       if (hasHpRange(state)) {
         const low = state.hpMin ?? HP_RANGE.min;
@@ -655,10 +679,6 @@ export function removeFilterChip(filters, chip = {}) {
   const base = withDefaults(filters);
   if (chip.group === 'format') {
     base.format = '';
-    return base;
-  }
-  if (chip.group === 'cardText') {
-    base.cardText = '';
     return base;
   }
   if (chip.group === 'hp') {

@@ -195,6 +195,20 @@ function getSupertypeFromCategory(category = '') {
   return category;
 }
 
+// One { name, effect } per attack and Ability, plus a Trainer's or Energy's own
+// text (TCGdex `effect`), for the card-text search bar (card-filters.mjs).
+function textEntriesOf(card) {
+  const entry = (item) => ({
+    name: typeof item?.name === 'string' ? item.name : '',
+    effect: typeof item?.effect === 'string' ? item.effect : '',
+  });
+  const listed = (list) => (Array.isArray(list) ? list.map(entry) : []);
+  const own = typeof card.effect === 'string' && card.effect ? [entry({ effect: card.effect })] : [];
+  return [...listed(card.attacks), ...listed(card.abilities), ...own].filter(
+    (item) => item.name || item.effect
+  );
+}
+
 export function normalizeTcgdexCard(card) {
   const imageBase = cardArtImageBase(card.id) || card.image || '';
   const image = imageBase ? `${imageBase}/high.webp` : '';
@@ -234,6 +248,7 @@ export function normalizeTcgdexCard(card) {
     abilities: Array.isArray(card.abilities)
       ? card.abilities.map((ability) => ability?.name).filter(Boolean)
       : [],
+    textEntries: textEntriesOf(card),
     regulationMark: card.regulationMark || '',
     legal: {
       standard: card.legal?.standard === true,

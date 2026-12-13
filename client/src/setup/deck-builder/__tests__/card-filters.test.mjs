@@ -192,8 +192,8 @@ test('the pill rows are data-driven and carry energy token icons', () => {
       }
     } else if (group.kind === 'range') {
       assert.ok('hpMin' in empty && 'hpMax' in empty);
-    } else if (group.kind === 'single' || group.kind === 'text') {
-      assert.equal(empty[group.key], '', `unknown ${group.kind} group ${group.key}`);
+    } else if (group.kind === 'single') {
+      assert.equal(empty[group.key], '', `unknown single group ${group.key}`);
     } else {
       assert.ok(Array.isArray(empty[group.key]), `unknown group ${group.key}`);
     }
@@ -560,7 +560,24 @@ const ATTACKERS = [
       },
     ],
   },
-  { id: 'sv01-181', name: 'Nest Ball', supertype: 'Trainer', trainerType: 'Item' },
+  // out/pkmn-trainer-cards.json Nest Ball PAF 084 and out/pkmn-special-energy-cards.json
+  // Jet Energy SSP 252; TCGdex keeps a Trainer's or Energy's text in `effect`.
+  {
+    id: 'sv04.5-084',
+    name: 'Nest Ball',
+    supertype: 'Trainer',
+    trainerType: 'Item',
+    effect:
+      'Search your deck for a Basic Pokémon and put it onto your Bench. Then, shuffle your deck.',
+  },
+  {
+    id: 'sv08-252',
+    name: 'Jet Energy',
+    supertype: 'Energy',
+    energyType: 'Special',
+    effect:
+      'As long as this card is attached to a Pokémon, it provides {C} Energy. When you attach this card from your hand to 1 of your Benched Pokémon, switch that Pokémon with your Active Pokémon.',
+  },
 ];
 
 const byText = (text) => ids(applyCardFilters(ATTACKERS, setCardText(createEmptyFilters(), text)));
@@ -583,17 +600,39 @@ test('card text reads attack and Ability names and effects, one at a time', () =
   assert.deepEqual(byText('search prize'), []);
 });
 
-test('card text: blank is no filter; it is a chip, removable, client-side only', () => {
+test('card text reads Trainer and Energy text too', () => {
+  assert.deepEqual(byText('put it onto your bench'), ['sv04.5-084']);
+  assert.deepEqual(byText('benched switch active'), ['sv08-252']);
+  assert.deepEqual(byText('search deck'), ['svp-196', 'sv04.5-084']);
+});
+
+test('card text: blank is no filter; set, it filters without a drawer chip or badge', () => {
   assert.equal(setCardText(createEmptyFilters(), '   ').cardText, '');
   assert.equal(hasActiveFilters(setCardText(createEmptyFilters(), '  ')), false);
   assert.equal(setCardText(createEmptyFilters(), 'x'.repeat(200)).cardText.length, 80);
 
   const filters = setCardText(createEmptyFilters(), '  prize   card ');
   assert.equal(filters.cardText, 'prize card');
-  assert.equal(countActiveFilters(filters), 1);
-  const [chip] = describeActiveFilters(filters);
-  assert.deepEqual(chip, { group: 'cardText', value: 'prize card', label: 'Text: “prize card”' });
-  assert.equal(removeFilterChip(filters, chip).cardText, '');
-  assert.deepEqual(buildTcgdexFilterParams(filters), {});
-  assert.ok(BUILDER_FILTER_GROUPS.some((group) => group.key === 'cardText' && group.kind === 'text'));
+  assert.equal(hasActiveFilters(filters), true);
+  assert.equal(countActiveFilters(filters), 0);
+  assert.deepEqual(describeActiveFilters(filters), []);
+  assert.ok(!BUILDER_FILTER_GROUPS.some((group) => group.key === 'cardText'));
+});
+
+test('card text narrows on TCGdex only for a Trainer/Energy-only search, by one plain word', () => {
+  const text = (filters, value) => setCardText(filters, value);
+  assert.deepEqual(buildTcgdexFilterParams(text(createEmptyFilters(), 'prize card')), {});
+  const trainers = toggleFilter(createEmptyFilters(), 'supertypes', 'Trainer');
+  assert.deepEqual(buildTcgdexFilterParams(text(trainers, 'shuffle your deck')), {
+    category: 'Trainer',
+    effect: 'like:shuffle',
+  });
+  // TCGdex's like: is accent-sensitive and "opponent’s" folds to an apostrophe: neither goes.
+  assert.deepEqual(buildTcgdexFilterParams(text(trainers, 'pokémon opponent’s')), {
+    category: 'Trainer',
+  });
+  const both = toggleFilter(trainers, 'supertypes', 'Energy');
+  assert.equal(buildTcgdexFilterParams(text(both, 'attach')).effect, 'like:attach');
+  const withPokemon = toggleFilter(both, 'supertypes', 'Pokémon');
+  assert.equal(buildTcgdexFilterParams(text(withPokemon, 'attach')).effect, undefined);
 });
