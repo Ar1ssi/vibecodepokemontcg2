@@ -69,6 +69,12 @@ export function isHomebrewGxCard(card = {}) {
   return isGxCard(card) && isHomebrewCard(card);
 }
 
+// Homebrew V is ex-sized too: effects that read "Pokémon ex" on a homebrew Trainer (AZ's Tranquility,
+// Great Potion) reach it through this, since V stays a V for every other rule (2 Prizes, no ex).
+export function isHomebrewVCard(card = {}) {
+  return isVCard(card) && isHomebrewCard(card);
+}
+
 export function isExCard(card = {}) {
   if (hasSubtype(card, 'ex')) return true;
   if (isHomebrewVmaxCard(card) || isHomebrewGxCard(card)) return true;

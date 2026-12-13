@@ -370,3 +370,25 @@ test("AZ's Tranquility heals 80 from the Pokémon moved to the Bench only when i
   assert.equal(plain.state.players.p1.zones.bench.find((c) => c.name === 'Active').damage, 100);
   assert.equal(plain.state.players.p1.zones.active[0].damage, 100);
 });
+
+// Homebrew GX, V and VMAX are ex-sized: customhb's AZ's Tranquility (customhb-903, effect copied from
+// me04-076 in client/src/assets/custom-sets/customhb/set.json) heals them. The printed games' V/GX/VMAX are not ex.
+test("AZ's Tranquility heals a homebrew GX, V or VMAX but not the printed ones", () => {
+  const text = 'Switch your Active Pokémon with 1 of your Benched Pokémon. If you moved a Pokémon ex to your Bench in this way, heal 80 damage from that Pokémon.';
+  const healed = (activeExtra) => {
+    const r = play(() => trainer("AZ's Tranquility", 'Supporter', text), (state) => {
+      Object.assign(state.players.p1.zones.active[0], { damage: 100, ...activeExtra });
+      state.players.p1.zones.bench.push(mon('Bench', { damage: 100 }));
+    });
+    assert.equal(r.error ?? null, null, r.reason);
+    return 100 - r.state.players.p1.zones.bench.find((c) => c.name !== 'Bench').damage;
+  };
+  const homebrew = { id: 'customhb-470', set: 'customhb' };
+  assert.equal(healed({ name: 'Lugia GX', subtypes: ['Basic', 'GX'], ...homebrew }), 80);
+  assert.equal(healed({ name: 'Arceus V', subtypes: ['Basic', 'V'], ...homebrew }), 80);
+  assert.equal(healed({ name: 'Snorlax VMAX', stage: 'VMAX', subtypes: ['VMAX'], ...homebrew }), 80);
+  assert.equal(healed({ name: 'Lugia GX', subtypes: ['Basic', 'GX'], id: 'sm3-1' }), 0);
+  assert.equal(healed({ name: 'Arceus V', subtypes: ['Basic', 'V'], id: 'swsh9-122' }), 0);
+  assert.equal(healed({ name: 'Snorlax VMAX', subtypes: ['VMAX'], id: 'swsh1-1' }), 0);
+  assert.equal(healed({ name: 'Plain', ...homebrew }), 0);
+});
