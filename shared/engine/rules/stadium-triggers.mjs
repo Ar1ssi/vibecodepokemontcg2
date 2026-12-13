@@ -8,6 +8,7 @@
 
 import { hasCondition } from './special-conditions.mjs';
 import { cardPrintedText } from './trainer-card-text.mjs';
+import { isTeraCard } from './card-classify.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase().replace(/[\u2018\u2019]/g, "'");
 const textOf = (card) => lower(cardPrintedText(card));
@@ -81,6 +82,11 @@ export function stadiumOnEvolveTriggers(stadiumCard, { evolvedCard, hostTop } = 
     return nameOf(hostTop).includes('giovanni')
       ? [{ kind: 'heal', amount: 20, source }]
       : [];
+  }
+  // Area Zero Underdepths (customhb-1142): "Whenever a player Terastilizes 1 of their Pokémon, each
+  // player draws a card."
+  if (/whenever a player terast[ai]lizes 1 of their pok[eé]mon, each player draws a card/.test(t)) {
+    return isTeraCard(evolvedCard) ? [{ kind: 'draw', count: 1, eachPlayer: true, source }] : [];
   }
   // Anchored on "to evolve": Old Cemetery, Gapejaw Bog, Spikemuth etc. also print "put 2 damage
   // counters" but trigger on attach / Bench / switch, not evolution.

@@ -41,6 +41,7 @@ import {
   evolvedThisTurn,
   stadiumAllowsSameTurnEvolution,
   stadiumAllowsSameTurnMegaEvolution,
+  stadiumAllowsSameTurnTeraEvolution,
   stadiumBlocksHealing,
 } from '../rules/stadium-effects.mjs';
 import { rareCandyOptions, evolvableBasics, stage2EvolvesFromBasic, ownedCards, resetOnEvolve } from '../rules/evolved-pokemon.mjs';
@@ -2421,6 +2422,11 @@ function searchEvolve(ctx) {
           stadiumAllowsSameTurnEvolution(ctx.draft?.stadium, { playerId: player.playerId, pokemon: root, evolution: card }) ||
           // Ange Floette: a Pokémon that evolved this turn may Mega Evolve, whatever puts the Mega in.
           stadiumAllowsSameTurnMegaEvolution(stadiumFor(ctx.draft, player.playerId), {
+            evolution: card,
+            evolvedThisTurn: evolvedThisTurn(zoneOfRoot(player, root) || [], root, gameTurn),
+          }) ||
+          // Area Zero Underdepths: the same for a Tera card.
+          stadiumAllowsSameTurnTeraEvolution(stadiumFor(ctx.draft, player.playerId), {
             evolution: card,
             evolvedThisTurn: evolvedThisTurn(zoneOfRoot(player, root) || [], root, gameTurn),
           }))

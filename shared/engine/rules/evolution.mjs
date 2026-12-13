@@ -11,7 +11,12 @@ import {
   fetchTcgdexJson,
 } from './rules-state.mjs';
 import { tcgdexApiUrl } from '../../tcgdex/tcgdex-url.mjs';
-import { getStadiumEvolutionSpeed, stadiumAllowsSameTurnMegaEvolution, stadiumKeepsTurnOnMegaEvolve } from './stadium-effects.mjs';
+import {
+  getStadiumEvolutionSpeed,
+  stadiumAllowsSameTurnMegaEvolution,
+  stadiumAllowsSameTurnTeraEvolution,
+  stadiumKeepsTurnOnMegaEvolve,
+} from './stadium-effects.mjs';
 import {
   isModernMegaCard,
   isLegacyMegaCard as isLegacyMegaOrPrimalCard,
@@ -245,10 +250,11 @@ export async function canEvolve(
   const evolutionTypes = (evolutionCardInHand.types || []).map((t) => String(t).toLowerCase());
   // Ange Floette: a Pokémon that evolved this turn (its top card came in this turn, so it is not a
   // Basic) may Mega Evolve on that turn too.
-  const megaRelaxes = stadiumAllowsSameTurnMegaEvolution(getStadium()?.card, {
-    evolution: evolutionCardInHand,
-    evolvedThisTurn: Boolean(wasPlayedThisTurn) && (normalizeStage(baseCardInPlay?.stage) || 'Basic') !== 'Basic',
-  });
+  const evolvedBefore = Boolean(wasPlayedThisTurn) && (normalizeStage(baseCardInPlay?.stage) || 'Basic') !== 'Basic';
+  const megaRelaxes =
+    stadiumAllowsSameTurnMegaEvolution(getStadium()?.card, { evolution: evolutionCardInHand, evolvedThisTurn: evolvedBefore }) ||
+    // Area Zero Underdepths: the same permission for a Tera card.
+    stadiumAllowsSameTurnTeraEvolution(getStadium()?.card, { evolution: evolutionCardInHand, evolvedThisTurn: evolvedBefore });
   const stadiumRelaxes =
     megaRelaxes ||
     (evoSpeed.relaxTurnGate &&
