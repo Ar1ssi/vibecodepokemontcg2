@@ -142,7 +142,7 @@ const playBatch = (events) => {
   const run = (plan) => {
     if (plan.kind === 'fx' && plan.effect === 'attack') {
       const layout = layoutHits(plan.hits.map((hit) => ({ id: hit.instanceId, rect: rects[hit.instanceId], amount: hit.dealt, isDefender: hit.instanceId === plan.defenderId })));
-      const ctx = { impactType: 'water', hitDelays: hitDelaysOf(layout) };
+      const ctx = { contactMaterial: 'water', hitDelays: hitDelaysOf(layout) };
       book.announce(plan.strike, CONTACT_MS, ctx);
       impacts.strikeIn(CONTACT_MS, ctx);
       return CONTACT_MS + 40;
@@ -238,7 +238,7 @@ test('Kyurem ex Blizzard Burst with Knock Outs: every hit lands on its ripple ti
   assert.equal(at('hit 20'), 640);
   assert.equal(at('hit 22'), 680);
   assert.deepEqual([at('hit 21'), at('hit 23')].sort((a, b) => a - b), [760, 840]);
-  assert.ok(landed.filter((entry) => entry.what.startsWith('hit')).every((entry) => entry.ctx?.impactType === 'water'));
+  assert.ok(landed.filter((entry) => entry.what.startsWith('hit')).every((entry) => entry.ctx?.contactMaterial === 'water'));
   assert.equal(at('ko 20'), at('hit 20'));
   assert.equal(at('ko 21'), at('hit 21'));
   assert.equal(at('ko 23'), at('hit 23'));

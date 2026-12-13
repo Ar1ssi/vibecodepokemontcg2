@@ -49,9 +49,10 @@ import {
 } from './combat-pose.mjs';
 import { brighten, fxRgbForCard, FX_NEUTRAL_RGB, rgbCss } from './fx-colors.mjs';
 import { frameTurnOf } from './evolve-scene.js';
-import { impactTypeFor, impactVariant, withoutImpactBeats } from './impact/impact-select.mjs';
-import { impactReady, playImpact, prepareImpact } from './impact/impact-stage.js';
+import { playHitInScene } from './hit-scene.js';
+import { withoutImpactBeats } from './impact/impact-select.mjs';
 import { knockoutStack, peekCombatOrigin, visibleStackId, visibleStackRecord, zoneCardIds } from './origins.mjs';
+import { contactMaterialKey } from './moves/contact-pose.mjs';
 import { drawCardArt, playMoveInScene } from './moves/scene-move-player.js';
 import { LAYER_Z, stageRectOf } from '../../board3d/fx/fx-stage.mjs';
 import { hashString, moveFor, speciesFor } from './moves/move-select.mjs';
@@ -95,11 +96,6 @@ const liveRect = (instanceId, registry) => {
 /** Live rect, else the pre-diff snapshot (a KO'd card is already gone). */
 const combatRect = (instanceId, registry) =>
   liveRect(instanceId, registry) || peekCombatOrigin(instanceId)?.rect || null;
-
-const combatSrc = (instanceId, registry) => {
-  const element = shownRecord(instanceId, registry)?.element;
-  return element?.currentSrc || element?.src || peekCombatOrigin(instanceId)?.src || null;
-};
 
 // When the last attack scene ends (performance.now clock); its queue hold ends earlier, at contact.
 let attackSceneEnd = 0;
@@ -243,78 +239,45 @@ const strikeTarget = (rect, hit, ctx, dressing) => {
   removeWhen(host, done, HIT_SPARKS_MS + BACKSTOP_PAD_MS);
 };
 
-/**
- * Design 068: the TCG Live impact prefab an attack's hits play, or null while its assets are
- * still loading — that attack keeps today's dressing, and the load goes on for the next one.
- */
-const readyImpactType = (card, vgType) => {
-  const type = impactTypeFor(card, vgType);
-  prepareImpact(type);
-  return impactReady(type) ? type : null;
-};
-
-const WARMUP_DELAY_MS = 600;
-let warmupInstalled = false;
-
-/**
- * Design 068: once the board settles, load the impact prefabs of both Active Pokémon's printed
- * types, so the first hit of a game already has its prefab. Safe to call more than once.
- */
-export function installImpactWarmup() {
-  if (warmupInstalled || typeof document === 'undefined') return;
-  warmupInstalled = true;
-  let timer = 0;
-  const warm = () => {
-    const registry = getCardRegistry();
-    for (const user of ['self', 'opp']) {
-      for (const id of zoneCardIds(registry, user, 'active')) {
-        const card = combatCard(id, registry);
-        if (card) prepareImpact(impactTypeFor(card));
-      }
-    }
-  };
-  document.addEventListener('board-view-applied', () => {
-    clearTimeout(timer);
-    timer = setTimeout(warm, WARMUP_DELAY_MS);
-  });
-}
-
-/** Design 068: what the prefab needs of a damaged card, read while the card is still on the board. */
-const impactTargetFor = (instanceId, rect, hit, registry) => {
+/** I324: what a hit's contact needs of a damaged card, read while the card is still on the board. */
+const hitTargetFor = (instanceId, hit, registry) => {
   const record = shownRecord(instanceId, registry);
   const benched = [...zoneCardIds(registry, 'self', 'bench'), ...zoneCardIds(registry, 'opp', 'bench')];
   return {
-    rect,
-    // Design 075: the 3D board places the prefab by the card it draws.
+    // The 3D board draws the card on top of the stack.
     cardId: record?.instanceId ?? instanceId,
-    // The game plays the condensed (`_C`) prefab on a Bench card.
     bench: benched.includes(instanceId) || benched.includes(record?.instanceId),
-    turn: frameTurnOf(record?.element || null),
-    cardSrc: combatSrc(instanceId, registry),
-    seed: hashString(`${instanceId}|${hit.amount}|impact`),
+    seed: hashString(`${instanceId}|${hit.amount}|contact`),
   };
 };
 
 /**
- * Design 068: play the prefab on a hit card; false when the attack's scene did not make room
- * for it, or when it could not play — the caller then shows today's dressing.
+ * I324: our own 3D contact on a hit card, in the attack's material; false when the board cannot
+ * draw it — the caller then shows the page-overlay hit.
  */
-const playImpactPrefab = (ctx, target, hit) => {
-  if (!ctx?.impactType) return false;
+const playHitContact = (ctx, target, hit) => {
   try {
-    return Boolean(playImpact({ type: ctx.impactType, variant: impactVariant(hit.amount, target.bench), ...target }));
+    return playHitInScene({
+      cardId: target.cardId,
+      materialKey: contactMaterialKey(ctx),
+      amount: hit.amount,
+      bench: target.bench,
+      weakness: Boolean(hit.weakness),
+      direction: ctx?.direction ?? -90,
+      seed: target.seed,
+    });
   } catch (error) {
-    console.debug('impact prefab failed', ctx.impactType, error);
+    console.debug('hit contact failed', error);
     return false;
   }
 };
 
 /**
- * Design 068: the scene leaves its contact dressing to the prefab only when its defender takes
- * a hit. A status move by name keeps its own. Design 069: the defender is the attack's primary
- * hit, so a Bench snipe's target counts.
+ * Design 068 / I324: a scene whose defender takes a hit leaves its contact dressing to the hit's
+ * own contact (one per damaged card, when its damage lands). A status move by name keeps its own.
+ * Design 069: the defender is the attack's primary hit, so a Bench snipe's target counts.
  */
-const sceneSpecFor = (spec, impactType, defenderHit) => (impactType && defenderHit ? withoutImpactBeats(spec) : spec);
+const sceneSpecFor = (spec, defenderHit) => (defenderHit ? withoutImpactBeats(spec) : spec);
 
 const shakeTable = (amount) => {
   const amplitude = screenShakeAmplitude(amount);
@@ -359,7 +322,7 @@ export const damage = (plan) => {
   const registry = getCardRegistry();
   const rect = combatRect(plan.instanceId, registry);
   if (!rect) return 0;
-  const target = impactTargetFor(plan.instanceId, rect, hit, registry);
+  const target = hitTargetFor(plan.instanceId, hit, registry);
   // Design 069: every hit of a multi-target attack lands on that attack's clock, so none holds
   // the FX queue — a held primary would dispatch the ripple hits after their own times.
   const ripple = strikes.isRipple(plan);
@@ -371,7 +334,7 @@ export const damage = (plan) => {
     if (hit.kind === 'heal') playHeal(plan.instanceId);
     if (hit.kind !== 'hit') return;
     const dressing = hitDressingFor(ctx?.family);
-    if (!playImpactPrefab(ctx, target, hit)) strikeTarget(rect, hit, ctx, dressing);
+    if (!playHitContact(ctx, target, hit)) strikeTarget(rect, hit, ctx, dressing);
     shakeTable(hit.amount * dressing.shakeMul);
     if (secondary) recoilCard(plan.instanceId, rect, ctx, registry);
   });
@@ -487,7 +450,6 @@ const playLungeInScene = (scene, attackerId, plan, card, targetId, hits) => {
   announceFor(plan.strike)(contactMs, {
     direction: attackAngleDeg(from, to),
     attackerCard: card,
-    impactType: readyImpactType(card, null),
     ...hits.strikeContext,
   });
   const offsetAt = (ms) => {
@@ -573,7 +535,7 @@ export const attack = (plan) => {
   const attackerSceneId = visibleStackId(registry, plan.attackerId);
   const defenderSceneId = defenderId == null ? null : visibleStackId(registry, defenderId);
   const scene = getBoardScene();
-  const playScene = (spec, impactType) =>
+  const playScene = (spec) =>
     scene?.fx
       ? playMoveInScene({
           scene,
@@ -583,7 +545,7 @@ export const attack = (plan) => {
           seed: hashString(`${plan.attackerId}|${plan.attackName}|${plan.damage}`),
           impacts: announce,
           attackerCard: card,
-          strikeContext: { impactType, ...hits.strikeContext },
+          strikeContext: hits.strikeContext,
           branches: hits.branches,
         })
       : null;
@@ -591,8 +553,7 @@ export const attack = (plan) => {
   // design 092: a VMAX's Max or G-Max Move before either.
   const sig = to ? pickSpecial(plan, card) : null;
   if (sig) {
-    const impactType = readyImpactType(card, sig.spec.vgType);
-    const played = playScene(sceneSpecFor(sig.spec, impactType, defenderHit), impactType);
+    const played = playScene(sceneSpecFor(sig.spec, defenderHit));
     if (played) {
       markAttackScene(sceneEnd(played));
       return played.holdMs;
@@ -606,8 +567,7 @@ export const attack = (plan) => {
 
   const pick = pickMove(plan, card);
   if (pick?.score) {
-    const impactType = readyImpactType(card, pick.vgType);
-    const played = playScene(sceneSpecFor(pick.score, impactType, defenderHit), impactType);
+    const played = playScene(sceneSpecFor(pick.score, defenderHit));
     if (played) {
       markAttackScene(sceneEnd(played));
       return played.holdMs;
@@ -636,8 +596,6 @@ export const attackBanner = (plan) => {
   const registry = getCardRegistry();
   const attacker = combatCard(plan.attackerId, registry);
   const attackerName = attacker?.name;
-  // Design 068: the banner leads the hit by its hold; start loading the impact it will play.
-  if (attacker) prepareImpact(impactTypeFor(attacker, pickSpecial(plan, attacker)?.spec.vgType ?? pickMove(plan, attacker)?.vgType ?? null));
   const text = attackBannerText(plan.attackName, attackerName);
   if (!text) return 0;
   // Design 089: a GX attack and a VSTAR Power attack say so, and flare on the attacker.

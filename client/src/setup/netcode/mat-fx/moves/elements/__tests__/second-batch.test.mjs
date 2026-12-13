@@ -32,19 +32,15 @@ test('every material has an element kit (no type is left on canvas only)', () =>
   for (const key of Object.keys(MATERIALS)) assert.ok(Object.hasOwn(ELEMENT_KITS, key), key);
 });
 
-test('shared impact flash: glow, ring, spikes and flash lines for a blow, normal included (no white)', () => {
-  // Design 089: only blows keep this look; every other material lands in its own contact style
-  // (contact-aftermath.test.mjs).
+test('shared impact flash: a blow is a light, a flash, sparks and dust, normal included, with no stamps (I324)', () => {
+  // Design 089: every other material lands in its own contact style (contact-aftermath.test.mjs).
   for (const key of ['normal', 'fighting', 'aura']) {
     const { ctx, emits } = live();
     DRAWERS.impactFlash.draw(ctx, lane, 0.2, info(key));
-    assert.deepEqual(textures(emits), [
-      'TEX_VFX_Gradient_Radial.webp',
-      'TEX_VFX_Impact_Ring.webp',
-      'TEX_VFX_ImpactSpikes_White.webp',
-      'TEX_VFX_Impact_Flash.webp',
-    ], key);
-    assert.ok(emits.every((e) => e.params.colour.every(Number.isFinite)), `${key} colours are numbers`);
+    assert.deepEqual([...new Set(emits.map((e) => e.kind))].sort(), ['light', 'smoke', 'sprite'], key);
+    assert.deepEqual([...new Set(textures(emits))].sort(), ['TEX_VFX_Gradient_Radial.webp', 'TEX_VFX_Trail_Soft.webp'], key);
+    const colours = emits.map((e) => e.params.colour ?? e.params.rgb ?? e.params.tint);
+    assert.ok(colours.every((c) => c.every(Number.isFinite)), `${key} colours are numbers`);
   }
 });
 

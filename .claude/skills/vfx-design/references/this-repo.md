@@ -71,7 +71,7 @@ PORT=4100 pnpm start          # prints "e2e bridge: ARMED" and "server-authorita
 - **The seven frames, frozen clock** (the way to judge a beat here):
   `MOVE=hydro-pump CARD_IMG=client/src/assets/custom-sets/customhb/009/high.webp CHROMIUM=/opt/pw-browsers/chromium node .claude/skills/fx-preview/rec/seven-frames.mjs`
   → `.agent/scratch/vfx-frames/<move>/{1-rest…7-settle}.png` + `meta.json` (beat ms, crop, errors).
-  `SIDE=opp` renders the far seat, `IMPACT=1` adds the TCG Live impact at contact (slow),
+  `SIDE=opp` renders the far seat, the hit's own 3D contact plays at contact as in the game (`NOHIT=1` leaves it out, `AMOUNT` sets its damage band),
   `SIGNATURE=<id>` for signature specs, `SEED`. Then
   `.claude/skills/fx-preview/rec/seven-sheet.sh .agent/scratch/vfx-frames/<move> ours <reference-row.png>`
   → `compare.png` (reference above, ours below). SwiftShader draws about one frame a second, so a

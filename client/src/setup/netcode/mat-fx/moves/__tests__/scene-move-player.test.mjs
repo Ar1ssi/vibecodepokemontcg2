@@ -51,14 +51,15 @@ const strikes = () => {
 test('fire blast plays with the 2D contract and announces contact once', () => {
   const scene = fakeScene();
   const impacts = strikes();
-  const played = playMoveInScene({ scene, spec: fireBlast, attackerId: 1, defenderId: 2, seed: 7, impacts, strikeContext: { impactType: 'fire' } });
+  const played = playMoveInScene({ scene, spec: fireBlast, attackerId: 1, defenderId: 2, seed: 7, impacts, strikeContext: { hitDelays: { 9: 80 } } });
   // Design 089: Fire Blast is a tier 3 move, so its scene holds at contact; the queue's hold does not.
   const stop = HIT_STOP_MS[3];
   assert.deepEqual(played, { holdMs: 1040, durationMs: 1900 + stop, contactMs: 1000, branchEndMs: 0 });
   assert.equal(impacts.calls.length, 1);
   assert.equal(impacts.calls[0].ms, 1000);
   assert.equal(impacts.calls[0].context.move, 'fire-blast');
-  assert.equal(impacts.calls[0].context.impactType, 'fire');
+  assert.deepEqual(impacts.calls[0].context.hitDelays, { 9: 80 }, 'the caller\'s strike context rides along');
+  assert.equal(impacts.calls[0].context.contactMaterial, 'fire', 'I324: each hit\'s contact lands in the move\'s material');
   assert.equal(impacts.calls[0].context.direction, -90, 'near card attacks up the screen');
   assert.deepEqual(scene.drives.map(({ id, ms }) => [id, ms]), [
     [1, 1900 + stop],

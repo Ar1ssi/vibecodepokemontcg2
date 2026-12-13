@@ -48,9 +48,20 @@ test('every material has a contact style or is a blow, and the styles really dif
   for (const key of Object.keys(CONTACT_STYLE)) assert.ok(MATERIAL_KEYS.includes(key), `${key} is a material`);
   const blows = MATERIAL_KEYS.filter((key) => !Object.hasOwn(CONTACT_STYLE, key));
   assert.deepEqual(blows.sort(), ['aura', 'fighting', 'normal']);
-  // One representative per style: no two styles draw the same set of textures.
-  const looks = ['normal', 'fire', 'water', 'electric', 'rock', 'steel', 'grass'].map((key) => texturesOf(flashOf(key)).join(','));
+  // One representative per style: no two styles draw the same set of element kinds and textures.
+  const lookOf = (emits) => [...new Set(emits.map((e) => (e.kind === 'sprite' ? `sprite:${e.params.texture}` : e.kind)))].sort().join(',');
+  const looks = ['normal', 'fire', 'water', 'electric', 'rock', 'steel', 'grass'].map((key) => lookOf(flashOf(key)));
   assert.equal(new Set(looks).size, looks.length, looks.join('\n'));
+});
+
+test('I324: a contact is matter and light, never a stamped texture', () => {
+  const SOFT = new Set(['TEX_VFX_Gradient_Radial.webp', 'TEX_VFX_Gradient_Radial_Small.webp', 'TEX_VFX_Trail_Soft.webp']);
+  for (const key of MATERIAL_KEYS) {
+    const emits = flashOf(key, 0.15);
+    assert.ok(emits.some((e) => e.kind === 'light'), `${key} lights the board`);
+    assert.ok(emits.some((e) => e.kind !== 'sprite' && e.kind !== 'light'), `${key} throws matter`);
+    for (const texture of texturesOf(emits)) assert.ok(SOFT.has(texture), `${key}: ${texture} is a stamp`);
+  }
 });
 
 test('a contact draws for every material, with finite params, from textures that exist', () => {
@@ -64,16 +75,18 @@ test('a contact draws for every material, with finite params, from textures that
   }
 });
 
-test('water splashes through its frames; a shatter throws its shards outward', () => {
-  const frames = [0.05, 0.3, 0.55, 0.8].map((s) => flashOf('water', s).find((e) => e.params.texture === 'T_VFX_Water_Splash_2x2.webp').params.frame);
-  assert.deepEqual(frames, [0, 1, 2, 3]);
-  const reach = (s) => {
-    const shards = flashOf('rock', s).filter((e) => e.params.texture === 'TEX_VFX_Diamond_Shard.webp');
-    assert.ok(shards.length >= 6);
-    const centre = flashOf('rock', s).find((e) => e.params.texture === 'TEX_VFX_Impact_Ring.webp').params.at;
-    return Math.max(...shards.map((e) => Math.hypot(e.params.at.x - centre.x, e.params.at.y - centre.y)));
-  };
-  assert.ok(reach(0.6) > reach(0.1) * 1.5);
+test('water throws drops up and out; a shatter throws its shards outward; electricity forks', () => {
+  const centre = flashOf('normal', 0.1).find((e) => e.kind === 'light').params.at;
+  const of = (key, s, kind) => flashOf(key, s).filter((e) => e.kind === kind);
+  const reach = (pieces) => Math.max(...pieces.map((e) => Math.hypot(e.params.at.x - centre.x, e.params.at.y - centre.y)));
+  assert.ok(of('water', 0.3, 'waterDrop').length >= 12);
+  assert.ok(reach(of('water', 0.6, 'waterDrop')) > reach(of('water', 0.15, 'waterDrop')) * 1.5);
+  const height = (s) => Math.max(...of('water', s, 'waterDrop').map((e) => e.params.at.z));
+  assert.ok(height(0.3) > height(0.1), 'the plume rises');
+  assert.ok(of('rock', 0.3, 'debris').length >= 12);
+  assert.ok(reach(of('rock', 0.6, 'debris')) > reach(of('rock', 0.1, 'debris')) * 1.5);
+  assert.ok(of('electric', 0.2, 'bolt').length >= 8, 'bolts fork out of the heart');
+  assert.equal(of('electric', 0.8, 'bolt').length, 0, 'and are gone by the tail');
 });
 
 test('every material leaves an aftermath of its own kind on the struck card', () => {

@@ -5,8 +5,9 @@
 // clock and seeking it is the only way to see a chosen beat here.
 // env: MOVE (spec id; default hydro-pump), SIGNATURE (signature spec id; overrides MOVE), MAX (Max /
 //      G-Max spec id, design 092; overrides both), GPU=1 (the machine's own GPU: seconds, not minutes),
-//      SIDE (self | opp: who attacks; opp = the far seat), SEED, IMPACT=1 (TCG Live impact at contact,
-//      slow), BASE_URL (default http://localhost:4100), OUT (default .agent/scratch/vfx-frames/<move>[-opp]),
+//      SIDE (self | opp: who attacks; opp = the far seat), SEED, NOHIT=1 (no hit contact: I324's 3D
+//      contact plays at contact as in the game, AMOUNT damage, default 100), CONTACT=1 (frames round
+//      the contact instead: −30, +30, +90, +180, +320, +500, +700 ms), BASE_URL (default http://localhost:4100), OUT (default .agent/scratch/vfx-frames/<move>[-opp]),
 //      CHROMIUM / CHROMIUM_PATH, CARD_IMG / CARD_DIR (card art when images.pokemontcg.io is blocked),
 //      SIO_JS (local socket.io.min.js when the CDN is).
 // Pair with rec/seven-sheet.sh to label, tile and stack the frames under a reference row.
@@ -14,7 +15,7 @@ import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromiumPath, launchOptions, openBoard } from '../board-mode.mjs';
 
-const { MOVE = 'hydro-pump', SIGNATURE, MAX, GPU, BASE_URL = 'http://localhost:4100', SEED = '7', IMPACT, SIDE = 'self', SIO_JS } = process.env;
+const { MOVE = 'hydro-pump', SIGNATURE, MAX, GPU, BASE_URL = 'http://localhost:4100', SEED = '7', NOHIT, AMOUNT = '100', CONTACT, SIDE = 'self', SIO_JS } = process.env;
 const MOVE_ID = MAX || SIGNATURE || MOVE;
 const KIND = MAX ? 'max' : SIGNATURE ? 'sig' : 'move';
 const OUT = process.env.OUT || `.agent/scratch/vfx-frames/${MAX ? `max-${MAX}` : SIGNATURE ? `signature-${SIGNATURE}` : MOVE}${SIDE === 'opp' ? '-opp' : ''}`;
@@ -82,7 +83,8 @@ if (!spec) {
 }
 const c = spec.contactMs;
 const d = spec.durationMs;
-const beats = [
+const CONTACT_BEATS = [-30, 30, 90, 180, 320, 500, 700];
+const beats = CONTACT === '1' ? [['1-rest', -50], ...CONTACT_BEATS.map((dt, i) => [`${i + 2}-c${dt < 0 ? dt : `+${dt}`}`, c + dt])] : [
   ['1-rest', -50],
   ['2-anticipation', Math.round(0.55 * c)],
   ['3-travel', Math.max(1, c - 100)],
@@ -102,28 +104,28 @@ await page.evaluate(() => {
 await page.screenshot({ path: `${OUT}/${beats[0][0]}.png`, clip });
 
 const played = await page.evaluate(
-  async ([id, kind, seed, withImpact]) => {
+  async ([id, kind, seed, withHit, amount]) => {
     const { playMoveInScene } = await import('/src/setup/netcode/mat-fx/moves/scene-move-player.js');
     const { SPECS } = await import('/src/setup/netcode/mat-fx/moves/specs/index.mjs');
     const { SIGNATURE_SPECS } = await import('/src/setup/netcode/mat-fx/moves/signature/specs/index.mjs');
     const { MAX_SPECS } = await import('/src/setup/netcode/mat-fx/moves/max/specs/index.mjs');
     const select = await import('/src/setup/netcode/mat-fx/impact/impact-select.mjs');
-    const stage = await import('/src/setup/netcode/mat-fx/impact/impact-stage.js');
+    const { playHitInScene } = await import('/src/setup/netcode/mat-fx/hit-scene.js');
     const p = window.__sevenFrames;
     p.clock.currentTime = p.start;
     p.scene.render();
     const full = (kind === 'max' ? MAX_SPECS : kind === 'sig' ? SIGNATURE_SPECS : SPECS)[id];
-    // As the game plays it: the TCG Live impact of the type at contact (IMPACT=1), and the spec
-    // without the contact dressing that impact replaces.
-    const type = select.impactTypeFor(null, full.vgType);
-    p.impactType = withImpact && (await stage.prepareImpact(type)) ? type : null;
-    p.impact = null;
+    // As the game plays it: the spec without the contact dressing, and the hit's own contact
+    // (combat.js damage → playHitInScene) when the scene announces its contact.
     p.contactMs = full.contactMs;
-    p.stage = stage;
+    p.hit = withHit
+      ? () => playHitInScene({ scene: p.scene, cardId: p.defenderId, materialKey: p.strike?.contactMaterial, amount, direction: p.strike?.direction ?? -90, seed: 3 })
+      : null;
     const spec = select.withoutImpactBeats(full);
-    return Boolean(playMoveInScene({ scene: p.scene, spec, attackerId: p.attackerId, defenderId: p.defenderId, seed: Number(seed) }));
+    const impacts = { strikeIn: (_ms, ctx) => (p.strike = ctx) };
+    return Boolean(playMoveInScene({ scene: p.scene, spec, attackerId: p.attackerId, defenderId: p.defenderId, seed: Number(seed), impacts }));
   },
-  [MOVE_ID, KIND, SEED, Boolean(IMPACT)]
+  [MOVE_ID, KIND, SEED, NOHIT !== '1', Number(AMOUNT)]
 );
 if (!played) {
   console.log('FAILED to play', MOVE_ID);
@@ -134,16 +136,18 @@ for (const [name, ms] of beats.slice(1)) {
   await page.evaluate((t) => {
     const p = window.__sevenFrames;
     p.clock.currentTime = p.start + t;
-    if (p.impactType && !p.impact && t >= p.contactMs) {
-      p.impact = p.stage.playImpact({ type: p.impactType, variant: 'Medium', cardId: p.defenderId, seed: 3 });
-      p.impact?.clock.pause();
+    if (p.hit && t >= p.contactMs) {
+      // Started on the frozen scene clock at the contact, so later frames seek it with the move.
+      p.clock.currentTime = p.start + p.contactMs;
+      p.hit();
+      p.hit = null;
+      p.clock.currentTime = p.start + t;
     }
-    if (p.impact) p.impact.clock.currentTime = t - p.contactMs;
     p.scene.render();
   }, ms);
   await page.screenshot({ path: `${OUT}/${name}.png`, clip });
 }
-writeFileSync(`${OUT}/meta.json`, JSON.stringify({ move: MOVE_ID, side: SIDE, impact: Boolean(IMPACT), spec, beats, clip, rects: info, errors }, null, 1));
+writeFileSync(`${OUT}/meta.json`, JSON.stringify({ move: MOVE_ID, side: SIDE, hit: NOHIT !== '1', amount: Number(AMOUNT), spec, beats, clip, rects: info, errors }, null, 1));
 console.log('wrote', OUT, JSON.stringify({ beats: beats.map(([n, ms]) => `${n}@${ms}`), clip }));
 if (errors.length) console.log('errors', errors.slice(0, 6));
 await browser.close();
