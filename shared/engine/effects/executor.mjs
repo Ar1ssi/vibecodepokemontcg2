@@ -22,7 +22,7 @@ import { addConditionInPlay, clearConditions, cureConditions, hasAnyCondition, s
 import { poisonCheckupCounters } from '../rules/attack-status.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
-import { isExCard, isGxCard, isVCard } from '../rules/card-classify.mjs';
+import { isExCard, isGxCard, isHomebrewVCard, isVCard } from '../rules/card-classify.mjs';
 import { cardEffectiveHp, inPlayView } from '../reduce/shared.mjs';
 import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
@@ -137,7 +137,7 @@ function healTargetAllowed(draft, player, root, step) {
   const sideCards = [...(player.zones.active || []), ...(player.zones.bench || [])];
   const top = topPokemonCard(sideCards, root) || root;
   if (step.subtypes?.includes('gx') && !isGxCard(top)) return false;
-  if (step.subtypes?.includes('ex') && !isExCard(top)) return false;
+  if (step.subtypes?.includes('ex') && !isExCard(top) && !isHomebrewVCard(top)) return false;
   const energies = (step.minEnergy || step.energyType)
     ? sideCards.filter((c) => c.attachedTo === root.instanceId && isEnergy(c))
     : [];
