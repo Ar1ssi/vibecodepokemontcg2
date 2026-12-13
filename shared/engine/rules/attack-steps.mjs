@@ -842,11 +842,13 @@ const TEMPLATES = [
   // Mill (the "for each card discarded" forms are deckMillScaling's; see parseAttackSteps)
   [
     // Dusk Mane Necrozma-GX (customhb): "Discard the top 5 cards of both yours and your opponent's deck."
-    /^discard the top (?:(\d+) cards|card) (?:of|from) (your|your opponent's|each player's|both (?:yours|your) and your opponent's) deck$/,
+    // Garchomp Dragon Dive (customhb-041): "discard the bottom card of your opponent's deck."
+    /^discard the (top|bottom) (?:(\d+) cards|card) (?:of|from) (your|your opponent's|each player's|both (?:yours|your) and your opponent's) deck$/,
     (m) => ({
       type: 'atkMill',
-      side: m[2] === 'your' ? 'self' : /^(?:each|both)/.test(m[2]) ? 'each' : 'opponent',
-      count: m[1] ? Number(m[1]) : 1,
+      side: m[3] === 'your' ? 'self' : /^(?:each|both)/.test(m[3]) ? 'each' : 'opponent',
+      count: m[2] ? Number(m[2]) : 1,
+      ...(m[1] === 'bottom' ? { fromBottom: true } : {}),
     }),
   ],
   // Tyranitar V Tyrant's Will (customhb-431): "draw the top card of your opponent's deck and put
@@ -1224,6 +1226,7 @@ const TEMPLATES = [
   [/^each player draws (a|an|\d+) cards?$/, (m) => ({ type: 'atkDraw', side: 'each', count: countOf(m[1]) })],
   [/^draw up to (\d+) cards$/,(m) => ({ type: 'atkDraw', count: Number(m[1]), upTo: true })],
   [/^draw (a|an|\d+) cards?$/, (m) => ({ type: 'atkDraw', count: countOf(m[1]) })],
+  [/^draw the bottom card of your deck$/, () => ({ type: 'atkDraw', count: 1, fromBottom: true })],
   [/^draw a number of cards equal to the number of cards in your opponent's hand$/, () => ({ type: 'atkDraw', countFrom: 'opponentHand' })],
   [
     new RegExp(String.raw`^if your opponent's active pokémon is (${CONDITION}), your opponent shuffles all energy from it into their deck$`),
