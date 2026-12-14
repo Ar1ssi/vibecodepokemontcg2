@@ -19,7 +19,11 @@ import {
   hasActiveFilters,
 } from './card-filters.mjs';
 
-/** Most full card records one filter pass fetches. */
+/**
+ * Most TCGdex card records one filter pass fetches, so a pass never bursts
+ * TCGdex (D164). Sets that `uncappedSet` names are served by this app's own
+ * server (custom sets), so their records do not count.
+ */
 export const BROWSE_DETAIL_LIMIT = 300;
 const DETAIL_CONCURRENCY = 8;
 
@@ -92,6 +96,7 @@ async function mapWithLimit(items, limit, task) {
  * @param {(setId: string) => Promise<object[]>} options.loadSetCards - listing cards
  * @param {(cardId: string) => Promise<object>} options.fetchDetail - normalized record
  * @param {number} [options.detailLimit]
+ * @param {(setId: string) => boolean} [options.uncappedSet] - sets whose records the cap skips
  * @returns {Promise<{matches: Map<string, Set<string>>, candidateCount: number,
  *   checkedCount: number, truncated: boolean}>}
  */
@@ -102,6 +107,7 @@ export async function findSetFilterMatches({
   loadSetCards,
   fetchDetail,
   detailLimit = BROWSE_DETAIL_LIMIT,
+  uncappedSet = () => false,
 }) {
   const scanned = pickedTabSets(filters, setIds);
   const active = { ...withoutInDeck(filters), sets: [] };
@@ -136,7 +142,10 @@ export async function findSetFilterMatches({
     for (const cardId of candidateLists[index]) candidates.push({ setId, cardId });
   });
 
-  const toCheck = candidates.slice(0, detailLimit);
+  // Uncapped sets' records come first and all; TCGdex's share the cap.
+  const local = candidates.filter(({ setId }) => uncappedSet(setId));
+  const remote = candidates.filter(({ setId }) => !uncappedSet(setId));
+  const toCheck = [...local, ...remote.slice(0, detailLimit)];
   const details = await mapWithLimit(toCheck, DETAIL_CONCURRENCY, async ({ cardId }) => {
     try {
       return await fetchDetail(cardId);

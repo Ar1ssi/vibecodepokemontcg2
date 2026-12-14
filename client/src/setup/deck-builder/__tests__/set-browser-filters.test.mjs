@@ -216,3 +216,40 @@ test('with Card type Trainer, TCGdex narrows the card text in every set', async 
     'set.id': 'eq:sv03.5',
   });
 });
+
+// customhb (client/src/assets/custom-sets/customhb/set.json) has 1156 cards; its Froakie
+// customhb-080 ("Collect: Draw a card.") fell past the 300-record cap and never matched.
+test('a custom set over the detail cap is checked in full; TCGdex sets keep the cap', async () => {
+  const listing = Array.from({ length: 5 }, (_, index) => ({ id: `customhb-00${index}` }));
+  const froakie = {
+    id: 'customhb-004',
+    name: 'Froakie',
+    supertype: 'Pokémon',
+    textEntries: [
+      { name: 'Collect', effect: 'Draw a card.' },
+      { name: 'Water Gun', effect: '' },
+    ],
+  };
+  const deps = {
+    fetchSummaries: async () => [],
+    loadSetCards: async () => listing,
+    fetchDetail: async (cardId) =>
+      cardId === froakie.id ? froakie : { id: cardId, name: 'Filler', supertype: 'Pokémon' },
+  };
+  const filters = setCardText(createEmptyFilters(), 'draw a card');
+
+  const capped = await findSetFilterMatches({ setIds: ['customhb'], filters, ...deps, detailLimit: 2 });
+  assert.deepEqual(ids(capped.matches, 'customhb'), []);
+  assert.equal(capped.truncated, true);
+
+  const custom = await findSetFilterMatches({
+    setIds: ['customhb'],
+    filters,
+    ...deps,
+    detailLimit: 2,
+    uncappedSet: (setId) => setId === 'customhb',
+  });
+  assert.deepEqual(ids(custom.matches, 'customhb'), ['customhb-004']);
+  assert.equal(custom.truncated, false);
+  assert.equal(custom.checkedCount, 5);
+});

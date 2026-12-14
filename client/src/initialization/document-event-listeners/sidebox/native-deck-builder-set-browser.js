@@ -306,6 +306,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
             fetchSummaries: (params) => fetchCardSummaries({ params }),
             loadSetCards: getCardsForSet,
             fetchDetail: fetchCardDetail,
+            uncappedSet: isCustomSetId,
           });
           // Tiles need each matching set's own listing cards.
           const matchedSets = [...result.matches].filter(([, ids]) => ids.size > 0);
