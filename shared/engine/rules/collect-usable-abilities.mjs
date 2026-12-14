@@ -118,6 +118,9 @@ export function filterUsableAbilities(
     const { card, zone, index } = entry;
     if (
       !isUsableAbilityCard(card, {
+        // The turn this card entered play, so the evolve/just-played windows read as on the server;
+        // a card with no stamp fails open.
+        enteredPlayTurn: card.enteredPlayTurn ?? undefined,
         ...ctx,
         rulesEnabled,
         used: isUsed(card),
