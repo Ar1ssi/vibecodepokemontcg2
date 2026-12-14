@@ -16,7 +16,7 @@ import {
   flipAttackCoins, coinCountReader, NINJA_TRICK_EFFECT, resumeNinjaTrick, spendVstarAttack,
   attackViewFor, resumeCopiedAttack, ninjaTrickSwitch, resumeCopyGate,
 } from './attack.mjs';
-import { attackTargetOptions, distributedPrompt, applyAttackTargets } from './attack-damage.mjs';
+import { attackTargetOptions, distributedPrompt, applyAttackTargets, takeActiveEffectDealt } from './attack-damage.mjs';
 import {
   buildAttackSearchChoice, discardScaleSelection, raiseSpreadAttachChoice,
   attachMilledCards, payOptionalCost, discardHandCards, attachedEnergyCardsFor,
@@ -691,8 +691,14 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       // Design 075 slice 9 (ruling 1925): the defender's on-damage triggers and the
       // main-damage Knockout that queued while the attack was suspended resolve now,
       // before the printed clause pays for every Knock Out of this attack.
+      // The picked target may be the Defending Pokémon itself: that damage reaches its triggers too.
+      const pickedDamage = token.damageContext?.defenderId != null
+        ? takeActiveEffectDealt(draft, token.damageContext.defenderId)
+        : 0;
       settleSuspendedAttackDamage(draft, {
-        damageContext: token.damageContext,
+        damageContext: token.damageContext
+          ? { ...token.damageContext, dmgDealt: token.damageContext.dmgDealt + pickedDamage }
+          : token.damageContext,
         attackerPlayerId: initiatorPlayerId,
         activeRng,
         events,

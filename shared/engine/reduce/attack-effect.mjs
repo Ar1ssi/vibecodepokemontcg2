@@ -69,7 +69,7 @@ import {
   energyAttackerShieldPrevents,
   computedCounterTarget, distributedPrompt, targetPlayerOf, legacyModifiedDamage,
   applyRetaliation, applyAttackTargets, defendingPokemonDamage, attackEnergyUnits,
-  chosenTargetPerUnitCount, queueOrSettleKnockout,
+  chosenTargetPerUnitCount, queueOrSettleKnockout, takeActiveEffectDealt,
 } from './attack-damage.mjs';
 import {
   buildAttackSearchChoice, discardScalingGroups, discardGroupToken,
@@ -1646,6 +1646,8 @@ export function resolveAttackEffectPhase(draft, ctx) {
         attack,
         effectiveAttack,
         dmgDealt,
+        // Damage-each hits on the Defending Pokémon count for its on-damage triggers (Glaciate).
+        activeEffectDealt: defender ? takeActiveEffectDealt(draft, defender.instanceId) : 0,
         benchDealt,
         attackTarget,
         milledIds,
@@ -2113,6 +2115,9 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
         resumeBase,
       } = tail;
       let { benchDealt } = tail;
+      // What the Defending Pokémon's "damaged by an attack" triggers see: the printed damage plus
+      // every effect clause that hit it (compendium ruling 2371), kept current as clauses land.
+      let triggerDamage = dmgDealt + (tail.activeEffectDealt || 0);
       const attackerPlayer = draft.players[playerId];
       const attackerRef = tail.attackerId != null ? findCard(draft, tail.attackerId) : null;
       const attacker = attackerRef?.card || null;
@@ -2124,8 +2129,14 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
         attackerId: attacker?.instanceId ?? null,
         defenderId: tail.defenderId ?? null,
         defenderPlayerId,
-        dmgDealt,
+        dmgDealt: triggerDamage,
       };
+      const noteTargetHits = () => {
+        if (tail.defenderId == null) return;
+        triggerDamage += takeActiveEffectDealt(draft, tail.defenderId);
+        damageContext.dmgDealt = triggerDamage;
+      };
+      noteTargetHits(); // damage a step before the tail did to the Defending Pokémon
 
       // Attack effects: deck search (Phase 3, e.g. Call for Family)
       const searchClause =
@@ -2207,6 +2218,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
               activeRng,
               events,
             });
+            noteTargetHits();
           } else if (!searchTriggered) {
             draft.pendingChoice = createPendingChoice({
               // Dark Ivysaur Fury Strikes: the opponent places the markers.
@@ -2249,6 +2261,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
               activeRng,
               events,
             });
+            noteTargetHits();
           }
         }
       }
@@ -2258,13 +2271,13 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
       // 1925, 2091, 587, 2160) — before the turn ends.
       const defenderCard =
         tail.defenderId != null ? findCard(draft, tail.defenderId)?.card : null;
-      if (defenderCard && dmgDealt > 0 && !isGameConcluded(draft) && !draft.pendingChoice) {
+      if (defenderCard && triggerDamage > 0 && !isGameConcluded(draft) && !draft.pendingChoice) {
         runDefenderOnDamageTriggers(draft, {
           attacker,
           defender: defenderCard,
           defenderPlayerId,
           attackerPlayerId: playerId,
-          dmgDealt,
+          dmgDealt: triggerDamage,
           activeRng,
           events,
         });
