@@ -235,3 +235,38 @@ test('Computer Search with 2 other cards: the cost is payable, then the search o
   assert.ok(r2.pendingChoice, 'search choice opens after the cost');
   assert.ok(zone(r2, 'p1', 'discard').some((c) => c.instanceId === a.instanceId));
 });
+
+// customhb-1307 Evolution Incense, as the client sent it in cardStats (ptcg-log public:1, n=3):
+// the modern "You must discard…" wording of the same cost.
+const EVOLUTION_INCENSE_CUSTOMHB =
+  'You must discard a card from your hand in order to play this card.\n\nSearch your deck for an Evolution Pokémon, reveal it, and put it into your hand. Then, shuffle your deck.';
+
+test('parse: "You must discard a card … in order to play this card" leads with the cost', () => {
+  const s = steps(EVOLUTION_INCENSE_CUSTOMHB);
+  assert.deepEqual(s[0], { type: 'discardCost', count: 1 });
+  assert.equal(s[1].type, 'searchDeck');
+  assert.equal(s.length, 2);
+  assert.deepEqual(
+    steps('You must discard 2 other cards from your hand in order to search your deck for any card and put it into your hand.')[0],
+    { type: 'discardCost', count: 2 },
+  );
+});
+
+test('Evolution Incense (customhb): the discard is asked first, then the search opens', () => {
+  const game = setup();
+  const kept = filler('Kept');
+  game.p1.zones.hand.push(kept);
+  game.p1.zones.deck.push(pokemon('Slowking', { stage: 'Stage 1', subtypes: ['Stage 1'] }));
+  const res = play(game, 'Evolution Incense', EVOLUTION_INCENSE_CUSTOMHB);
+  assert.deepEqual(ids(res.pendingChoice.options), [kept.instanceId]);
+  const r2 = resolve(game, res, [kept.instanceId]);
+  assert.ok(zone(r2, 'p1', 'discard').some((c) => c.instanceId === kept.instanceId));
+  assert.ok(r2.pendingChoice, 'the Evolution search opens after the cost');
+});
+
+test('Evolution Incense (customhb) with an empty hand: the cost is unpayable, the play is refused', () => {
+  const game = setup();
+  const res = play(game, 'Evolution Incense', EVOLUTION_INCENSE_CUSTOMHB);
+  assert.match(String(res.error), /discard cost/);
+  assert.equal(res.pendingChoice ?? null, null);
+});

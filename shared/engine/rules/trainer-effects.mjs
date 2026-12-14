@@ -156,9 +156,14 @@ const LEADING_TRAINER_COSTS = [
   [/^discard 1 energy card attached to (?:1 of )?your (?:own )?pokémon in order to/, () => ({ type: 'discardOwnAttachedEnergy', cost: true })],
 ];
 
+// customhb prints the same cost as "You must discard a card from your hand in order to play this
+// card." (Evolution Incense, customhb-1307): the leading "you must " is the only difference.
+const MUST_PREFIX_RE = /^you must (?=discard )/;
+
 function leadingTrainerCost(lower) {
+  const text = lower.replace(MUST_PREFIX_RE, '');
   for (const [pattern, build] of LEADING_TRAINER_COSTS) {
-    const m = lower.match(pattern);
+    const m = text.match(pattern);
     if (m) return build(m);
   }
   return null;
