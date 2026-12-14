@@ -568,6 +568,12 @@ export function executeSteps(draft, {
       events.push({ type: 'effectStepSkipped', reason: 'defender_not_knocked_out', step: step.type });
       continue;
     }
+    // "If you did any damage with this attack, …" (Centiskorch VMAX G-Max Centiferno): damage to the
+    // Defending Pokémon or the Bench.
+    if (step.requiresDamageDealt && !(context.attack?.tail?.dmgDealt > 0 || context.attack?.tail?.benchDealt > 0)) {
+      events.push({ type: 'effectStepSkipped', reason: 'no_damage_dealt', step: step.type });
+      continue;
+    }
     // "… put it onto that Pokémon. If you do, put 1 damage counter on this Pokémon."
     // (Spiritomb Darkness Grace): the follow-up runs only when the search-evolve evolved.
     if (step.requiresEvolved && !events.some((e) => e.type === 'pokemonEvolved' && e.playerId === playerId)) {
