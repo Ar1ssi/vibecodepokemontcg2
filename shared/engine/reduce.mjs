@@ -587,6 +587,7 @@ function applyCommandToState(state, command, rng) {
   if (draft.rulesEnabled) settleLockOrder(draft);
   delete draft.__attackEffectPhase;
   delete draft.__attackLostZoneKnockouts;
+  delete draft.__attackActiveDealt;
   if (!draft.pendingChoice) clearRetreatCostStamps(draft);
   // A suspended attack's queued Knockouts survive until it resumes (slice 9).
   if (!draft.pendingChoice) delete draft.__pendingAttackKos;
