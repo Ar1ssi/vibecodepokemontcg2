@@ -121,6 +121,19 @@ test('manual board tools aimed at the visible Evolution act on the Pokémon', ()
   assert.equal(stackOf(turned.state).Charmeleon.rotation ?? 0, 0);
 });
 
+test('manual board tools aimed at a lower Stage peeking out of the stack act on the Pokémon too', () => {
+  const state = setupGame();
+  charmeleonOnCharmander(state, { damage: 20 });
+  state.players.p1.zones.active.push(
+    pokemon({ instanceId: 4, name: 'Charizard', stage: 'Stage 2', evolvesFrom: 'Charmeleon', hp: 170, attachedTo: 1 })
+  );
+  for (const instanceId of [2, 4]) {
+    const added = applyCommand(state, { type: 'addDamageCounter', playerId: 'p1', payload: { instanceId, amount: 30 } });
+    const cards = stackOf(added.state);
+    assert.deepEqual([cards.Charmander.damage, cards.Charmeleon.damage || 0, cards.Charizard.damage || 0], [50, 0, 0]);
+  }
+});
+
 test('manual board tools aimed at an Energy still act on that card', () => {
   const state = setupGame();
   charmeleonOnCharmander(state, { damage: 20 });

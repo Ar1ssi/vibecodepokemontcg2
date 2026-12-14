@@ -5,6 +5,8 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyView, getCardRegistry, repositionCardOverlays } from '../apply-view.js';
+import { buildInspectorModel } from '../../rules/card-inspector-model.mjs';
+import { holderGateContext } from '../../../../../shared/engine/rules/collect-usable-abilities.mjs';
 import {
   fakeHolo,
   resetRenderState,
@@ -236,6 +238,47 @@ test('stack: the visible Evolution carries the damage, conditions and rotation o
   assert.equal(visible().damage, 0);
   assert.equal('poisoned' in visible(), false);
   assert.equal('rotation' in visible(), false);
+});
+
+test('stack: a lower Stage peeking out under the top card carries the Pokémon\'s state too', () => {
+  const { doc, mockGetZone } = setupMockDom();
+  const opts = { document: doc, getZone: mockGetZone, holo: fakeHolo(doc) };
+  const active = [
+    { instanceId: 10, name: 'Charmander', src: 'c.png', type: 'Pokémon', stage: 'Basic', damage: 40 },
+    { instanceId: 11, name: 'Charmeleon', src: 'm.png', type: 'Pokémon', stage: 'Stage 1', damage: 0, attachedTo: 10 },
+    { instanceId: 12, name: 'Charizard', src: 'z.png', type: 'Pokémon', stage: 'Stage 2', damage: 0, attachedTo: 10 },
+    { instanceId: 13, name: 'Basic Fire Energy', src: 'f.png', type: 'Energy', attachedTo: 10 },
+  ];
+  applyView({ stateVersion: 1, you: { playerId: 'p1', zones: { active } } }, [], opts);
+  const registry = getCardRegistry();
+  assert.deepEqual([11, 12].map((id) => registry.get(id).card.damage), [40, 40]);
+  assert.equal('damage' in registry.get(13).card, false, 'an Energy is not the Pokémon');
+});
+
+// The whole client path of the report: the registry card a tap hands the card menu, through the
+// shared holder gate, to the row the player sees. Heat Up: customhb-074 as the log's state prints it.
+test('stack: the card menu greys and lights Heat Up from the visible card it is handed', () => {
+  const { doc, mockGetZone } = setupMockDom();
+  const opts = { document: doc, getZone: mockGetZone, holo: fakeHolo(doc) };
+  const heatUp = {
+    name: 'Heat Up',
+    type: 'Ability',
+    text: "You can use this Ability only if this Pokémon has any damage counters on it. Your opponent's Active Pokémon is now Burned.",
+  };
+  const charmeleon = { instanceId: 11, name: 'Charmeleon', src: 'm.png', type: 'Pokémon', supertype: 'Pokémon', stage: 'Stage 1', hp: 90, damage: 0, attachedTo: 10, abilities: [heatUp], attacks: [] };
+  const charmander = (damage) => ({ instanceId: 10, name: 'Charmander', src: 'c.png', type: 'Pokémon', stage: 'Basic', hp: 60, damage });
+  const menuRow = () => {
+    const tapped = getCardRegistry().get(11).card;
+    return buildInspectorModel(tapped, { zone: 'active', ...holderGateContext(tapped) }).ability;
+  };
+
+  applyView({ stateVersion: 1, you: { playerId: 'p1', zones: { active: [charmander(20), charmeleon] } } }, [], opts);
+  assert.equal(menuRow().passive, false);
+  assert.equal(menuRow().usable, true);
+
+  applyView({ stateVersion: 2, you: { playerId: 'p1', zones: { active: [charmander(0), charmeleon] } } }, [], opts);
+  assert.equal(menuRow().usable, false);
+  assert.equal(menuRow().reason, 'This Pokémon has no damage counters on it.');
 });
 
 test('stack: Energy on the stacked evolution is sized as a token on the visible card', () => {

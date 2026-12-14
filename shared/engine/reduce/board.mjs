@@ -239,14 +239,15 @@ export function drawCommand({ payload, draft, playerId, events }) {
 
 /**
  * The card a manual board tool's damage, Special Conditions and rotation go on. The tool is aimed
- * at the card a player can click, which for an evolved Pokémon is its top Evolution, while the
- * Pokémon's state is kept on the root of its stack (D40). Any other card is its own holder.
+ * at a card a player can click, which for an evolved Pokémon is its top Evolution or a lower Stage
+ * peeking out under it, while the Pokémon's state is kept on the root of its stack (D40). Any
+ * other card (an Energy, a Tool, a Pokémon attached as one) is its own holder.
  */
 function stateHolderRef(draft, instanceId) {
   const cardRef = findCard(draft, instanceId);
   if (!cardRef || !isAttached(cardRef.card) || !isPokemon(cardRef.card)) return cardRef;
   const pokemon = pokemonOf(draft, cardRef.card);
-  return pokemon && pokemon.top === cardRef.card ? { ...cardRef, card: pokemon.root } : cardRef;
+  return pokemon ? { ...cardRef, card: pokemon.root } : cardRef;
 }
 
 export function addDamageCounterCommand({ draft, payload, events }) {

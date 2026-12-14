@@ -1418,9 +1418,12 @@ function layoutCardStack(rootRecord, attached) {
         : '';
   }
 
-  // The visible card is the one a player taps and every reader is handed, so it carries the
-  // Pokémon's damage, conditions and rotation, which the view keeps on the root.
-  stampHolderState(displayRecord.card, rootRecord.card);
+  // The Evolution cards are what a player taps (the visible card, or a lower Stage peeking out
+  // under it) and what every reader is handed, so each carries the Pokémon's damage, conditions
+  // and rotation, which the view keeps on the root.
+  for (const record of members) {
+    if (record !== rootRecord && isPokemon(record.card)) stampHolderState(record.card, rootRecord.card);
+  }
 
   // The double-click carousel reads the clicked card's attachedCards
   // (click-events.js); only the visible card is clickable.

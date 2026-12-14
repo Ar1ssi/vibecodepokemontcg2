@@ -30,25 +30,24 @@ export const HOLDER_STATE_FIELDS = Object.freeze([
   'attackDamageTaken',
   'rotation',
   'lastEvolvedTurn',
-  'canEvolve',
 ]);
 
 /**
- * Gives the visible card of an evolved Pokémon its Pokémon's state, so everything that reads the
+ * Gives an Evolution card of an evolved Pokémon its Pokémon's state, so everything that reads the
  * card a player tapped (the card menu, the glow, the manual board tools) reads the damage and
  * conditions that are really on it. A field the root lacks is removed, not left stale.
  *
- * @param {object} visibleCard the renderer's copy of the top Evolution's view card (written to)
+ * @param {object} evolutionCard the renderer's copy of an Evolution's view card (written to)
  * @param {object} rootCard the view card of the stack's root
- * @returns {object} `visibleCard`
+ * @returns {object} `evolutionCard`
  */
-export function stampHolderState(visibleCard, rootCard) {
-  if (!visibleCard || !rootCard || visibleCard === rootCard) return visibleCard;
+export function stampHolderState(evolutionCard, rootCard) {
+  if (!evolutionCard || !rootCard || evolutionCard === rootCard) return evolutionCard;
   for (const field of HOLDER_STATE_FIELDS) {
-    if (rootCard[field] === undefined) delete visibleCard[field];
-    else visibleCard[field] = rootCard[field];
+    if (rootCard[field] === undefined) delete evolutionCard[field];
+    else evolutionCard[field] = rootCard[field];
   }
-  return visibleCard;
+  return evolutionCard;
 }
 
 /**
