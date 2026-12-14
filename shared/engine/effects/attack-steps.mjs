@@ -1529,14 +1529,11 @@ function attachTargets(ctx) {
     const ref = attackerRef(ctx);
     return ref ? [ref.card] : [];
   }
-  const attacker = attackerRef(ctx)?.card;
   const tagged = (c) => !step.tag || rootHasTag(player, c, step.tag);
+  // The source is a Benched Pokémon too when an Ability on the Bench attaches (Thwackey Jungle Opener).
   if (step.target === 'bench') {
     return benchRootsOf(player).filter(
-      (c) =>
-        c !== attacker &&
-        tagged(c) &&
-        (!step.targetEx || /-EX$/.test(String(topCardOf(player, c)?.name || '')))
+      (c) => tagged(c) && (!step.targetEx || /-EX$/.test(String(topCardOf(player, c)?.name || '')))
     );
   }
   return rootsOf(player).filter(
