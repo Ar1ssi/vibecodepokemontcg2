@@ -164,3 +164,36 @@ test('isEvolvePlayedTriggerCard: matches the evolve-play wording only', () => {
   assert.equal(isPlayedToBenchTriggerCard(primarina), false);
   assert.equal(isEvolvePlayedTriggerCard(undefined), false);
 });
+
+// Thwackey Jungle Opener (customhb HB 019), the author's current wording: the Ability button and
+// glow are offered the turn it evolved — from the Active Spot or the Bench — and not after.
+const JUNGLE_OPENER_TEXT =
+  'You may only use this Ability if you evolved this card from your hand this turn. Search the top 3 cards of your deck for a Basic {G} Energy card and attach it to 1 of your Benched Pokémon. Shuffle your deck afterwards.';
+const thwackey = (enteredPlayTurn) => ({
+  name: 'Thwackey',
+  type: 'Pokémon',
+  supertype: 'Pokémon',
+  stage: 'Stage 1',
+  types: ['Grass'],
+  enteredPlayTurn,
+  abilities: [{ name: 'Jungle Opener', type: 'Ability', text: JUNGLE_OPENER_TEXT }],
+});
+
+test('Jungle Opener: read as an evolve-play trigger, not a Bench-play trigger', () => {
+  assert.equal(isEvolvePlayedTriggerCard(thwackey(5)), true);
+  assert.equal(isPlayedToBenchTriggerCard(thwackey(5)), false);
+});
+
+test('Jungle Opener: usable on the turn it evolved, from the Active Spot or the Bench', async () => {
+  const active = await computeActionAffordances({ activeCard: thwackey(5), turnNumber: 5 });
+  assert.equal(active.abilityAvailable, true);
+  const bench = await computeActionAffordances({ activeCard: pikachu([]), benchCards: [thwackey(5)], turnNumber: 5 });
+  assert.deepEqual(bench.usableAbilities.map((u) => [u.zone, u.abilityName]), [['bench', 'Jungle Opener']]);
+});
+
+test('Jungle Opener: not offered on a later turn, or once spent', async () => {
+  const later = await computeActionAffordances({ activeCard: thwackey(3), turnNumber: 5 });
+  assert.equal(later.abilityAvailable, false);
+  const spent = await computeActionAffordances({ activeCard: thwackey(5), turnNumber: 5, isAbilityUsed: () => true });
+  assert.equal(spent.abilityAvailable, false);
+});
