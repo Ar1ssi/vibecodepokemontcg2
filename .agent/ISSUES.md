@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I326). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I327). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,7 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I326 2026-12-14 P2 [rules] "When this Pokémon is put into play, you may …" runs only on a hand→Bench play (reduce.mjs runPutIntoPlayAbility); a Basic an effect puts onto the Bench (search, Prize, Poffin) skips it — needs a choice queued after the effect's own (Larvesta Carry The Flame, customhb-123).
 - I325 2026-12-14 P3 [custom-sets] engine-check lists 4 homebrew V/VMAX texts that the engine runs as printed: HB 578 Multitype, 549 Air Lock, 1135 Eternal Zone [unconsumed], 737 Rising Voltage [partial] — probed on a board 2026-12-14; the classifiers miss their wording.
 - I324 2026-12-13 P2 [test] server/log/__tests__/journal-bench.test.mjs fails CI by timing alone (0.5358 ms and 1.0519 ms > its 0.5 ms budget on main d04a7524 and PR 373), so "Lint errors and unit tests" goes red at random: the budget needs CI headroom or a skip on shared runners.
 - I323 2026-12-11 P3 [mat-fx] Board effects outside attacks still draw flat GPU-canvas paths: board-fx.js (block shield, heal, landing ring, Prize pulse/claim, GX/VSTAR flare: cardHalo/cardEdge, gradients) — the design 095 relight and tube/rod kinds fit them; user scoped them out of 095.

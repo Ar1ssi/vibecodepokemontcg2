@@ -23,6 +23,7 @@ import {
 import { applyWithFocus, focusFromPayload } from './reduce/zone-focus.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
 import { abilityForcesOpponentTails, syncStadiumNegation } from './rules/ability-combat.mjs';
+import { isPutIntoPlayAutoTrigger } from './rules/ability-executors.mjs';
 import { settleFossilCards } from './rules/fossil.mjs';
 import { settleRevealedHandCards } from './rules/revealed-hand.mjs';
 import { settleOpeningDraw } from './rules/opening-draw.mjs';
@@ -155,6 +156,18 @@ function clearRetreatCostStamps(draft) {
       }
     }
   }
+}
+
+// "When this Pokémon is put into play, you may …" (customhb Larvesta Carry The Flame): the Bench play
+// runs the Ability through the same gate and executor as the Ability button, so a locked, empty or
+// out-of-window Ability stays quiet.
+function runPutIntoPlayAbility({ draft, payload, playerId, activeRng, events }) {
+  if (!draft.rulesEnabled || payload.from !== 'hand' || payload.to !== 'bench') return;
+  const ref = findCard(draft, payload.instanceId);
+  if (!ref || ref.zoneId !== 'bench' || !isPutIntoPlayAutoTrigger(ref.card)) return;
+  const command = { type: 'useAbility', payload: { instanceId: payload.instanceId, abilityIndex: 0 }, playerId };
+  if (!validateLegality(draft, command).allowed) return;
+  useAbilityCommand({ draft, payload: command.payload, playerId, activeRng, events });
 }
 
 export function applyCommand(state, command, rng = null) {
@@ -368,6 +381,7 @@ function applyCommandToState(state, command, rng) {
   switch (type) {
     case 'moveCard':
       moveCardCommand({ payload, draft, playerId, events, activeRng });
+      runPutIntoPlayAbility({ draft, payload, playerId, activeRng, events });
       break;
     case 'draw':
       drawCommand({ payload, draft, playerId, events });

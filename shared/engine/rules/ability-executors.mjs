@@ -269,6 +269,14 @@ export function isBenchPlayedTrigger(card) {
   return matchesFirstAbilityOrText(card, BENCH_PLAYED_CLAUSE);
 }
 
+// "When this Pokémon is put into play, you may …" (customhb Larvesta Carry The Flame) prints a trigger and
+// no "use this Ability" sentence: playing it onto the Bench runs it at once (reduce.mjs moveCard).
+const PUT_INTO_PLAY_AUTO_CLAUSE = /when this pok[eé]mon is put into play, you may\b/;
+
+export function isPutIntoPlayAutoTrigger(card) {
+  return matchesFirstAbilityOrText(card, PUT_INTO_PLAY_AUTO_CLAUSE);
+}
+
 // Wording that makes an ability something the player activates. Anything else is a passive
 // ("As long as…", "Prevent all damage…") or an automatic trigger ("If this Pokémon is Knocked
 // Out…", "Whenever your opponent attaches…") that must never run from the ability button.
