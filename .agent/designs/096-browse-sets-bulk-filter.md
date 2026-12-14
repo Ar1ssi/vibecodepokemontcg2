@@ -1,5 +1,5 @@
 # 096: Browse Sets filters every set of a tab from one record list per set
-Status: approved (user)
+Status: shipped
 Date: 2026-12-14 · Session: claude/vigilant-babbage-m68esw
 
 ## Problem
@@ -72,16 +72,16 @@ The user asked for the filters to cover every set in a tab, and for filtering to
 ## Edge cases & failure modes
 | # | Case | Expected behavior | Covered by |
 |---|---|---|---|
-| 1 | empty set / no listing cards | set gets an empty match set, pass continues | [ ] |
-| 2 | set-cards path with a query string or bad id | 400 path_not_allowed | [ ] |
-| 3 | set over 250 cards (pages) / id prefix matching another set | all pages joined; foreign `set.id` dropped | [ ] |
-| 4 | user types again mid-pass | older pass stops at the next set (`isStale`), its result ignored | [ ] |
-| 5 | GraphQL down / errors / blocked | 502 (stale copy if cached); client falls back per card, capped, truncation reported | [ ] |
-| 6 | one set's list fails midway | that set's cards fall back per card; other sets unaffected | [ ] |
-| 7 | Reverse Holo `-reverse` listing ids | matched from the base record, rarity "Reverse Holo" | [ ] |
-| 8 | synthetic `__…__` tab sets | per-card fallback, no bulk request | [ ] |
-| 9 | custom set (live store) | answered from the store, never upstream; fresh after a set change | [ ] |
-| 10 | listing card missing from the bulk list | fetched per card (fallback) | [ ] |
+| 1 | empty set / no listing cards | set gets an empty match set, pass continues | [x] covered: a set with no cards gets an empty match set and the pass goes on |
+| 2 | set-cards path with a query string or bad id | 400 path_not_allowed | [x] covered: set-cards keys allow one plain set id and no query |
+| 3 | set over 250 cards (pages) / id prefix matching another set | all pages joined; foreign `set.id` dropped | [x] covered: set-cards pages through GraphQL, keeps only the set, drops nulls, and caches; live: 6 dotted/dashed ids match REST counts |
+| 4 | user types again mid-pass | older pass stops at the next set (`isStale`), its result ignored | [x] covered: a newer pass makes an older one stop and report itself stale |
+| 5 | GraphQL down / errors / blocked | 502 (stale copy if cached); client falls back per card, capped, truncation reported | [x] covered: a GraphQL error, a bad body or a failed page answers 502 and is not cached; a failed bulk list falls back to one request per card, and the cap is reported |
+| 6 | one set's list fails midway | that set's cards fall back per card; other sets unaffected | [x] covered: a failed bulk list falls back to one request per card… |
+| 7 | Reverse Holo `-reverse` listing ids | matched from the base record, rarity "Reverse Holo" | [x] covered: a Reverse Holo copy matches from its base print, with no request of its own |
+| 8 | synthetic `__…__` tab sets | resolved from loaded records, source sets of 10+ cards bulk-loaded, the rest per card (see Deviations) | [x] covered: a synthetic tab set has no bulk list…; resolves its cards from the records the tab's other sets loaded; bulk-loads a source set it draws 10+ cards from |
+| 9 | custom set (live store) | answered from the store, never upstream; fresh after a set change | [x] covered: a custom set's full card list comes from the store…; custom records are always read from the server; set-browser `recordsGeneration` (live: Froakie shown) |
+| 10 | listing card missing from the bulk list | fetched per card (fallback) | [x] covered: a listing card missing from its bulk list is fetched on its own |
 
 ## Test plan
 Unit: server/__tests__/tcgdex-proxy.test.mjs (paths, GraphQL paging/filter/errors with a fake fetch),
@@ -101,3 +101,10 @@ n/a: no stored data changes. Revert = revert the commits; the old per-card path 
 | 4 | native-deck-builder-set-browser.js | records cache, progress, stale | live check | n/a | Playwright run on localhost |
 
 ## Deviations (Builder appends here during build)
+- Synthetic tab sets (row 8): per-card for all of them sent the Energy tab's 37 cards one by one and left
+  the Other tab's "1 + 2 dex" set (874 cards, four source sets) at the 300 cap. They now run after the
+  tab's real sets, resolve from every record the pass loaded, and bulk-load any source set they draw
+  ≥10 cards from (`SOURCE_SET_BULK_MIN`); the rest stay per card. Live: Standard 37 → 14 single
+  requests; Other tab checked in full in 1.5 s.
+- Verified live (Playwright, localhost): Standard pill, no set open, "draw a card" → 242 cards in 18 sets,
+  1.9 s cold, 0.1 s once records are held; Generation 8, 20 sets, 1.1 s cold; Custom pill shows Froakie.

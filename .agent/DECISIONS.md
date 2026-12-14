@@ -6,8 +6,9 @@
 # Pruned, folded or shortened lines, verbatim: .agent/archive/DECISIONS-pruned-2026-11-13.md, DECISIONS-pruned-2026-10-15.md (grep the D-number).
 # Full pre-2026-09-24 wording of every line: .agent/archive/DECISIONS-full-2026-09-24.md (grep it).
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
-#   Next id = highest D number in this file and the archives + 1 (next: D282).
+#   Next id = highest D number in this file and the archives + 1 (next: D283).
 
+- D282 2026-12-14 [deck-builder] Browse Sets filters read one record list per set (proxy `set-cards/<id>`, from TCGdex GraphQL), so they cover the whole tab; single records only as capped fallback (design 096).
 - D281 2026-12-14 [rules] A homebrew Pokémon V's V is its Rule Box, not its name: an Evolution naming the plain species goes onto it (evolvesFromPokemon, every evolve path); a printed V keeps it (compendium 798).
 - D280 2026-12-11 [mat-fx] With WebGL no attack beat draws flat GPU-canvas paths: units, kit methods and drawers emit element kinds; audit-flat-beats.test.mjs holds it (design 095). Canvas kits stay the fallback (D231).
 - D279 2026-12-11 [mat-fx] A bolt is struck, not faded: fractal path (macro kinks + 2 midpoint octaves, forks that fork), a stroke per re-roll through the contact frame, then afterglow (design 095 D3).

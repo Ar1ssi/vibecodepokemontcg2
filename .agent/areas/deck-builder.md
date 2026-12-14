@@ -39,8 +39,8 @@ client/src/setup/deck-builder/core/build-battle/ — Build & Battle mode (design
   Decklist lines/TCGdex fetch shared with starter decks: scripts/lib/decklist-lines.mjs (throws on name drift).
 Custom sets (design 075, D223/D224): Custom pill = `/api/custom-sets` manifest (set-browser.mjs `fetchCustomSets`), cards via the
   TCGdex proxy (server/custom-sets.mjs); import popup passes manifest codes to `resolveEntry` (`deps.setIds`): "4 Tyranitar HBW 1".
-client/src/setup/deck-builder/core/set-browser-filters.mjs — the same drawer filters on Browse Sets: TCGdex narrows
-  each set (`set.id=eq:`), full records decide; filters TCGdex cannot narrow only scan the open set.
+client/src/setup/deck-builder/core/set-browser-filters.mjs — the same drawer filters on Browse Sets, over every set of the
+  tab: one bulk record list per set (proxy `set-cards/<id>`, TCGdex GraphQL; design 096, D282), single records as capped fallback.
 client/src/setup/deck-builder/core/deck-sprites.mjs — deck Pokémon sprite slots (design 024, D97):
   up to 2 `{slug, shiny}` per deck (D99), catalog search and vendored-art URL building; catalog data in
   pokemon-sprite-catalog.generated.mjs (gen-8 species + Mega/Gmax/regional/transform/type forms, design 039),
