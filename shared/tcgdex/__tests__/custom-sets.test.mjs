@@ -31,6 +31,12 @@ test('custom records are always read from the server, which reloads them live', 
   assert.equal(ttlForUrl('http://localhost:4000/api/tcgdex/v2/en/sets/customhbw'), custom);
   assert.ok(ttlForUrl('http://localhost:4000/api/tcgdex/v2/en/cards/sv01-001') > custom);
   assert.ok(ttlForUrl('http://localhost:4000/api/tcgdex/v2/en/cards?name=x') > custom);
+  // Design 096: a custom set's bulk card list is fresh too; a TCGdex set's is cached like a list.
+  assert.equal(ttlForUrl('http://localhost:4000/api/tcgdex/v2/en/set-cards/customhb'), custom);
+  assert.equal(
+    ttlForUrl('http://localhost:4000/api/tcgdex/v2/en/set-cards/sv03'),
+    ttlForUrl('http://localhost:4000/api/tcgdex/v2/en/cards?name=x')
+  );
 });
 
 test('customSetCodes keeps only well-formed manifest entries', () => {
