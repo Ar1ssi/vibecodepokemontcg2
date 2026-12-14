@@ -47,7 +47,7 @@ import {
   ROTATION_CONDITIONS,
 } from '../../../../shared/engine/rules/special-conditions.mjs';
 import { board3dActive as board3dFlagActive } from '../board3d/board3d.js';
-import { PLAY_ZONES, damageOf, userOfSide, sideOfUser } from './view-card-vocabulary.mjs';
+import { PLAY_ZONES, damageOf, userOfSide, sideOfUser, stampHolderState } from './view-card-vocabulary.mjs';
 import { seatSwapped, verdictsForPokemon } from './zone-roles-view.mjs';
 
 let lastRenderedVersion = -1;
@@ -1416,6 +1416,13 @@ function layoutCardStack(rootRecord, attached) {
       shiftLayer > 0 && cardWidth
         ? `${cardWidth * (1 + shiftLayer * ATTACHED_CARD_SHIFT)}px`
         : '';
+  }
+
+  // The Evolution cards are what a player taps (the visible card, or a lower Stage peeking out
+  // under it) and what every reader is handed, so each carries the Pokémon's damage, conditions
+  // and rotation, which the view keeps on the root.
+  for (const record of members) {
+    if (record !== rootRecord && isPokemon(record.card)) stampHolderState(record.card, rootRecord.card);
   }
 
   // The double-click carousel reads the clicked card's attachedCards

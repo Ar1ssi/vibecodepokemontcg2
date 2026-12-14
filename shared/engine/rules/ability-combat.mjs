@@ -43,12 +43,12 @@ import {
   isActivatedAbility,
   requiresActiveSpot,
   requiresBenchSpot,
-  powerConditionRestriction,
+  powerConditionBlockReason,
   isHandActivatedAbility,
   isDiscardActivatedAbility,
   requiresFirstTurn,
   requiresWentSecondFirstTurn,
-  requiresDamagedHolder,
+  damagedHolderBlockReason,
   forbidsFirstTurn,
   requiresGoingSecond,
   requiresKoOnOpponentTurn,
@@ -2364,9 +2364,8 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     return 'This ability can only be used during your first turn, and only if you went second.';
   }
   // Charmeleon Heat Up: callers without `holderDamage` (presence-only pickers) fail open.
-  if (rulesEnabled && requiresDamagedHolder(card) && ctx.holderDamage != null && ctx.holderDamage <= 0) {
-    return 'This Pokémon has no damage counters on it.';
-  }
+  const undamaged = rulesEnabled ? damagedHolderBlockReason(card, ctx.holderDamage) : '';
+  if (undamaged) return undamaged;
   // Wishiwashi Cowardice (sm1-44), Ditto Prism Star Almighty Evolution (sm8-154): "You can't use
   // this Ability during your first turn or [on] the turn this Pokémon was put into play."
   const notFirstOrPlayed = /you can't use this ability during your first turn or (?:on )?the turn this pok[eé]mon was put into play/.test(
@@ -2423,15 +2422,8 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   }
   // Legacy powers are off while the holder has the printed Special Conditions. Callers
   // without `holderConditions` (presence-only pickers) fail open.
-  const restriction = powerConditionRestriction(card);
-  const conditions = ctx.holderConditions || [];
-  if (
-    rulesEnabled &&
-    restriction &&
-    conditions.some((c) => restriction === 'any' || ['Asleep', 'Confused', 'Paralyzed'].includes(c))
-  ) {
-    return "This power can't be used while this Pokémon is affected by that Special Condition.";
-  }
+  const conditionLocked = rulesEnabled ? powerConditionBlockReason(card, ctx.holderConditions) : '';
+  if (conditionLocked) return conditionLocked;
   // The window checks only fire when the caller supplies the stamps: a caller
   // without the board history (presence-only pickers) must not turn "unknown"
   // into "blocked".
