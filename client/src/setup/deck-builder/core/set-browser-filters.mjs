@@ -97,7 +97,9 @@ function recordForListingCard(card, recordsById) {
  * @param {(progress: {done: number, total: number}) => void} [options.onProgress] - after each set
  * @param {() => boolean} [options.isStale] - true once a newer pass makes this one moot
  * @returns {Promise<{matches: Map<string, Set<string>>, candidateCount: number,
- *   checkedCount: number, truncated: boolean, stale: boolean}>}
+ *   checkedCount: number, truncated: boolean, uncheckedCount: number, failedSets: string[],
+ *   stale: boolean}>} `uncheckedCount` = listed cards no record was found for (past the cap,
+ *   or their request failed); `failedSets` = sets whose listing did not load. Neither is silent.
  */
 export async function findSetFilterMatches({
   setIds = [],
@@ -113,7 +115,15 @@ export async function findSetFilterMatches({
   const scanned = pickedTabSets(filters, setIds);
   const active = { ...withoutInDeck(filters), sets: [] };
   const matches = new Map();
-  const staleResult = () => ({ matches, candidateCount: 0, checkedCount: 0, truncated: false, stale: true });
+  const staleResult = () => ({
+    matches,
+    candidateCount: 0,
+    checkedCount: 0,
+    truncated: false,
+    uncheckedCount: 0,
+    failedSets: [],
+    stale: true,
+  });
 
   if (!filtersNeedCardDetails(active)) {
     const lists = await Promise.all(scanned.map((setId) => loadSetCards(setId)));
@@ -123,19 +133,34 @@ export async function findSetFilterMatches({
       count += kept.length;
       matches.set(setId, new Set(kept));
     });
-    return { matches, candidateCount: count, checkedCount: count, truncated: false, stale: false };
+    return {
+      matches,
+      candidateCount: count,
+      checkedCount: count,
+      truncated: false,
+      uncheckedCount: 0,
+      failedSets: [],
+      stale: false,
+    };
   }
 
   let candidateCount = 0;
   let checkedCount = 0;
   let done = 0;
   const fallback = [];
+  const failedSets = [];
   // Every record this pass loaded: a synthetic set's cards are other sets' cards,
   // so those sets go first and the synthetic ones resolve from what they loaded.
   const recordsById = new Map();
   const scanSet = async (setId) => {
     if (isStale()) return;
-    const listing = (await loadSetCards(setId).catch(() => [])) || [];
+    let listing;
+    try {
+      listing = (await loadSetCards(setId)) || [];
+    } catch {
+      failedSets.push(setId);
+      listing = [];
+    }
     const loadInto = async (recordSetId) => {
       const records = (await loadSetRecords(recordSetId).catch(() => [])) || [];
       for (const record of records) if (record?.id) recordsById.set(record.id, record);
@@ -187,17 +212,22 @@ export async function findSetFilterMatches({
   });
   if (isStale()) return staleResult();
 
+  let fetched = 0;
   toFetch.forEach(({ setId, cardId }, index) => {
     const detail = details[index];
-    if (detail && applyCardFilters([detail], active).length) matches.get(setId)?.add(cardId);
+    if (!detail) return;
+    fetched += 1;
+    if (applyCardFilters([detail], active).length) matches.get(setId)?.add(cardId);
   });
-  checkedCount += toFetch.length;
+  checkedCount += fetched;
 
   return {
     matches,
     candidateCount,
     checkedCount,
     truncated: fallback.length > toFetch.length,
+    uncheckedCount: fallback.length - fetched,
+    failedSets,
     stale: false,
   };
 }

@@ -126,7 +126,10 @@ test('one bulk list per set decides; no card is fetched on its own', async () =>
   assert.deepEqual(deps.calls.records.sort(), ['sv03', 'sv03.5']);
   assert.deepEqual(deps.calls.details, []);
   assert.deepEqual(progress.map((step) => [step.done, step.total]), [[1, 2], [2, 2]]);
-  assert.deepEqual([result.candidateCount, result.checkedCount, result.truncated, result.stale], [4, 4, false, false]);
+  assert.deepEqual(
+    [result.candidateCount, result.checkedCount, result.truncated, result.uncheckedCount, result.failedSets, result.stale],
+    [4, 4, false, 0, [], false]
+  );
 });
 
 test('a detail-only filter covers every set without one being opened', async () => {
@@ -184,7 +187,27 @@ test('a failed bulk list falls back to one request per card, and the cap is repo
   const cut = await findSetFilterMatches({ setIds: ['sv03'], filters, ...capped, detailLimit: 0 });
   assert.deepEqual(ids(cut.matches, 'sv03'), []);
   assert.equal(cut.truncated, true);
-  assert.deepEqual([cut.candidateCount, cut.checkedCount], [1, 0]);
+  assert.deepEqual([cut.candidateCount, cut.checkedCount, cut.uncheckedCount], [1, 0, 1]);
+});
+
+// Review finding: a set whose listing failed vanished from the results with no word.
+test('a set whose listing fails is reported, not dropped in silence; so is a card whose request fails', async () => {
+  const deps = fakes({ failRecords: ['sv03'] });
+  const loadSetCards = deps.loadSetCards;
+  deps.loadSetCards = async (setId) => (setId === 'sv03.5' ? Promise.reject(new Error('502')) : loadSetCards(setId));
+  deps.fetchDetail = async () => {
+    throw new Error('404');
+  };
+  const result = await findSetFilterMatches({
+    setIds: ['sv03.5', 'sv03'],
+    filters: toggleFilter(createEmptyFilters(), 'hasAbility'),
+    ...deps,
+  });
+  assert.deepEqual(result.failedSets, ['sv03.5']);
+  assert.equal(result.matches.has('sv03.5'), true);
+  assert.equal(result.uncheckedCount, 1);
+  assert.equal(result.truncated, false);
+  assert.deepEqual(ids(result.matches, 'sv03'), []);
 });
 
 test('a listing card missing from its bulk list is fetched on its own', async () => {

@@ -200,20 +200,30 @@ test('404 and upstream-failure results are never gzipped', async () => {
   assert.equal((await proxy.get('/v2/en/cards/flaky')).gzip, null);
 });
 
-// Design 096: one set's full card records, built from TCGdex's GraphQL API.
-function graphqlFake(pages) {
+// Design 096: one set's full card records, built from TCGdex's GraphQL API after the set's REST record.
+function setCardsFake({ setRecords = {}, pages = [] } = {}) {
   const calls = [];
   const impl = async (url, init = {}) => {
-    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : null });
-    const next = typeof pages === 'function' ? pages(calls.at(-1)) : pages.shift();
+    const body = init.body ? JSON.parse(init.body) : null;
+    calls.push({ url, method: init.method || 'GET', variables: body?.variables, query: body?.query });
+    if (!init.method) {
+      const setId = url.split('/').pop();
+      const record = setRecords[setId];
+      return record
+        ? { status: 200, text: async () => JSON.stringify(record) }
+        : { status: 404, text: async () => '{"error":"not found"}' };
+    }
+    const next = typeof pages === 'function' ? pages(body.variables) : pages.shift();
     if (next instanceof Error) throw next;
     return { status: next.status ?? 200, text: async () => next.body ?? '' };
   };
-  return { impl, calls };
+  const posts = () => calls.filter((call) => call.method === 'POST');
+  return { impl, calls, posts };
 }
 
-const gqlPage = (cards) => ({ body: JSON.stringify({ data: { cards } }) });
+const gqlPage = (cards, errors) => ({ body: JSON.stringify({ data: { cards }, ...(errors ? { errors } : {}) }) });
 const card = (id, setId, extra = {}) => ({ id, set: { id: setId, name: setId }, ...extra });
+const setRecord = (count) => ({ id: 'sv03', cards: Array.from({ length: count }, (_, index) => ({ id: `sv03-${index}` })) });
 
 test('set-cards keys allow one plain set id and no query', () => {
   assert.equal(canonicalTcgdexPath('/v2/en/set-cards/sv03.5', {}), '/v2/en/set-cards/sv03.5');
@@ -224,12 +234,15 @@ test('set-cards keys allow one plain set id and no query', () => {
   assert.ok(ttlForTcgdexPath('/v2/en/set-cards/sv03') < ttlForTcgdexPath('/v2/en/cards/xy7-97'));
 });
 
-test('set-cards pages through GraphQL, keeps only the set, drops nulls, and caches', async () => {
+test('set-cards reads the set record, then pages GraphQL, keeps only the set, drops nulls, and caches', async () => {
   const fullPage = Array.from({ length: 250 }, (_, index) => card(`sv03-${index}`, 'sv03', { effect: null }));
-  const { impl, calls } = graphqlFake([
-    gqlPage(fullPage),
-    gqlPage([card('sv03-250', 'sv03', { hp: 330, attacks: [{ name: 'Burning Darkness', effect: null }] }), card('xsv03-1', 'xsv03')]),
-  ]);
+  const { impl, calls } = setCardsFake({
+    setRecords: { sv03: setRecord(251) },
+    pages: [
+      gqlPage(fullPage),
+      gqlPage([card('sv03-250', 'sv03', { hp: 330, attacks: [{ name: 'Burning Darkness', effect: null }] }), card('xsv03-1', 'xsv03')]),
+    ],
+  });
   const proxy = createTcgdexProxy({ fetchImpl: impl });
   const answer = await proxy.get('/v2/en/set-cards/sv03');
   assert.equal(answer.status, 200);
@@ -238,26 +251,79 @@ test('set-cards pages through GraphQL, keeps only the set, drops nulls, and cach
   assert.equal(cards.some((entry) => entry.id === 'xsv03-1'), false);
   assert.equal('effect' in cards[0], false);
   assert.deepEqual(cards[250].attacks, [{ name: 'Burning Darkness' }]);
-  assert.deepEqual(calls.map((call) => [call.url, call.method, call.body.variables]), [
+  assert.deepEqual(calls.map((call) => [call.url, call.method, call.variables]), [
+    ['https://api.tcgdex.net/v2/en/sets/sv03', 'GET', undefined],
     ['https://api.tcgdex.net/v2/graphql', 'POST', { id: 'sv03-', page: 1 }],
     ['https://api.tcgdex.net/v2/graphql', 'POST', { id: 'sv03-', page: 2 }],
   ]);
-  assert.match(calls[0].body.query, /attacks \{ name effect \}/);
+  assert.match(calls[1].query, /attacks \{ name effect \}/);
   await proxy.get('/v2/en/set-cards/sv03');
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });
 
-test('a GraphQL error, a bad body or a failed page answers 502 and is not cached', async () => {
+test('an unknown set id is a 404 with no GraphQL call; paging stops once the set is complete', async () => {
+  // Review finding: "set-cards/1" matched every id containing "1-" and paged 11 times.
+  const unknown = setCardsFake({ pages: () => assert.fail('no GraphQL for an unknown set') });
+  const proxy = createTcgdexProxy({ fetchImpl: unknown.impl });
+  assert.equal((await proxy.get('/v2/en/set-cards/1')).status, 404);
+  assert.equal((await proxy.get('/v2/en/set-cards/1')).status, 404);
+  assert.equal(unknown.calls.length, 1);
+
+  const full = Array.from({ length: 250 }, (_, index) => card(`sv03-${index}`, 'sv03'));
+  const exact = setCardsFake({ setRecords: { sv03: setRecord(250) }, pages: [gqlPage(full)] });
+  const answer = await createTcgdexProxy({ fetchImpl: exact.impl }).get('/v2/en/set-cards/sv03');
+  assert.equal(JSON.parse(answer.body).length, 250);
+  assert.equal(exact.posts().length, 1);
+
+  const empty = setCardsFake({ setRecords: { sv03: setRecord(0) }, pages: () => assert.fail('nothing to page') });
+  assert.equal((await createTcgdexProxy({ fetchImpl: empty.impl }).get('/v2/en/set-cards/sv03')).body, '[]');
+});
+
+test('a page with GraphQL errors keeps its other cards and paging goes on', async () => {
+  // TCGdex ecard1-112's attack has no name: GraphQL reports it in `errors` beside the data.
+  const page1 = Array.from({ length: 250 }, (_, index) => card(`sv03-${index}`, 'sv03'));
+  page1[112] = null;
+  const errors = [{ message: 'Cannot return null for non-nullable field Attack.name.', path: ['cards', 112, 'attacks', 0, 'name'] }];
+  const { impl, posts } = setCardsFake({
+    setRecords: { sv03: setRecord(252) },
+    pages: [gqlPage(page1, errors), gqlPage([card('sv03-250', 'sv03'), card('sv03-251', 'sv03')])],
+  });
+  const answer = await createTcgdexProxy({ fetchImpl: impl }).get('/v2/en/set-cards/sv03');
+  const ids = JSON.parse(answer.body).map((entry) => entry.id);
+  assert.equal(answer.status, 200);
+  assert.equal(ids.length, 251);
+  assert.equal(ids.includes('sv03-112'), false);
+  assert.ok(ids.includes('sv03-251'));
+  assert.equal(posts().length, 2);
+});
+
+test('a failed list answers 502 and is not asked for again for two minutes', async () => {
   for (const failure of [
     { body: JSON.stringify({ errors: [{ message: 'boom' }], data: null }) },
     { body: 'not json' },
     { status: 500, body: '' },
+    new Error('socket hang up'),
   ]) {
-    const { impl, calls } = graphqlFake([failure, gqlPage([card('sv03-1', 'sv03')])]);
-    const proxy = createTcgdexProxy({ fetchImpl: impl });
+    let clock = 0;
+    const { impl, posts } = setCardsFake({
+      setRecords: { sv03: setRecord(1) },
+      pages: [failure, gqlPage([card('sv03-0', 'sv03')])],
+    });
+    const proxy = createTcgdexProxy({ fetchImpl: impl, now: () => clock });
     assert.equal((await proxy.get('/v2/en/set-cards/sv03')).status, 502);
+    assert.equal((await proxy.get('/v2/en/set-cards/sv03')).status, 502);
+    assert.equal(posts().length, 1);
+    clock = 2 * 60 * 1000 + 1;
     const retry = await proxy.get('/v2/en/set-cards/sv03');
     assert.equal(retry.status, 200);
-    assert.equal(calls.length, 2);
+    assert.equal(posts().length, 2);
   }
+});
+
+test('a block on a GraphQL page starts the cooldown', async () => {
+  const { impl, calls } = setCardsFake({ setRecords: { sv03: setRecord(1) }, pages: [{ status: 429 }] });
+  const proxy = createTcgdexProxy({ fetchImpl: impl, now: () => 0 });
+  assert.equal((await proxy.get('/v2/en/set-cards/sv03')).status, 502);
+  assert.equal((await proxy.get('/v2/en/cards/xy7-97')).status, 502);
+  assert.equal(calls.length, 2);
 });

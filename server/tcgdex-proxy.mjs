@@ -64,7 +64,7 @@ export function canonicalTcgdexPath(path, query = {}) {
  * Splits a canonical key once, for everything that needs to know what it asks for.
  * @param {string} canonical a key from canonicalTcgdexPath
  * @returns {{ path: string, params: [string, string][], resource: 'cards'|'sets'|'series'|'set-cards'|null, id: string|null }}
- *   `id` is null for a list; `resource` is null for a path outside the three resources.
+ *   `id` is null for a list; `resource` is null for a path outside those resources.
  */
 export function parseTcgdexKey(canonical) {
   const [path, query = ''] = String(canonical).split('?');
@@ -79,8 +79,10 @@ export function ttlForTcgdexPath(canonical) {
 }
 
 const SET_CARDS_PAGE_SIZE = 250;
-// 5000 cards: far past any set, and a bound on a filter that somehow never runs short.
+// 5000 cards: far past any set, and a bound when a set record gives no card count.
 const SET_CARDS_MAX_PAGES = 20;
+// A set whose list failed is not asked for again for this long (a stale copy is still served).
+const FAILED_SET_CARDS_TTL_MS = 2 * 60 * 1000;
 // Every field normalizeTcgdexCard (client card-search.mjs) and the filter drawer read.
 const SET_CARDS_QUERY = `query SetCards($id: ID!, $page: Int!) {
   cards(filters: { id: $id }, pagination: { page: $page, itemsPerPage: ${SET_CARDS_PAGE_SIZE} }) {
@@ -89,6 +91,38 @@ const SET_CARDS_QUERY = `query SetCards($id: ID!, $page: Int!) {
     weaknesses { type value } variants { holo } attacks { name effect } abilities { type name effect }
   }
 }`;
+
+// One GraphQL page: its usable cards and how many it held. TCGdex has cards it cannot fully answer (ecard1-112's attack has
+// no name): GraphQL then reports `errors` beside the data, and only the cards those errors
+// name (path ['cards', index, ...]) are left out; the client fetches those one by one.
+function graphqlCards(body) {
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const cards = parsed?.data?.cards;
+  if (!Array.isArray(cards)) return null;
+  const errored = new Set(
+    (Array.isArray(parsed.errors) ? parsed.errors : [])
+      .map((error) => (error?.path?.[0] === 'cards' ? error.path[1] : null))
+      .filter(Number.isInteger)
+  );
+  return { cards: cards.filter((card, index) => card && !errored.has(index)), size: cards.length };
+}
+
+// How many cards a TCGdex set record lists; null when it does not say.
+function setCardCount(body) {
+  try {
+    const record = JSON.parse(body);
+    if (Array.isArray(record?.cards)) return record.cards.length;
+    const total = Number(record?.cardCount?.total);
+    return Number.isFinite(total) ? total : null;
+  } catch {
+    return null;
+  }
+}
 
 // GraphQL answers null where REST leaves a field out; the client reads REST's shape.
 function withoutNulls(value) {
@@ -143,8 +177,6 @@ export function createTcgdexProxy({
   }
 
   async function fetchUpstream(key) {
-    const { resource, id } = parseTcgdexKey(key);
-    if (resource === 'set-cards') return fetchSetCards(id);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
     try {
@@ -179,27 +211,6 @@ export function createTcgdexProxy({
     }
   }
 
-  // The `id` filter matches by substring, so "sv03-" is every sv03 card plus any other set's
-  // card whose id contains it: those are dropped by their own set id.
-  async function fetchSetCards(setId) {
-    const cards = [];
-    for (let page = 1; page <= SET_CARDS_MAX_PAGES; page += 1) {
-      const answer = await postGraphql({ id: `${setId}-`, page });
-      if (answer.status !== 200) return answer;
-      let pageCards;
-      try {
-        const parsed = JSON.parse(answer.body);
-        pageCards = parsed?.errors?.length ? null : parsed?.data?.cards;
-      } catch {
-        pageCards = null;
-      }
-      if (!Array.isArray(pageCards)) return { status: 502, body: '{"error":"tcgdex_graphql_failed"}' };
-      for (const card of pageCards) if (card?.set?.id === setId) cards.push(withoutNulls(card));
-      if (pageCards.length < SET_CARDS_PAGE_SIZE) break;
-    }
-    return { status: 200, body: JSON.stringify(cards) };
-  }
-
   function unavailable(stale) {
     if (stale)
       return {
@@ -216,8 +227,29 @@ export function createTcgdexProxy({
     };
   }
 
+  function answerOk(key, body) {
+    const entry = { status: 200, body, expiresAt: now() + ttlForTcgdexPath(key) };
+    remember(key, entry);
+    return { status: 200, body, cacheControl: 'public, max-age=3600', gzip: () => gzipOnce(entry) };
+  }
+
+  function answerNotFound(key, body) {
+    remember(key, { status: 404, body, expiresAt: now() + NOT_FOUND_TTL_MS });
+    return { status: 404, body, cacheControl: 'no-store', gzip: null };
+  }
+
+  function noteFailedStatus(status) {
+    if (isBlockStatus(status)) cooldownUntil = now() + COOLDOWN_MS;
+    outage.failed(
+      `status-${status}`,
+      `tcgdex proxy: upstream answered ${status}${isBlockStatus(status) ? `; no upstream requests for ${COOLDOWN_MS / 1000} s` : ''}`
+    );
+  }
+
   async function load(key, stale) {
     if (now() < cooldownUntil) return unavailable(stale);
+    const { resource, id } = parseTcgdexKey(key);
+    if (resource === 'set-cards') return loadSetCards(key, id, stale);
     let upstream;
     try {
       upstream = await limiter.run(() => fetchUpstream(key));
@@ -226,43 +258,69 @@ export function createTcgdexProxy({
       return unavailable(stale);
     }
     if (upstream.status === 200 || upstream.status === 404) outage.recovered('tcgdex proxy: upstream answering again');
-    if (upstream.status === 200) {
-      const ttl = ttlForTcgdexPath(key);
-      const entry = {
-        status: 200,
-        body: upstream.body,
-        expiresAt: now() + ttl,
-      };
-      remember(key, entry);
-      return {
-        status: 200,
-        body: upstream.body,
-        cacheControl: 'public, max-age=3600',
-        gzip: () => gzipOnce(entry),
-      };
-    }
-    if (upstream.status === 404) {
-      remember(key, {
-        status: 404,
-        body: upstream.body,
-        expiresAt: now() + NOT_FOUND_TTL_MS,
-      });
-      return {
-        status: 404,
-        body: upstream.body,
-        cacheControl: 'no-store',
-        gzip: null,
-      };
-    }
-    if (isBlockStatus(upstream.status)) cooldownUntil = now() + COOLDOWN_MS;
-    outage.failed(
-      `status-${upstream.status}`,
-      `tcgdex proxy: upstream answered ${upstream.status}${isBlockStatus(upstream.status) ? `; no upstream requests for ${COOLDOWN_MS / 1000} s` : ''}`
-    );
+    if (upstream.status === 200) return answerOk(key, upstream.body);
+    if (upstream.status === 404) return answerNotFound(key, upstream.body);
+    noteFailedStatus(upstream.status);
     return unavailable(stale);
   }
 
-  return {
+  // A failed list keeps a stale copy if there is one; otherwise the failure itself is
+  // remembered briefly, so a set that keeps failing is not asked for on every pass.
+  function failedSetCards(key, stale) {
+    if (!stale) {
+      remember(key, {
+        status: 502,
+        body: '{"error":"tcgdex_unavailable"}',
+        expiresAt: now() + FAILED_SET_CARDS_TTL_MS,
+      });
+    }
+    return unavailable(stale);
+  }
+
+  // One set's full card list (design 096). The set's own REST record comes first (cached for
+  // days): an unknown id is a 404 with no GraphQL call, and its card count bounds the paging.
+  // Each page is its own limiter task, so a big set never holds a slot for long. The `id`
+  // filter matches by substring, so "sv03-" also finds any card whose id merely contains it:
+  // those are dropped by their own set id.
+  async function loadSetCards(key, setId, stale) {
+    const setAnswer = await api.get(`/v2/en/sets/${setId}`);
+    if (setAnswer.status === 404) return answerNotFound(key, setAnswer.body);
+    if (setAnswer.status !== 200) return unavailable(stale);
+    const expected = setCardCount(setAnswer.body);
+    if (expected === 0) return answerOk(key, '[]');
+    const maxPages =
+      expected === null
+        ? SET_CARDS_MAX_PAGES
+        : Math.min(SET_CARDS_MAX_PAGES, Math.ceil(expected / SET_CARDS_PAGE_SIZE) + 1);
+
+    const cards = [];
+    for (let page = 1; page <= maxPages; page += 1) {
+      if (now() < cooldownUntil) return unavailable(stale);
+      let answer;
+      try {
+        answer = await limiter.run(() => postGraphql({ id: `${setId}-`, page }));
+      } catch (error) {
+        outage.failed('unreachable', `tcgdex proxy: upstream unreachable (${error.message})`);
+        return failedSetCards(key, stale);
+      }
+      if (answer.status !== 200) {
+        noteFailedStatus(answer.status);
+        return failedSetCards(key, stale);
+      }
+      const graphqlPage = graphqlCards(answer.body);
+      if (!graphqlPage) {
+        outage.failed('graphql', 'tcgdex proxy: GraphQL answered without a card list');
+        return failedSetCards(key, stale);
+      }
+      for (const card of graphqlPage.cards) if (card.set?.id === setId) cards.push(withoutNulls(card));
+      if (graphqlPage.size < SET_CARDS_PAGE_SIZE) break;
+      if (expected !== null && cards.length >= expected) break;
+    }
+    outage.recovered('tcgdex proxy: upstream answering again');
+    return answerOk(key, JSON.stringify(cards));
+  }
+
+  const api = {
     async get(key) {
       const hit = cache.get(key);
       if (hit && hit.expiresAt > now()) {
@@ -290,6 +348,7 @@ export function createTcgdexProxy({
     },
     size: () => cache.size,
   };
+  return api;
 }
 
 /** Express handler for `app.get('/api/tcgdex/*', ...)`. */

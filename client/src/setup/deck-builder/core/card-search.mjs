@@ -424,6 +424,12 @@ export async function queryCards({ term = '', params = {}, onProgress = null } =
  * One card's full TCGdex record, normalized like a search result. A Reverse Holo copy
  * (`<id>-reverse`) reads its base print and keeps its own id and rarity.
  */
+export async function fetchCardDetail(cardId) {
+  const detail = await fetchJson(tcgdexApiUrl(`/cards/${encodeURIComponent(tcgdexLookupId(cardId))}`));
+  const card = normalizeTcgdexCard(detail);
+  return isReverseHoloId(cardId) ? { ...card, id: cardId, rarity: 'Reverse Holo' } : card;
+}
+
 /**
  * One set's full card records in one request (design 096: the proxy's `set-cards`
  * resource), normalized like fetchCardDetail's. Rejects when the request fails.
@@ -431,10 +437,4 @@ export async function queryCards({ term = '', params = {}, onProgress = null } =
 export async function fetchSetCardRecords(setId) {
   const records = await fetchJson(tcgdexApiUrl(`/set-cards/${encodeURIComponent(setId)}`));
   return Array.isArray(records) ? records.filter(Boolean).map(normalizeTcgdexCard) : [];
-}
-
-export async function fetchCardDetail(cardId) {
-  const detail = await fetchJson(tcgdexApiUrl(`/cards/${encodeURIComponent(tcgdexLookupId(cardId))}`));
-  const card = normalizeTcgdexCard(detail);
-  return isReverseHoloId(cardId) ? { ...card, id: cardId, rarity: 'Reverse Holo' } : card;
 }

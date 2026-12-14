@@ -98,8 +98,9 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       // every later pass, each keystroke in the text bar included, runs without a request.
       const recordsBySet = new Map();
       const pendingRecordsBySet = new Map(); // setId -> Promise<object[]>
-      // Bumped when custom sets change, so a load begun before the change keeps nothing.
+      // A load begun before a refresh (every set) or a custom-set change (custom sets) keeps nothing.
       let recordsGeneration = 0;
+      let customRecordsGeneration = 0;
       // The deck builder's shared TCG Live filters (design 050). filterMatches
       // is null while no filter is active; otherwise setId -> Set of card ids
       // that pass (a set without an entry was not scanned and shows nothing).
@@ -191,9 +192,13 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         if (recordsBySet.has(setId)) return Promise.resolve(recordsBySet.get(setId));
         if (pendingRecordsBySet.has(setId)) return pendingRecordsBySet.get(setId);
         const generation = recordsGeneration;
+        const customGeneration = customRecordsGeneration;
         const promise = fetchSetCardRecords(setId)
           .then((records) => {
-            if (generation === recordsGeneration) recordsBySet.set(setId, records);
+            const current =
+              generation === recordsGeneration &&
+              (!isCustomSetId(setId) || customGeneration === customRecordsGeneration);
+            if (current) recordsBySet.set(setId, records);
             return records;
           })
           .finally(() => {
@@ -338,9 +343,10 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
           filterMatches = result.matches;
           const matchCount = matchedSets.reduce((sum, [, ids]) => sum + ids.size, 0);
           const where = `in ${matchedSets.length} set(s)`;
-          const capNote = result.truncated
-            ? ` Checked ${result.checkedCount} of ${result.candidateCount} cards (some sets could not load in full); try again shortly.`
-            : '';
+          const notes = [];
+          if (result.failedSets.length) notes.push(`${result.failedSets.length} set(s) could not load`);
+          if (result.uncheckedCount) notes.push(`${result.uncheckedCount} card(s) could not be checked`);
+          const capNote = notes.length ? ` ${notes.join('; ')}: filter again to retry them.` : '';
           showStatus(`${matchCount} card(s) ${where} match your filters.${capNote}`);
         } catch (error) {
           if (passId !== filterPassId) return;
@@ -622,7 +628,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         categoryState.delete(HOMEBREW_SETS_CATEGORY);
         for (const setId of [...cardsBySet.keys()]) if (isCustomSetId(setId)) cardsBySet.delete(setId);
         for (const setId of [...pendingBySet.keys()]) if (isCustomSetId(setId)) pendingBySet.delete(setId);
-        recordsGeneration += 1;
+        customRecordsGeneration += 1;
         for (const setId of [...recordsBySet.keys()]) if (isCustomSetId(setId)) recordsBySet.delete(setId);
         for (const setId of [...pendingRecordsBySet.keys()]) if (isCustomSetId(setId)) pendingRecordsBySet.delete(setId);
         if (!isCustomPill(activeCategory)) return;

@@ -64,7 +64,7 @@ The user asked for the filters to cover every set in a tab, and for filtering to
   answer `{ stale: true }`. Returns `{ matches, candidateCount, checkedCount, truncated, stale }`.
   `scopeFilterSets({ filters, setIds })` = picked tab sets, always; `filtersCoverEverySet` is deleted.
 - **DOM** set-browser: `recordsBySet`/`pendingRecords` caches like `cardsBySet` (custom ones dropped on a
-  custom-set change, all on `refresh`); passes report "Filtering N of M sets…"; `scopeFollowsOpenSet` and
+  custom-set change, all on `refresh`); passes report "Filtering… N of M set(s)"; `scopeFollowsOpenSet` and
   the "Open a set to apply these filters" message are deleted.
 - **Speed** card-filters.mjs caches each record's folded entry texts in a `WeakMap` (records are reused
   across passes), so retyping re-folds nothing.
@@ -106,5 +106,11 @@ n/a: no stored data changes. Revert = revert the commits; the old per-card path 
   tab's real sets, resolve from every record the pass loaded, and bulk-load any source set they draw
   ≥10 cards from (`SOURCE_SET_BULK_MIN`); the rest stay per card. Live: Standard 37 → 14 single
   requests; Other tab checked in full in 1.5 s.
+- Review (independent agent) fixes: a GraphQL page with `errors` beside its data keeps its other
+  cards (ecard1/neo4/ex13 each have one card TCGdex cannot answer: it falls back per card); the set's
+  REST record is read first, so an unknown id is a 404 with no GraphQL call and paging stops at the
+  set's card count; each page is its own limiter task; a failed list is not asked for again for
+  2 min (`FAILED_SET_CARDS_TTL_MS`); a failed listing or unchecked card is reported (`failedSets`,
+  `uncheckedCount`), never dropped in silence.
 - Verified live (Playwright, localhost): Standard pill, no set open, "draw a card" → 242 cards in 18 sets,
   1.9 s cold, 0.1 s once records are held; Generation 8, 20 sets, 1.1 s cold; Custom pill shows Froakie.
