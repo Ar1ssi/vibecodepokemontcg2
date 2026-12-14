@@ -599,6 +599,22 @@ test('stadium: Grand Tree offers no Stage 2 whose evolvesFrom names a different 
   assert.equal(res2.state.players.p1.zones.deck.length, 1);
 });
 
+// Homebrew Malamar (customhb-655, Stage 1 from Inkay) and Mega Malamar ex (customhb-596, MEGA from
+// Malamar), set.json: the chained step searches for "a Stage 2 Pokémon", so the MEGA is not offered.
+test('stadium: Grand Tree chains only a Stage 2, not a homebrew MEGA of the Stage 1', () => {
+  const malamar = stage1Card(71, 'Malamar', 'Inkay');
+  const megaMalamar = createCard({
+    instanceId: 75, name: 'Mega Malamar ex', id: 'customhb-596', hp: 330, stage: 'MEGAHB', supertype: 'Pokémon', evolvesFrom: 'Malamar',
+  });
+  const { state, rng } = grandTreeGame({ hosts: ['Inkay'], deck: [malamar, megaMalamar] });
+
+  const res2 = resolveChoice(activate(state, rng), [71], rng);
+  assert.equal(res2.error, null);
+  assert.equal(res2.pendingChoice, null);
+  assert.equal(cardInPlay(res2.state, 71).attachedTo, 60);
+  assert.equal(cardInPlay(res2.state, 75), undefined);
+});
+
 test('stadium: Grand Tree asks which Pokémon to evolve when two hosts match, then chains from that host', () => {
   const charmeleon = stage1Card(71, 'Charmeleon', 'Charmander');
   const charizard = stage2Card(72, 'Charizard', 'Charmeleon');

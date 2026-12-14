@@ -35,6 +35,8 @@ client/src/setup/netcode/mat-picker-adapter.js + mat-pick-request.mjs — inject
   D59/D60); covers retreat, Escape Rope, Boss's Orders/Switch, heals, and attack snipes
 client/src/setup/netcode/manual-card-commands.mjs — pure planner for the manual board tools
   (damage/conditions/rotate/type/ability marker) from a registry card; manual-card-dispatch.js emits them
+view-card-vocabulary.mjs `stampHolderState` — landmine: menu/glow/manual tool reads 0 damage on an evolved Pokémon → state is on the root, the tapped card is the top Evolution → `layoutCardStack` stamps the root's `HOLDER_STATE_FIELDS` on the visible card (add new root-state fields there);
+  server side the manual damage/condition/rotate commands aimed at a top Evolution act on the root (reduce/board.mjs `stateHolderRef`)
 client/src/setup/netcode/deck-peek.js + deck-peek-request.mjs — "look at top/bottom N cards":
   `peekDeck` socket request (server/game/room.mjs `peekDeck`, shared/engine/view.mjs `deckPeekFor`),
   shown in the card picker; picks leave the deck as moveCard commands (design 012, D49)

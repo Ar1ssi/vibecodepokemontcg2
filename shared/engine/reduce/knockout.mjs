@@ -887,7 +887,13 @@ export function stampHealedPokemon(prev, next) {
  * attack and trainer steps — without threading a stamp through each effect
  * module. The whole stack (root plus attached Evolutions/Tools) is stamped so
  * the activation gate reads the stamp off whichever card the client addresses.
+ * A card that joins a Pokémon already in the Active Spot (an Evolution, an Energy)
+ * did not move there: it takes that Pokémon's stamp, so evolving the Active
+ * Pokémon opens no promotion window (Yanmega ex Buzzing Boost).
  */
+// Before every turn of the game, so it matches no turn's promotion window.
+const NEVER_MOVED_TURN = 0;
+
 export function stampActivePromotions(prev, next) {
   // Design 075 slice 7 (ruling 2265): a promotion during the turn-end sequence
   // belongs to the turn that is ENDING (prev), not the one advanceTurn opens.
@@ -901,7 +907,14 @@ export function stampActivePromotions(prev, next) {
     const prevIds = new Set(prevActive.map((c) => c.instanceId));
     const nextIds = new Set(nextActive.map((c) => c.instanceId));
     for (const card of nextActive) {
-      if (!prevIds.has(card.instanceId)) card.movedToActiveTurn = turnNumber;
+      if (prevIds.has(card.instanceId)) continue;
+      if (isRoot(card) || !prevIds.has(card.attachedTo)) {
+        card.movedToActiveTurn = turnNumber;
+        continue;
+      }
+      const host = nextActive.find((other) => other.instanceId === card.attachedTo);
+      // A host with no stamp has stood there since the opening setup: never this turn.
+      card.movedToActiveTurn = host?.movedToActiveTurn ?? NEVER_MOVED_TURN;
     }
     for (const card of prevActive) {
       if (nextIds.has(card.instanceId)) continue;

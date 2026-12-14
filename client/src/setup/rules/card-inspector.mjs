@@ -25,6 +25,7 @@ import {
   abilityUsed,
 } from '../../../../shared/engine/rules/rules-state.mjs';
 import { resolveAttackContext } from '../../../../shared/engine/rules/resolve-attack-context.mjs';
+import { holderGateContext } from '../../../../shared/engine/rules/collect-usable-abilities.mjs';
 import { specialEnergyBoard } from '../../../../shared/engine/rules/special-energy-parse.mjs';
 import {
   attachedEnergiesFor,
@@ -428,7 +429,8 @@ const retreatBoardContext = () => ({
   benchCards: getZone('self', 'bench').array,
 });
 
-// Damage counters on the attacker, for attacks that scale with them.
+// Damage counters on the attacker, for attacks that scale with them. An evolved Pokémon's tapped
+// card carries its Pokémon's damage (apply-view.js stampHolderState).
 const attackerDamageOf = (card) => Math.max(0, Math.round(Number(card?.damage) || 0) / 10);
 
 // Design 094: the zone the Pokémon plays as — under Distortion World the Bench row is the Active
@@ -441,6 +443,7 @@ const stampContextFor = (card, zone = 'active') => ({
   zone,
   roleZone: roleZoneFor(card, zone),
   serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
+  ...holderGateContext(card),
   ...retreatBoardContext(),
   damageCtx: {
     attackerDamage: attackerDamageOf(card),
@@ -594,6 +597,7 @@ async function resolveLiveContext(card, zone = 'active') {
     attacker: card,
     zone,
     roleZone: roleZoneFor(card, zone),
+    ...holderGateContext(card),
     ...retreatBoardContext(),
     damageCtx: {
       attackerDamage: attackerDamageOf(card),

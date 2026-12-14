@@ -92,6 +92,8 @@ const GATES = [
   // Scizor Accelerate.
   // Corviknight Accelerate (customhb) says "your opponent's Pokémon".
   [/^if your opponent's (?:active )?pokémon is knocked out by (?:damage from )?this attack, /, { requiresDefenderKnockedOut: true }],
+  // Centiskorch VMAX G-Max Centiferno, Blissey V Blissful Blast.
+  [/^if you did any damage with this attack, /, { requiresDamageDealt: true }],
   [/^after your attack, /, {}],
   [/^after doing damage, /, {}],
   [/^then, /, {}],

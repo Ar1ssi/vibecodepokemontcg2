@@ -17,7 +17,7 @@ import { isGxCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } fro
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { becomeFossilPokemon } from '../rules/fossil.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
-import { normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
+import { evolvesOnto, normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import {
   addConditionInPlay,
   clearConditions,
@@ -2364,11 +2364,9 @@ function hasAbility(card) {
 }
 
 function evolvesFromTop(player, card) {
-  const from = String(card.evolvesFrom || '').toLowerCase();
-  if (!from) return [];
   return rootsOf(player).filter((root) => {
     const top = topCardOf(player, root);
-    return String(top.name || '').toLowerCase() === from && formsAllowEvolution(card, top);
+    return evolvesOnto(card, top) && formsAllowEvolution(card, top);
   });
 }
 
@@ -2442,12 +2440,12 @@ function searchEvolve(ctx) {
       shuffleDeck(player, ctx);
       return null;
     }
-    const evolvedName = String(evolvedCard.name || '').toLowerCase();
+    // "a Stage 2 Pokémon that evolves from that Pokémon": not a MEGA, Tera or VMAX of the same name.
     const candidates = deck.filter(
       (c) =>
         isPokemon(c) &&
-        evolvedName &&
-        String(c.evolvesFrom || '').toLowerCase() === evolvedName &&
+        normalizeStage(c.stage) === 'Stage 2' &&
+        evolvesOnto(c, evolvedCard) &&
         formsAllowEvolution(c, evolvedCard)
     );
     if (candidates.length === 0) {

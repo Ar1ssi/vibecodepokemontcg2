@@ -154,6 +154,26 @@ export function requiresDamagedHolder(card) {
   return /you can use this ability only if this pok[eé]mon has any damage counters on it/.test(textOf(card));
 }
 
+// The two gates below read the Pokémon's own state, which sits on the root of its stack while the
+// Ability is printed on its top card: the caller passes the root's damage and conditions. A caller
+// that has neither (a presence-only picker) passes null and fails open.
+
+/** Why a Heat Up-style Ability can't be used: its Pokémon has no damage counters. '' when usable. */
+export function damagedHolderBlockReason(card, holderDamage) {
+  if (holderDamage == null || !requiresDamagedHolder(card)) return '';
+  return holderDamage > 0 ? '' : 'This Pokémon has no damage counters on it.';
+}
+
+/** Why a legacy Power is off: its Pokémon has one of the Special Conditions it names. '' when usable. */
+export function powerConditionBlockReason(card, holderConditions) {
+  const restriction = powerConditionRestriction(card);
+  if (!restriction) return '';
+  const blocked = (holderConditions || []).some(
+    (condition) => restriction === 'any' || ['Asleep', 'Confused', 'Paralyzed'].includes(condition)
+  );
+  return blocked ? "This power can't be used while this Pokémon is affected by that Special Condition." : '';
+}
+
 // Ditto Transformative Start, Fan Call, Abnormal Outbreak: "Once during your first turn, …".
 export function requiresFirstTurn(card) {
   return /once during your first turn\b/.test(textOf(card));
@@ -247,6 +267,14 @@ const BENCH_PLAYED_CLAUSE =
 export function isBenchPlayedTrigger(card) {
   if (isLegacyPlayedTrigger(card) && isBasicPokemon(card)) return true;
   return matchesFirstAbilityOrText(card, BENCH_PLAYED_CLAUSE);
+}
+
+// "When this Pokémon is put into play, you may …" (customhb Larvesta Carry The Flame) prints a trigger and
+// no "use this Ability" sentence: playing it onto the Bench runs it at once (reduce.mjs moveCard).
+const PUT_INTO_PLAY_AUTO_CLAUSE = /when this pok[eé]mon is put into play, you may\b/;
+
+export function isPutIntoPlayAutoTrigger(card) {
+  return matchesFirstAbilityOrText(card, PUT_INTO_PLAY_AUTO_CLAUSE);
 }
 
 // Wording that makes an ability something the player activates. Anything else is a passive

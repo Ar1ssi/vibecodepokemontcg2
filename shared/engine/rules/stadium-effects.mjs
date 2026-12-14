@@ -10,7 +10,7 @@ import { attachedTools, applyHpBonus } from './ability-executors.mjs';
 import { parseStadiumPrizeReveal } from './stadium-prizes.mjs';
 import { toolHpBonusFor } from './tool-conditions.mjs';
 import { abilityHpBonus } from './ability-combat.mjs';
-import { pokemonNamesMatch, normalizeStage, STAGE_RANK, persistsConditionsOnEvolve } from './evolution.mjs';
+import { evolvesOnto, normalizeStage, STAGE_RANK, persistsConditionsOnEvolve } from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
 import { evolvedView, isAttached, priorEvolutionCards, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isPokemon } from '../cards.mjs';
@@ -1143,8 +1143,9 @@ export function parseStadiumOncePerTurn(card) {
     };
   }
   if (/search/.test(t) && /evolv/.test(t)) {
-    // Darkest Day (customhb): "search their deck for a Pokémon VMAX that evolves from one of …".
-    const printedKind = t.match(/search (?:their|his or her|your) deck for an? (pok[eé]mon (?:vmax|vstar)) that evolves? from/);
+    // Darkest Day (customhb): "search their deck for a Pokémon VMAX that evolves from one of …";
+    // Grand Tree (SCR 136): "… for a Stage 1 Pokémon that evolves from …" (not a MEGA or VMAX).
+    const printedKind = t.match(/search (?:their|his or her|your) deck for an? (pok[eé]mon (?:vmax|vstar)|stage 1 pok[eé]mon) that evolves? from/);
     return {
       ...base,
       kind: 'search-evolve',
@@ -1306,9 +1307,7 @@ export function stadiumOnceConditionMet(condition, playerFlags = {}) {
 /** Whether a deck card evolves from a Pokémon currently in play (Grand Tree). */
 export function matchesStadiumEvolveSearch(deckCard, inPlayPokemon = []) {
   if (!deckCard || !inPlayPokemon.length) return false;
-  const from = lower(deckCard.evolvesFrom);
-  if (!from) return false;
-  return inPlayPokemon.some((host) => pokemonNamesMatch(host?.name, from) && formsAllowEvolution(deckCard, host));
+  return inPlayPokemon.some((host) => evolvesOnto(deckCard, host) && formsAllowEvolution(deckCard, host));
 }
 
 /** Deck/hand search filter for stadium once-per-turn effects. */

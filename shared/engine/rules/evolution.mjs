@@ -25,7 +25,7 @@ import {
 import { isBabyEvolution } from './baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from './pokemon-forms.mjs';
 import { isCustomCardId } from '../../custom-sets/custom-set-schema.mjs';
-import { isHomebrewVmaxCard } from './card-classify.mjs';
+import { isHomebrewVCard, isHomebrewVmaxCard } from './card-classify.mjs';
 
 export const STAGE1_EVOLVES_FROM = new Map([
   ['piloswine', 'swinub'],
@@ -144,6 +144,43 @@ export function pokemonNamesMatch(a, b) {
   const normB = cleanPokemonName(b);
   if (!normA || !normB) return false;
   return normA === normB;
+}
+
+// A homebrew Pokémon V's "V" is its Rule Box, not part of its species: the custom set's V cards
+// are Basics and Evolutions of the plain line (Gyarados V, customhb-616, evolves from Magikarp),
+// and its Evolutions name the plain species (Gyarados ex, customhb-507, evolves from Gyarados;
+// Mega Zeraora ex, customhb-521, from Zeraora, which the set prints only as Zeraora V). A printed
+// Pokémon V keeps the V in its name (compendium 798).
+const V_SUFFIX = /\s+v$/i;
+
+/** The names an Evolution card's "Evolves from" may give for this Pokémon (its top card). */
+export function evolutionNamesOf(card) {
+  const name = String(card?.name ?? '').trim();
+  if (!name) return [];
+  if (!V_SUFFIX.test(name) || !isHomebrewVCard(card)) return [name];
+  return [name, name.replace(V_SUFFIX, '')];
+}
+
+/**
+ * Whether `evolution` evolves from `base` by name: its "Evolves from" names `base`, or it is a
+ * homebrew VMAX of `base`'s species (isSameNameVmaxEvolution). Stage order is the caller's.
+ */
+export function evolvesFromPokemon(evolution, base) {
+  if (isSameNameVmaxEvolution(evolution, base)) return true;
+  const from = evolution?.evolvesFrom;
+  if (!from) return false;
+  return evolutionNamesOf(base).some((name) => pokemonNamesMatch(from, name));
+}
+
+/**
+ * Whether `evolution` may go onto `base` (the top card) by name and stage, as the from-hand gate
+ * reads it before its timing checks. For the effects that put an Evolution from the deck onto a
+ * Pokémon: the name match alone folds VSTAR/VMAX to V and drops ex, so a Charizard VMAX would
+ * read as evolving from a Charizard VSTAR.
+ */
+export function evolvesOnto(evolution, base) {
+  if (isSameNameVmaxEvolution(evolution, base)) return true;
+  return evolvesFromPokemon(evolution, base) && !evolutionStepBlockReason(base, evolution);
 }
 
 export async function resolveStage1EvolvesFrom(stage1Name) {
@@ -299,11 +336,13 @@ export async function canEvolve(
     // Evolution line verification for Rare Candy
     const evolvesFromBase = String(evolutionCardInHand.evolvesFromBase || '').toLowerCase();
     const stage1Base = evolvesFrom ? await resolveStage1EvolvesFrom(evolvesFrom) : null;
+    const baseNames = evolutionNamesOf(baseCardInPlay);
+    const namesBase = (from) => Boolean(from) && baseNames.some((name) => pokemonNamesMatch(from, name));
     const matchesLine =
       !evolvesFrom ||
-      pokemonNamesMatch(evolvesFrom, baseName) ||
-      (evolvesFromBase && pokemonNamesMatch(evolvesFromBase, baseName)) ||
-      (stage1Base && pokemonNamesMatch(stage1Base, baseName)) ||
+      namesBase(evolvesFrom) ||
+      namesBase(evolvesFromBase) ||
+      namesBase(stage1Base) ||
       stage1Base === null; // graceful fallback if stage 1 cannot be resolved offline
 
     if (!matchesLine) {
@@ -318,7 +357,7 @@ export async function canEvolve(
     }
   } else if (!babyEvolution) {
     // Normal evolution without Rare Candy
-    if (evolvesFrom && baseName && !pokemonNamesMatch(evolvesFrom, baseName)) {
+    if (evolvesFrom && baseName && !evolvesFromPokemon(evolutionCardInHand, baseCardInPlay)) {
       return {
         allowed: false,
         reason: `${evolutionCardInHand.name} evolves from ${evolutionCardInHand.evolvesFrom}, not ${baseCardInPlay.name}.`,

@@ -1288,7 +1288,7 @@
    "name": "Blissey V",
    "attack": "Blissful Blast",
    "family": "draw-attach",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "blizzard burn#iqmwc5": {
    "name": "Lapras-GX",
@@ -7345,7 +7345,7 @@
    "name": "Centiskorch VMAX",
    "attack": "G-Max Centiferno",
    "family": "draw-attach",
-   "verdict": "partial"
+   "verdict": "ok"
   },
   "g-max chi strike#bjfvsj": {
    "name": "Machamp VMAX",
