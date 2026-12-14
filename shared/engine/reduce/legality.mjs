@@ -51,7 +51,7 @@ import {
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
 import { activeOf, activesOf, isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
-import { isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch, evolutionStepBlockReason } from '../rules/evolution.mjs';
+import { isSameNameVmaxEvolution, normalizeStage, evolvesFromPokemon, evolutionStepBlockReason } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { hasCondition, listConditions } from '../rules/special-conditions.mjs';
@@ -1374,10 +1374,7 @@ export function validateLegality(state, command) {
         if (stepReason) {
           return { allowed: false, reason: stepReason };
         }
-        if (
-          cardRef.card.evolvesFrom &&
-          !pokemonNamesMatch(cardRef.card.evolvesFrom, topTarget.name)
-        ) {
+        if (cardRef.card.evolvesFrom && !evolvesFromPokemon(cardRef.card, topTarget)) {
           return {
             allowed: false,
             reason: `${cardRef.card.name} evolves from ${cardRef.card.evolvesFrom}, not ${topTarget.name}.`,

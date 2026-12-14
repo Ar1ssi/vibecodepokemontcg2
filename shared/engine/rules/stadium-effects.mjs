@@ -10,7 +10,7 @@ import { attachedTools, applyHpBonus } from './ability-executors.mjs';
 import { parseStadiumPrizeReveal } from './stadium-prizes.mjs';
 import { toolHpBonusFor } from './tool-conditions.mjs';
 import { abilityHpBonus } from './ability-combat.mjs';
-import { pokemonNamesMatch, normalizeStage, STAGE_RANK, persistsConditionsOnEvolve } from './evolution.mjs';
+import { evolvesFromPokemon, normalizeStage, STAGE_RANK, persistsConditionsOnEvolve } from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
 import { evolvedView, isAttached, priorEvolutionCards, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isPokemon } from '../cards.mjs';
@@ -1306,9 +1306,7 @@ export function stadiumOnceConditionMet(condition, playerFlags = {}) {
 /** Whether a deck card evolves from a Pokémon currently in play (Grand Tree). */
 export function matchesStadiumEvolveSearch(deckCard, inPlayPokemon = []) {
   if (!deckCard || !inPlayPokemon.length) return false;
-  const from = lower(deckCard.evolvesFrom);
-  if (!from) return false;
-  return inPlayPokemon.some((host) => pokemonNamesMatch(host?.name, from) && formsAllowEvolution(deckCard, host));
+  return inPlayPokemon.some((host) => evolvesFromPokemon(deckCard, host) && formsAllowEvolution(deckCard, host));
 }
 
 /** Deck/hand search filter for stadium once-per-turn effects. */

@@ -4,7 +4,14 @@
 
 import { isPokemon } from '../cards.mjs';
 import { isRoot, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
-import { normalizeStage, pokemonNamesMatch, STAGE1_EVOLVES_FROM, cleanPokemonName, persistsConditionsOnEvolve } from './evolution.mjs';
+import {
+  normalizeStage,
+  pokemonNamesMatch,
+  STAGE1_EVOLVES_FROM,
+  cleanPokemonName,
+  evolutionNamesOf,
+  persistsConditionsOnEvolve,
+} from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
 import { clearConditionsOnEvolve } from './special-conditions.mjs';
 
@@ -27,12 +34,14 @@ export function stage2EvolvesFromBasic(stage2, basic, knownCards = []) {
   if (!formsAllowEvolution(stage2, basic, { rareCandy: true })) return false;
   const stage1Name = stage2?.evolvesFrom;
   if (!stage1Name) return true;
+  const basicNames = evolutionNamesOf(basic);
+  const namesBasic = (from) => basicNames.some((name) => pokemonNamesMatch(from, name));
   const stage1s = knownCards.filter((c) => c?.name === stage1Name && c.evolvesFrom);
-  if (stage1s.length > 0) return stage1s.some((stage1) => stage1.evolvesFrom === basic?.name);
-  if (stage2.evolvesFromBase) return pokemonNamesMatch(stage2.evolvesFromBase, basic?.name);
+  if (stage1s.length > 0) return stage1s.some((stage1) => basicNames.includes(stage1.evolvesFrom));
+  if (stage2.evolvesFromBase) return namesBasic(stage2.evolvesFromBase);
   const tabled = STAGE1_EVOLVES_FROM.get(String(stage1Name).toLowerCase()) ||
     STAGE1_EVOLVES_FROM.get(cleanPokemonName(stage1Name));
-  return tabled ? pokemonNamesMatch(tabled, basic?.name) : true;
+  return tabled ? namesBasic(tabled) : true;
 }
 
 /**
@@ -90,13 +99,11 @@ export function stampCanEvolve(player) {
   const tabled = [...STAGE1_EVOLVES_FROM.values()];
   for (const card of pokemon) {
     if ((normalizeStage(card.stage) || 'Basic') !== 'Basic') continue;
+    const names = evolutionNamesOf(card);
+    const namesCard = (from) => Boolean(from) && names.some((name) => pokemonNamesMatch(from, name));
     const evolves =
-      tabled.some((base) => pokemonNamesMatch(base, card.name)) ||
-      pokemon.some(
-        (other) =>
-          other !== card &&
-          [other.evolvesFromBase, other.evolvesFrom].some((from) => from && pokemonNamesMatch(from, card.name))
-      );
+      tabled.some(namesCard) ||
+      pokemon.some((other) => other !== card && [other.evolvesFromBase, other.evolvesFrom].some(namesCard));
     if (evolves) card.canEvolve = true;
     else delete card.canEvolve;
   }
