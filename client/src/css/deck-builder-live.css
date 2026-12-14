@@ -404,6 +404,13 @@
   gap: 0.5vw;
 }
 
+/* The name filter with the card-text filter stacked under it. */
+.native-deck-builder-set-browser-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4vh;
+}
+
 .db-live .native-deck-builder-filters-button {
   display: inline-flex;
   align-items: center;

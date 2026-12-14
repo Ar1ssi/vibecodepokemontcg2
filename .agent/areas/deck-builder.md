@@ -14,7 +14,7 @@ client/src/setup/deck-builder/core/card-filters.mjs — TCG Live filter drawer m
   reg mark, card/energy/Trainer type, stage, Special (ex/EX/GX/V/Mega/…), HP, retreat, weakness, rarity,
   expansion, Has Ability, In deck; OR within a group, AND across; `buildTcgdexFilterParams` = the server-
   narrowable subset (TCGdex narrows, client filter is the truth); chips via describeActiveFilters. `cardText` =
-  the search tab's 2nd bar (no chip): words in one attack/Ability/Trainer/Energy text (normalized `textEntries`)
+  Browse Sets' 2nd bar, under the name filter (no chip): words in one attack/Ability/Trainer/Energy text (normalized `textEntries`)
 client/src/setup/deck-builder/core/builder-window.mjs — the builder runs in its own tab at /deck-builder
   (same index.ejs, `body.deck-builder-window`); role resolve + validated postMessage protocol to the game
   tab. DOM glue: initialization/.../sidebox/deck-builder-window.js. In native-deck-builder.js every game

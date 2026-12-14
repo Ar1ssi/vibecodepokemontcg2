@@ -25,7 +25,11 @@ import {
       BLACK_BOLT_WHITE_FLARE_SET_ID,
       GEN_1_2_SET_ID,
     } from '../../../setup/deck-builder/core/set-browser.mjs';
-    import { hasActiveFilters } from '../../../setup/deck-builder/core/card-filters.mjs';
+    import {
+      CARD_TEXT_MAX_LENGTH,
+      hasActiveFilters,
+      setCardText,
+    } from '../../../setup/deck-builder/core/card-filters.mjs';
     import {
       fetchCardDetail,
       fetchCardSummaries,
@@ -95,6 +99,11 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       // is null while no filter is active; otherwise setId -> Set of card ids
       // that pass (a set without an entry was not scanned and shows nothing).
       let cardFilters = null;
+      // The card-text bar under the name filter: attack, Ability, Trainer and
+      // Energy text. Folded into the drawer's filters for each pass, so it
+      // needs full records and covers what they cover (see scopeFilterSets).
+      let cardText = '';
+      const activeFilters = () => setCardText(cardFilters || {}, cardText);
       let filterMatches = null;
       let filterPassId = 0;
 
@@ -121,8 +130,14 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         generationPillsHtml,
         '  </div>',
         '  <div class="native-deck-builder-set-browser-controls">',
-        '    <input class="native-deck-builder-set-browser-filter" type="text"',
-        '      placeholder="Filter by card name..." aria-label="Filter cards by name" />',
+        '    <div class="native-deck-builder-set-browser-inputs">',
+        '      <input class="native-deck-builder-set-browser-filter" type="text"',
+        '        placeholder="Filter by card name..." aria-label="Filter cards by name" />',
+        '      <input class="native-deck-builder-set-browser-filter native-deck-builder-set-browser-text-filter" type="search"',
+        `        maxlength="${CARD_TEXT_MAX_LENGTH}" placeholder="Filter by card text..." spellcheck="false" autocomplete="off"`,
+        '        title="Words from an attack, Ability, Trainer or Energy text, in any order"',
+        '        aria-label="Filter cards by attack, Ability, Trainer or Energy text" />',
+        '    </div>',
         '    <select class="native-deck-builder-search-select native-deck-builder-set-browser-sort" aria-label="Sort custom set cards" title="Card number stands in for date added" hidden>',
         '      <option value="set">Set order</option>',
         '      <option value="newest">Newest added</option>',
@@ -141,6 +156,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       const tabsEl = panelEl.querySelector('.native-deck-builder-set-browser-tabs');
       const resultsEl = panelEl.querySelector('.native-deck-builder-set-browser-results');
       const filterInput = panelEl.querySelector('.native-deck-builder-set-browser-filter');
+      const textFilterInput = panelEl.querySelector('.native-deck-builder-set-browser-text-filter');
       const customSortSelect = panelEl.querySelector('.native-deck-builder-set-browser-sort');
 
       const showStatus = (message) => {
@@ -257,7 +273,8 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       // pass (filters, pill or opened set changed) makes an older one moot.
       const refreshFilterMatches = async () => {
         const passId = ++filterPassId;
-        if (!cardFilters || !hasActiveFilters(cardFilters)) {
+        const filters = activeFilters();
+        if (!hasActiveFilters(filters)) {
           filterMatches = null;
           showCategoryStatus();
           render();
@@ -267,10 +284,10 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         if (!state?.loaded) return;
 
         const setIds = activeGroup().sets.map((set) => set.setId);
-        const scope = scopeFilterSets({ filters: cardFilters, setIds, expandedSetId });
+        const scope = scopeFilterSets({ filters, setIds, expandedSetId });
         if (!scope.length) {
           filterMatches = new Map();
-          const picked = cardFilters.sets || [];
+          const picked = filters.sets || [];
           const pickedElsewhere = picked.length > 0 && !setIds.some((setId) => picked.includes(setId));
           showStatus(
             pickedElsewhere
@@ -285,7 +302,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         try {
           const result = await findSetFilterMatches({
             setIds: scope,
-            filters: cardFilters,
+            filters,
             fetchSummaries: (params) => fetchCardSummaries({ params }),
             loadSetCards: getCardsForSet,
             fetchDetail: fetchCardDetail,
@@ -297,7 +314,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
 
           filterMatches = result.matches;
           const matchCount = matchedSets.reduce((sum, [, ids]) => sum + ids.size, 0);
-          const where = filtersCoverEverySet(cardFilters)
+          const where = filtersCoverEverySet(filters)
             ? `in ${matchedSets.length} set(s)`
             : 'in the open set';
           const capNote = result.truncated
@@ -314,7 +331,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
 
       // Filters that only cover the opened set need a new pass when it changes.
       const scopeFollowsOpenSet = () =>
-        Boolean(cardFilters) && hasActiveFilters(cardFilters) && !filtersCoverEverySet(cardFilters);
+        hasActiveFilters(activeFilters()) && !filtersCoverEverySet(activeFilters());
 
       const render = () => {
         const state = categoryState.get(activeCategory);
@@ -523,6 +540,24 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       filterInput.addEventListener('input', () => {
         filterTerm = filterInput.value;
         render();
+      });
+      // Each pass may fetch card records, so typing settles before one starts; Enter starts it now.
+      let textFilterTimer = null;
+      const applyTextFilter = () => {
+        clearTimeout(textFilterTimer);
+        const next = setCardText({}, textFilterInput.value).cardText;
+        if (next === cardText) return;
+        cardText = next;
+        refreshFilterMatches();
+      };
+      textFilterInput.addEventListener('input', () => {
+        clearTimeout(textFilterTimer);
+        textFilterTimer = setTimeout(applyTextFilter, 350);
+      });
+      textFilterInput.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        applyTextFilter();
       });
       customSortSelect.addEventListener('change', () => {
         customSetSort = customSortSelect.value;

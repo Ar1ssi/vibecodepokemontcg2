@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createEmptyFilters, setHpRange, toggleFilter } from '../core/card-filters.mjs';
+import { createEmptyFilters, setCardText, setHpRange, toggleFilter } from '../core/card-filters.mjs';
 import {
   filtersCoverEverySet,
   filtersNeedCardDetails,
@@ -24,8 +24,42 @@ const LISTINGS = {
 const DETAILS = {
   'sv03.5-004': { id: 'sv03.5-004', name: 'Charmander', supertype: 'Pokémon', types: ['Fire'], stage: 'Basic', hp: 70, abilities: [] },
   'sv03.5-006': { id: 'sv03.5-006', name: 'Charizard ex', supertype: 'Pokémon', types: ['Fire'], stage: 'Stage2', suffix: 'ex', hp: 330, abilities: [] },
-  'sv03.5-165': { id: 'sv03.5-165', name: 'Rare Candy', supertype: 'Trainer', trainerType: 'Item' },
-  'sv03-125': { id: 'sv03-125', name: 'Charizard ex', supertype: 'Pokémon', types: ['Darkness'], stage: 'Stage2', suffix: 'ex', hp: 330, abilities: ['Infernal Reign'] },
+  // textEntries as normalizeTcgdexCard builds them; text from out/pkmn-trainer-cards.json
+  // Rare Candy SVI 191 and out/pkmn-pokemon-cards.json Charizard ex SVP 196.
+  'sv03.5-165': {
+    id: 'sv03.5-165',
+    name: 'Rare Candy',
+    supertype: 'Trainer',
+    trainerType: 'Item',
+    textEntries: [
+      {
+        name: '',
+        effect:
+          'Choose 1 of your Basic Pokémon in play. If you have a Stage 2 card in your hand that evolves from that Pokémon, put that card onto the Basic Pokémon to evolve it, skipping the Stage 1. You can’t use this card during your first turn or on a Basic Pokémon that was put into play this turn.',
+      },
+    ],
+  },
+  'sv03-125': {
+    id: 'sv03-125',
+    name: 'Charizard ex',
+    supertype: 'Pokémon',
+    types: ['Darkness'],
+    stage: 'Stage2',
+    suffix: 'ex',
+    hp: 330,
+    abilities: ['Infernal Reign'],
+    textEntries: [
+      {
+        name: 'Burning Darkness',
+        effect: 'This attack does 30 more damage for each Prize card your opponent has taken.',
+      },
+      {
+        name: 'Infernal Reign',
+        effect:
+          'When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for up to 3 Basic {R} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.',
+      },
+    ],
+  },
 };
 
 function fakes({ summaryIds } = {}) {
@@ -149,4 +183,36 @@ test('a picked synthetic tab set keeps its cards from other set ids', async () =
   filters = toggleFilter(filters, 'sets', '__energy__');
   const result = await findSetFilterMatches({ setIds: ['__energy__', 'sv03'], filters, ...deps });
   assert.deepEqual(ids(result.matches, '__energy__'), ['sve-001']);
+});
+
+test('the card-text bar needs full records and, alone, filters only the opened set', async () => {
+  const setIds = ['sv03.5', 'sv03'];
+  const prize = setCardText(createEmptyFilters(), 'prize card');
+  assert.equal(filtersNeedCardDetails(prize), true);
+  assert.deepEqual(scopeFilterSets({ filters: prize, setIds }), []);
+  assert.deepEqual(scopeFilterSets({ filters: prize, setIds, expandedSetId: 'sv03' }), ['sv03']);
+
+  const deps = fakes();
+  const result = await findSetFilterMatches({ setIds: ['sv03'], filters: prize, ...deps });
+  assert.deepEqual(ids(result.matches, 'sv03'), ['sv03-125']);
+  const ability = setCardText(createEmptyFilters(), 'basic energy shuffle');
+  const byAbility = await findSetFilterMatches({ setIds: ['sv03'], filters: ability, ...deps });
+  assert.deepEqual(ids(byAbility.matches, 'sv03'), ['sv03-125']);
+});
+
+test('with Card type Trainer, TCGdex narrows the card text in every set', async () => {
+  const setIds = ['sv03.5', 'sv03'];
+  const filters = setCardText(
+    toggleFilter(createEmptyFilters(), 'supertypes', 'Trainer'),
+    'stage 2 evolve'
+  );
+  assert.deepEqual(scopeFilterSets({ filters, setIds }), setIds);
+  const deps = fakes({ summaryIds: { 'sv03.5': ['sv03.5-165'], sv03: [] } });
+  const result = await findSetFilterMatches({ setIds, filters, ...deps });
+  assert.deepEqual(ids(result.matches, 'sv03.5'), ['sv03.5-165']);
+  assert.deepEqual(deps.calls.summaries[0], {
+    category: 'Trainer',
+    effect: 'like:evolve',
+    'set.id': 'eq:sv03.5',
+  });
 });
