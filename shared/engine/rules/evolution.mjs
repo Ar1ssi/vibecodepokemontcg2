@@ -172,6 +172,17 @@ export function evolvesFromPokemon(evolution, base) {
   return evolutionNamesOf(base).some((name) => pokemonNamesMatch(from, name));
 }
 
+/**
+ * Whether `evolution` may go onto `base` (the top card) by name and stage, as the from-hand gate
+ * reads it before its timing checks. For the effects that put an Evolution from the deck onto a
+ * Pokémon: the name match alone folds VSTAR/VMAX to V and drops ex, so a Charizard VMAX would
+ * read as evolving from a Charizard VSTAR.
+ */
+export function evolvesOnto(evolution, base) {
+  if (isSameNameVmaxEvolution(evolution, base)) return true;
+  return evolvesFromPokemon(evolution, base) && !evolutionStepBlockReason(base, evolution);
+}
+
 export async function resolveStage1EvolvesFrom(stage1Name) {
   if (!stage1Name) return null;
   const key = stage1Name.toLowerCase();

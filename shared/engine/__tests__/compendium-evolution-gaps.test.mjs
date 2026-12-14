@@ -294,7 +294,8 @@ test('hgss2-32 Speed Evolution: evolves from Kakuna onto Kakuna', () => {
     'Search your deck for a card that evolves from Kakuna and put it onto Kakuna. Shuffle your deck afterward.',
     {
       name: 'Kakuna',
-      setup: ({ p1 }) => {
+      setup: ({ p1, attacker }) => {
+        attacker.stage = 'Stage 1';
         p1.zones.deck.push(evo('Beedrill', 'Kakuna', 'Stage 2'));
         // Another Kakuna on the Bench must not be offered: only the attacker evolves.
         p1.zones.bench.push(mon('Kakuna', { stage: 'Stage 1' }));
@@ -356,6 +357,7 @@ test("Metapod Emerge: the Ability's search-evolve works on the first turn (compe
   const b = board('', {
     name: 'Kakuna',
     setup: ({ p1, state }) => {
+      p1.zones.active[0].stage = 'Stage 1';
       p1.zones.active[0].abilities = [
         {
           name: 'Emerge',
@@ -372,6 +374,7 @@ test("Metapod Emerge: the Ability's search-evolve works on the first turn (compe
       name: 'Kakuna',
       seed,
       setup: ({ p1 }) => {
+        p1.zones.active[0].stage = 'Stage 1';
         p1.zones.active[0].abilities = [
           {
             name: 'Emerge',

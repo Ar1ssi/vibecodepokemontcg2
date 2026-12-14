@@ -17,7 +17,7 @@ import { isGxCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } fro
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { becomeFossilPokemon } from '../rules/fossil.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
-import { evolvesFromPokemon, normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
+import { evolvesOnto, normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import {
   addConditionInPlay,
   clearConditions,
@@ -2366,7 +2366,7 @@ function hasAbility(card) {
 function evolvesFromTop(player, card) {
   return rootsOf(player).filter((root) => {
     const top = topCardOf(player, root);
-    return evolvesFromPokemon(card, top) && formsAllowEvolution(card, top);
+    return evolvesOnto(card, top) && formsAllowEvolution(card, top);
   });
 }
 
@@ -2445,7 +2445,7 @@ function searchEvolve(ctx) {
       (c) =>
         isPokemon(c) &&
         normalizeStage(c.stage) === 'Stage 2' &&
-        evolvesFromPokemon(c, evolvedCard) &&
+        evolvesOnto(c, evolvedCard) &&
         formsAllowEvolution(c, evolvedCard)
     );
     if (candidates.length === 0) {

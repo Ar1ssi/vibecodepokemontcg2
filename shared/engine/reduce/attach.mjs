@@ -24,7 +24,7 @@ import {
   abilityEnergyAttachCounters, healBlockedByAbility, abilityAttachMakesSelfAsleep, abilityDoubleHandAttach,
   abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide, stadiumFor,
 } from '../rules/ability-combat.mjs';
-import { evolvesFromPokemon } from '../rules/evolution.mjs';
+import { evolvesOnto } from '../rules/evolution.mjs';
 import { cardPrintedText } from '../rules/trainer-card-text.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { activeOf, cardItself, isAttached, rootsIn, topPokemonCard, watchStacks } from '../pokemon-in-play.mjs';
@@ -372,7 +372,7 @@ function energyEvolutionOptions(player, top, energy) {
   return (player?.zones?.deck || []).filter(
     (c) =>
       isPokemon(c) &&
-      evolvesFromPokemon(c, top) &&
+      evolvesOnto(c, top) &&
       (c.types || []).some((t) => String(t).toLowerCase() === type)
   );
 }

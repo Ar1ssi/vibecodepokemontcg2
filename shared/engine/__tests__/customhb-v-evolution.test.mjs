@@ -14,13 +14,15 @@ import { applyCommand } from '../reduce.mjs';
 import { validateCustomSet } from '../../custom-sets/custom-set-schema.mjs';
 import { rulesState, startGame, beginTurn } from '../rules/rules-state.mjs';
 import { canEvolve, evolutionNamesOf, evolvesFromPokemon } from '../rules/evolution.mjs';
-import { stampCanEvolve } from '../rules/evolved-pokemon.mjs';
+import { stage2EvolvesFromBasic, stampCanEvolve } from '../rules/evolved-pokemon.mjs';
 
 const SET = validateCustomSet(
   JSON.parse(fs.readFileSync(new URL('../../../client/src/assets/custom-sets/customhb/set.json', import.meta.url), 'utf8'))
 ).set;
 
 let nextId = 9000;
+// A card with HP, Weakness and attack text reads as enriched: canEvolve's ensureCardData fetches nothing.
+const ATTACKS = [{ name: 'Tackle', cost: ['Colorless'], damage: '10', text: 'Flip a coin. If heads, draw a card.' }];
 /** HB `localId` as a Pokémon card, its stage as the loaded set stamps it (MEGAHB, TERAHB…). */
 function hbMon(localId, extra = {}) {
   const c = SET.cards.find((card) => card.localId === localId);
@@ -36,7 +38,7 @@ function hbMon(localId, extra = {}) {
     hp: c.hp,
     types: c.types,
     weakness: null,
-    attacks: [],
+    attacks: ATTACKS,
     ownerId: 'p1',
     ...extra,
   });
@@ -44,9 +46,9 @@ function hbMon(localId, extra = {}) {
 // Printed cards (pkmncards corpus): Duraludon V EVS 122 (TCGdex swsh7-122), Archaludon SCR 107
 // (sv07-107, "Evolves from Duraludon").
 const printedDuraludonV = (extra = {}) =>
-  createCard({ instanceId: nextId++, id: 'swsh7-122', name: 'Duraludon V', supertype: 'Pokémon', type: 'Pokémon', stage: 'Basic', hp: 220, weakness: null, attacks: [], ownerId: 'p1', ...extra });
+  createCard({ instanceId: nextId++, id: 'swsh7-122', name: 'Duraludon V', supertype: 'Pokémon', type: 'Pokémon', stage: 'Basic', hp: 220, weakness: null, attacks: ATTACKS, ownerId: 'p1', ...extra });
 const printedArchaludon = () =>
-  createCard({ instanceId: nextId++, id: 'sv07-107', name: 'Archaludon', supertype: 'Pokémon', type: 'Pokémon', stage: 'Stage 1', evolvesFrom: 'Duraludon', hp: 180, weakness: null, attacks: [], ownerId: 'p1' });
+  createCard({ instanceId: nextId++, id: 'sv07-107', name: 'Archaludon', supertype: 'Pokémon', type: 'Pokémon', stage: 'Stage 1', evolvesFrom: 'Duraludon', hp: 180, weakness: null, attacks: ATTACKS, ownerId: 'p1' });
 
 // Area Zero Underdepths (HB 1142), as stadium-area-zero-underdepths-tera.test.mjs reads it.
 const AREA_ZERO =
@@ -134,11 +136,14 @@ test('the client rules gate (canEvolve) agrees', async () => {
   assert.equal(printed.reason, 'Archaludon evolves from Duraludon, not Duraludon V.');
 });
 
-test('Grand Tree finds Archaludon for a homebrew Duraludon V in play', () => {
+test('Grand Tree finds Archaludon for a homebrew Duraludon V in play, and only its "Stage 1"', () => {
   const duraludonV = hbMon('790');
   const archaludon = hbMon('792');
+  // Duraludon VMAX (HB 984) also evolves from Duraludon V, but it is no Stage 1.
+  const duraludonVmax = hbMon('984');
   assert.equal(archaludon.evolvesFrom, 'Duraludon');
-  const state = board({ active: duraludonV, deck: [archaludon], stadiumCard: stadium('Grand Tree', GRAND_TREE) });
+  assert.equal(duraludonVmax.stage, 'VMAXHB');
+  const state = board({ active: duraludonV, deck: [archaludon, duraludonVmax], stadiumCard: stadium('Grand Tree', GRAND_TREE) });
   const ask = applyCommand(state, { type: 'stadium-effect', payload: {}, playerId: 'p1' }, rng);
   assert.equal(ask.error, null);
   assert.deepEqual(ask.pendingChoice.options.map((c) => c.instanceId), [archaludon.instanceId]);
@@ -160,4 +165,57 @@ test('a Basic homebrew V with an Evolution in the deck reads as able to evolve (
   const printed = { zones: { active: [duraludonV], bench: [], hand: [printedArchaludon()], deck: [], discard: [] } };
   stampCanEvolve(printed);
   assert.equal(duraludonV.canEvolve, undefined);
+});
+
+// Salvatore TEF 212 (pkmncards corpus). A deck search that evolves checks the stage step too: the
+// name match alone reads Charizard VMAX (swsh261) as evolving from Charizard VSTAR (CRZ 19).
+const SALVATORE =
+  'Search your deck for a card that has no Abilities and evolves from 1 of your Pokémon, and put it onto that Pokémon to evolve it. Then, shuffle your deck. You can use this card on a Pokémon you put down when you were setting up to play or on a Pokémon that was put into play this turn.';
+const printed = (name, id, extra = {}) =>
+  createCard({ instanceId: nextId++, id, name, supertype: 'Pokémon', type: 'Pokémon', stage: 'Basic', hp: 200, weakness: null, attacks: ATTACKS, ownerId: 'p1', ...extra });
+
+function salvatore(active, evolved, deck) {
+  const state = board({ active, deck });
+  evolved.attachedTo = active.instanceId;
+  state.players.p1.zones.active.push(evolved);
+  const card = createCard({ instanceId: nextId++, name: 'Salvatore', type: 'Trainer', trainerType: 'Supporter', subtypes: ['Supporter'], text: SALVATORE, ownerId: 'p1' });
+  state.players.p1.zones.hand.push(card);
+  return applyCommand(state, { type: 'moveCard', playerId: 'p1', payload: { instanceId: card.instanceId, from: 'hand', to: 'board' } }, rng);
+}
+
+test('Salvatore puts no VMAX or second VSTAR onto a Charizard VSTAR', () => {
+  const res = salvatore(
+    printed('Charizard V', 'swsh12.5-018'),
+    printed('Charizard VSTAR', 'swsh12.5-019', { stage: 'VSTAR', evolvesFrom: 'Charizard V' }),
+    [
+      printed('Charizard VSTAR', 'swsh12.5-019', { stage: 'VSTAR', evolvesFrom: 'Charizard V' }),
+      printed('Charizard VMAX', 'swshp-SWSH261', { stage: 'VMAX', evolvesFrom: 'Charizard V' }),
+    ]
+  );
+  assert.equal(res.error, null);
+  assert.deepEqual(res.pendingChoice?.options ?? [], []);
+});
+
+test('Salvatore puts a homebrew VMAX onto its V, but no second VMAX onto it', () => {
+  const rillaboomV = hbMon('021', { stage: 'Stage2' });
+  const vmax = hbMon('986');
+  const first = salvatore(hbMon('019'), rillaboomV, [vmax]);
+  assert.equal(first.error, null);
+  assert.deepEqual(first.pendingChoice.options.map((c) => c.instanceId), [vmax.instanceId]);
+  const second = salvatore(printed('Lapras V', 'swsh6-031'), printed('Lapras VMAX', 'swsh6-032', { stage: 'VMAX', evolvesFrom: 'Lapras V' }), [
+    printed('Lapras VMAX', 'swsh6-032', { stage: 'VMAX', evolvesFrom: 'Lapras V' }),
+  ]);
+  assert.equal(second.error, null);
+  assert.deepEqual(second.pendingChoice?.options ?? [], []);
+});
+
+// No customhb Stage 2 traces back to a Basic printed only as a V yet; a hypothetical line pins
+// that Rare Candy's line trace reads the homebrew V's species too.
+test('Rare Candy traces a Stage 2 line back to a Basic homebrew V', () => {
+  const zeraoraV = hbMon('520');
+  const stage1 = hbMon('520', { name: 'Zerazap', stage: 'Stage1', evolvesFrom: 'Zeraora' });
+  const stage2 = hbMon('520', { name: 'Zerastorm', stage: 'Stage2', evolvesFrom: 'Zerazap' });
+  assert.equal(stage2EvolvesFromBasic(stage2, zeraoraV, [stage1]), true);
+  assert.equal(stage2EvolvesFromBasic({ ...stage2, evolvesFromBase: 'zeraora' }, zeraoraV), true);
+  assert.equal(stage2EvolvesFromBasic(stage2, printedDuraludonV(), [stage1]), false);
 });
