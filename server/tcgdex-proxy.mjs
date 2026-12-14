@@ -31,8 +31,11 @@ const COOLDOWN_MS = 30 * 1000;
 const UPSTREAM_TIMEOUT_MS = 10 * 1000;
 
 const ALLOWED_PATH = /^\/v2\/en\/(cards|sets|series)(\/[A-Za-z0-9._%-]{1,64})?$/;
+// One set's full card records in one answer (design 096): not a TCGdex REST path, so it is
+// built from TCGdex's GraphQL API. Always one set, never a query.
+const SET_CARDS_PATH = /^\/v2\/en\/set-cards\/([A-Za-z0-9._-]{1,64})$/;
 // A canonical key's path: a resource list (/v2/en/cards) or one record of it (/v2/en/cards/xy7-97).
-const KEY_PATH = /^\/v2\/en\/(cards|sets|series)(?:\/([^/]+))?$/;
+const KEY_PATH = /^\/v2\/en\/(cards|sets|series|set-cards)(?:\/([^/]+))?$/;
 const MAX_QUERY_LENGTH = 300;
 
 /**
@@ -42,6 +45,9 @@ const MAX_QUERY_LENGTH = 300;
  * @returns {string|null} Canonical "path?sorted-query", or null when not allowed.
  */
 export function canonicalTcgdexPath(path, query = {}) {
+  if (typeof path === 'string' && SET_CARDS_PATH.test(path)) {
+    return Object.keys(query || {}).length ? null : path;
+  }
   if (typeof path !== 'string' || !ALLOWED_PATH.test(path)) return null;
   const params = new URLSearchParams();
   for (const key of Object.keys(query || {}).sort()) {
@@ -57,7 +63,7 @@ export function canonicalTcgdexPath(path, query = {}) {
 /**
  * Splits a canonical key once, for everything that needs to know what it asks for.
  * @param {string} canonical a key from canonicalTcgdexPath
- * @returns {{ path: string, params: [string, string][], resource: 'cards'|'sets'|'series'|null, id: string|null }}
+ * @returns {{ path: string, params: [string, string][], resource: 'cards'|'sets'|'series'|'set-cards'|null, id: string|null }}
  *   `id` is null for a list; `resource` is null for a path outside the three resources.
  */
 export function parseTcgdexKey(canonical) {
@@ -67,7 +73,32 @@ export function parseTcgdexKey(canonical) {
 }
 
 export function ttlForTcgdexPath(canonical) {
-  return parseTcgdexKey(canonical).id === null ? LIST_TTL_MS : RECORD_TTL_MS;
+  const { id, resource } = parseTcgdexKey(canonical);
+  // A set's card list grows while the set is new, like any list.
+  return id === null || resource === 'set-cards' ? LIST_TTL_MS : RECORD_TTL_MS;
+}
+
+const SET_CARDS_PAGE_SIZE = 250;
+// 5000 cards: far past any set, and a bound on a filter that somehow never runs short.
+const SET_CARDS_MAX_PAGES = 20;
+// Every field normalizeTcgdexCard (client card-search.mjs) and the filter drawer read.
+const SET_CARDS_QUERY = `query SetCards($id: ID!, $page: Int!) {
+  cards(filters: { id: $id }, pagination: { page: $page, itemsPerPage: ${SET_CARDS_PAGE_SIZE} }) {
+    id localId name category image rarity hp types stage suffix trainerType energyType
+    regulationMark retreat description effect set { id name } legal { standard expanded }
+    weaknesses { type value } variants { holo } attacks { name effect } abilities { type name effect }
+  }
+}`;
+
+// GraphQL answers null where REST leaves a field out; the client reads REST's shape.
+function withoutNulls(value) {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, entry]) => entry !== null)
+      .map(([key, entry]) => [key, withoutNulls(entry)])
+  );
 }
 
 function isBlockStatus(status) {
@@ -112,6 +143,8 @@ export function createTcgdexProxy({
   }
 
   async function fetchUpstream(key) {
+    const { resource, id } = parseTcgdexKey(key);
+    if (resource === 'set-cards') return fetchSetCards(id);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
     try {
@@ -124,6 +157,47 @@ export function createTcgdexProxy({
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  async function postGraphql(variables) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+    try {
+      const res = await fetchImpl(`${TCGDEX_UPSTREAM}/v2/graphql`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'User-Agent': 'PTCG-sim/1.0',
+        },
+        body: JSON.stringify({ query: SET_CARDS_QUERY, variables }),
+        signal: controller.signal,
+      });
+      return { status: res.status, body: await res.text() };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  // The `id` filter matches by substring, so "sv03-" is every sv03 card plus any other set's
+  // card whose id contains it: those are dropped by their own set id.
+  async function fetchSetCards(setId) {
+    const cards = [];
+    for (let page = 1; page <= SET_CARDS_MAX_PAGES; page += 1) {
+      const answer = await postGraphql({ id: `${setId}-`, page });
+      if (answer.status !== 200) return answer;
+      let pageCards;
+      try {
+        const parsed = JSON.parse(answer.body);
+        pageCards = parsed?.errors?.length ? null : parsed?.data?.cards;
+      } catch {
+        pageCards = null;
+      }
+      if (!Array.isArray(pageCards)) return { status: 502, body: '{"error":"tcgdex_graphql_failed"}' };
+      for (const card of pageCards) if (card?.set?.id === setId) cards.push(withoutNulls(card));
+      if (pageCards.length < SET_CARDS_PAGE_SIZE) break;
+    }
+    return { status: 200, body: JSON.stringify(cards) };
   }
 
   function unavailable(stale) {

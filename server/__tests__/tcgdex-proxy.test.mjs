@@ -199,3 +199,65 @@ test('404 and upstream-failure results are never gzipped', async () => {
   assert.equal((await proxy.get('/v2/en/cards/missing')).gzip, null);
   assert.equal((await proxy.get('/v2/en/cards/flaky')).gzip, null);
 });
+
+// Design 096: one set's full card records, built from TCGdex's GraphQL API.
+function graphqlFake(pages) {
+  const calls = [];
+  const impl = async (url, init = {}) => {
+    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : null });
+    const next = typeof pages === 'function' ? pages(calls.at(-1)) : pages.shift();
+    if (next instanceof Error) throw next;
+    return { status: next.status ?? 200, text: async () => next.body ?? '' };
+  };
+  return { impl, calls };
+}
+
+const gqlPage = (cards) => ({ body: JSON.stringify({ data: { cards } }) });
+const card = (id, setId, extra = {}) => ({ id, set: { id: setId, name: setId }, ...extra });
+
+test('set-cards keys allow one plain set id and no query', () => {
+  assert.equal(canonicalTcgdexPath('/v2/en/set-cards/sv03.5', {}), '/v2/en/set-cards/sv03.5');
+  assert.equal(canonicalTcgdexPath('/v2/en/set-cards/sv03', { x: '1' }), null);
+  assert.equal(canonicalTcgdexPath('/v2/en/set-cards', {}), null);
+  assert.equal(canonicalTcgdexPath('/v2/en/set-cards/a/b', {}), null);
+  assert.equal(canonicalTcgdexPath('/v2/en/set-cards/a%20b', {}), null);
+  assert.ok(ttlForTcgdexPath('/v2/en/set-cards/sv03') < ttlForTcgdexPath('/v2/en/cards/xy7-97'));
+});
+
+test('set-cards pages through GraphQL, keeps only the set, drops nulls, and caches', async () => {
+  const fullPage = Array.from({ length: 250 }, (_, index) => card(`sv03-${index}`, 'sv03', { effect: null }));
+  const { impl, calls } = graphqlFake([
+    gqlPage(fullPage),
+    gqlPage([card('sv03-250', 'sv03', { hp: 330, attacks: [{ name: 'Burning Darkness', effect: null }] }), card('xsv03-1', 'xsv03')]),
+  ]);
+  const proxy = createTcgdexProxy({ fetchImpl: impl });
+  const answer = await proxy.get('/v2/en/set-cards/sv03');
+  assert.equal(answer.status, 200);
+  const cards = JSON.parse(answer.body);
+  assert.equal(cards.length, 251);
+  assert.equal(cards.some((entry) => entry.id === 'xsv03-1'), false);
+  assert.equal('effect' in cards[0], false);
+  assert.deepEqual(cards[250].attacks, [{ name: 'Burning Darkness' }]);
+  assert.deepEqual(calls.map((call) => [call.url, call.method, call.body.variables]), [
+    ['https://api.tcgdex.net/v2/graphql', 'POST', { id: 'sv03-', page: 1 }],
+    ['https://api.tcgdex.net/v2/graphql', 'POST', { id: 'sv03-', page: 2 }],
+  ]);
+  assert.match(calls[0].body.query, /attacks \{ name effect \}/);
+  await proxy.get('/v2/en/set-cards/sv03');
+  assert.equal(calls.length, 2);
+});
+
+test('a GraphQL error, a bad body or a failed page answers 502 and is not cached', async () => {
+  for (const failure of [
+    { body: JSON.stringify({ errors: [{ message: 'boom' }], data: null }) },
+    { body: 'not json' },
+    { status: 500, body: '' },
+  ]) {
+    const { impl, calls } = graphqlFake([failure, gqlPage([card('sv03-1', 'sv03')])]);
+    const proxy = createTcgdexProxy({ fetchImpl: impl });
+    assert.equal((await proxy.get('/v2/en/set-cards/sv03')).status, 502);
+    const retry = await proxy.get('/v2/en/set-cards/sv03');
+    assert.equal(retry.status, 200);
+    assert.equal(calls.length, 2);
+  }
+});

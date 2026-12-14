@@ -111,6 +111,21 @@ test('custom ids are answered from the store and never reach TCGdex', async () =
   assert.equal(calls.length, 1);
 });
 
+test("a custom set's full card list comes from the store, gzip-ready, never from TCGdex (design 096)", async () => {
+  const { impl, calls } = fakeUpstream({ status: 200, body: '[]' });
+  const proxy = withCustomSets(createTcgdexProxy({ fetchImpl: impl }), storeOf(sampleSet()));
+  const answer = await proxy.get('/v2/en/set-cards/customhbw');
+  assert.equal(answer.status, 200);
+  assert.equal(answer.cacheControl, 'no-store');
+  assert.equal(typeof answer.gzip, 'function');
+  const cards = JSON.parse(answer.body);
+  assert.deepEqual(cards.map((card) => card.id), ['customhbw-001', 'customhbw-002']);
+  assert.equal(cards[0].attacks[0].effect, 'Discard a Stadium in play.');
+  assert.equal(cards[0].set.id, 'customhbw');
+  assert.deepEqual(JSON.parse((await proxy.get('/v2/en/set-cards/customnone')).body), []);
+  assert.equal(calls.length, 0);
+});
+
 test('list queries get matching custom cards appended; TCGdex down leaves custom hits alone', async () => {
   const { impl } = fakeUpstream((url) =>
     url.includes('name=') ? { status: 200, body: '[{"id":"swsh3-88","name":"Tyranitar"}]' } : { status: 503 }

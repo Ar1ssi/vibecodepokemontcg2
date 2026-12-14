@@ -309,6 +309,7 @@ export function createLiveCustomSets(
     },
     size: () => store.size(),
     setRecord: (setId) => store.setRecord(setId),
+    setCards: (setId) => store.setCards(setId),
     card: (cardId) => store.card(cardId),
     setBriefs: () => store.setBriefs(),
     allCards: () => store.allCards(),
@@ -335,6 +336,8 @@ export function createCustomSetStore({ sets = new Map(), cards = new Map() } = {
     cards,
     size: () => sets.size,
     setRecord: (setId) => sets.get(setId)?.record ?? null,
+    // A set's full card records, for the set browser's bulk filter pass (design 096); [] for an unknown set.
+    setCards: (setId) => (sets.get(setId)?.set.cards ?? []).map((card) => cards.get(card.id)).filter(Boolean),
     card: (cardId) => cards.get(cardId) ?? null,
     setBriefs: () => setList.map((entry) => setBriefOf(entry.record)),
     allCards: () => [...cards.values()],
@@ -460,6 +463,10 @@ export function withCustomSets(proxy, store) {
         if (kind === 'cards' && isCustomCardId(id)) {
           const card = store.card(id);
           return card ? json(200, card) : noStore(404, NOT_FOUND);
+        }
+        if (kind === 'set-cards' && isCustomSetId(id)) {
+          const body = JSON.stringify(store.setCards(id));
+          return { status: 200, body, cacheControl: 'no-store', gzip: () => gzipAsync(body) };
         }
         if (kind === 'sets' && isCustomSetId(id)) {
           const set = store.setRecord(id);
