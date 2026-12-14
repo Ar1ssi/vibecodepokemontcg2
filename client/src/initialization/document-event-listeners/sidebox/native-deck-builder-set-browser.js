@@ -32,10 +32,9 @@ import {
     } from '../../../setup/deck-builder/core/card-filters.mjs';
     import {
       fetchCardDetail,
-      fetchCardSummaries,
+      fetchSetCardRecords,
     } from '../../../setup/deck-builder/core/card-search.mjs';
     import {
-      filtersCoverEverySet,
       findSetFilterMatches,
       scopeFilterSets,
     } from '../../../setup/deck-builder/core/set-browser-filters.mjs';
@@ -95,6 +94,12 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       let customSetSort = 'set';
       const cardsBySet = new Map(); // setId -> Card[] (loaded lazily)
       const pendingBySet = new Map(); // setId -> Promise<Card[]>
+      // setId -> its full normalized records (design 096), for filter passes; kept so
+      // every later pass, each keystroke in the text bar included, runs without a request.
+      const recordsBySet = new Map();
+      const pendingRecordsBySet = new Map(); // setId -> Promise<object[]>
+      // Bumped when custom sets change, so a load begun before the change keeps nothing.
+      let recordsGeneration = 0;
       // The deck builder's shared TCG Live filters (design 050). filterMatches
       // is null while no filter is active; otherwise setId -> Set of card ids
       // that pass (a set without an entry was not scanned and shows nothing).
@@ -178,6 +183,23 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
             throw error;
           });
         pendingBySet.set(setId, promise);
+        return promise;
+      };
+
+      // A failed load is not kept: the next pass asks again.
+      const getRecordsForSet = (setId) => {
+        if (recordsBySet.has(setId)) return Promise.resolve(recordsBySet.get(setId));
+        if (pendingRecordsBySet.has(setId)) return pendingRecordsBySet.get(setId);
+        const generation = recordsGeneration;
+        const promise = fetchSetCardRecords(setId)
+          .then((records) => {
+            if (generation === recordsGeneration) recordsBySet.set(setId, records);
+            return records;
+          })
+          .finally(() => {
+            if (pendingRecordsBySet.get(setId) === promise) pendingRecordsBySet.delete(setId);
+          });
+        pendingRecordsBySet.set(setId, promise);
         return promise;
       };
 
@@ -269,8 +291,8 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         showStatus(`${state.sets.length} sets, ${total} cards. Click a set to expand it.`);
       };
 
-      // One filter pass over the active pill's sets (design 050). A newer
-      // pass (filters, pill or opened set changed) makes an older one moot.
+      // One filter pass over every set of the active pill (designs 050, 096). A newer
+      // pass (filters or pill changed) makes an older one moot, and it stops early.
       const refreshFilterMatches = async () => {
         const passId = ++filterPassId;
         const filters = activeFilters();
@@ -284,30 +306,30 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         if (!state?.loaded) return;
 
         const setIds = activeGroup().sets.map((set) => set.setId);
-        const scope = scopeFilterSets({ filters, setIds, expandedSetId });
+        const scope = scopeFilterSets({ filters, setIds });
         if (!scope.length) {
           filterMatches = new Map();
-          const picked = filters.sets || [];
-          const pickedElsewhere = picked.length > 0 && !setIds.some((setId) => picked.includes(setId));
           showStatus(
-            pickedElsewhere
-              ? 'None of the picked expansions are in this tab.'
-              : 'Open a set to apply these filters, or add a Card type, Pokémon type, Stage, HP, Rarity, Format or Regulation mark filter to filter every set.'
+            setIds.length ? 'None of the picked expansions are in this tab.' : 'This tab has no sets.'
           );
           render();
           return;
         }
 
+        const isStale = () => passId !== filterPassId;
         showStatus(`Filtering ${scope.length} set(s)...`);
         try {
           const result = await findSetFilterMatches({
             setIds: scope,
             filters,
-            fetchSummaries: (params) => fetchCardSummaries({ params }),
             loadSetCards: getCardsForSet,
+            loadSetRecords: getRecordsForSet,
             fetchDetail: fetchCardDetail,
             uncappedSet: isCustomSetId,
+            isStale,
+            onProgress: ({ done, total }) => showStatus(`Filtering… ${done} of ${total} set(s)`),
           });
+          if (result.stale || isStale()) return;
           // Tiles need each matching set's own listing cards.
           const matchedSets = [...result.matches].filter(([, ids]) => ids.size > 0);
           await Promise.all(matchedSets.map(([setId]) => getCardsForSet(setId)));
@@ -315,11 +337,9 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
 
           filterMatches = result.matches;
           const matchCount = matchedSets.reduce((sum, [, ids]) => sum + ids.size, 0);
-          const where = filtersCoverEverySet(filters)
-            ? `in ${matchedSets.length} set(s)`
-            : 'in the open set';
+          const where = `in ${matchedSets.length} set(s)`;
           const capNote = result.truncated
-            ? ` Checked the first ${result.checkedCount} of ${result.candidateCount} candidates; add filters to narrow it down.`
+            ? ` Checked ${result.checkedCount} of ${result.candidateCount} cards (some sets could not load in full); try again shortly.`
             : '';
           showStatus(`${matchCount} card(s) ${where} match your filters.${capNote}`);
         } catch (error) {
@@ -329,10 +349,6 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         }
         render();
       };
-
-      // Filters that only cover the opened set need a new pass when it changes.
-      const scopeFollowsOpenSet = () =>
-        hasActiveFilters(activeFilters()) && !filtersCoverEverySet(activeFilters());
 
       const render = () => {
         const state = categoryState.get(activeCategory);
@@ -430,15 +446,10 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
             const setId = button.dataset.toggleSet;
             if (expandedSetId === setId) {
               expandedSetId = null;
-              if (scopeFollowsOpenSet()) refreshFilterMatches();
-              else render();
+              render();
               return;
             }
             expandedSetId = setId;
-            if (scopeFollowsOpenSet()) {
-              refreshFilterMatches();
-              return;
-            }
             // render collapsed skeleton first, then fetch cards if needed
             if (!cardsBySet.has(setId)) {
               render();
@@ -611,6 +622,9 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         categoryState.delete(HOMEBREW_SETS_CATEGORY);
         for (const setId of [...cardsBySet.keys()]) if (isCustomSetId(setId)) cardsBySet.delete(setId);
         for (const setId of [...pendingBySet.keys()]) if (isCustomSetId(setId)) pendingBySet.delete(setId);
+        recordsGeneration += 1;
+        for (const setId of [...recordsBySet.keys()]) if (isCustomSetId(setId)) recordsBySet.delete(setId);
+        for (const setId of [...pendingRecordsBySet.keys()]) if (isCustomSetId(setId)) pendingRecordsBySet.delete(setId);
         if (!isCustomPill(activeCategory)) return;
         const category = activeCategory;
         await loadCategory(category);
@@ -651,10 +665,6 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         expandedSetId = setId;
         await loadCategory('standard');
         if (expandedSetId !== setId) return;
-        if (scopeFollowsOpenSet()) {
-          refreshFilterMatches();
-          return;
-        }
         render();
         try {
           await getCardsForSet(setId);
@@ -672,6 +682,9 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         refresh: () => {
           categoryState.clear();
           cardsBySet.clear();
+          recordsGeneration += 1;
+          recordsBySet.clear();
+          pendingRecordsBySet.clear();
           load();
         },
         // Called by the deck builder when a summary-bar segment is

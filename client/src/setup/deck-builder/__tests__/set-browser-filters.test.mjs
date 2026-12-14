@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { createEmptyFilters, setCardText, setHpRange, toggleFilter } from '../core/card-filters.mjs';
 import {
-  filtersCoverEverySet,
   filtersNeedCardDetails,
   findSetFilterMatches,
   scopeFilterSets,
@@ -62,19 +61,20 @@ const DETAILS = {
   },
 };
 
-function fakes({ summaryIds } = {}) {
-  const calls = { summaries: [], details: [], sets: [] };
+// The browser's loaders: listings per set, one bulk record list per set (design 096), and
+// single records for what no bulk list holds.
+function fakes({ failRecords = [], records = DETAILS } = {}) {
+  const calls = { records: [], details: [], sets: [] };
   return {
     calls,
-    fetchSummaries: async (params) => {
-      calls.summaries.push(params);
-      const setId = params['set.id'].replace(/^eq:/, '');
-      const ids = summaryIds?.[setId] ?? LISTINGS[setId].map((card) => card.id);
-      return ids.map((id) => ({ id }));
-    },
     loadSetCards: async (setId) => {
       calls.sets.push(setId);
-      return LISTINGS[setId];
+      return LISTINGS[setId] || [];
+    },
+    loadSetRecords: async (setId) => {
+      calls.records.push(setId);
+      if (failRecords.includes(setId)) throw new Error('502');
+      return Object.values(records).filter((record) => record.id.startsWith(`${setId}-`));
     },
     fetchDetail: async (cardId) => {
       calls.details.push(cardId);
@@ -93,43 +93,51 @@ test('card type and expansion filters need no full records', () => {
   assert.equal(filtersNeedCardDetails(filters), false);
   assert.equal(filtersNeedCardDetails(toggleFilter(createEmptyFilters(), 'hasAbility')), true);
   assert.equal(filtersNeedCardDetails(setHpRange(createEmptyFilters(), 100, 200)), true);
+  assert.equal(filtersNeedCardDetails(setCardText(createEmptyFilters(), 'prize')), true);
 });
 
-test('narrowable filters scan every set; detail-only filters only the opened set', () => {
+test('every set of the tab is scanned, whatever the filter; picked Expansions narrow it', () => {
   const setIds = ['sv03.5', 'sv03'];
-  const fire = toggleFilter(createEmptyFilters(), 'energyTypes', 'fire');
-  assert.deepEqual(scopeFilterSets({ filters: fire, setIds }), setIds);
-  const ability = toggleFilter(createEmptyFilters(), 'hasAbility');
-  assert.deepEqual(scopeFilterSets({ filters: ability, setIds, expandedSetId: 'sv03' }), ['sv03']);
-  assert.deepEqual(scopeFilterSets({ filters: ability, setIds }), []);
-  assert.deepEqual(scopeFilterSets({ filters: ability, setIds, expandedSetId: 'xy1' }), []);
-  const trainers = toggleFilter(createEmptyFilters(), 'supertypes', 'Trainer');
-  assert.deepEqual(scopeFilterSets({ filters: trainers, setIds }), setIds);
-  assert.equal(filtersCoverEverySet(fire), true);
-  assert.equal(filtersCoverEverySet(ability), false);
+  for (const filters of [
+    toggleFilter(createEmptyFilters(), 'energyTypes', 'fire'),
+    toggleFilter(createEmptyFilters(), 'hasAbility'),
+    setCardText(createEmptyFilters(), 'prize card'),
+  ]) {
+    assert.deepEqual(scopeFilterSets({ filters, setIds }), setIds);
+  }
+  const picked = toggleFilter(toggleFilter(createEmptyFilters(), 'hasAbility'), 'sets', 'sv03');
+  assert.deepEqual(scopeFilterSets({ filters: picked, setIds }), ['sv03']);
+  assert.deepEqual(scopeFilterSets({ filters: toggleFilter(createEmptyFilters(), 'sets', 'xy1'), setIds }), []);
 });
 
-test('TCGdex narrows each set exactly, then full records decide', async () => {
-  const deps = fakes({ summaryIds: { 'sv03.5': ['sv03.5-004', 'sv03.5-006'], sv03: [] } });
+test('one bulk list per set decides; no card is fetched on its own', async () => {
+  const deps = fakes();
   let filters = toggleFilter(createEmptyFilters(), 'energyTypes', 'fire');
   filters = toggleFilter(filters, 'stages', 'Stage2');
-  const result = await findSetFilterMatches({ setIds: ['sv03.5', 'sv03'], filters, ...deps });
+  const progress = [];
+  const result = await findSetFilterMatches({
+    setIds: ['sv03.5', 'sv03'],
+    filters,
+    ...deps,
+    onProgress: (step) => progress.push(step),
+  });
   assert.deepEqual(ids(result.matches, 'sv03.5'), ['sv03.5-006']);
   assert.deepEqual(ids(result.matches, 'sv03'), []);
-  assert.deepEqual(deps.calls.summaries, [
-    { types: 'Fire', stage: 'Stage2', 'set.id': 'eq:sv03.5' },
-    { types: 'Fire', stage: 'Stage2', 'set.id': 'eq:sv03' },
-  ]);
-  assert.deepEqual(deps.calls.details.sort(), ['sv03.5-004', 'sv03.5-006']);
-  assert.equal(result.truncated, false);
+  assert.deepEqual(deps.calls.records.sort(), ['sv03', 'sv03.5']);
+  assert.deepEqual(deps.calls.details, []);
+  assert.deepEqual(progress.map((step) => [step.done, step.total]), [[1, 2], [2, 2]]);
+  assert.deepEqual([result.candidateCount, result.checkedCount, result.truncated, result.stale], [4, 4, false, false]);
 });
 
-test('a detail-only filter checks the listing of the scanned set', async () => {
+test('a detail-only filter covers every set without one being opened', async () => {
   const deps = fakes();
-  const filters = toggleFilter(createEmptyFilters(), 'hasAbility');
-  const result = await findSetFilterMatches({ setIds: ['sv03'], filters, ...deps });
+  const result = await findSetFilterMatches({
+    setIds: ['sv03.5', 'sv03'],
+    filters: toggleFilter(createEmptyFilters(), 'hasAbility'),
+    ...deps,
+  });
   assert.deepEqual(ids(result.matches, 'sv03'), ['sv03-125']);
-  assert.deepEqual(deps.calls.summaries, []);
+  assert.deepEqual(ids(result.matches, 'sv03.5'), []);
 });
 
 test('listing-only filters never fetch full records', async () => {
@@ -138,45 +146,132 @@ test('listing-only filters never fetch full records', async () => {
   const result = await findSetFilterMatches({ setIds: ['sv03.5', 'sv03'], filters, ...deps });
   assert.deepEqual(ids(result.matches, 'sv03.5'), ['sv03.5-165']);
   assert.deepEqual(ids(result.matches, 'sv03'), []);
+  assert.deepEqual(deps.calls.records, []);
   assert.deepEqual(deps.calls.details, []);
 });
 
-test('the detail cap is reported, and a failed record just does not match', async () => {
-  const deps = fakes({ summaryIds: { 'sv03.5': ['sv03.5-004', 'missing-1', 'sv03.5-006'] } });
-  const filters = toggleFilter(createEmptyFilters(), 'energyTypes', 'fire');
-  const capped = await findSetFilterMatches({ setIds: ['sv03.5'], filters, ...deps, detailLimit: 2 });
-  assert.equal(capped.truncated, true);
-  assert.equal(capped.candidateCount, 3);
-  assert.equal(capped.checkedCount, 2);
-  assert.deepEqual(ids(capped.matches, 'sv03.5'), ['sv03.5-004']);
+test('a set with no cards gets an empty match set and the pass goes on', async () => {
+  const deps = fakes();
+  const result = await findSetFilterMatches({
+    setIds: ['empty1', 'sv03'],
+    filters: toggleFilter(createEmptyFilters(), 'hasAbility'),
+    ...deps,
+  });
+  assert.deepEqual(ids(result.matches, 'empty1'), []);
+  assert.equal(result.matches.has('empty1'), true);
+  assert.deepEqual(ids(result.matches, 'sv03'), ['sv03-125']);
 });
 
-test('picked Expansions narrow the scan to those tab sets', async () => {
-  const setIds = ['sv03.5', 'sv03'];
-  let filters = toggleFilter(createEmptyFilters(), 'energyTypes', 'fire');
-  filters = toggleFilter(filters, 'sets', 'sv03');
-  assert.deepEqual(scopeFilterSets({ filters, setIds }), ['sv03']);
-  assert.deepEqual(scopeFilterSets({ filters: toggleFilter(createEmptyFilters(), 'sets', 'xy1'), setIds }), []);
-  let ability = toggleFilter(createEmptyFilters(), 'hasAbility');
-  ability = toggleFilter(ability, 'sets', 'sv03');
-  assert.deepEqual(scopeFilterSets({ filters: ability, setIds, expandedSetId: 'sv03.5' }), []);
-  assert.deepEqual(scopeFilterSets({ filters: ability, setIds, expandedSetId: 'sv03' }), ['sv03']);
-
-  // The detail cap is spent on the picked set only, never on sets it filters out.
+test('a Reverse Holo copy matches from its base print, with no request of its own', async () => {
+  const listings = { 'sv03.5': [...LISTINGS['sv03.5'], { id: 'sv03.5-006-reverse', name: 'Charizard ex', supertype: 'Pokémon' }] };
   const deps = fakes();
-  const result = await findSetFilterMatches({ setIds, filters, ...deps, detailLimit: 1 });
-  assert.deepEqual(deps.calls.summaries, [{ types: 'Fire', 'set.id': 'eq:sv03' }]);
+  deps.loadSetCards = async (setId) => listings[setId] || [];
+  const filters = toggleFilter(createEmptyFilters(), 'stages', 'Stage2');
+  const result = await findSetFilterMatches({ setIds: ['sv03.5'], filters, ...deps });
+  assert.deepEqual(ids(result.matches, 'sv03.5'), ['sv03.5-006', 'sv03.5-006-reverse']);
+  assert.deepEqual(deps.calls.details, []);
+});
+
+test('a failed bulk list falls back to one request per card, and the cap is reported', async () => {
+  const filters = toggleFilter(createEmptyFilters(), 'hasAbility');
+  const deps = fakes({ failRecords: ['sv03'] });
+  const result = await findSetFilterMatches({ setIds: ['sv03.5', 'sv03'], filters, ...deps });
+  assert.deepEqual(ids(result.matches, 'sv03'), ['sv03-125']);
   assert.deepEqual(deps.calls.details, ['sv03-125']);
   assert.equal(result.truncated, false);
-  assert.equal(result.matches.has('sv03.5'), false);
+
+  const capped = fakes({ failRecords: ['sv03'] });
+  const cut = await findSetFilterMatches({ setIds: ['sv03'], filters, ...capped, detailLimit: 0 });
+  assert.deepEqual(ids(cut.matches, 'sv03'), []);
+  assert.equal(cut.truncated, true);
+  assert.deepEqual([cut.candidateCount, cut.checkedCount], [1, 0]);
+});
+
+test('a listing card missing from its bulk list is fetched on its own', async () => {
+  const records = { ...DETAILS };
+  delete records['sv03-125'];
+  const deps = fakes({ records });
+  const result = await findSetFilterMatches({
+    setIds: ['sv03'],
+    filters: toggleFilter(createEmptyFilters(), 'hasAbility'),
+    ...deps,
+  });
+  assert.deepEqual(ids(result.matches, 'sv03'), ['sv03-125']);
+  assert.deepEqual(deps.calls.details, ['sv03-125']);
+});
+
+test('a synthetic tab set has no bulk list: its cards are fetched one by one', async () => {
+  // The Energy tab (ENERGY_SET_ID) lists TCGdex sve-001 Grass Energy under its real set.
+  const listing = [{ id: 'sve-001', name: 'Grass Energy', supertype: 'Energy', set: { id: 'sve' } }];
+  const record = { ...listing[0], energyType: 'Normal' };
+  const calls = [];
+  const result = await findSetFilterMatches({
+    setIds: ['__energy__'],
+    filters: toggleFilter(createEmptyFilters(), 'energyKinds', 'Basic'),
+    loadSetCards: async () => listing,
+    loadSetRecords: async () => assert.fail('a synthetic set has no set-cards list'),
+    fetchDetail: async (cardId) => {
+      calls.push(cardId);
+      return record;
+    },
+  });
+  assert.deepEqual(ids(result.matches, '__energy__'), ['sve-001']);
+  assert.deepEqual(calls, ['sve-001']);
+});
+
+test('a synthetic tab set resolves its cards from the records the tab\'s other sets loaded', async () => {
+  // A synthetic tab listing a card of another tab set (sv03) and one of a set outside the tab.
+  const listings = { __energy__: [{ id: 'sv03-125', name: 'Charizard ex' }, { id: 'sve-001', name: 'Grass Energy' }] };
+  const deps = fakes();
+  const loadSetCards = deps.loadSetCards;
+  deps.loadSetCards = async (setId) => listings[setId] || loadSetCards(setId);
+  const result = await findSetFilterMatches({
+    setIds: ['__energy__', 'sv03'],
+    filters: toggleFilter(createEmptyFilters(), 'hasAbility'),
+    ...deps,
+  });
+  assert.deepEqual(ids(result.matches, '__energy__'), ['sv03-125']);
+  assert.deepEqual(deps.calls.records, ['sv03']);
+  assert.deepEqual(deps.calls.details, ['sve-001']);
+});
+
+test('a synthetic tab set bulk-loads a source set it draws 10+ cards from; a few strays go one by one', async () => {
+  // Like the Other tab's "1 + 2 dex" set (__other_gen12__): many base1 cards, one stray.
+  // Placeholder cards and text: this checks which lists load, not any card's ruling.
+  const base1 = Array.from({ length: 12 }, (_, index) => ({
+    id: `base1-${index + 1}`,
+    name: index === 3 ? 'Sample Target' : 'Sample Filler',
+    supertype: 'Pokémon',
+    set: { id: 'base1' },
+  }));
+  const stray = { id: 'lc-100', name: 'Sample Stray', supertype: 'Energy', set: { id: 'lc' } };
+  const calls = { records: [], details: [] };
+  const result = await findSetFilterMatches({
+    setIds: ['__other_gen12__'],
+    filters: setCardText(createEmptyFilters(), 'sample marker'),
+    loadSetCards: async () => [...base1, stray],
+    loadSetRecords: async (setId) => {
+      calls.records.push(setId);
+      return base1.map((card) =>
+        card.name === 'Sample Target'
+          ? { ...card, textEntries: [{ name: 'Sample', effect: 'Sample marker text.' }] }
+          : { ...card, textEntries: [] }
+      );
+    },
+    fetchDetail: async (cardId) => {
+      calls.details.push(cardId);
+      return { ...stray, textEntries: [] };
+    },
+  });
+  assert.deepEqual(ids(result.matches, '__other_gen12__'), ['base1-4']);
+  assert.deepEqual(calls, { records: ['base1'], details: ['lc-100'] });
 });
 
 test('a picked synthetic tab set keeps its cards from other set ids', async () => {
-  // The Energy tab (ENERGY_SET_ID) lists TCGdex sve-001 Grass Energy under its real set.
   const listing = [{ id: 'sve-001', name: 'Grass Energy', supertype: 'Energy', set: { id: 'sve' } }];
   const deps = {
-    fetchSummaries: async () => assert.fail('listing-only filters need no summaries'),
     loadSetCards: async (setId) => (setId === '__energy__' ? listing : assert.fail(setId)),
+    loadSetRecords: async () => assert.fail('listing-only filters need no records'),
     fetchDetail: async () => assert.fail('listing-only filters need no records'),
   };
   let filters = toggleFilter(createEmptyFilters(), 'supertypes', 'Energy');
@@ -185,54 +280,75 @@ test('a picked synthetic tab set keeps its cards from other set ids', async () =
   assert.deepEqual(ids(result.matches, '__energy__'), ['sve-001']);
 });
 
-test('the card-text bar needs full records and, alone, filters only the opened set', async () => {
-  const setIds = ['sv03.5', 'sv03'];
-  const prize = setCardText(createEmptyFilters(), 'prize card');
-  assert.equal(filtersNeedCardDetails(prize), true);
-  assert.deepEqual(scopeFilterSets({ filters: prize, setIds }), []);
-  assert.deepEqual(scopeFilterSets({ filters: prize, setIds, expandedSetId: 'sv03' }), ['sv03']);
-
+test('card text matches attacks, Abilities and Trainers in every set of the tab', async () => {
   const deps = fakes();
-  const result = await findSetFilterMatches({ setIds: ['sv03'], filters: prize, ...deps });
-  assert.deepEqual(ids(result.matches, 'sv03'), ['sv03-125']);
-  const ability = setCardText(createEmptyFilters(), 'basic energy shuffle');
-  const byAbility = await findSetFilterMatches({ setIds: ['sv03'], filters: ability, ...deps });
-  assert.deepEqual(ids(byAbility.matches, 'sv03'), ['sv03-125']);
+  const run = async (text) =>
+    findSetFilterMatches({ setIds: ['sv03.5', 'sv03'], filters: setCardText(createEmptyFilters(), text), ...deps });
+  const prize = await run('prize card');
+  assert.deepEqual([ids(prize.matches, 'sv03.5'), ids(prize.matches, 'sv03')], [[], ['sv03-125']]);
+  const ability = await run('basic energy shuffle');
+  assert.deepEqual(ids(ability.matches, 'sv03'), ['sv03-125']);
+  const trainer = await run('stage 2 evolve');
+  assert.deepEqual(ids(trainer.matches, 'sv03.5'), ['sv03.5-165']);
+  assert.deepEqual(deps.calls.details, []);
 });
 
-test('with Card type Trainer, TCGdex narrows the card text in every set', async () => {
-  const setIds = ['sv03.5', 'sv03'];
-  const filters = setCardText(
-    toggleFilter(createEmptyFilters(), 'supertypes', 'Trainer'),
-    'stage 2 evolve'
-  );
-  assert.deepEqual(scopeFilterSets({ filters, setIds }), setIds);
-  const deps = fakes({ summaryIds: { 'sv03.5': ['sv03.5-165'], sv03: [] } });
-  const result = await findSetFilterMatches({ setIds, filters, ...deps });
-  assert.deepEqual(ids(result.matches, 'sv03.5'), ['sv03.5-165']);
-  assert.deepEqual(deps.calls.summaries[0], {
-    category: 'Trainer',
-    effect: 'like:evolve',
-    'set.id': 'eq:sv03.5',
+test('a newer pass makes an older one stop and report itself stale', async () => {
+  let stale = false;
+  const deps = fakes();
+  const loadSetRecords = deps.loadSetRecords;
+  deps.loadSetRecords = async (setId) => {
+    stale = true;
+    return loadSetRecords(setId);
+  };
+  const progress = [];
+  const result = await findSetFilterMatches({
+    setIds: ['sv03.5', 'sv03', 'empty1', 'empty2', 'empty3'],
+    filters: toggleFilter(createEmptyFilters(), 'hasAbility'),
+    ...deps,
+    isStale: () => stale,
+    onProgress: (step) => progress.push(step),
   });
+  assert.equal(result.stale, true);
+  assert.deepEqual(progress, []);
+  assert.ok(deps.calls.records.length <= 4, 'sets after the stale point never load');
 });
 
 // customhb (client/src/assets/custom-sets/customhb/set.json) has 1156 cards; its Froakie
-// customhb-080 ("Collect: Draw a card.") fell past the 300-record cap and never matched.
-test('a custom set over the detail cap is checked in full; TCGdex sets keep the cap', async () => {
-  const listing = Array.from({ length: 5 }, (_, index) => ({ id: `customhb-00${index}` }));
-  const froakie = {
-    id: 'customhb-004',
-    name: 'Froakie',
-    supertype: 'Pokémon',
-    textEntries: [
-      { name: 'Collect', effect: 'Draw a card.' },
-      { name: 'Water Gun', effect: '' },
-    ],
-  };
-  const deps = {
-    fetchSummaries: async () => [],
+// customhb-080 ("Collect: Draw a card.") fell past the old 300-record cap and never matched.
+const FROAKIE = {
+  id: 'customhb-080',
+  name: 'Froakie',
+  supertype: 'Pokémon',
+  textEntries: [
+    { name: 'Collect', effect: 'Draw a card.' },
+    { name: 'Water Gun', effect: '' },
+  ],
+};
+
+test('a custom set comes from its one bulk list: Froakie matches "draw a card"', async () => {
+  const listing = Array.from({ length: 400 }, (_, index) => ({ id: `customhb-${index + 1}`, name: 'Filler' }));
+  listing[79] = { id: 'customhb-080', name: 'Froakie' };
+  const records = listing.map((card) => (card.id === FROAKIE.id ? FROAKIE : { ...card, supertype: 'Pokémon' }));
+  const result = await findSetFilterMatches({
+    setIds: ['customhb'],
+    filters: setCardText(createEmptyFilters(), 'draw a card'),
     loadSetCards: async () => listing,
+    loadSetRecords: async () => records,
+    fetchDetail: async () => assert.fail('the bulk list holds every card'),
+  });
+  assert.deepEqual(ids(result.matches, 'customhb'), ['customhb-080']);
+  assert.equal(result.checkedCount, 400);
+});
+
+test('when a custom set\'s bulk list fails, its cards are fetched past the cap; TCGdex sets keep it', async () => {
+  const listing = Array.from({ length: 5 }, (_, index) => ({ id: `customhb-00${index}` }));
+  const froakie = { ...FROAKIE, id: 'customhb-004' };
+  const deps = {
+    loadSetCards: async () => listing,
+    loadSetRecords: async () => {
+      throw new Error('502');
+    },
     fetchDetail: async (cardId) =>
       cardId === froakie.id ? froakie : { id: cardId, name: 'Filler', supertype: 'Pokémon' },
   };
