@@ -47,7 +47,7 @@ import {
   ROTATION_CONDITIONS,
 } from '../../../../shared/engine/rules/special-conditions.mjs';
 import { board3dActive as board3dFlagActive } from '../board3d/board3d.js';
-import { PLAY_ZONES, damageOf, userOfSide, sideOfUser } from './view-card-vocabulary.mjs';
+import { PLAY_ZONES, damageOf, userOfSide, sideOfUser, stampHolderState } from './view-card-vocabulary.mjs';
 import { seatSwapped, verdictsForPokemon } from './zone-roles-view.mjs';
 
 let lastRenderedVersion = -1;
@@ -1417,6 +1417,10 @@ function layoutCardStack(rootRecord, attached) {
         ? `${cardWidth * (1 + shiftLayer * ATTACHED_CARD_SHIFT)}px`
         : '';
   }
+
+  // The visible card is the one a player taps and every reader is handed, so it carries the
+  // Pokémon's damage, conditions and rotation, which the view keeps on the root.
+  stampHolderState(displayRecord.card, rootRecord.card);
 
   // The double-click carousel reads the clicked card's attachedCards
   // (click-events.js); only the visible card is clickable.

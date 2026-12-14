@@ -436,6 +436,60 @@ test('model: ability.passive marks printed-only abilities, not ones the player t
   assert.equal(activated.ability.passive, false);
 });
 
+// customhb-074 Charmeleon as the user's published set prints it (game log 854d7223-ptcg-log_public_1_20261214-204232):
+// the menu drew Heat Up as a passive, so the tap sent nothing.
+const HEAT_UP_CHARMELEON = {
+  ...CHARMANDER,
+  instanceId: 244,
+  name: 'Charmeleon',
+  hp: 90,
+  ability: {
+    name: 'Heat Up',
+    text: "You can use this Ability only if this Pokémon has any damage counters on it. Your opponent's Active Pokémon is now Burned.",
+  },
+};
+
+test('model: Heat Up is an Ability the player uses, lit while the Pokémon has damage', () => {
+  const m = buildInspectorModel({ ...HEAT_UP_CHARMELEON, damage: 20 }, { holderDamage: 20, holderConditions: [] });
+  assert.equal(m.ability.passive, false);
+  assert.equal(m.ability.usable, true);
+  assert.equal(m.damage, 20);
+});
+
+test('model: Heat Up is greyed with the server\'s reason while the Pokémon has no damage', () => {
+  const m = buildInspectorModel({ ...HEAT_UP_CHARMELEON, damage: 0 }, { holderDamage: 0, holderConditions: [] });
+  assert.equal(m.ability.passive, false);
+  assert.equal(m.ability.usable, false);
+  assert.equal(m.ability.recede, true);
+  assert.equal(m.ability.reason, 'This Pokémon has no damage counters on it.');
+});
+
+// One reading of "can the player use this": the engine's, which the server refuses on. Every
+// Ability of the homebrew set (client/src/assets/custom-sets/customhb/set.json) must be drawn
+// usable exactly when the engine would run it — Mega Absol Z ex Mercy Killing, Orthworm Earth
+// Eater and Thwackey Jungle Opener were drawn passive by the menu's own shorter wording list.
+test('model: the menu and the engine agree on which Abilities are activated', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { isActivatedAbility } = await import('../../../../../shared/engine/rules/ability-executors.mjs');
+  const set = JSON.parse(
+    readFileSync(new URL('../../../assets/custom-sets/customhb/set.json', import.meta.url), 'utf8')
+  );
+  const disagreements = [];
+  let checked = 0;
+  for (const card of set.cards) {
+    for (const printed of card.abilities || []) {
+      const text = printed.text || printed.effect;
+      if (!text) continue;
+      const ability = { name: printed.name, type: 'Ability', text };
+      const m = buildInspectorModel({ ...CHARMANDER, name: card.name, ability: undefined, abilities: [ability] }, {});
+      checked += 1;
+      if (m.ability.passive === isActivatedAbility({ abilities: [ability] })) disagreements.push(`${card.id} ${printed.name}`);
+    }
+  }
+  assert.ok(checked > 200, `only ${checked} Abilities read`);
+  assert.deepEqual(disagreements, []);
+});
+
 // customhb Mawile (set.json customhb-160): the printed text has no "during your turn".
 test('model: a "When you play … onto your Bench" ability is activatable from the Bench', () => {
   const m = buildInspectorModel(

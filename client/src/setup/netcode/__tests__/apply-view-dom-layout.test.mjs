@@ -212,6 +212,32 @@ test('stack: the Basic peeks out under the evolution, the Tool fans out and the 
   assert.equal(basic.container.style.width, '');
 });
 
+// Game log 854d7223-ptcg-log_public_1_20261214-204232: the card menu was handed Charmeleon's own
+// card (damage 0) while the 20 damage sat on Charmander underneath, so Heat Up read "no damage".
+test('stack: the visible Evolution carries the damage, conditions and rotation of its Pokémon', () => {
+  const { doc, mockGetZone } = setupMockDom();
+  const opts = { document: doc, getZone: mockGetZone, holo: fakeHolo(doc) };
+  const charmander = { instanceId: 10, name: 'Charmander', src: 'c.png', type: 'Pokémon', stage: 'Basic', damage: 20, poisoned: true, rotation: 90 };
+  const charmeleon = { instanceId: 11, name: 'Charmeleon', src: 'm.png', type: 'Pokémon', stage: 'Stage 1', damage: 0, attachedTo: 10 };
+
+  applyView({ stateVersion: 1, you: { playerId: 'p1', zones: { active: [charmander, charmeleon] } } }, [], opts);
+  const registry = getCardRegistry();
+  const visible = () => registry.get(11).card;
+  assert.equal(visible().damage, 20);
+  assert.equal(visible().poisoned, true);
+  assert.equal(visible().rotation, 90);
+  assert.equal(visible().name, 'Charmeleon', 'what the Pokémon is stays the top card\'s own');
+
+  // Healed and cured: nothing stale is left on the visible card.
+  const healed = { ...charmander, damage: 0 };
+  delete healed.poisoned;
+  delete healed.rotation;
+  applyView({ stateVersion: 2, you: { playerId: 'p1', zones: { active: [healed, charmeleon] } } }, [], opts);
+  assert.equal(visible().damage, 0);
+  assert.equal('poisoned' in visible(), false);
+  assert.equal('rotation' in visible(), false);
+});
+
 test('stack: Energy on the stacked evolution is sized as a token on the visible card', () => {
   const { doc, mockGetZone } = setupMockDom();
   const opts = { document: doc, getZone: mockGetZone };

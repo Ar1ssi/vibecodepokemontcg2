@@ -6,6 +6,22 @@ import { parseAbility } from './abilities.mjs';
 import { planAbilitySteps, actionableAbilityPlan } from './ability-step-plan.mjs';
 import { cardAbilityText, isHandActivatedAbility } from './ability-executors.mjs';
 import { abilityActivationBlockReason } from './ability-combat.mjs';
+import { listConditions } from './special-conditions.mjs';
+
+/**
+ * The `holderDamage` / `holderConditions` the Ability gates read (Charmeleon Heat Up, legacy
+ * Powers), off the card a picker was handed. That card must carry its Pokémon's own state: the
+ * root of its stack, or the visible card the client stamped with it (apply-view.js
+ * `stampHolderState`). A card with no `instanceId` is not a server card and reports null for both,
+ * so the gates stay open instead of reading a damage it never tracked.
+ */
+export function holderGateContext(card) {
+  if (card?.instanceId == null) return { holderDamage: null, holderConditions: null };
+  return {
+    holderDamage: typeof card.damage === 'number' ? card.damage : 0,
+    holderConditions: listConditions(card),
+  };
+}
 
 /**
  * True when a card has an ability with at least one interactive step and is not
@@ -119,6 +135,8 @@ export function filterUsableAbilities(
     if (
       !isUsableAbilityCard(card, {
         ...ctx,
+        // In play, the Pokémon's own damage and conditions; a card in the hand has none to read.
+        ...(zone === 'hand' ? {} : holderGateContext(card)),
         rulesEnabled,
         used: isUsed(card),
         zone: entry.roleZone ?? zone,

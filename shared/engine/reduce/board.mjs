@@ -18,7 +18,7 @@ import { addConditionInPlay, removeCondition, clearConditions } from '../rules/s
 import { inPlayView, conditionsUpdatedEvent } from './shared.mjs';
 import { attachedCards, discardCard } from '../effects/trainer-steps.mjs';
 import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
-import { isAttached } from '../pokemon-in-play.mjs';
+import { isAttached, pokemonOf } from '../pokemon-in-play.mjs';
 import { applyBenchPlayStadium } from './attach.mjs';
 
 const IN_PLAY_ZONES = ['active', 'bench'];
@@ -237,46 +237,58 @@ export function drawCommand({ payload, draft, playerId, events }) {
   });
 }
 
+/**
+ * The card a manual board tool's damage, Special Conditions and rotation go on. The tool is aimed
+ * at the card a player can click, which for an evolved Pokémon is its top Evolution, while the
+ * Pokémon's state is kept on the root of its stack (D40). Any other card is its own holder.
+ */
+function stateHolderRef(draft, instanceId) {
+  const cardRef = findCard(draft, instanceId);
+  if (!cardRef || !isAttached(cardRef.card) || !isPokemon(cardRef.card)) return cardRef;
+  const pokemon = pokemonOf(draft, cardRef.card);
+  return pokemon && pokemon.top === cardRef.card ? { ...cardRef, card: pokemon.root } : cardRef;
+}
+
 export function addDamageCounterCommand({ draft, payload, events }) {
-  const cardRef = findCard(draft, payload.instanceId);
+  const cardRef = stateHolderRef(draft, payload.instanceId);
   if (cardRef) {
     const amount = payload.amount ?? 10;
     cardRef.card.damage = (cardRef.card.damage || 0) + amount;
     events.push({
       type: 'damageUpdated',
-      instanceId: payload.instanceId,
+      instanceId: cardRef.card.instanceId,
       damage: cardRef.card.damage,
     });
   }
 }
 
 export function updateDamageCounterCommand({ draft, payload, events }) {
-  const cardRef = findCard(draft, payload.instanceId);
+  const cardRef = stateHolderRef(draft, payload.instanceId);
   if (cardRef) {
     cardRef.card.damage = Math.max(0, payload.amount);
     events.push({
       type: 'damageUpdated',
-      instanceId: payload.instanceId,
+      instanceId: cardRef.card.instanceId,
       damage: cardRef.card.damage,
     });
   }
 }
 
 export function removeDamageCounterCommand({ draft, payload, events }) {
-  const cardRef = findCard(draft, payload.instanceId);
+  const cardRef = stateHolderRef(draft, payload.instanceId);
   if (cardRef) {
     const amount = payload.amount ?? 10;
     cardRef.card.damage = Math.max(0, (cardRef.card.damage || 0) - amount);
     events.push({
       type: 'damageUpdated',
-      instanceId: payload.instanceId,
+      instanceId: cardRef.card.instanceId,
       damage: cardRef.card.damage,
     });
   }
 }
 
 export function addSpecialConditionCommand({ draft, payload, events }) {
-  const cardRef = findCard(draft, payload.instanceId);
+  const cardRef = stateHolderRef(draft, payload.instanceId);
   if (cardRef) {
     addConditionInPlay(draft, cardRef.card, payload.condition);
     events.push(conditionsUpdatedEvent(cardRef.card, payload.condition));
@@ -284,7 +296,7 @@ export function addSpecialConditionCommand({ draft, payload, events }) {
 }
 
 export function updateSpecialConditionCommand({ draft, payload, events }) {
-  const cardRef = findCard(draft, payload.instanceId);
+  const cardRef = stateHolderRef(draft, payload.instanceId);
   if (cardRef) {
     if (payload.condition == null) clearConditions(cardRef.card);
     else addConditionInPlay(draft, cardRef.card, payload.condition);
@@ -295,7 +307,7 @@ export function updateSpecialConditionCommand({ draft, payload, events }) {
 }
 
 export function removeSpecialConditionCommand({ draft, payload, events }) {
-  const cardRef = findCard(draft, payload.instanceId);
+  const cardRef = stateHolderRef(draft, payload.instanceId);
   if (cardRef) {
     // A named condition removes only that one; no name clears them all.
     if (payload.condition) removeCondition(cardRef.card, payload.condition, { force: true });
@@ -337,12 +349,12 @@ export function changeTypeCommand({ draft, payload, events }) {
 }
 
 export function rotateCardCommand({ draft, payload, events }) {
-  const cardRef = findCard(draft, payload.instanceId);
+  const cardRef = stateHolderRef(draft, payload.instanceId);
   if (cardRef) {
     cardRef.card.rotation = payload.rotation;
     events.push({
       type: 'cardRotated',
-      instanceId: payload.instanceId,
+      instanceId: cardRef.card.instanceId,
       rotation: payload.rotation,
     });
   }
