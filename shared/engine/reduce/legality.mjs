@@ -862,6 +862,27 @@ export function attackCostPayable(state, playerId, active, attack) {
  * @param {object} command
  * @returns {{ allowed: boolean, reason?: string }}
  */
+// Garchomp Outrage (customhb-041): "you must use Outrage before you end your turn". The mark is live on
+// the turn it names, while that Pokémon is still Active; with the attack unusable (Asleep, no Energy …)
+// nothing is owed.
+function mustUseAttackBlockReason(state, playerId) {
+  const player = state.players?.[playerId];
+  if (player?.flags?.attackerAttacked) return null;
+  const turn = state.turn?.number || 1;
+  for (const active of activesOf(player)) {
+    const forced = active.mustUseAttack;
+    if (!forced || forced.untilTurn !== turn || (active.movedToActiveTurn ?? 0) !== forced.activeSince) continue;
+    const attacks = attackViewFor(state, active).attacks || [];
+    const attackIndex = attacks.findIndex((a) => String(a?.name || '').toLowerCase() === forced.name);
+    if (attackIndex < 0) continue;
+    const payload = { attackIndex, attackName: attacks[attackIndex].name, attackerInstanceId: active.instanceId };
+    if (validateLegality(state, { type: 'attack', playerId, payload }).allowed) {
+      return `${attacks[attackIndex].name} must be used before you end your turn.`;
+    }
+  }
+  return null;
+}
+
 export function validateLegality(state, command) {
   if (!state.rulesEnabled) {
     return { allowed: true };
@@ -1400,6 +1421,13 @@ export function validateLegality(state, command) {
         };
       }
       return { allowed: true };
+    }
+
+    case 'pass':
+    case 'takeTurn': {
+      if (state.turn?.player !== playerId || state.turn?.phase === 'tiebreak') return { allowed: true };
+      const forcedReason = mustUseAttackBlockReason(state, playerId);
+      return forcedReason ? { allowed: false, reason: forcedReason } : { allowed: true };
     }
 
     case 'attack': {

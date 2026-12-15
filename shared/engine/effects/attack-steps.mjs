@@ -4381,6 +4381,42 @@ function atkDeferredActiveHeal(ctx) {
   return null;
 }
 
+// Garchomp Outrage (customhb-041): "During your next turn, … you must use Outrage before you end your
+// turn." The mark sits on this Pokémon while it stays Active (legality.mjs mustUseAttackBlockReason).
+function atkMustUseNextTurn(ctx) {
+  const ref = attackerRef(ctx);
+  if (!ref) return skip(ctx, 'no_attacker');
+  const name = String(ctx.step.attackName || attackName(ctx)).trim().toLowerCase();
+  ref.card.mustUseAttack = {
+    name,
+    untilTurn: (ctx.draft.turn?.number || 1) + 2,
+    activeSince: ref.card.movedToActiveTurn ?? 0,
+  };
+  ctx.events.push({ type: 'mustUseAttackScheduled', playerId: ctx.player.playerId, instanceId: ref.card.instanceId, attackName: name });
+  return null;
+}
+
+// Garchomp Outrage: "At the end of your next turn, this Pokémon is now Confused." Lives on this Pokémon
+// and lands only if it is still Active then (turn.mjs applyDeferredSelfConditions).
+function atkDeferredSelfCondition(ctx) {
+  const { player, step } = ctx;
+  const ref = attackerRef(ctx);
+  if (!ref) return skip(ctx, 'no_attacker');
+  const atTurn = (ctx.draft.turn?.number || 1) + 2;
+  ref.card.deferredConditions = [
+    ...(ref.card.deferredConditions || []),
+    { atTurn, condition: step.condition, activeSince: ref.card.movedToActiveTurn ?? 0, sourceAttack: attackName(ctx) },
+  ];
+  ctx.events.push({
+    type: 'deferredConditionScheduled',
+    playerId: player.playerId,
+    instanceId: ref.card.instanceId,
+    atTurn,
+    condition: step.condition,
+  });
+  return null;
+}
+
 // Dialga-GX Timeless-GX / Togepi & Cleffa & Igglybuff-GX Supreme Puff-GX: the attack tail
 // consumes `flags.extraTurn` and advances the turn to the same player without a checkup.
 function atkTakeAnotherTurn(ctx) {
@@ -5771,6 +5807,8 @@ export const ATTACK_STEP_HANDLERS = {
   atkFreezeBoth,
   atkDeferredActiveDamage,
   atkDeferredActiveHeal,
+  atkMustUseNextTurn,
+  atkDeferredSelfCondition,
   atkTakeAnotherTurn,
   atkShuffleOppAllBench,
   atkBothDrawUntil,

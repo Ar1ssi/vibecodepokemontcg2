@@ -262,6 +262,18 @@ const TEMPLATES = [
     /^at the end of your next turn, heal (\d+) damage from your active pokémon$/,
     (m) => ({ type: 'atkDeferredActiveHeal', amount: Number(m[1]) }),
   ],
+  // Garchomp Outrage (customhb-041, set.json record): the retreat lock is parseNextTurnLock's; the forced
+  // use is legality.mjs mustUseAttackBlockReason's.
+  [
+    /^during your next turn, this pokémon can't retreat, and you must use (.+?) before you end your turn$/,
+    (m) => ({ type: 'atkMustUseNextTurn', attackName: m[1].trim() }),
+  ],
+  // Garchomp Outrage: the Confusion lands on this Pokémon when your next turn ends
+  // (turn.mjs applyDeferredSelfConditions).
+  [
+    new RegExp(String.raw`^at the end of your next turn, this pokémon is now (${CONDITION})$`),
+    (m) => ({ type: 'atkDeferredSelfCondition', condition: capitalize(m[1]) }),
+  ],
   // Unown Hidden Power (Unseen Forces I): after its switch, "The new Defending Pokémon is now
   // Burned and Confused." Delcatty Captivating Tail (swsh3-142), Roserade Inviting Poison
   // (sm5-5): "The new Active Pokémon is now …" — with no switch there is no new Active Pokémon,

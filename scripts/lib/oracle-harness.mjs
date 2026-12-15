@@ -311,6 +311,7 @@ export function snapshot(state) {
             c.cannotAttackAttackName,
             c.attackMarkers,
             c.attackLockedWhileActive,
+            c.mustUseAttack,
             c.asEnergy,
           ]),
         });
@@ -390,6 +391,7 @@ export function diffTags(before, after, events) {
     if (e.type === 'effectStepSkipped') tags.add(`skipped:${e.reason}`);
     if (e.type === 'abilityUsed') tags.add('ability-used');
     if (e.type === 'deferredHealScheduled') tags.add(`${role(e.playerId)}:deferred-heal`);
+    if (e.type === 'deferredConditionScheduled') tags.add(`${role(e.playerId)}:deferred-status`);
     // A turn-scoped damage boost lives on the turn flags, not on any card.
     if (e.type === 'turnDamageBonus') tags.add(`${role(e.playerId)}:turn-bonus`);
   }
