@@ -2495,7 +2495,25 @@ function atkLostZoneDeckTop(ctx) {
   if (owners.length === 0) return skip(ctx, 'no_opponent');
   const moved = owners.filter((owner) => owner.zones.deck.length > 0);
   if (moved.length === 0) return skip(ctx, 'empty_deck');
-  for (const owner of moved) moveToLostZone(ctx, owner, owner.zones.deck.slice(0, step.count || 1));
+  let count = step.count || 1;
+  if (step.upTo) {
+    // "You may put up to N cards from the top of your deck": the player names how many, 0 included.
+    const most = Math.min(count, moved[0].zones.deck.length);
+    if (!ctx.selection) {
+      return ctx.ask({
+        prompt: `${attackName(ctx)}: How many cards from the top of your deck do you want to put in the Lost Zone?`,
+        options: [
+          { instanceId: ATTACK_NO, name: 'None', type: 'option' },
+          ...Array.from({ length: most }, (_, i) => ({ instanceId: i + 1, name: `Put ${i + 1}`, type: 'option' })),
+        ],
+        min: 1,
+        max: 1,
+      });
+    }
+    count = Math.min(Math.max(Number(ctx.selection[0]) || 0, 0), most);
+    if (count === 0) return skip(ctx, 'declined');
+  }
+  for (const owner of moved) moveToLostZone(ctx, owner, owner.zones.deck.slice(0, count));
   return null;
 }
 
