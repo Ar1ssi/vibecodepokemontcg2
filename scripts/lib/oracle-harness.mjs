@@ -390,6 +390,7 @@ export function diffTags(before, after, events) {
     if (/knock|KO/i.test(e.type)) tags.add('ko');
     if (e.type === 'effectStepSkipped') tags.add(`skipped:${e.reason}`);
     if (e.type === 'abilityUsed') tags.add('ability-used');
+    if (e.type === 'abilityGranted') tags.add(`${role(e.playerId)}:ability-granted`);
     if (e.type === 'deferredHealScheduled') tags.add(`${role(e.playerId)}:deferred-heal`);
     if (e.type === 'deferredConditionScheduled') tags.add(`${role(e.playerId)}:deferred-status`);
     // A turn-scoped damage boost lives on the turn flags, not on any card.

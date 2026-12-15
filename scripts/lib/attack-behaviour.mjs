@@ -183,6 +183,8 @@ const MECH = [
   ['status-immune', /this pokémon can't be affected by special conditions/, /^own:lock$/],
   // Hisuian Zorua Trick (customhb-749): the two Tools change sides.
   ['swap-tools', /switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card/, /^owner-change$/],
+  // Aerodactyl VSTAR Ancient Star (customhb-1325): the Pokémon gains an Ability until it leaves play.
+  ['grant-ability', /until this pokémon leaves play, it gains an ability that has the effect/, /^own:ability-granted$/],
   // Sprigatito Cat's Eye (customhb-702): the revealed Item moves from their hand to yours.
   ['take-revealed-item', /your opponent reveals an item card from their hand\. you may put that card into your hand/, /^owner-change$/],
 ];
@@ -230,6 +232,7 @@ export const MEANINGFUL = new Set([
   'cardsMovedToDeckBottom',
   'cardsMovedToDeckTop',
   'energyReturned',
+  'abilityGranted',
 ]);
 
 // "Search your deck for a card. Shuffle your deck, then put that card on top of it." (Beldum

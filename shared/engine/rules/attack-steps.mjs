@@ -2164,6 +2164,18 @@ const BLOCKS = [
     new RegExp(String.raw`choose (\d+) of your benched pokémon\. for each of those pokémon, search your deck for an? ${ENERGY_TYPE}energy card and attach it to that pokémon\.(?: shuffle your deck afterward\.)?`, 'g'),
     (m) => ({ type: 'atkAttachEachBench', source: 'deck', max: Number(m[1]), exact: true, ...energyFilter(m[2], m[0]) }),
   ],
+  // Hisuian Voltorb Cheerful Charge (customhb-1322, set.json record from cardback): up to 2 Benched
+  // Pokémon each take a Basic Energy from the deck, then the deck is shuffled.
+  [
+    new RegExp(String.raw`choose up to (\d+) of your benched pokémon\. for each of those pokémon, search your deck for an? ${ENERGY_TYPE}energy card and attach it to that pokémon\. then, shuffle your deck\.`, 'g'),
+    (m) => ({ type: 'atkAttachEachBench', source: 'deck', max: Number(m[1]), upTo: true, ...energyFilter(m[2], m[0]) }),
+  ],
+  // Aerodactyl VSTAR Ancient Star (customhb-1325, set.json record from cardback): the Pokémon gains
+  // the quoted Ability until it leaves play. The VSTAR Power reminder is stripped as reminder text.
+  [
+    /until this pokémon leaves play, it gains an ability that has the effect ["“]([^"”]+?)["”]\.?/g,
+    (m) => ({ type: 'atkGrantAbility', text: m[1] }),
+  ],
   // Marshadow & Machamp-GX Acme of Heroism-GX: survive a Knock Out at 10 HP next turn, gated on
   // the extra Energy. (The sentence order is printed with the condition first.)
   [
