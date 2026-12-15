@@ -395,6 +395,33 @@ function applyDeferredActiveHeal(draft, { endingPlayerId, events }) {
   });
 }
 
+// Garchomp Outrage (customhb-041): "At the end of your next turn, this Pokémon is now Confused." Lands
+// on the Pokémon that used the attack, only if it has stayed Active (leaving the Active Spot ends the effect).
+function applyDeferredSelfConditions(draft, { endingPlayerId, events }) {
+  const turn = draft.turn?.number || 0;
+  const roots = (draft.players?.[endingPlayerId]?.zones?.active || []).filter(isRoot);
+  const benched = (draft.players?.[endingPlayerId]?.zones?.bench || []).filter(isRoot);
+  for (const card of [...roots, ...benched]) {
+    if (!Array.isArray(card.deferredConditions)) continue;
+    const due = card.deferredConditions.filter((entry) => entry.atTurn === turn);
+    const later = card.deferredConditions.filter((entry) => entry.atTurn > turn);
+    if (later.length > 0) card.deferredConditions = later;
+    else delete card.deferredConditions;
+    if (!roots.includes(card)) continue;
+    for (const entry of due) {
+      if ((card.movedToActiveTurn ?? 0) !== entry.activeSince) continue;
+      if (!addConditionInPlay(draft, card, entry.condition)) continue;
+      events.push({
+        type: 'specialConditionUpdated',
+        instanceId: card.instanceId,
+        condition: entry.condition,
+        conditions: listConditions(card),
+        source: entry.sourceAttack,
+      });
+    }
+  }
+}
+
 // TM/Cube Items (design 035 slice 7): "At the end of your turn, discard <tool>." SV TMs
 // attach as ordinary Tools, so the printed clause is read here, not only the attach-time flag.
 // The sweep runs for the player whose turn is ending, after Pokémon Checkup. Metal Core Barrier
@@ -1067,6 +1094,7 @@ export function runEndOfTurnEffects(draft, { events, endingPlayerId = draft.turn
   const triggerCtx = abilitySideContext(draft, endingPlayerId);
   applyEndOfTurnToolHeals(draft, { endingPlayerId, events });
   applyDeferredActiveHeal(draft, { endingPlayerId, events });
+  applyDeferredSelfConditions(draft, { endingPlayerId, events });
   applyEndOfTurnAbilityHeals(draft, { endingPlayerId, ctx: triggerCtx, events });
   runEndOfTurnSpecialEnergies(draft, { events });
   discardEndOfTurnSpecialEnergies(draft, { endingPlayerId, events });

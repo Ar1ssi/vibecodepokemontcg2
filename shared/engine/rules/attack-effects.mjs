@@ -950,7 +950,10 @@ export function parseNextTurnLock(
   }
 
   // Giratina ex Shadow Force (customhb): "This Pokémon cannot retreat during your next turn."
-  if (/this pok[ée]mon can't retreat during your next turn/.test(t)) out.selfCannotRetreat = true;
+  // Garchomp Outrage (customhb-041, set.json record): "During your next turn, this Pokémon can't retreat, and …".
+  if (/this pok[ée]mon can't retreat during your next turn|during your next turn, this pok[ée]mon can't retreat\b/.test(t)) {
+    out.selfCannotRetreat = true;
+  }
 
   // Gouging Fire ex Blaze Blitz: "This Pokémon can't use Blaze Blitz again until it leaves the
   // Active Spot."
