@@ -586,6 +586,14 @@ const TEMPLATES = [
     /^if there is (?:a|any) stadium card in play, (you may )?discard it$/,
     (m) => ({ type: 'atkDiscardStadium', owner: 'any', ...(m[1] ? { optional: true } : {}) }),
   ],
+  // Corviknight VMAX G-Max Wind Rage (customhb-1092, set.json record): the Stadium and every opponent's Tool.
+  [
+    /^discard a stadium in play and (?:discard )?all pokémon tools attached to your opponent's pokémon$/,
+    () => [
+      { type: 'atkDiscardStadium', owner: 'any' },
+      { type: 'atkDiscardOppTools', scope: 'any', all: true },
+    ],
+  ],
 
   // Discard from the opponent. Exploud ex Derail: "Discard a Special Energy card, if any,
   // attached to the Defending Pokémon"; Typhlosion Evaporating Heat: "Discard a {W} Energy …".
