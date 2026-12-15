@@ -229,6 +229,12 @@ const TEMPLATES = [
     /^during your opponent's next turn, whenever your opponent attaches an? energy(?: card)? to (?:a|1 of their) pokémon, put (\d+) damage counters? on that pokémon$/,
     (m) => ({ type: 'atkOppAttachTrap', count: Number(m[1]) }),
   ],
+  // customhb Heatran VMAX Max Flare (swsh10-026, set.json record customhb-1313): the trap puts a
+  // Special Condition on the Active Pokémon an Energy is attached to.
+  [
+    /^during your opponent's next turn, if they attach any energy(?: cards?)? to their active pokémon, that pokémon is now (asleep|burned|confused|paralyzed|poisoned)$/,
+    (m) => ({ type: 'atkOppAttachTrap', status: m[1][0].toUpperCase() + m[1].slice(1) }),
+  ],
   // Torterra Land Shake.
   [
     /^during your opponent's next turn, when your opponent puts a basic pokémon from their hand onto their bench, put (\d+) damage counters on that pokémon$/,
@@ -864,12 +870,18 @@ const TEMPLATES = [
   // Mill (the "for each card discarded" forms are deckMillScaling's; see parseAttackSteps)
   [
     // Dusk Mane Necrozma-GX (customhb): "Discard the top 5 cards of both yours and your opponent's deck."
-    /^discard the top (?:(\d+) cards|card) (?:of|from) (your|your opponent's|each player's|both (?:yours|your) and your opponent's) deck$/,
+    // Archaludon Raze (sv08.5-070, set.json record customhb-792): "Discard the top card of both decks."
+    /^discard the top (?:(\d+) cards|card) (?:of|from) (your|your opponent's|each player's|both (?:yours|your) and your opponent's|both) decks?$/,
     (m) => ({
       type: 'atkMill',
       side: m[2] === 'your' ? 'self' : /^(?:each|both)/.test(m[2]) ? 'each' : 'opponent',
       count: m[1] ? Number(m[1]) : 1,
     }),
+  ],
+  // Drilbur Dig Up (me05-046, set.json record customhb-076 from cardback).
+  [
+    /^put the bottom card of your deck (?:in|into) your hand$/,
+    () => ({ type: 'atkBottomToHand' }),
   ],
   // Tyranitar V Tyrant's Will (customhb-431): "draw the top card of your opponent's deck and put
   // it into your hand."
@@ -2126,6 +2138,23 @@ const BLOCKS = [
       target: m[3] === 'this pokémon' ? 'self' : 'any',
     }),
   ],
+  // Archaludon Gathering Storm (me02-075, set.json record customhb-1320 from cardback): the Basic
+  // Energy among the milled cards all goes onto 1 chosen Benched Pokémon of the printed type.
+  [
+    /discard the top (\d+) cards of your deck\. if any of those cards are basic energy cards, attach them to 1 of your benched \{([a-z])\} pokémon\./g,
+    (m) => ({ type: 'atkMillAttachMatching', count: Number(m[1]), basic: true, target: 'oneBench', pokemonType: m[2] }),
+  ],
+  // Mimikyu GX Copycat GX (sm8-149, set.json record customhb-1309 from cardback).
+  [
+    /choose 1 of your opponent's benched pokémon\. you may move all cards attached to that pokémon to 1 of your benched pokémon\./g,
+    () => ({ type: 'atkMoveBenchAttached' }),
+  ],
+  // Greninja GX Assassination GX (sma-SV56, set.json record customhb-1059 from cardback): the draw
+  // belongs to the Knock Out ("If you do"), so both sentences are one step.
+  [
+    /knock out (?:1|one) of your opponent's basic pokémon\. if you do, draw (\d+) cards?\./g,
+    (m) => ({ type: 'atkKnockOutChoose', basicOnly: true, drawOnKo: Number(m[1]) }),
+  ],
   // Gengar VMAX G-Max Swallow Up (customhb-987, set.json record from cardback): the Energy in the
   // opponent's top cards is attached to your Pokémon; it is discarded into its owner's pile later.
   [
@@ -2149,6 +2178,17 @@ const BLOCKS = [
       anyEnergy: true,
       target: 'self',
       healOtherwise: Number(m[1]),
+    }),
+  ],
+  // Kyurem VMAX Glaciated World (set.json record customhb-1312, from cardback): the milled card is
+  // attached to 1 of your Pokémon when it is the named Energy ("a Water Energy card" is a Basic one).
+  [
+    /(you may )?discard the top card of your deck\. if (?:that card|it)(?:'s| is) an? (?:\{([a-z])\} |(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy|dragon) )energy card, attach it to 1 of your pokémon\./g,
+    (m) => ({
+      type: 'atkMillAttachIfEnergy',
+      energyType: m[2] ? m[2].toUpperCase() : NAMED_ENERGY_LETTER[m[3]],
+      ...(m[3] ? { basic: true } : {}),
+      ...(m[1] ? { optional: true } : {}),
     }),
   ],
   // Excadrill Excavation (customhb-1194): look at the deck bottom; a matching Energy is attached to
@@ -2557,6 +2597,11 @@ function searchAttachStep(clause, gate, optional) {
 // stripped, so the effect is not read without it.
 const ABILITY_PREAMBLE =
   /^(?:(?:once during your turn|as often as you like during your turn|during your turn|when you play this pokémon from your hand (?:to evolve 1 of your pokémon|(?:on)?to your bench) during your turn), (?:you may use this (?:ability|power)\. )?(?:you may |you must )?)/;
+
+const NAMED_ENERGY_LETTER = {
+  grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P',
+  fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', dragon: 'N',
+};
 
 /**
  * An activated Ability's effect read with the attack templates (I89, I95): the effect half
