@@ -57,7 +57,15 @@ export function isUltraBeastCard(card = {}) {
 // `endsWith('ex')` also matched plain names like "Toxapex", mis-classifying them
 // as rule-box ex (App. 8). Same separator rule for GX for symmetry.
 // A custom-set (homebrew) card is any whose printing id is a custom id ("customhb-470").
-const isHomebrewCard = (card) => printingIds(card).some(isCustomCardId);
+export const isHomebrewCard = (card) => printingIds(card).some(isCustomCardId);
+
+// Homebrew rule (not printed Pokémon TCG): a VSTAR Power and a GX attack draw on one shared
+// once-per-game allowance, so using either locks the player out of the other. `kind` is the
+// `used` is the player's once-per-game flags (homebrew spends set both). Returns the refusal or null.
+export function homebrewGameAllowanceBlock(card, used) {
+  if (!isHomebrewCard(card) || !(used?.vstarUsed || used?.gxUsed)) return null;
+  return 'A GX attack or VSTAR Power was already used this game (homebrew GX and VSTAR share one use).';
+}
 
 // Homebrew VMAX is built as an ex: it counts as ex and takes 2 Prizes, not VMAX's 3.
 export function isHomebrewVmaxCard(card = {}) {

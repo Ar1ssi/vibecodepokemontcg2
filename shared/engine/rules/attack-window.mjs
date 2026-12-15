@@ -15,6 +15,7 @@ import {
   powerConditionBlockReason,
 } from './ability-executors.mjs';
 import { parseStadiumCostModifier, mergeAttacks } from './stadium-effects.mjs';
+import { homebrewGameAllowanceBlock } from './card-classify.mjs';
 
 /**
  * Merge prior-evolution attacks when the active has attack-inheritance.
@@ -76,6 +77,10 @@ function gxReuseGranted(card, oncePerGame) {
 // App. 9/19: the server rejects a GX or VSTAR Power attack once that allowance is spent
 // (design 049), so the panel greys it with the same reason.
 function gameAllowanceReason(card, atk, oncePerGame) {
+  if ((isGxAttack(atk) || isVstarPowerAttack(atk)) && !gxReuseGranted(card, oncePerGame)) {
+    const shared = homebrewGameAllowanceBlock(card, oncePerGame);
+    if (shared) return shared;
+  }
   if (isGxAttack(atk) && oncePerGame?.gxUsed && !gxReuseGranted(card, oncePerGame)) {
     return 'Only one GX attack can be used per game.';
   }

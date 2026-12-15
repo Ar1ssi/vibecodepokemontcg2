@@ -43,7 +43,7 @@ import {
   stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, stadiumAllowsSameTurnTeraEvolution, evolvedThisTurn, stadiumAttackLockReason,
 } from '../rules/stadium-effects.mjs';
 import {
-  isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
+  isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy, homebrewGameAllowanceBlock,
 } from '../rules/card-classify.mjs';
 import {
   trainerPlayBlockReason, noEffectPlayReason, playConditionActiveReads, isToolOrMachineTrainer,
@@ -198,6 +198,10 @@ const startingActivesMissing = (state) =>
 
 export function onceAttackBlockReason(state, playerId, attack, attacker = null) {
   const player = state.players?.[playerId];
+  if ((isGxAttack(attack) || isVstarPowerAttack(attack)) && !gxReuseAllowed(state, player, attacker)) {
+    const shared = homebrewGameAllowanceBlock(attacker, player?.oncePerGame || player?.flags || {});
+    if (shared) return shared;
+  }
   if (isGxAttack(attack)) {
     const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
     if (state.players?.[opponentId]?.restOfGame?.some((e) => e.kind === 'gxLock')) {
@@ -1989,6 +1993,11 @@ export function validateLegality(state, command) {
       // source card when the sender omits it; a null kind is the legacy fallback
       // (no discriminator and no classifiable card), which checks both allowances.
       const kind = effectiveOncePerGameKind(state, command);
+      const sharedReason = homebrewGameAllowanceBlock(
+        findCard(state, command?.payload?.instanceId)?.card,
+        player?.oncePerGame || player?.flags || {}
+      );
+      if (sharedReason) return { allowed: false, reason: sharedReason };
       if (oncePerGameUsed(player, kind)) {
         return {
           allowed: false,

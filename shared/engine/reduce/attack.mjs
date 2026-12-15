@@ -27,7 +27,7 @@ import {
 import {
   isStadiumToolNegation, isStadiumGlimwoodReFlip, stadiumExtraAttacks, mergeAttacks,
 } from '../rules/stadium-effects.mjs';
-import { isRuleBoxPokemon } from '../rules/card-classify.mjs';
+import { isRuleBoxPokemon, isHomebrewCard } from '../rules/card-classify.mjs';
 import { activeOf, isRoot, priorEvolutionCards, rootsIn, setActiveFocus, topPokemonCard } from '../pokemon-in-play.mjs';
 import { hasSwappedSide } from '../zone-roles.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
@@ -376,6 +376,8 @@ function babyRuleStopsAttack(draft, { playerId, oppId, attacker, attack, activeR
 export function spendGxAttack(draft, { playerId, attacker, attack, events }) {
   if (!isGxAttack(attack)) return;
   const oncePerGame = ensureOncePerGame(draft, playerId);
+  // Homebrew GX and VSTAR share one use: spending one spends the other.
+  if (oncePerGame && isHomebrewCard(attacker)) oncePerGame.vstarUsed = true;
   if (oncePerGame && !oncePerGame.gxUsed) {
     oncePerGame.gxUsed = true;
     events.push({
@@ -395,6 +397,7 @@ export function spendGxAttack(draft, { playerId, attacker, attack, events }) {
 export function spendVstarAttack(draft, { playerId, attacker, attack, events }) {
   if (!isVstarPowerAttack(attack)) return;
   const oncePerGame = ensureOncePerGame(draft, playerId);
+  if (oncePerGame && isHomebrewCard(attacker)) oncePerGame.gxUsed = true;
   if (oncePerGame && !oncePerGame.vstarUsed) {
     oncePerGame.vstarUsed = true;
     events.push({
