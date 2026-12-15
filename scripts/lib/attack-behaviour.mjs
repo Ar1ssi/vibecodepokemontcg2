@@ -155,7 +155,7 @@ const MECH = [
   ],
   ['take-prize', /take (\d+|an?|1) (more )?prize cards?/, /^own:prizes->hand$/],
   ['opp-shuffle-hand', /your opponent shuffles (his or her|their) hand/, /^opp:hand->deck$/],
-  ['discard-opp-tool', /discard (a|all|\d+)? ?pokémon tools?[^.]*your opponent/, /^opp:attached->(discard|gone)$/],
+  ['discard-opp-tool', /discard (a|all|\d+)? ?pokémon tools?[^.]*your opponent|and (?:discard )?all pokémon tools attached to your opponent/, /^opp:attached->(discard|gone)$/],
   ['devolve', /devolve/, /^opp:(attached|active|bench)->(hand|deck)$/],
   // Guzzlord-GX Eat Sloppily: the milled Energy is attached, so it never rests in the discard pile.
   ['mill-self', /discard the top (\d+ cards?|card) of your deck/, /^own:deck->discard$/, MILL_ATTACHES],
