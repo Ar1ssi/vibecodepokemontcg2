@@ -86,7 +86,7 @@ const evolvedInto = (res, card) => res.events.some((e) => e.type === 'pokemonEvo
 test('a homebrew V answers to its species name too; a printed V only to its own', () => {
   assert.deepEqual(evolutionNamesOf(hbMon('616')), ['Gyarados V', 'Gyarados']);
   assert.deepEqual(evolutionNamesOf(printedDuraludonV()), ['Duraludon V']);
-  // VMAX keeps its own rule (isSameNameVmaxEvolution); the V suffix strip is for a plain V only.
+  // VMAX keeps its own rule (isSameNameHomebrewEvolution); the V suffix strip is for a plain V only.
   assert.deepEqual(evolutionNamesOf(hbMon('986')), ['Rillaboom VMAX']);
   assert.equal(evolvesFromPokemon(hbMon('507'), hbMon('616')), true);
   assert.equal(evolvesFromPokemon(printedArchaludon(), printedDuraludonV()), false);

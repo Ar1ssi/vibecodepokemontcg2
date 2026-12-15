@@ -51,7 +51,7 @@ import {
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
 import { activeOf, activesOf, isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
-import { isSameNameVmaxEvolution, normalizeStage, evolvesFromPokemon, evolutionStepBlockReason } from '../rules/evolution.mjs';
+import { isSameNameHomebrewEvolution, normalizeStage, evolvesFromPokemon, evolutionStepBlockReason } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { hasCondition, listConditions } from '../rules/special-conditions.mjs';
@@ -1375,7 +1375,7 @@ export function validateLegality(state, command) {
             reason: 'Already evolved that Pokémon this turn.',
           };
         }
-        if (isSameNameVmaxEvolution(cardRef.card, topTarget)) return { allowed: true };
+        if (isSameNameHomebrewEvolution(cardRef.card, topTarget)) return { allowed: true };
         const baseStage = normalizeStage(topTarget?.stage) || 'Basic';
         const order = ['Basic', 'Stage 1', 'Stage 2'];
         // Stage-less Evolution (TCGdex Pokémon-GX): the evolvesFrom name check below

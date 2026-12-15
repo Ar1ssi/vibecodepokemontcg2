@@ -72,6 +72,11 @@ export function isHomebrewVmaxCard(card = {}) {
   return isVmaxCard(card) && isHomebrewCard(card);
 }
 
+// Homebrew VSTAR is built the same way: an ex-sized Pokémon with 2 Prizes (its VSTAR Power rules stay).
+export function isHomebrewVstarCard(card = {}) {
+  return isVstarCard(card) && isHomebrewCard(card);
+}
+
 // Homebrew GX is built as an ex too: it counts as ex (and stays GX, 2 Prizes).
 export function isHomebrewGxCard(card = {}) {
   return isGxCard(card) && isHomebrewCard(card);
@@ -85,7 +90,7 @@ export function isHomebrewVCard(card = {}) {
 
 export function isExCard(card = {}) {
   if (hasSubtype(card, 'ex')) return true;
-  if (isHomebrewVmaxCard(card) || isHomebrewGxCard(card)) return true;
+  if (isHomebrewVmaxCard(card) || isHomebrewVstarCard(card) || isHomebrewGxCard(card)) return true;
   return /(?:^|[\s-])ex$/i.test(nameOf(card));
 }
 
@@ -117,6 +122,8 @@ export function isVmaxCard(card = {}) {
 
 export function isVstarCard(card = {}) {
   if (hasSubtype(card, 'vstar')) return true;
+  // Homebrew VSTAR (customhb "VSTARHB" stage, evolution.mjs).
+  if (collapse(card?.stage) === 'vstarhb') return true;
   return /(?:^|\s)vstar$/i.test(nameOf(card));
 }
 

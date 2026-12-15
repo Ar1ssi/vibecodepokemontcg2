@@ -8,6 +8,7 @@
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
 #   Next id = highest D number in this file and the archives + 1 (next: D283).
 
+- D284 2026-12-15 [rules] Homebrew VSTAR is coded like VMAX: a `vstar` layout stamps stage VSTARHB, which goes onto any same-species Pokémon, counts as ex, takes 2 Prizes; printed VSTAR unchanged.
 - D283 2026-12-15 [rules] Homebrew (customhb) GX attacks and VSTAR Powers share one once-per-game use: either spends both flags and locks the other; printed cards stay independent (App. 9/19).
 - D282 2026-12-14 [deck-builder] Browse Sets filters read one record list per set (proxy `set-cards/<id>`, from TCGdex GraphQL), so they cover the whole tab; single records only as capped fallback (design 096).
 - D281 2026-12-14 [rules] A homebrew Pokémon V's V is its Rule Box, not its name: an Evolution naming the plain species goes onto it (evolvesFromPokemon, every evolve path); a printed V keeps it (compendium 798).
