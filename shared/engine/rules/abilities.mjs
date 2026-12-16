@@ -116,6 +116,12 @@ const OPPONENT_ENERGY_TO_SELF = /from your opponent's active pok[eé]mon to this
 const OPPONENT_ANY_ENERGY_DISCARD = /when you play [^.]*from your hand (?:on)?to your bench[^.]*, you may discard (?:1|an?) energy from 1 of your opponent's pok[eé]mon/;
 
 // Mist Concealment (HB 242): the evolve play shields the holder from the opponent's next turn.
+const NAMED_MILL_ATTACH =
+  /discard the top card of your deck\. if (?:that card|it)(?:'|’)?s? ?(?:is )?an? (?:\{([a-z])\} |(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy|dragon) )energy card, attach it to 1 of your pok[eé]mon/;
+const NAMED_TYPE_LETTER = {
+  grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P',
+  fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', dragon: 'N',
+};
 const DECK_BOTTOM_ATTACH =
   /look at the bottom card of your deck\. if it(?:'|’)?s an? (basic )?(?:\{([a-z])\} )?energy(?: card)?, attach it to (?:1|one) of your pok[eé]mon\.(?! otherwise, put)( otherwise, discard (?:that|the|this) card)?/;
 const MIST_CONCEALMENT = /when you play this pok[eé]mon from your hand to evolve 1 of your pok[eé]mon, you may prevent all effects of attacks, including damage, done to this pok[eé]mon by your opponent[’']s pok[eé]mon during your opponent[’']s next turn/;
@@ -649,11 +655,18 @@ function withIfYouDoHalves(lower, parsed) {
 
   // Mega Heatran ex Burning Bargain (customhb-1190): "you may put a card from your hand into the
   // Lost Zone. If you do, …" — any hand card pays, and the effect after it only runs if one was put.
-  const lostAnyCard = lower.match(/you may put (a|an|\d+) cards? from your hand (?:in|into) the lost zone\. if you do/);
+  // Lampent Lost And Found (customhb-1172): "a Pokémon Tool card" narrows the hand cards that pay.
+  const lostAnyCard = lower.match(/you may put (a|an|\d+) (pok[eé]mon tool )?cards? from your hand (?:in|into) the lost zone\. if you do/);
   if (lostAnyCard && !lostCost) {
     const count = /^\d+$/.test(lostAnyCard[1]) ? Number(lostAnyCard[1]) : 1;
     steps = [
-      { type: 'lostZoneCost', count, cost: true, guidance: 'Put a card from your hand in the Lost Zone (cost).' },
+      {
+        type: 'lostZoneCost',
+        count,
+        ...(lostAnyCard[2] ? { tool: true } : {}),
+        cost: true,
+        guidance: `Put a ${lostAnyCard[2] ? 'Pokémon Tool ' : ''}card from your hand in the Lost Zone (cost).`,
+      },
       ...steps,
     ];
   }
@@ -1034,6 +1047,15 @@ export function parseAbility(text = '') {
         bottomAttach[3] ? ', otherwise discard it' : ''
       }.`,
     });
+  } else if (NAMED_MILL_ATTACH.test(lower)) {
+    // Kyurem VMAX Glaciated World (customhb-1312): the milled card is attached when it is the named Energy.
+    const named = NAMED_MILL_ATTACH.exec(lower);
+    steps.push({
+      type: 'atkMillAttachIfEnergy',
+      energyType: named[1] ? named[1].toUpperCase() : NAMED_TYPE_LETTER[named[2]],
+      ...(named[2] ? { basic: true } : {}),
+      guidance: 'Once during your turn: discard the top card of your deck and attach it if it is the printed Energy.',
+    });
   } else if (
     /discard the top card of your deck/.test(lower) &&
     /if it(?:'s| is) a basic energy card, attach it to 1 of your pok[eé]mon/.test(lower)
@@ -1291,7 +1313,11 @@ export function parseAbility(text = '') {
     } else {
       // Adrena-Brain: "if this Pokémon has any {D} Energy attached, you may move …
       // from 1 of your Pokémon to 1 of your opponent's Pokémon".
-      const fromOwn = verb === 'move' && /from (?:1|one) of your (?!opponent)[^.]*?to (?:1|one) of your opponent/.test(lower);
+      const fromOwn =
+        verb === 'move' &&
+        /from (?:1|one) of your (?!opponent)[^.]*?to (?:1|one) of your opponent|from your pok[eé]mon to your opponent's active pok[eé]mon/.test(lower);
+      // Hatterene VMAX Witch's Domain (customhb-985): the counters go to the opponent's Active Pokémon only.
+      const toActiveOnly = fromOwn && /to your opponent's active pok[eé]mon/.test(lower);
       // Untyped "has any Energy attached" (customhb Chandelure Spirit Link) reads as 'any'.
       const requiresAttachedEnergy =
         lower.match(/if this pok[eé]mon has any \{([a-z])\} energy attached/)?.[1] ||
@@ -1307,6 +1333,7 @@ export function parseAbility(text = '') {
         onOpponent,
         ...(targetCount > 1 ? { targetCount } : {}),
         ...(fromOwn ? { fromOwn } : {}),
+        ...(toActiveOnly ? { toActiveOnly } : {}),
         // Shadow Pain / Cursed Shadow / Six Feet Under: "… in any way you like", one counter per pick.
         ...(!fromOwn && /in any way you like/.test(lower) ? { distribute: true } : {}),
         // Gengar [UNM] Shadow Pain: "… on your opponent's Pokémon-GX and Pokémon-EX …".

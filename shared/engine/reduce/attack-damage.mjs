@@ -42,7 +42,7 @@ import {
 import {
   hasSpecialEnergyEffectShield, blocksSpecialEnergyBenchDamage,
 } from '../rules/special-energy-parse.mjs';
-import { isGxCard, isUltraBeastCard } from '../rules/card-classify.mjs';
+import { isGxCard, isUltraBeastCard, isVCard } from '../rules/card-classify.mjs';
 import {
   discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp, abilitySideContext,
   teamDamageReductionMarkers,
@@ -651,6 +651,7 @@ const TARGET_FILTERS = {
   damaged: (view) => (view?.damage || 0) > 0,
   gxOrEx: (view) => isGxCard(view) || /-EX$/.test(String(view?.name || '')),
   lvx: (view) => /\bLV\.X\b/i.test(String(view?.name || '')),
+  v: isVCard,
 };
 
 /** In-play roots a chosen-target clause may pick: the opponent's, or the attacker's own. */

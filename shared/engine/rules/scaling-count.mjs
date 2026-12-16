@@ -419,6 +419,16 @@ function counterCount(unit, ctx) {
       label: `${step} more maximum HP than this Pokémon`,
     };
   }
+  // Aggron V Heavy Slam (swsh9-096, set.json record customhb-147 from cardback, printed "your this
+  // Pokémon"): the mirror of Cut Down — whole steps of N by which this Pokémon's HP exceeds the Defender's.
+  if ((m = /^(\d+) more maximum hp (?:your )?this pokémon has than your opponent's active pokémon$/.exec(unit))) {
+    const step = Number(m[1]);
+    if (!(step > 0) || !Number.isFinite(ctx.attackerHp) || !Number.isFinite(ctx.defenderMaxHp)) return null;
+    return {
+      count: Math.max(0, Math.floor((ctx.attackerHp - ctx.defenderMaxHp) / step)),
+      label: `${step} more maximum HP than the Defending Pokémon`,
+    };
+  }
   // Azelf LV.X Deep Balance.
   if (/^energy attached to all of your opponent's pokémon$/.test(unit) && typeof ctx.opponentAllEnergyCount === 'number') {
     return { count: ctx.opponentAllEnergyCount, label: "Energy on your opponent's Pokémon" };

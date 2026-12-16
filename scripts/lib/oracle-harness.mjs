@@ -251,6 +251,8 @@ export function buildState(holder, holderZone) {
       trainer('Hand Item', 'Item'),
       mon(`${pid}HandMon`),
       trainer('Hand Sup', 'Supporter'),
+      // "a Pokémon Tool card from your hand" (Lampent Lost And Found, customhb-1172).
+      tool('Hand Tool'),
       mon(`${pid}HandEvo`, {
         stage: 'Stage 1',
         subtypes: ['Stage 1'],
