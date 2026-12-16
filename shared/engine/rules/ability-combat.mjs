@@ -1395,15 +1395,23 @@ export function abilityWeaknessOverride(defender, ctx = {}) {
 
 /** Flat HP the card and its team grant it (scaling wordings are skipped). */
 export function abilityHpBonus(pokemon, ctx = {}) {
-  if (!isPokemon(pokemon)) return 0;
-  let total = 0;
+  return abilityHpParts(pokemon, ctx).reduce((sum, part) => sum + part.amount, 0);
+}
+
+/** The same HP, one `{ name, amount }` per Ability holder that grants it. */
+export function abilityHpParts(pokemon, ctx = {}) {
+  if (!isPokemon(pokemon)) return [];
+  const parts = [];
+  const grant = (holder, amount) => {
+    if (amount) parts.push({ name: String(holder?.name ?? ''), amount });
+  };
   for (const holder of nonStackingOnce(dedupe([pokemon, ...sideInPlay(ctx)]))) {
     const t = cardAbilityText(holder);
     // Solrock Sunbeam (sm7-62): "The maximum HP of each of your Lunatone in play is 130." —
     // read as the difference from the printed HP.
     const setHp = t.match(/the maximum hp of each of your (.+?) in play is (\d+)/);
     if (setHp && !isAbilitySuppressed(holder, ctx) && lower(pokemon.name).includes(setHp[1].trim())) {
-      total += Math.max(0, Number(setHp[2]) - (Number(pokemon.hp) || 0));
+      grant(holder, Math.max(0, Number(setHp[2]) - (Number(pokemon.hp) || 0)));
       continue;
     }
     // customhb Stakataka Wall of Stone: "If your opponent has 3 or fewer Prize cards remaining, this
@@ -1412,7 +1420,7 @@ export function abilityHpBonus(pokemon, ctx = {}) {
     if (ownMax && !isAbilitySuppressed(holder, ctx)) {
       const verdicts = ownMax[1] ? BONUS_CONDITIONS.map((check) => check(ownMax[1], holder, ctx)) : [true];
       if (verdicts.some((v) => v === true) && !verdicts.some((v) => v === false)) {
-        total += Number(ownMax[2]) - (Number(pokemon.hp) || 0);
+        grant(holder, Number(ownMax[2]) - (Number(pokemon.hp) || 0));
       }
       continue;
     }
@@ -1425,7 +1433,7 @@ export function abilityHpBonus(pokemon, ctx = {}) {
       const basics = attachedEnergy(pokemon, ctx.sideCards || ctx.inPlayCards).filter(
         (e) => isBasicEnergy(e) && (energyTypeOf(e) === type || lower(e.name).includes(type))
       );
-      total += Number(perEnergy[1]) * basics.length;
+      grant(holder, Number(perEnergy[1]) * basics.length);
       continue;
     }
     if (!t || !parseHpBonus(holder).bonus) continue;
@@ -1433,9 +1441,9 @@ export function abilityHpBonus(pokemon, ctx = {}) {
     if (/for each/.test(t)) continue;
     if (/this pok[eé]mon|this pokemon/.test(t) && !sameCard(holder, pokemon)) continue;
     if (!inPlayConditionMet(t, pokemon, ctx)) continue;
-    total += parseHpBonus(holder).bonus;
+    grant(holder, parseHpBonus(holder).bonus);
   }
-  return total;
+  return parts;
 }
 
 // --- prize modify --------------------------------------------------------

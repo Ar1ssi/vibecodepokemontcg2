@@ -10,6 +10,7 @@ const {
   abilityPreventsAttackEffects,
   abilityWeaknessOverride,
   abilityHpBonus,
+  abilityHpParts,
   abilityPrizeModify,
   abilityRetreatCost,
   abilityAttackCostDiscount,
@@ -595,6 +596,20 @@ test('abilityWeaknessOverride: none, multiplier and type replacement', () => {
 });
 
 // ── HP bonus ─────────────────────────────────────────────────────────────
+
+test('abilityHpParts: names the holder behind each HP bonus, per-Energy wording included', () => {
+  // customhb Venusaur VMAX Gigantamax Growth (wording as the set.json record in ability-combat.mjs quotes it).
+  const venusaur = mon('Venusaur VMAX', {
+    hp: 330,
+    abilities: [ability('Gigantamax Growth', 'Each of your Pokémon gets +10 HP for each Basic {G} Energy attached to it.')],
+  });
+  const ally = mon('Bulbasaur', { hp: 70 });
+  const grass = Array.from({ length: 3 }, () => attached(energy('Grass Energy', 'Grass'), ally));
+  const ctx = { sideCards: [venusaur, ally, ...grass] };
+  assert.deepEqual(abilityHpParts(ally, ctx), [{ name: 'Venusaur VMAX', amount: 30 }]);
+  assert.equal(abilityHpBonus(ally, ctx), 30);
+  assert.deepEqual(abilityHpParts(venusaur, ctx), [], 'no Energy on the holder, no bonus, no empty part');
+});
 
 test('abilityHpBonus: energy-count conditions', () => {
   const exeggutor = mon('Alolan Exeggutor', {

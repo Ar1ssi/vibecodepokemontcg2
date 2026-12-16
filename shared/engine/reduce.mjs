@@ -70,11 +70,12 @@ import { resolveChoiceCommand } from './reduce/choice.mjs';
 import { recordPrizesTakenFromEvents } from './rules/prize-history.mjs';
 
 // The engine's public surface: applyCommand (below), validateLegality, attackExtrasFor, costDiscountsFor
-// and actionVerdictsFor (the view's Retreat / attack verdicts).
+// actionVerdictsFor (the view's Retreat / attack verdicts) and hpModifiersFor (its HP modifiers).
 export { validateLegality };
 export { attackExtrasFor } from './reduce/attack.mjs';
 export { costDiscountsFor } from './reduce/legality.mjs';
 export { actionVerdictsFor } from './reduce/action-verdicts.mjs';
+export { hpModifiersFor } from './reduce/hp-modifiers.mjs';
 
 // undo (design 002 slice 3.4e / D6, I16): deterministic commandLog replay minus tail,
 // rebuilt from a fresh seeded state. Returns directly — the replayed state already carries

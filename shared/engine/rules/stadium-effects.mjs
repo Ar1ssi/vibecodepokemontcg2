@@ -9,7 +9,7 @@ import { rulesState, getStadium } from './rules-state.mjs';
 import { attachedTools, applyHpBonus } from './ability-executors.mjs';
 import { parseStadiumPrizeReveal } from './stadium-prizes.mjs';
 import { toolHpBonusFor } from './tool-conditions.mjs';
-import { abilityHpBonus } from './ability-combat.mjs';
+import { abilityHpParts } from './ability-combat.mjs';
 import { evolvesOnto, normalizeStage, STAGE_RANK, persistsConditionsOnEvolve } from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
 import { evolvedView, isAttached, priorEvolutionCards, topPokemonCard } from '../pokemon-in-play.mjs';
@@ -18,7 +18,7 @@ import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special
 import { isAncientTraitAbility } from './abilities.mjs';
 import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard, isVmaxCard, isVstarCard, isUltraBeastCard, isBasicEnergy, isMegaCard, isHomebrewMegaCard } from './card-classify.mjs';
 import { isDeltaSpecies, resolveAttachedEnergyType } from './energy-effects.mjs';
-import { getSpecialEnergyHpBonus, stadiumBlanksSpecialEnergy } from './special-energy-parse.mjs';
+import { getSpecialEnergyHpParts, stadiumBlanksSpecialEnergy } from './special-energy-parse.mjs';
 import { matchesSearch } from './search-match.mjs';
 import { cardPrintedText } from './trainer-card-text.mjs';
 import { SYMBOL_TO_TYPE, typeForSymbol } from './energy-symbols.mjs';
@@ -1817,16 +1817,42 @@ export function effectiveHp(
   sideCards = null,
   prizeCtx = null
 ) {
+  return effectiveHpBreakdown(baseHp, targetPlayer, pokemon, zoneCards, stadiumOverride, sideCards, prizeCtx).total;
+}
+
+/**
+ * effectiveHp with its sources: `{ base, total, parts }`, `parts` the non-zero modifiers in the
+ * order they apply, each `{ kind: 'stadium'|'energy'|'tool'|'ability', name, amount }`. A Tool's
+ * `amount` is what it really changed (a −HP Tool stops at 1 HP). The parts need not add up to
+ * `total − base`: `total` is clamped to ≥ 1.
+ */
+export function effectiveHpBreakdown(
+  baseHp,
+  targetPlayer,
+  pokemon = null,
+  zoneCards = null,
+  stadiumOverride = null,
+  sideCards = null,
+  prizeCtx = null
+) {
   const base = baseHp || 0;
-  if (!base) return 0;
-  let total = base + getStadiumHpBonus(targetPlayer, pokemon, stadiumOverride);
+  if (!base) return { base: 0, total: 0, parts: [] };
+  const parts = [];
+  const note = (kind, name, amount) => {
+    if (amount) parts.push({ kind, name: String(name ?? ''), amount });
+  };
+  const stadium = stadiumOverride || (rulesState.enabled ? getStadium() : null);
+  const stadiumCard = stadium?.card || stadium;
+  let total = base;
+  const stadiumBonus = getStadiumHpBonus(targetPlayer, pokemon, stadiumOverride);
+  total += stadiumBonus;
+  note('stadium', stadiumCard?.name, stadiumBonus);
   // Special-energy +HP modifiers (Growing Grass, Heat, …): taxonomy §F Gap #4c.
   if (zoneCards?.length && pokemon) {
-    total += getSpecialEnergyHpBonus(
-      pokemon,
-      zoneCards,
-      stadiumOverride || (rulesState.enabled ? getStadium() : null)
-    );
+    for (const part of getSpecialEnergyHpParts(pokemon, zoneCards, stadium)) {
+      total += part.amount;
+      note('energy', part.name, part.amount);
+    }
   }
   const blockTools = stadiumOverride
     ? isStadiumToolNegation(stadiumOverride.card || stadiumOverride)
@@ -1834,19 +1860,24 @@ export function effectiveHp(
   if (zoneCards?.length && pokemon && !blockTools) {
     const holder = topPokemonCard(zoneCards, pokemon) || pokemon;
     for (const tool of attachedTools(pokemon, zoneCards)) {
-      total = applyHpBonus(total, toolHpBonusFor(tool, { holder, zoneCards }));
+      const next = applyHpBonus(total, toolHpBonusFor(tool, { holder, zoneCards }));
+      note('tool', tool.name, next - total);
+      total = next;
     }
   }
   if (pokemon) {
     const abilityCards = sideCards || zoneCards || [];
-    total += abilityHpBonus(pokemon, {
+    for (const part of abilityHpParts(pokemon, {
       sideCards: abilityCards,
       inPlayCards: abilityCards,
       // Stakataka Wall of Stone reads the opponent's remaining Prize cards.
       ...(prizeCtx || {}),
-    });
+    })) {
+      total += part.amount;
+      note('ability', part.name, part.amount);
+    }
   }
-  return Math.max(1, total);
+  return { base, total: Math.max(1, total), parts };
 }
 
 /**
