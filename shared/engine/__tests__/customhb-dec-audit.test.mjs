@@ -194,7 +194,9 @@ test('HB 1242 Lycanroc GX Bite Marks GX: 1 counter on a Benched Pokémon per cou
   assert.equal(damageOf(res.state, target), 70);
   // "You may place": picking nothing stops the placement.
   const fresh = mon('Fresh');
-  const declined = resolveAll(attack(game({ p1: [hb('1242')], p2: [mon('Defender', { hp: 400, damage: 50 })], p2Bench: [fresh] }), 1), () => []);
+  const declined = resolveAll(attack(game({ p1: [hb('1242')], p2: [mon('Defender', { hp: 400, damage: 50 })], p2Bench: [fresh] }), 1), (pc) => [
+    pc.options.find((o) => o.name === 'Done').instanceId,
+  ]);
   assert.equal(damageOf(declined.state, fresh), 0);
   assert.equal(declined.state.pendingChoice, null);
 });
@@ -477,7 +479,8 @@ for (const id of ['144', '145']) {
     const holder = hb(id, { hp: 300 });
     const state = game({ p1: [mon('Hitter', { attacks: [{ name: 'Hit', cost: [], damage: '10', text: '' }] })], p2: [holder] });
     const res = resolveAll(attack(state));
-    assert.equal(zone(res.state, 'p2', 'hand').length, 4);
+    // 3 in hand, +1 Armored Draw, +1 for the start of the opponent's turn.
+    assert.equal(zone(res.state, 'p2', 'hand').length, 5);
   });
 }
 

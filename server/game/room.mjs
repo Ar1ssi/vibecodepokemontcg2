@@ -12,7 +12,7 @@ import { createRng } from '../../shared/engine/rng.mjs';
 import { DECK_FORMAT_TCG } from '../../shared/engine/formats.mjs';
 import { deckFormatMismatch } from '../../shared/engine/setup.mjs';
 import { deckPeekFor, viewFor, viewForSolo } from '../../shared/engine/view.mjs';
-import { actionVerdictsFor, applyCommand, attackExtrasFor, costDiscountsFor } from '../../shared/engine/reduce.mjs';
+import { actionVerdictsFor, applyCommand, attackExtrasFor, costDiscountsFor, hpModifiersFor } from '../../shared/engine/reduce.mjs';
 import { benchLimitFor } from '../../shared/engine/rules/ability-combat.mjs';
 import { framedReader } from '../../shared/engine/zone-roles.mjs';
 import { PROTOCOL_VERSION } from '../../shared/engine/commands.mjs';
@@ -53,6 +53,7 @@ export const VIEW_READERS = {
   costDiscountsFor: framedReader(costDiscountsFor),
   benchLimitFor,
   actionVerdictsFor: framedReader(actionVerdictsFor),
+  hpModifiersFor,
 };
 
 const BAD_SEAT = 'bad_seat';

@@ -5302,6 +5302,18 @@ body.dark-mode-1 .native-deck-builder-mat-zoom-control {
   line-height: 1;
 }
 .ptcg-hp__orb { width: calc(var(--u) * 7.7); height: calc(var(--u) * 7.7); }
+/* An HP that differs from the printed one (Tool, Stadium, Special Energy, Ability): tinted, with its delta. */
+.ptcg-hp--up .ptcg-hp__num { color: #0d7a35; }
+.ptcg-hp--down .ptcg-hp__num { color: #b3261e; }
+.ptcg-hp__delta {
+  font-size: calc(var(--u) * 5);
+  font-weight: 800;
+  line-height: 1;
+  color: #16202b;
+  opacity: 0.8;
+}
+.ptcg-hp--up .ptcg-hp__delta { color: #0d7a35; }
+.ptcg-hp--down .ptcg-hp__delta { color: #b3261e; }
 
 /* The stack is anchored at the top of the printed text block (ability band when the card has
    one, since that text prints above the attacks) and sized by its CONTENT. It must not stretch:

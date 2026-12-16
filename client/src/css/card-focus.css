@@ -421,6 +421,7 @@
     0 calc(var(--u) * 0.8) calc(var(--u) * 2.4) rgba(0, 0, 0, 0.45);
 }
 .card-focus__card .ptcg-chrome--focus .ptcg-hp__num { font-size: calc(var(--u) * 12.5); }
+.card-focus__card .ptcg-chrome--focus .ptcg-hp__delta { font-size: calc(var(--u) * 7.5); }
 .card-focus__card .ptcg-chrome--focus .ptcg-hp__orb {
   width: calc(var(--u) * 11);
   height: calc(var(--u) * 11);

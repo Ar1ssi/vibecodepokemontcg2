@@ -253,7 +253,7 @@ const WINDOW_PHRASES = [
   [/^during your next turn, (.+)$/, 'yourNextTurn'],
   // Galarian Zapdos ex Bulk Up: lasts while this Pokémon stays in the Active Spot
   // (stampActivePromotions in reduce/knockout.mjs ends `whileActive` markers when it leaves).
-  [/^as long as this pokémon (?:remains|is) in the active spot, (.+)$/, 'whileActive'],
+  [/^as long as this pokémon (?:remains|is) in (?:the|your) active spot, (.+)$/, 'whileActive'],
   // Marshadow Shadow Flicker: "If the Defending Pokémon is Knocked Out during your next
   // turn, take N more Prize cards." Rewrites to the clause form the marker body reads.
   [
@@ -282,7 +282,7 @@ const MARKER_BODIES = [
   [/^this pokémon has no weakness$/, 'self', null, () => ({ kind: 'noWeakness' })],
   [
     // Lillipup Play Nice (customhb) leaves off "from attacks".
-    /^this pokémon takes (\d+) less damage(?: from attacks)?$/,
+    /^(?:this pokémon|it) takes (\d+) less damage(?: from attacks)?$/,
     'self',
     null,
     (m, { wrOrder }) => incomingReduce(m[1], undefined, wrOrder),
@@ -689,7 +689,7 @@ export function parseMarkerSentence(sentence, context = {}) {
     if (!marker) return null;
     // "As long as this Pokémon remains in the Active Spot" (Bulk Up) follows the Pokémon through an
     // evolution; the "Benching or evolving ends this effect" markers do not.
-    const presence = /^as long as this pokémon (?:remains|is) in the active spot,/.test(sentence);
+    const presence = /^as long as this pokémon (?:remains|is) in (?:the|your) active spot,/.test(sentence);
     return { type: 'atkAddMarker', target, window, marker, ...(presence ? { presence: true } : {}), ...(alsoMarkers.length ? { alsoMarkers } : {}) };
   }
   return null;
@@ -732,8 +732,20 @@ export const MARKER_TEMPLATES = [
     /^this pokémon can't be affected by trainer cards or abilities$/,
     () => ({ type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'cardEffectImmunity' } }),
   ],
+  // customhb Salamence VMAX Max Wyrmwind (swsh3-144, set.json record customhb-1316): while the
+  // Defending Pokémon stays Active, its attacks do less damage to this Pokémon (Snivel's shape).
   [
-    /^(?:during your|as long as this pokémon (?:remains|is) in the active spot, |at the end of your opponent's next turn|if an attack does damage to this pokémon during|if your opponent's active pokémon attacks this pokémon during your opponent's next turn, |if your opponent's active pokémon is knocked out during your next turn|until the end of your next turn, |.+ (?:during your opponent's|during their|until the end of your|until the end of your opponent's) next turn$)/,
+    /^as long as your opponent's active pokémon remains in the active spot, (?:it's|its|their) attacks do (\d+) less damage to your active pokémon$/,
+    (m) => ({
+      type: 'atkAddMarker',
+      target: 'opponentActive',
+      window: 'whileActive',
+      presence: true,
+      marker: { ...outgoingReduce(m[1], 'after'), whileSourceActive: true, toSource: true },
+    }),
+  ],
+  [
+    /^(?:during your|as long as this pokémon (?:remains|is) in (?:the|your) active spot, |at the end of your opponent's next turn|if an attack does damage to this pokémon during|if your opponent's active pokémon attacks this pokémon during your opponent's next turn, |if your opponent's active pokémon is knocked out during your next turn|until the end of your next turn, |.+ (?:during your opponent's|during their|until the end of your|until the end of your opponent's) next turn$)/,
     (m, rest, context) => parseMarkerSentence(rest, context),
   ],
   // Locks with no turn window. Ariados Spider Web / Piloswine Freeze print "(Benching or evolving

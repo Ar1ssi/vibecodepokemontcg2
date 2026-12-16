@@ -156,10 +156,12 @@ const TOOL_THEN =
 const OPP_SPECIAL_COST =
   /^if your opponent's active pokémon has any special energy(?: cards?)? attached(?: to it)?, discard (?:an?|1) of those special energy(?: cards?)? from it\.$/;
 const PLAIN_IF_YOU_DO_BONUS = /^if you do, this attack does (\d+) more damage\.$/;
-// Archaludon Extended Arms (customhb-792): "You may choose not to deal any damage this turn. If you do so, this attack
-// does 50 more damage next turn." Accepting deals no damage now and adds the bonus to this attack next turn.
-const HOLD_DAMAGE = /^you may choose not to deal any damage this turn\.$/;
-const HOLD_BONUS = /^if you do so, this attack does (\d+) more damage (?:next turn|during your next turn)\.$/;
+
+// customhb Archaludon Extended Arms (sv08.5-070, set.json record customhb-792): "You may choose not to
+// deal any damage this turn. If you do so, this attack does 50 more damage next turn." Paying the
+// offer drops this turn's damage; the bonus becomes a next-turn marker on the attacker.
+const FORGO_DAMAGE = /^you may choose not to deal any damage this turn\.$/;
+const FORGO_BONUS = /^if you do(?: so)?, this attack does (\d+) more damage next turn\.$/;
 
 const stripPeriod = (sentence) => sentence.replace(/\.$/, '');
 
@@ -174,16 +176,6 @@ const stripPeriod = (sentence) => sentence.replace(/\.$/, '');
 export function optionalCostBonusClause(attackText, selfName = '') {
   const sentences = normalizeAttackText(attackText, selfName).split(/(?<=\.)\s+/);
   for (let i = 0; i < sentences.length - 1; i++) {
-    const hold = HOLD_DAMAGE.test(sentences[i]) && HOLD_BONUS.exec(sentences[i + 1]);
-    if (hold) {
-      return {
-        cost: { kind: 'holdDamage', nextTurnBonus: Number(hold[1]) },
-        bonus: 0,
-        extraCondition: null,
-        perEach: false,
-        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
-      };
-    }
     const swapCost = SWAP_COST.exec(sentences[i]);
     const swapPaid = swapCost && SWAP_PAID.exec(sentences[i + 1]);
     const swapUnpaid = swapPaid && SWAP_UNPAID.exec(sentences[i + 2] || '');
@@ -212,6 +204,16 @@ export function optionalCostBonusClause(attackText, selfName = '') {
     if (lockIfPaid) {
       return {
         cost: { kind: 'selfCounters', exactly: Number(swapCost[1]), then: LOCK_THEN },
+        bonus: 0,
+        extraCondition: null,
+        perEach: false,
+        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
+      };
+    }
+    const forgoBonus = FORGO_DAMAGE.test(sentences[i]) && FORGO_BONUS.exec(sentences[i + 1]);
+    if (forgoBonus) {
+      return {
+        cost: { kind: 'forgoDamage', nextTurnBonus: Number(forgoBonus[1]) },
         bonus: 0,
         extraCondition: null,
         perEach: false,

@@ -85,6 +85,7 @@ export function clearDetachedCardMarkers(state) {
         // Alolan Graveler Rolling Tackle counts uses while the Pokémon stays in play.
         if (card && !inPlay) {
           delete card.attackUses;
+          delete card.grantedAbilities;
           delete card.disguiseUsed;
           delete card.stadiumNegated;
         }

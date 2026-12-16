@@ -23,7 +23,8 @@ import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { resolveAbilitySteps } from '../effects/ability.mjs';
 import { isExecutableStepType } from '../effects/executor.mjs';
 import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng, abilitySideContext } from './shared.mjs';
-import { activeOf, evolvedView, isAttached, isRoot, rootsIn, shownName } from '../pokemon-in-play.mjs';
+import { activeOf, evolvedView, isAttached, isRoot, rootsIn, shownName, topCardOf } from '../pokemon-in-play.mjs';
+import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attack-markers.mjs';
 import { attackViewFor } from './attack.mjs';
 import { resolveDamageCounterKnockouts } from './knockout.mjs';
 import { applyAttackTargets } from './attack-damage.mjs';
@@ -564,6 +565,14 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
         allowedIds: bench.map((c) => c.instanceId),
       };
     }
+    case 'forgoDamage':
+      return {
+        prompt: `${attack.name}: deal no damage this turn so it does ${cost.nextTurnBonus} more damage next turn?`,
+        options: YES_NO_OPTIONS(`No damage now, +${cost.nextTurnBonus} next turn`),
+        min: 1,
+        max: 1,
+        allowedIds: [],
+      };
     case 'showHand':
       return yesNo('show your hand to your opponent');
     case 'mill':
@@ -572,14 +581,6 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
         : null;
     case 'drawback':
       return yesNo(`do ${bonus} more damage (${cost.text.replace(/\.$/, '')})`);
-    case 'holdDamage':
-      return {
-        prompt: `${attack.name}: deal no damage this turn, so this attack does ${cost.nextTurnBonus} more damage next turn?`,
-        options: YES_NO_OPTIONS(`No damage now, +${cost.nextTurnBonus} next turn`),
-        min: 1,
-        max: 1,
-        allowedIds: [],
-      };
     case 'selfCounters':
       if (cost.exactly && clause.benchSpread) {
         const { amount } = clause.benchSpread;
@@ -770,6 +771,22 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       const n = moveAttachedCards(draft, { playerId, ids, to: 'hand', reason: 'attack-return-energy', events });
       return { paid: n > 0, count: n };
     }
+    case 'forgoDamage': {
+      if (!yes || !attacker) return declined;
+      const turn = draft.turn?.number || 1;
+      const player = draft.players[playerId];
+      addAttackMarker(attacker, {
+        kind: 'nextTurnBonus',
+        amount: cost.nextTurnBonus,
+        attackName: String(token.attackName || '').toLowerCase(),
+        untilTurn: markerUntilTurn('yourNextTurn', turn),
+        fromTurn: markerFromTurn('yourNextTurn', turn),
+        topId: topCardOf(player, attacker)?.instanceId ?? attacker.instanceId,
+        sourceAttack: token.attackName,
+      });
+      events.push({ type: 'attackMarkerAdded', kind: 'nextTurnBonus', instanceId: attacker.instanceId, playerId });
+      return { paid: true, count: 0 };
+    }
     case 'discardOwnTools': {
       if (picked.length === 0) return declined;
       const n = moveAttachedCards(draft, { playerId, ids: [...new Set(picked)], to: 'discard', reason: 'attack-tool-discard', events });
@@ -895,20 +912,6 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
         type: 'cardsRevealed',
         playerId,
         cards: hand.map((c) => ({ instanceId: c.instanceId, name: c.name })),
-      });
-      return { paid: true, count: 0 };
-    }
-    case 'holdDamage': {
-      if (!yes || !attacker) return declined;
-      const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
-      const marker = { kind: 'nextTurnBonus', amount: cost.nextTurnBonus, attackName: String(token.attackName || '').toLowerCase() };
-      runAttackSteps(draft, {
-        steps: [{ type: 'atkAddMarker', target: 'self', window: 'yourNextTurn', marker }],
-        attackerId: attacker.instanceId,
-        playerId,
-        oppId,
-        activeRng,
-        events,
       });
       return { paid: true, count: 0 };
     }

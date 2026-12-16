@@ -708,10 +708,8 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         attack: token.effectiveAttack,
         events,
       });
-      // "in any way you like": one counter per click until all are placed. An optional spread
-      // ("you may place", Lycanroc GX Bite Marks GX) ends when the player picks nothing.
-      const stopped = token.attackTarget.optional && selection.length === 0;
-      const remaining = token.attackTarget.distributable && !stopped
+      // "in any way you like": one counter per click until all are placed.
+      const remaining = token.attackTarget.distributable
         ? (token.attackTarget.remaining || 1) - 1
         : 0;
       if (remaining > 0) {
@@ -727,7 +725,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
             source: 'attack',
             prompt: distributedPrompt(token.effectiveAttack?.name || 'Attack', token.attackTarget, remaining),
             options,
-            min: token.attackTarget.optional ? 0 : 1,
+            min: 1,
             max: 1,
             resumeToken: {
               ...token,

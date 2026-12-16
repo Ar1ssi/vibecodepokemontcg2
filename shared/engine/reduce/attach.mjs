@@ -170,6 +170,7 @@ function placeAttachCounters(draft, { target, targetPlayerId, creditedPlayerId, 
  *    opponent's Active takes the counters.
  *  - Drednaw VMAX G-Max Stonesurge (`attachTraps`, effects/attack-steps.mjs atkOppAttachTrap): the
  *    trapped player attached an Energy, so the Pokémon it went to takes the counters.
+ *  - Heatran VMAX Max Flare (a `status` trap): an Energy attached to their Active Pokémon leaves it with that condition.
  */
 export function settleAttachCounters(draft, { events }) {
   const turnNumber = draft.turn?.number || 1;
@@ -181,6 +182,13 @@ export function settleAttachCounters(draft, { events }) {
     const attacherId = attach.playerId;
     for (const trap of draft.players[attacherId]?.attachTraps || []) {
       if (trap.fromTurn > turnNumber || trap.untilTurn < turnNumber) continue;
+      // Heatran VMAX Max Flare: an Energy attached to the trapped player's Active Pokémon burns it.
+      if (trap.status) {
+        if (hostRef.zoneId === 'active' && addConditionInPlay(draft, hostRef.card, trap.status)) {
+          events.push(conditionsUpdatedEvent(hostRef.card, trap.status));
+        }
+        continue;
+      }
       placeAttachCounters(draft, {
         target: hostRef.card,
         targetPlayerId: hostRef.playerId,

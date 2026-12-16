@@ -28,7 +28,7 @@ import {
 import { parseAbility, isAncientTraitAbility } from './abilities.mjs';
 import { isAbilitySuppressed, abilityPlayLocks, selfNamedText } from './ability-combat.mjs';
 import { isAbilityCard } from './ability-effects.mjs';
-import { hasCondition } from './special-conditions.mjs';
+import { hasCondition, listConditions } from './special-conditions.mjs';
 import { attackerTypes, TYPE_LETTER } from './tool-combat.mjs';
 import { resolveAttachedEnergyType } from './energy-effects.mjs';
 import { isBasicEnergy, isExCard, isRuleBoxPokemon } from './card-classify.mjs';
@@ -279,6 +279,20 @@ export function parseOnDamageStatus(holder, ctx = {}) {
   };
 }
 
+// customhb Aron Armored Draw (set.json record customhb-144, from cardback): "Whenever this Pokémon
+// is in the Active Spot and is damaged by an opponent's attack (even if this Pokémon is Knocked
+// Out), draw a card."
+const ON_DAMAGE_DRAW =
+  /(?:^|\.\s)whenever this pokémon is in the active spot and is damaged by an opponent's attack(?: \(even if this pokémon is knocked out\))?, draw (a|an|\d+) cards?\.(?:\s|$)/;
+
+/** Cards the Active holder draws after an opponent's attack damaged it; 0 when not live or not this wording. */
+export function parseOnDamageDraw(holder, ctx = {}) {
+  if (!holderCanTrigger(holder, ctx)) return 0;
+  const m = selfNamedText(holder).replace(/’/g, "'").match(ON_DAMAGE_DRAW);
+  if (!m) return 0;
+  return /^\d+$/.test(m[1]) ? Number(m[1]) : 1;
+}
+
 // Golisopod ex (customhb Emergency Exit): "During your opponent's turn, if this Pokémon is
 // attacked, switch this Pokémon with 1 of your Benched Pokémon." The whole sentence must match.
 const ON_ATTACKED_SWITCH =
@@ -294,7 +308,7 @@ export function parseOnAttackedSwitch(holder, ctx = {}) {
 // to this Pokémon [during your turn], <effect>." Team: "as long as this Pokémon is in the Active
 // Spot / your Active Pokémon, whenever you attach an Energy card from your hand to 1 of your
 // Pokémon, <effect> from that Pokémon." Effects: recover from all Special Conditions, heal N,
-// remove N / all damage counters. Any other wording, or a Poké-Power with printed stop
+// remove N / all damage counters, draw N (self trigger). Any other wording, or a Poké-Power with printed stop
 // conditions, fails closed.
 const ATTACH_SELF = new RegExp(
   "(?:^|\\.\\s)when(?:ever)? you attach an? (basic )?(?:\\{([a-z])\\} )?(basic )?energy card from your hand " +
@@ -311,11 +325,11 @@ function attachEffect(clause, ref) {
     `^(?:${ref} recovers from all special conditions|remove all special conditions (?:from|affecting) ${ref})$`
   );
   if (recover.test(clause)) return { recover: true, heal: 0 };
-  // Charmeleon Heat Up (customhb-074): "When you attach a {R} Energy card from your hand to this Pokémon, draw a card."
-  const draw = clause.match(/^draw (a card|\d+ cards?)$/);
-  if (draw) return { recover: false, heal: 0, draw: draw[1] === 'a card' ? 1 : Number(draw[1].match(/\d+/)[0]) };
   const heal = clause.match(new RegExp(`^heal (\\d+) damage from ${ref}$`));
   if (heal) return { recover: false, heal: Number(heal[1]) };
+  // customhb Charmeleon Heat Up (set.json record customhb-074, from cardback): "draw a card".
+  const draw = clause.match(/^draw (a|an|\d+) cards?$/);
+  if (draw) return { recover: false, heal: 0, draw: /^\d+$/.test(draw[1]) ? Number(draw[1]) : 1 };
   const counters = clause.match(
     new RegExp(`^remove (all special conditions and )?(\\d+|a|an|all) damage counters? from ${ref}(?:, if it has any)?$`)
   );
@@ -814,6 +828,31 @@ export function parseOwnTurnStartDraws(entries = [], ctx = {}, playerId) {
     const text = cardAbilityText(printed).replace(/’/g, "'");
     if (!text || !OWN_TURN_START_DRAW.test(text)) continue;
     out.push({ holder: entry.card, playerId: entry.playerId, source: printed.name });
+  }
+  return out;
+}
+
+// customhb Haunter Haunt (set.json record customhb-069, from cardback): "If your opponent's Active
+// Pokémon is affected by a Special Condition, draw a card at the start of your turn."
+const CONDITION_TURN_START_DRAW =
+  /(?:^|\.\s)if your opponent's active pok[eé]mon is affected by a special condition, draw (a|an|\d+) cards? at the start of your turn\.?(?:\s|$)/;
+
+/**
+ * `{ holder, playerId, source, count }` per live holder of `playerId` whose Ability draws as the
+ * turn starts because the other side's Active Pokémon has a Special Condition. `entries` holds
+ * both sides.
+ */
+export function parseConditionTurnStartDraws(entries = [], ctx = {}, playerId) {
+  const opponentActive = entries.find((entry) => entry.playerId !== playerId && entry.zone === 'active');
+  if (!opponentActive || listConditions(opponentActive.card).length === 0) return [];
+  const out = [];
+  for (const entry of entries) {
+    if (entry.playerId !== playerId) continue;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const m = CONDITION_TURN_START_DRAW.exec(cardAbilityText(printed).replace(/’/g, "'"));
+    if (!m) continue;
+    out.push({ holder: entry.card, playerId, source: printed.name, count: /^\d+$/.test(m[1]) ? Number(m[1]) : 1 });
   }
   return out;
 }

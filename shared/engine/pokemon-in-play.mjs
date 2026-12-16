@@ -247,8 +247,16 @@ const isEmptyField = (value) =>
  */
 export function evolvedView(zoneCards, root) {
   const top = topPokemonCard(zoneCards, root);
-  if (!top || top === root) return root;
-  return unguarded(() => evolvedViewOf(zoneCards, root, top));
+  const view = !top || top === root ? root : unguarded(() => evolvedViewOf(zoneCards, root, top));
+  return withGrantedAbilities(view, root);
+}
+
+// Aerodactyl VSTAR Ancient Star: "Until this Pokémon leaves play, it gains an Ability that has the
+// effect …". The grant lives on the root (cleared when it leaves play, state.mjs) and shows here.
+function withGrantedAbilities(view, root) {
+  const granted = root?.grantedAbilities;
+  if (!Array.isArray(granted) || granted.length === 0) return view;
+  return { ...view, abilities: [...(Array.isArray(view.abilities) ? view.abilities : []), ...granted] };
 }
 
 function evolvedViewOf(zoneCards, root, top) {

@@ -18,7 +18,8 @@ import { isAbilitySuppressed, sideContextFor, benchLimitOfSide, benchLimitFor, a
 import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
-  abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent, abilityKoCountersOnOpponentActive, abilityAllKnockoutsToLostZone,
+  abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
+  abilityKoCountersOnOpponentActive, abilityAllKnockoutsToLostZone,
   abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities, parseVictimKoAbility } from '../rules/ability-triggers.mjs';
@@ -1788,13 +1789,13 @@ function applyKnockoutHolderAbilities(draft, { victim, victimPlayerId, wasActive
     ];
   }
 
-  // Aftermath: every counter on the opponent's Active Pokémon, after any Knock Out of the holder.
-  const activeCounters = abilityKoCountersOnOpponentActive(holder, ctx);
-  if (activeCounters > 0) {
+  // Aftermath: any Knock Out of the holder; settleKoToolCounters puts the counters on the Active.
+  const aftermathCounters = abilityKoCountersOnOpponentActive(holder, ctx);
+  if (aftermathCounters > 0) {
     const opponentId = Object.keys(draft.players).find((id) => id !== victimPlayerId);
     draft.__koToolCounters = [
       ...(draft.__koToolCounters || []),
-      { playerId: victimPlayerId, targetPlayerId: opponentId, remaining: activeCounters, perPick: activeCounters, activeOnly: true, source: holder.name },
+      { playerId: victimPlayerId, targetPlayerId: opponentId, remaining: aftermathCounters, activeOnly: true, source: holder.name },
     ];
   }
 
@@ -1923,17 +1924,23 @@ export const KO_TOOL_COUNTERS_EFFECT = 'koToolCounters';
  * opponent's Pokémon in any way you like") once no other choice is pending: one counter per
  * pick, so the owner splits them freely across the opponent's Pokémon in play.
  */
-export function settleKoToolCounters(draft) {
+export function settleKoToolCounters(draft, { events } = {}) {
   if (isGameConcluded(draft)) {
     delete draft.__koToolCounters;
     return;
   }
   if (draft.pendingChoice) return;
   const queue = [...(draft.__koToolCounters || [])];
+  const activePlacements = [];
   while (queue.length > 0) {
     const entry = queue[0];
+    // Aftermath names the Active Pokémon, so nothing is chosen: place it after the queue is saved.
+    if (entry.activeOnly) {
+      activePlacements.push(queue.shift());
+      continue;
+    }
     const target = draft.players?.[entry.targetPlayerId];
-    const options = rootsIn([...(target?.zones?.active || []), ...(entry.activeOnly ? [] : target?.zones?.bench || [])]);
+    const options = rootsIn([...(target?.zones?.active || []), ...(target?.zones?.bench || [])]);
     if (!draft.players?.[entry.playerId] || options.length === 0 || !(entry.remaining > 0)) {
       queue.shift();
       continue;
@@ -1941,9 +1948,7 @@ export function settleKoToolCounters(draft) {
     draft.pendingChoice = createPendingChoice({
       player: entry.playerId,
       source: entry.source,
-      prompt: entry.activeOnly
-        ? `${entry.source}: put ${entry.perPick} damage counters on your opponent's Active Pokémon`
-        : entry.perPick
+      prompt: entry.perPick
         ? `${entry.source}: put ${entry.perPick} damage counters on 1 of your opponent's Pokémon`
         : `${entry.source}: put a damage counter on 1 of your opponent's Pokémon (${entry.remaining} left)`,
       options,
@@ -1960,6 +1965,18 @@ export function settleKoToolCounters(draft) {
   }
   if (queue.length > 0) draft.__koToolCounters = queue;
   else delete draft.__koToolCounters;
+  for (const entry of activePlacements) placeCountersOnActive(draft, entry, events || []);
+}
+
+/** Aftermath: the counters go on the target's Active Pokémon; lethal counters Knock it Out here. */
+function placeCountersOnActive(draft, entry, events) {
+  const target = draft.players?.[entry.targetPlayerId];
+  const active = activeOf(target);
+  if (!active || !(entry.remaining > 0)) return;
+  active.damage = (active.damage || 0) + entry.remaining * 10;
+  const koHp = cardEffectiveHp(draft, active, entry.targetPlayerId);
+  if (!(koHp > 0 && active.damage >= koHp)) return;
+  handleKnockout(draft, { victimPlayerId: entry.targetPlayerId, attackerPlayerId: entry.playerId, victim: active, events });
 }
 
 /** Places one queued counter on the picked Pokémon; the Knock Out sweep reads the event. */
@@ -1968,7 +1985,7 @@ export function resolveKoToolCounter(draft, { playerId, targetPlayerId, selectio
   const entry = queue[0];
   if (!entry) return;
   const ref = findCard(draft, (selection || [])[0]);
-  if (ref && ref.playerId === targetPlayerId && (ref.zoneId === 'active' || (!entry.activeOnly && ref.zoneId === 'bench')) && isRoot(ref.card)) {
+  if (ref && ref.playerId === targetPlayerId && (ref.zoneId === 'active' || ref.zoneId === 'bench') && isRoot(ref.card)) {
     const placed = Math.min(entry.perPick || 1, entry.remaining);
     ref.card.damage = (ref.card.damage || 0) + placed * 10;
     events.push({

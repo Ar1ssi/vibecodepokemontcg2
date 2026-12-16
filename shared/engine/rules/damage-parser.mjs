@@ -392,6 +392,10 @@ const CHOSEN_TARGET_ONLY_DAMAGE = /^this attack does (\d+) damage to 1 of your o
 const ACTIVE_OR_SNIPE =
   /if your opponent has no benched pokémon, this attack does (\d+) damage to your opponent's active pokémon\. otherwise, this attack does (\d+) damage to your opponent's active pokémon and \d+ damage to \d+ of your opponent's benched pokémon/;
 
+const PER_DISCARD_BENCH_SPREAD_CLAUSE =
+  /damage to your opponent's benched pokémon for each (?:\{[a-z]\} |basic )?(?:energy )?(?:cards? )?(?:you )?discard/;
+const FORGO_DAMAGE_CLAUSE = /you may choose not to deal any damage this turn\./;
+
 export function parseAttackDamage(
   attack,
   attacker = {},
@@ -509,6 +513,8 @@ export function parseAttackDamage(
     // Electivire Discharge: the discard sets the coin count; the heads scale the damage.
     // (timesAsForEach has already rewritten "times the number of heads" to "for each heads").
     !/damage (?:times the number of|for each) heads/.test(text) &&
+    // Max Hailstorm: the discard scales the Bench spread, the Active keeps its printed damage.
+    !PER_DISCARD_BENCH_SPREAD_CLAUSE.test(text) &&
     // Homebrew Dragapult ex Phantom Dive: the discard scales the counters placed, not the
     // printed 160 (reduce/attack-effect.mjs reads energyDiscarded for the spread).
     !/for each (?:\{[a-z]\} )?(?:basic )?energy (?:cards? )?discarded in this way, (?:place|put) \d+ damage counters?/i.test(
@@ -948,6 +954,8 @@ export function parseAttackDamage(
     text &&
     !/if heads|if tails/.test(text) &&
     /if .* this attack does \d+ more|if .*more damage/.test(text) &&
+    // Archaludon Extended Arms: the bonus is a next-turn marker the offer's payment sets.
+    !FORGO_DAMAGE_CLAUSE.test(text) &&
     // "During your next turn, if an attack does damage to the Defending Pokémon …, that attack
     // does 40 more damage" is a next-turn marker (attack-markers.mjs), not a bonus on this attack.
     !/that attack does \d+ more damage/.test(text) &&
@@ -1005,17 +1013,6 @@ export function parseAttackDamage(
       notes.push(`+ ${bonus} (condition met: ${cond.trim()})`);
     } else {
       notes.push(`+ ${bonus} not applied (condition not met: ${cond.trim()})`);
-    }
-  }
-
-  // Archaludon Extended Arms: holding the damage this turn (the bonus is next turn's marker).
-  const holdOffer = text ? optionalCostBonusClause(attack?.text, attacker?.name) : null;
-  if (holdOffer?.cost?.kind === 'holdDamage') {
-    notes.splice(0, notes.length, ...notes.filter((n) => !/conditional \+\d+ bonus/.test(n)));
-    if (ctx.optionalCostPaid === true) {
-      total = 0;
-      components.push('held');
-      notes.push('no damage this turn (held for next turn)');
     }
   }
 
@@ -1210,6 +1207,17 @@ export function parseAttackDamage(
   if (healMatch) {
     heal = amount(text, healRe) * (healMatch[2] ? 10 : 1);
     if (heal > 0) components.push('heal');
+  }
+
+  // Archaludon Extended Arms: the accepted offer is the choice to deal no damage this turn.
+  if (FORGO_DAMAGE_CLAUSE.test(text)) {
+    if (ctx.optionalCostPaid === true) {
+      total = 0;
+      components.push('forgone');
+      notes.push('no damage (chosen)');
+    } else {
+      notes.push('damage dealt (not forgone)');
+    }
   }
 
   const resolved =
@@ -1791,7 +1799,21 @@ function benchSpreadClauses(attackText) {
     const own = both || (/\byour\b/.test(owner) && !owner.includes("opponent's"));
     clauses.push({ amount: Math.max(0, parseInt(m[1], 10)), own, opponent: both || !own });
   }
+  // customhb Kyurem VMAX Max Hailstorm (swsh11-049, set.json record customhb-1312): "This attack does 10
+  // damage to your opponent's Benched Pokémon for each Energy discarded in this way." Every Benched
+  // Pokémon takes 10 per discarded Energy; the Active keeps the printed damage.
+  for (const m of text.matchAll(PER_DISCARD_BENCH_SPREAD)) {
+    clauses.push({ amount: Math.max(0, parseInt(m[1], 10)), own: false, opponent: true, perDiscard: true });
+  }
   return clauses;
+}
+
+const PER_DISCARD_BENCH_SPREAD =
+  /(\d+)\s*damage\s+to\s+your\s+opponent's\s+benched\s+pok[ée]mon\s+for\s+each\s+(?:\{[a-z]\}\s+|basic\s+)?energy\s+(?:cards?\s+)?(?:you\s+)?discard(?:ed)?(?:\s+in\s+this\s+way)?/gi;
+
+/** True when the Bench spread scales with the Energy discarded as the attack's cost. */
+export function benchSpreadPerDiscard(attackText) {
+  return benchSpreadClauses(attackText).some((c) => c.opponent && c.perDiscard);
 }
 
 // Damage to each of the OPPONENT's Benched Pokémon. Returns 0 when the text has no such
@@ -2043,7 +2065,7 @@ export function attackTargetClause(attackText) {
   }
   // Excadrill ex Piercing Drill: "… to 1 of your opponent's Benched Pokémon that has any damage
   // counters on it" — only a damaged Pokémon may be chosen.
-  const m = /(?:does|and) (\d+) damage to (\d+) of your opponent's (benched )?pok[ée]mon( that has any damage counters on it)?/i.exec(
+  const m = /(?:does|and) (\d+) damage to (\d+) of your opponent's (benched )?pok[ée]mon( v\b)?( that has any damage counters on it)?/i.exec(
     t
   );
   if (!m) return null;
@@ -2052,7 +2074,8 @@ export function attackTargetClause(attackText) {
     amount: Math.max(0, parseInt(m[1], 10) || 0),
     count: Math.max(1, parseInt(m[2], 10) || 1),
     scope: m[3] ? 'bench' : 'any',
-    ...(m[4] ? { filter: 'damaged' } : {}),
+    // Deoxys VSTAR Psychic Javelin: "… 1 of your opponent's Benched Pokémon V".
+    ...(m[4] ? { filter: 'v' } : m[5] ? { filter: 'damaged' } : {}),
   };
 }
 
@@ -2094,10 +2117,6 @@ export function computedCounterClause(attackText, selfName = '') {
   if (m) return { unit: m[3], per: Number(m[2]), base: Number(m[1]), target: 'active', cap };
   m = /put (\d+) damage counters? on (your opponent's active pokémon|that pokémon) for each ([^.]+)\./.exec(t);
   if (m) return { unit: m[3], per: Number(m[1]), base: 0, target: targetOf(m[2]), cap };
-  // Lycanroc GX Bite Marks GX (customhb-1242): "For each damage counter on your opponent's Pokémon, you may place 1 damage
-  // counter on any of your opponent's Benched Pokémon." Placed one at a time on the Bench.
-  m = /^for each (damage counter on your opponent's pokémon), you may (?:place|put) 1 damage counter on any of your opponent's benched pokémon\./.exec(t);
-  if (m) return { unit: m[1], per: 1, base: 0, target: 'benchSpread', cap };
   m = /put (\d+) damage counters on your opponent's active pokémon\. then, count the number of ([^.]+?) and put that many damage counters on your opponent's active pokémon/.exec(t);
   if (m) return { unit: m[2], per: 1, base: Number(m[1]), target: 'active', cap };
   return null;

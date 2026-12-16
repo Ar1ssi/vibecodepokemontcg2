@@ -381,7 +381,8 @@ const CLAUSES = [
     () => ({ desc: { kind: 'damagedLastOpponentTurn' }, printedNegated: false }),
   ],
   // Alolan Meowth Spoil the Fun (sm8-118): "If you go second, … during your first turn."
-  // Azelf Psychic Abduction (sm6-43): "only if you go second, and only on your first turn".
+  // Azelf Psychic Abduction (sm6-43): "only if you go second, and only on your first turn";
+  // customhb Hisuian Voltorb Cheerful Charge prints "during".
   // Cinccino Amazing Plea: the opponent answered "no" (effects/attack-steps.mjs atkPleaRecover).
   [/^no$/, () => ({ desc: { kind: 'pleaRefused' }, printedNegated: false })],
   [/^you go second(?:,? and only (?:on|during) your first turn)?$/, () => ({ desc: { kind: 'goingSecondFirstTurn' }, printedNegated: false })],

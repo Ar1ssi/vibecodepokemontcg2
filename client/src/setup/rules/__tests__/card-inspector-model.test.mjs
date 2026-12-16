@@ -64,6 +64,27 @@ test('dimLevelFor: no attacks is not a failure (E5)', () => {
   assert.equal(dimLevelFor([]), 'none');
 });
 
+test('model: the server HP read replaces the printed HP and names its sources', () => {
+  const hpModifiers = {
+    base: 280,
+    total: 330,
+    parts: [{ kind: 'tool', name: 'Bravery Charm', amount: 50 }],
+  };
+  const m = buildInspectorModel(ARCANINE, { energyTypes: THREE_FIRE, hpModifiers });
+  assert.equal(m.hp, 330);
+  assert.equal(m.hpPrinted, 280);
+  assert.deepEqual(m.hpParts, hpModifiers.parts);
+});
+
+test('model: without an HP read, or one equal to the printed HP, the printed HP stands', () => {
+  for (const hpModifiers of [undefined, null, { base: 280, total: 280, parts: [] }]) {
+    const m = buildInspectorModel(ARCANINE, { energyTypes: THREE_FIRE, hpModifiers });
+    assert.equal(m.hp, 280);
+    assert.equal(m.hpPrinted, 280);
+    assert.deepEqual(m.hpParts, []);
+  }
+});
+
 test('model: 3 Fire → no dim, both attacks actionable', () => {
   const m = buildInspectorModel(ARCANINE, { energyTypes: THREE_FIRE });
   assert.equal(m.dimLevel, 'none');

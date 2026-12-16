@@ -206,6 +206,21 @@ function ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor) {
 }
 
 /**
+ * The HP modifiers on a side's Pokémon in play (reduce/hp-modifiers.mjs), `{}` when none. In-play
+ * Pokémon are public, so every seat's side carries them; the opening's face-down Active has none.
+ *
+ * @param {object} state GameState
+ * @param {string} id the side's player id
+ * @param {Function|undefined} hpModifiersFor injected reader, like the ones above
+ * @returns {{ hpModifiers?: object }}
+ */
+function hpModifiersOf(state, id, hpModifiersFor) {
+  if (typeof hpModifiersFor !== 'function') return {};
+  const mods = hpModifiersFor(state, id);
+  return Object.keys(mods).length > 0 ? { hpModifiers: mods } : {};
+}
+
+/**
  * Generates an authoritative, redacted view of GameState for a specific player or spectator.
  * Maps absolute player IDs to { you, them } (Hazard H1).
  *
@@ -216,7 +231,7 @@ function ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor) {
  *   module does not import the reducer (design 049 O2).
  * @returns {object} Redacted view
  */
-export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor } = {}) {
+export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor, hpModifiersFor } = {}) {
   if (!state) return null;
   state = withStadiumPrizesFaceUp(state);
   // How many Pokémon each player may bench (Eternal Zone, Sky Field…): the board lays the Bench out
@@ -267,6 +282,7 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, be
         deckFormat: player.deckFormat,
         flags: playerFlags(player),
         ...benchLimitOf(id),
+        ...hpModifiersOf(state, id, hpModifiersFor),
         zones: redactSpectatorZones(player),
       };
     }
@@ -293,6 +309,7 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, be
       flags: playerFlags(owner),
       ...benchLimitOf(playerId),
       ...verdictsOf(playerId),
+      ...hpModifiersOf(state, playerId, hpModifiersFor),
       zones: redactOwnerZones(owner),
       ...ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor),
     },
@@ -303,6 +320,7 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, be
           deckFormat: opponent.deckFormat,
           flags: playerFlags(opponent),
           ...benchLimitOf(opponent.playerId),
+          ...hpModifiersOf(state, opponent.playerId, hpModifiersFor),
           zones: redactOpponentZones(opponent, { setupHidden: openingSetupHidden(state) }),
         }
       : null,
@@ -359,11 +377,11 @@ export function deckPeekFor(state, playerId, request = {}) {
  * @param {{ attackExtrasFor?: (state: object, card: object) => object[] }} [options]
  * @returns {object|null} the solo view, or null when `state` is missing or `nearId` is not seated
  */
-export function viewForSolo(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor } = {}) {
+export function viewForSolo(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor, hpModifiersFor } = {}) {
   if (!state || !nearId || !state.players?.[nearId]) return null;
   state = withStadiumPrizesFaceUp(state);
 
-  const view = viewFor(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor });
+  const view = viewFor(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor, hpModifiersFor });
   const farId = Object.keys(state.players).find((id) => id !== nearId) || null;
   const far = farId ? state.players[farId] : null;
 

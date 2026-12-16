@@ -13,6 +13,7 @@ import {
   getAuthoritativeZoneArray,
   getAuthoritativeStadiumArray,
   getAuthoritativeAttackExtras,
+  getAuthoritativeHpModifiers,
   repositionCardOverlays,
   clearRenderedBoard,
   getLastAppliedView,
@@ -1493,6 +1494,37 @@ test('I24: hasAuthoritativeView/getAuthoritativeZoneArray/getAuthoritativeStadiu
 });
 
 // Design 049: the owner's unprinted attacks come from the view; no key keeps the caller's list.
+test('getAuthoritativeHpModifiers reads either side\'s hpModifiers by the in-play root', () => {
+  const { doc, mockGetZone } = setupMockDom();
+  assert.equal(getAuthoritativeHpModifiers(1), null, 'no view yet');
+
+  const charm = { base: 150, total: 200, parts: [{ kind: 'tool', name: 'Bravery Charm', amount: 50 }] };
+  const foe = { base: 100, total: 120, parts: [{ kind: 'stadium', name: 'Test Stadium', amount: 20 }] };
+  const zones = {
+    active: [
+      { instanceId: 1, name: 'Horsea' },
+      { instanceId: 5, name: 'Seadra', attachedTo: 1 },
+    ],
+    bench: [{ instanceId: 2, name: 'Plain' }],
+    hand: [],
+  };
+  applyView(
+    {
+      stateVersion: 1,
+      you: { playerId: 'p1', zones, hpModifiers: { 1: charm } },
+      them: { playerId: 'p2', zones: { active: [{ instanceId: 9, name: 'Foe' }], hand: [] }, hpModifiers: { 9: foe } },
+    },
+    [],
+    { document: doc, getZone: mockGetZone }
+  );
+  assert.deepEqual(getAuthoritativeHpModifiers(1), charm);
+  assert.deepEqual(getAuthoritativeHpModifiers(5), charm, 'the tapped top Evolution reads its root');
+  assert.deepEqual(getAuthoritativeHpModifiers(9), foe, "the opponent's Pokémon too");
+  assert.equal(getAuthoritativeHpModifiers(2), null, 'a Pokémon with printed HP');
+  assert.equal(getAuthoritativeHpModifiers(404), null, 'not in play');
+  resetRenderState();
+});
+
 test('049: getAuthoritativeAttackExtras reads view.you.attackExtras for own in-play Pokémon', () => {
   const { doc, mockGetZone } = setupMockDom();
   assert.equal(getAuthoritativeAttackExtras(1), null, 'no view yet');

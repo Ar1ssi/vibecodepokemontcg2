@@ -322,9 +322,7 @@ export function resolveAbilitySteps(rawText, { selfName } = {}) {
   const templateReadsMore =
     (templateSteps.length > actionable.length ||
       actionable.some((step) => step.type === 'lookAtTopAbility' || step.templateOwned) ||
-      templateSteps.some((step) => step.type === 'atkLookBottomAttachElseHand') ||
-      // Kyurem VMAX Glaciated World: the parser reads only a bare attach; the template reads the mill that decides it.
-      (templateSteps.some((step) => step.type === 'atkMillAttachMatching') && actionable.every((step) => step.type === 'attachAbility'))) &&
+      templateSteps.some((step) => step.type === 'atkLookBottomAttachElseHand')) &&
     !/vstar power|^when you play/i.test(String(text || '').trim());
   if ((parserFallsShort || templateReadsMore) && templateSteps.length > 0) {
     return { source: 'template', steps: templateSteps, holderZone, parsedSteps: steps };
