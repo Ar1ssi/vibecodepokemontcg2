@@ -1882,6 +1882,21 @@ export function abilityKoCountersOnOpponent(card, ctx = {}) {
 }
 
 /**
+ * Hisuian Electrode V Aftermath (customhb-1324, set.json record from cardback): "When this Pokémon
+ * is Knocked Out, put 4 damage counters on your opponent's Active Pokémon." Any Knock Out, in any
+ * position; the counters go on the one Active Pokémon, so nothing is chosen. The count, or 0.
+ */
+export function abilityKoCountersOnOpponentActive(card, ctx = {}) {
+  if (!isPokemon(card)) return 0;
+  const text = cardAbilityText(card).replace(/[‘’]/g, "'");
+  const match = text.match(
+    /when this pok[eé]mon is knocked out, put (\d+) damage counters? on your opponent's active pok[eé]mon/
+  );
+  if (!match || isAbilitySuppressed(card, ctx)) return 0;
+  return Number(match[1]);
+}
+
+/**
  * Sigilyph-GX Mirror Counter (sm8-98): "If this Pokémon is your Active Pokémon and is damaged by an
  * attack from your opponent's Pokémon-GX or Pokémon-EX (even if this Pokémon is Knocked Out), put
  * damage counters on the Attacking Pokémon equal to the damage done to this Pokémon."
@@ -2079,6 +2094,11 @@ function suppressionTargets(text, holder, card, ctx) {
     return false;
   }
   if (/\bbasic pok[eé]mon\b/.test(text) && !isBasicPokemon(card)) return false;
+  // Aerodactyl VSTAR Ancient Star: "Your opponent's Pokémon V in play, except any Aerodactyl VSTAR,
+  // have no Abilities."
+  if (/pok[eé]mon v in play/.test(text) && !isVCard(card)) return false;
+  const namedExcept = /except any ([^,.]+?),? have no abilities/.exec(text);
+  if (namedExcept && lower(card?.name) === namedExcept[1].trim()) return false;
   if (/pok[eé]mon break/.test(text) && lower(card?.stage) !== 'break') return false;
   if (/rapid strike/.test(text) && !(card?.subtypes || []).includes('Rapid Strike')) {
     return false;

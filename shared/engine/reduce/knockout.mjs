@@ -19,6 +19,7 @@ import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.m
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
   abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
+  abilityKoCountersOnOpponentActive,
   abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities, parseVictimKoAbility } from '../rules/ability-triggers.mjs';
@@ -1779,6 +1780,16 @@ function applyKnockoutHolderAbilities(draft, { victim, victimPlayerId, wasActive
     ];
   }
 
+  // Aftermath: any Knock Out of the holder; settleKoToolCounters puts the counters on the Active.
+  const aftermathCounters = abilityKoCountersOnOpponentActive(holder, ctx);
+  if (aftermathCounters > 0) {
+    const opponentId = Object.keys(draft.players).find((id) => id !== victimPlayerId);
+    draft.__koToolCounters = [
+      ...(draft.__koToolCounters || []),
+      { playerId: victimPlayerId, targetPlayerId: opponentId, remaining: aftermathCounters, activeOnly: true, source: holder.name },
+    ];
+  }
+
   // The printed wording says "if this Pokémon is your Active Pokémon", so the Active check is here.
   if (wasActive && koByOpponentAttack && attackerActive && abilityKoConfusesAttacker(holder, ctx)) {
     for (const condition of ['Confused', 'Poisoned']) {
@@ -1904,15 +1915,21 @@ export const KO_TOOL_COUNTERS_EFFECT = 'koToolCounters';
  * opponent's Pokémon in any way you like") once no other choice is pending: one counter per
  * pick, so the owner splits them freely across the opponent's Pokémon in play.
  */
-export function settleKoToolCounters(draft) {
+export function settleKoToolCounters(draft, { events } = {}) {
   if (isGameConcluded(draft)) {
     delete draft.__koToolCounters;
     return;
   }
   if (draft.pendingChoice) return;
   const queue = [...(draft.__koToolCounters || [])];
+  const activePlacements = [];
   while (queue.length > 0) {
     const entry = queue[0];
+    // Aftermath names the Active Pokémon, so nothing is chosen: place it after the queue is saved.
+    if (entry.activeOnly) {
+      activePlacements.push(queue.shift());
+      continue;
+    }
     const target = draft.players?.[entry.targetPlayerId];
     const options = rootsIn([...(target?.zones?.active || []), ...(target?.zones?.bench || [])]);
     if (!draft.players?.[entry.playerId] || options.length === 0 || !(entry.remaining > 0)) {
@@ -1939,6 +1956,18 @@ export function settleKoToolCounters(draft) {
   }
   if (queue.length > 0) draft.__koToolCounters = queue;
   else delete draft.__koToolCounters;
+  for (const entry of activePlacements) placeCountersOnActive(draft, entry, events || []);
+}
+
+/** Aftermath: the counters go on the target's Active Pokémon; lethal counters Knock it Out here. */
+function placeCountersOnActive(draft, entry, events) {
+  const target = draft.players?.[entry.targetPlayerId];
+  const active = rootsIn(target?.zones?.active || [])[0];
+  if (!active || !(entry.remaining > 0)) return;
+  active.damage = (active.damage || 0) + entry.remaining * 10;
+  const koHp = cardEffectiveHp(draft, active, entry.targetPlayerId);
+  if (!(koHp > 0 && active.damage >= koHp)) return;
+  handleKnockout(draft, { victimPlayerId: entry.targetPlayerId, attackerPlayerId: entry.playerId, victim: active, events });
 }
 
 /** Places one queued counter on the picked Pokémon; the Knock Out sweep reads the event. */

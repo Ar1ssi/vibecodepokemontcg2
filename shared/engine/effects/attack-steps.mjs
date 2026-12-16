@@ -4718,6 +4718,22 @@ function atkBenchShield(ctx) {
   return null;
 }
 
+// Aerodactyl VSTAR Ancient Star: "Until this Pokémon leaves play, it gains an Ability that has the
+// effect '…'". The root keeps the grant (pokemon-in-play.mjs evolvedView shows it; state.mjs clears
+// it once the Pokémon is out of play); the quoted text names the Pokémon as "this Pokémon".
+function atkGrantAbility(ctx) {
+  const root = attackerRef(ctx)?.card;
+  if (!root) return skip(ctx, 'no_attacker');
+  const name = attackName(ctx);
+  const own = shownPokemon(ctx, root).toLowerCase();
+  const lowered = String(ctx.step.text).replace(/\bthis pokémon\b/g, own);
+  const text = lowered.charAt(0).toUpperCase() + lowered.slice(1);
+  const kept = (root.grantedAbilities || []).filter((a) => a.name !== name);
+  root.grantedAbilities = [...kept, { type: 'Ability', name, text, effect: text }];
+  ctx.events.push({ type: 'abilityGranted', playerId: ctx.player.playerId, instanceId: root.instanceId, name });
+  return null;
+}
+
 function atkAddMarker(ctx) {
   const { step } = ctx;
   if (!extraEnergySatisfied(ctx, step.requiresExtraEnergy)) return skip(ctx, 'extra_energy_unmet');
@@ -5442,16 +5458,17 @@ function atkAttachEachBench(ctx) {
     chosen = pickById(bench, selection || []);
     selection = null;
     if (step.what === 'tool') return attachEachBenchTools({ ...ctx, selection: null }, chosen.map((c) => c.instanceId));
-  } else if (step.max && bench.length > step.max) {
-    if (!selection) {
+  } else if (step.max && (bench.length > step.max || step.upTo)) {
+    if (!selection && !ctx.memo?.picked) {
       return ctx.ask({
         prompt: `${attackName(ctx)}: Choose ${step.exact ? '' : 'up to '}${step.max} of your Benched Pokémon`,
         options: bench,
         min: step.exact ? step.max : 0,
         max: step.max,
+        memo: { picked: true },
       });
     }
-    chosen = pickById(bench, selection).slice(0, step.max);
+    chosen = pickById(bench, selection || []).slice(0, step.max);
     selection = null;
   }
   const zone = step.source === 'deck' ? player.zones.deck : player.zones.discard;
@@ -5785,6 +5802,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkLookDeckReorder,
   atkLookTopMayDiscard,
   atkAttachEachBench,
+  atkGrantAbility,
   atkBenchShield,
   atkShuffleFromDiscard: optional(atkShuffleFromDiscard, () => 'Shuffle cards from your discard pile into your deck'),
   atkShuffleOppActive,

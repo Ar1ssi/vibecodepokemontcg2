@@ -63,6 +63,7 @@ import {
   abilityPoisonHeal,
   benchLimitOfSide,
   abilityKoDeniesPrizes,
+  abilityKoCountersOnOpponentActive,
   abilityAttackStatuses,
 } from '../../shared/engine/rules/ability-combat.mjs';
 import {
@@ -555,6 +556,7 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     const ctx = at(p1, holderCard);
     ask('poisonHeal', () => abilityPoisonHeal(holderCard, ctx));
     ask('koDeniesPrizes', () => abilityKoDeniesPrizes(holderCard, ctx));
+    ask('koCountersOnOpponentActive', () => abilityKoCountersOnOpponentActive(holderCard, ctx) || null);
     // Dragonite ex Not For You: the holder's opponent sees no Stadium (stadiumFor in reduce/).
     ask('stadiumShield', () => stadiumEffectsPrevented({ ...state, stadium: { name: 'Probe Stadium' } }, 'p2'));
     ask('koDeniesPrizes:exAttacker', () => abilityKoDeniesPrizes(holderCard, { ...ctx, koByOpponentExAttack: true }));

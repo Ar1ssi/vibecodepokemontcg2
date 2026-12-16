@@ -955,7 +955,7 @@ export function settleKnockouts(draft, { events }) {
   settleZoneRoles(draft, { events });
   settleKoSearches(draft, { events });
   settleKoHandDiscards(draft, { events });
-  settleKoToolCounters(draft);
+  settleKoToolCounters(draft, { events });
   const order = draft.turnEnd ? turnOrderFrom(draft) : undefined;
   settlePrizeEntitlements(draft, { events, order });
   settlePromotionChoices(draft, { events, order });
