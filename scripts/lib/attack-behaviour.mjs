@@ -183,6 +183,8 @@ const MECH = [
   ['status-immune', /this pokémon can't be affected by special conditions/, /^own:lock$/],
   // Hisuian Zorua Trick (customhb-749): the two Tools change sides.
   ['swap-tools', /switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card/, /^owner-change$/],
+  // Aerodactyl VSTAR Ancient Star (customhb-1325): the Pokémon gains an Ability until it leaves play.
+  ['grant-ability', /until this pokémon leaves play, it gains an ability that has the effect/, /^own:ability-granted$/],
   // Sprigatito Cat's Eye (customhb-702): the revealed Item moves from their hand to yours.
   ['take-revealed-item', /your opponent reveals an item card from their hand\. you may put that card into your hand/, /^owner-change$/],
 ];
@@ -230,6 +232,7 @@ export const MEANINGFUL = new Set([
   'cardsMovedToDeckBottom',
   'cardsMovedToDeckTop',
   'energyReturned',
+  'abilityGranted',
 ]);
 
 // "Search your deck for a card. Shuffle your deck, then put that card on top of it." (Beldum
@@ -264,6 +267,13 @@ export function attackBoardFor(text) {
         type: 'Stadium',
         ownerId: 'p2',
       });
+    });
+  }
+  // "You can use this attack only if you go second, and only during your first turn" (Scream Tail ex
+  // Scream): the rich board is turn 5, where the printed gate refuses the attack and its effect never shows.
+  if (/only if you go second/i.test(t)) {
+    steps.push((state) => {
+      state.turn.number = 2;
     });
   }
   // "If your opponent's Active Pokémon is Asleep, heal 20 damage" (customhb Haunter Dream Eater): the

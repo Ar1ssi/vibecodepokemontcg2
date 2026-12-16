@@ -10,7 +10,7 @@ import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
 import { flipCoin } from '../rng.mjs';
 import {
-  drawCount, parseAttackDamage, allBenchDamage, eachPokemonDamage, ownBenchDamage,
+  drawCount, parseAttackDamage, allBenchDamage, benchSpreadPerDiscard, eachPokemonDamage, ownBenchDamage,
   computedCounterClause, targetClauseGate, parseAttackSearchClause, parsePrizeOnKo,
   prizeFilterMatches, discardEnergyScaling, deckMillScaling, deckRevealScaling,
   attachDiscardToBenchSpread, returnEnergyBonusClause, eachDamageReduction,
@@ -35,9 +35,12 @@ import {
   abilityLostZoneKnockouts,
   abilityAttackStatuses,
   abilityExtraTypes,
+  sideContextFor,
+  benchLimitOfSide,
 } from '../rules/ability-combat.mjs';
 import { isExCard, isGxCard } from '../rules/card-classify.mjs';
-import { parseOnDamageAbilities, parseOnDamageStatus, parseOnAttackedSwitch } from '../rules/ability-triggers.mjs';
+import { parseOnDamageAbilities, parseOnDamageStatus, parseOnAttackedSwitch, parseOnDamageDraw } from '../rules/ability-triggers.mjs';
+import { drawCards } from '../effects/trainer-steps.mjs';
 import { textRevealsPicks } from '../rules/reveal-picks.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import { eachFilterMatches } from '../rules/each-filter.mjs';
@@ -1255,7 +1258,9 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // damage ("… to 1 of your opponent's Benched Pokémon") are the same printed sentence to
       // `parsed.bench`'s looser regex, so a spread attack matches both. Spread wins: applying
       // both would double every benched Pokémon's damage.
-      const spread = allBenchDamage(attack.text);
+      const spreadPrinted = allBenchDamage(attack.text);
+      // Max Hailstorm: the Bench takes the printed amount for each Energy the cost discarded.
+      const spread = benchSpreadPerDiscard(attack.text) ? spreadPrinted * (energyDiscarded || 0) : spreadPrinted;
       // Homebrew Blacephalon Mind Blown: "If you do, … to each of your opponent's Benched
       // Pokémon" — the spread only lands when the offered self-counter cost was paid.
       const spreadUnpaid = Boolean(optionalBonus?.benchSpread) && optionalCostPaid !== true;
@@ -1279,11 +1284,11 @@ export function resolveAttackEffectPhase(draft, ctx) {
               attackerView,
               attack,
             })
-          : resolveAttackTargetClause(attack.text, parsed, spread);
+          : resolveAttackTargetClause(attack.text, parsed, spreadPrinted);
       // Homebrew Burning Icicles: "If this Pokémon has any {R} Energy attached to it, this attack
       // does 20 damage to 2 of your opponent's Benched Pokémon." No such Energy, no snipe.
       const energyGate =
-        /^if this pok[eé]mon has any \{([a-z])\} energy attached(?: to it)?, this attack does/i.exec(
+        /^if this pok[eé]mon has any \{([a-z])\} energy attached(?: to it)?, this attack (?:also )?does/i.exec(
           normalizeAttackText(attack.text, attackerView?.name)
         );
       const energyGateClosed =
@@ -1692,6 +1697,18 @@ function searchCoinGateOpen(attack, coinResult) {
   return !gate || coinResult?.coin === gate;
 }
 
+// "If you have a full Bench, search your deck …" (Archaludon Bridge to Heaven): the search runs only
+// when the attacker's Bench is at its limit; the attack's damage is unaffected.
+function searchBenchGateOpen(attack, draft, playerId) {
+  const sentence = String(attack?.text || '')
+    .toLowerCase()
+    .split(/(?<=\.)\s+/)
+    .find((s) => s.includes('search your deck for'));
+  if (!/^if you have a full bench,/.test(sentence || '')) return true;
+  const player = draft.players[playerId];
+  return rootsIn(player?.zones?.bench || []).length >= benchLimitOfSide(sideContextFor(draft, playerId));
+}
+
 // The discard-to-scale prompt names what each card is worth as printed: "N (more) damage for each"
 // (Genesect-EX Rapid Blaster +20), "do N damage to it" (Bronzong BREAK Metal Rain), else the
 // printed damage.
@@ -2004,6 +2021,10 @@ export function runDefenderOnDamageTriggers(
     }
   }
 
+  // Aron Armored Draw: the Active holder draws even when the damage Knocked it Out.
+  const onDamageDraw = defRef.zoneId === 'active' ? parseOnDamageDraw(defenderView, { ...defenderSide, isActive: true }) : 0;
+  if (onDamageDraw > 0) drawCards(draft.players[defenderPlayerId], onDamageDraw, events);
+
   // Lugia ex Silver Sparkle: on heads, the holder's owner returns an Energy card from the
   // Attacking Pokémon to its owner's hand — picked at the command tail (settleAttackerEnergyToHand).
   if (abilityDamagedReturnsAttackerEnergy(defenderView, defenderSide)) {
@@ -2140,7 +2161,9 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
 
       // Attack effects: deck search (Phase 3, e.g. Call for Family)
       const searchClause =
-        tail.skipSearch || !searchCoinGateOpen(effectiveAttack, resumeBase?.coinResult)
+        tail.skipSearch ||
+        !searchCoinGateOpen(effectiveAttack, resumeBase?.coinResult) ||
+        !searchBenchGateOpen(effectiveAttack, draft, playerId)
           ? null
           : parseAttackSearchClause(effectiveAttack);
       let searchTriggered = false;

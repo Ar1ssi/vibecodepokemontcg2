@@ -1925,6 +1925,7 @@ function moveOwnDamageToOpponent(ctx) {
   // Fusion Strike Energy: the counters an opponent's Ability would place on its host
   // are prevented, so the host is not a legal destination.
   const destinations = rootsOf(opponent).filter((root) => {
+    if (step.toActiveOnly && !(opponent.zones.active || []).includes(root)) return false;
     if (!specialEnergyShielded(opponent, root, 'ability', ctx.draft.stadium)) return !effectShieldBlocks(ctx, opponent, root);
     ctx.events.push({
       type: 'damagePrevented',
@@ -3511,7 +3512,9 @@ function discardOwnBenchPokemon(ctx) {
 function lostZoneCost(ctx) {
   const { player, step } = ctx;
   const wanted = String(step.energyType || '').toLowerCase();
-  const hand = (player.zones.hand || []).filter((card) => !wanted || (isEnergy(card) && energyKindMatches(card, wanted)));
+  const hand = (player.zones.hand || []).filter(
+    (card) => (!wanted || (isEnergy(card) && energyKindMatches(card, wanted))) && (!step.tool || isToolCard(card))
+  );
   const count = step.count || 1;
 
   if (ctx.selection) {

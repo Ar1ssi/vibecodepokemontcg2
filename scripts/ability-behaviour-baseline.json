@@ -3,18 +3,18 @@
   "totals": {
     "n": 4228,
     "runs": 1721,
-    "partial": 246,
-    "dead": 44,
-    "consumed": 1423,
-    "unconsumed": 793,
+    "partial": 248,
+    "dead": 42,
+    "consumed": 1424,
+    "unconsumed": 792,
     "unparsed": 1
   },
   "families": {
     "attach": {
       "n": 211,
       "runs": 176,
-      "partial": 1,
-      "dead": 6,
+      "partial": 3,
+      "dead": 4,
       "consumed": 0,
       "unconsumed": 28,
       "unparsed": 0
@@ -159,8 +159,8 @@
       "runs": 190,
       "partial": 6,
       "dead": 21,
-      "consumed": 0,
-      "unconsumed": 2,
+      "consumed": 1,
+      "unconsumed": 1,
       "unparsed": 0
     },
     "effect-prevent": {
@@ -656,6 +656,13 @@
     "Huntail|reactive generator#2xdxpr": {
       "card": "Huntail",
       "name": "Reactive Generator",
+      "flags": [
+        "clause:attach-from-deck"
+      ]
+    },
+    "Kyurem VMAX|glaciated world#fovumi": {
+      "card": "Kyurem VMAX",
+      "name": "Glaciated World",
       "flags": [
         "clause:attach-from-deck"
       ]

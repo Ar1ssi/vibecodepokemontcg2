@@ -1155,6 +1155,11 @@ function parseSearchDeckKind(lower) {
     what = isBasic ? 'Basic Pokémon without a Rule Box' : 'Pokémon without a Rule Box';
     const m = lower.match(/up to\s+(\d+)/);
     if (m) count = Number(m[1]);
+  } else if (/search your deck for (?:an?|up to\s+\d+) (?:basic )?pok[ée]mon (?:with|that (?:has|have)) a rule box/i.test(lower)) {
+    // Archaludon Bridge to Heaven (customhb-1320): "a Pokémon with a Rule Box" — search-match reads the filter.
+    what = /search your deck for (?:an?|up to\s+\d+) basic /i.test(lower) ? 'Basic Pokémon with a Rule Box' : 'Pokémon with a Rule Box';
+    const m = lower.match(/up to\s+(\d+)/);
+    if (m) count = Number(m[1]);
   }
   else if (lower.includes('supporter card')) what = 'Supporter';
   else if (lower.includes('trainer card')) what = 'Trainer';

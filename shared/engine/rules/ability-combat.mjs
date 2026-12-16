@@ -116,7 +116,7 @@ function nonStackingOnce(cards) {
     // Unified Defense scales by "each Pokémon with the Ability X in play", so one copy already
     // carries the whole count (abilityHolderCount); it is keyed by Ability name across wordings.
     const counted = /for each pok[eé]mon with the ability ([a-z0-9 '’-]+?) in play/.exec(t.toLowerCase())?.[1];
-    if (!counted && !/doesn't stack|does not stack|can't apply more than 1 [^.]*? ability at a time/.test(t)) return true;
+    if (!counted && !/doesn't stack|does not stack|can't (?:apply|have) more than 1 [^.]*? (?:ability|in effect) at a time/.test(t)) return true;
     const key = counted ? `counted:${counted}` : t.replace(/\s+/g, ' ').trim();
     if (seen.has(key)) return false;
     seen.add(key);
@@ -1424,6 +1424,18 @@ export function abilityHpParts(pokemon, ctx = {}) {
       }
       continue;
     }
+    // customhb Venusaur VMAX Gigantamax Growth: "Each of your Pokémon gets +10 HP for each Basic {G}
+    // Energy attached to it." The per-Energy count comes from the Pokémon being read.
+    const perEnergy = t.match(/(?:^|\.\s)each of your pok[eé]mon gets \+(\d+) hp for each basic \{([a-z])\} energy attached to it\./);
+    if (perEnergy) {
+      if (isAbilitySuppressed(holder, ctx)) continue;
+      const type = lower(TYPE_LETTER[perEnergy[2]]);
+      const basics = attachedEnergy(pokemon, ctx.sideCards || ctx.inPlayCards).filter(
+        (e) => isBasicEnergy(e) && (energyTypeOf(e) === type || lower(e.name).includes(type))
+      );
+      total += Number(perEnergy[1]) * basics.length;
+      continue;
+    }
     if (!t || !parseHpBonus(holder).bonus) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
     if (/for each/.test(t)) continue;
@@ -1878,6 +1890,21 @@ export function abilityKoCountersOnOpponent(card, ctx = {}) {
 }
 
 /**
+ * Hisuian Electrode V Aftermath (customhb-1324, set.json record from cardback): "When this Pokémon
+ * is Knocked Out, put 4 damage counters on your opponent's Active Pokémon." Any Knock Out, in any
+ * position; the counters go on the one Active Pokémon, so nothing is chosen. The count, or 0.
+ */
+export function abilityKoCountersOnOpponentActive(card, ctx = {}) {
+  if (!isPokemon(card)) return 0;
+  const text = cardAbilityText(card).replace(/[‘’]/g, "'");
+  const match = text.match(
+    /when this pok[eé]mon is knocked out, put (\d+) damage counters? on your opponent's active pok[eé]mon/
+  );
+  if (!match || isAbilitySuppressed(card, ctx)) return 0;
+  return Number(match[1]);
+}
+
+/**
  * Sigilyph-GX Mirror Counter (sm8-98): "If this Pokémon is your Active Pokémon and is damaged by an
  * attack from your opponent's Pokémon-GX or Pokémon-EX (even if this Pokémon is Knocked Out), put
  * damage counters on the Attacking Pokémon equal to the damage done to this Pokémon."
@@ -2075,6 +2102,11 @@ function suppressionTargets(text, holder, card, ctx) {
     return false;
   }
   if (/\bbasic pok[eé]mon\b/.test(text) && !isBasicPokemon(card)) return false;
+  // Aerodactyl VSTAR Ancient Star: "Your opponent's Pokémon V in play, except any Aerodactyl VSTAR,
+  // have no Abilities."
+  if (/pok[eé]mon v in play/.test(text) && !isVCard(card)) return false;
+  const namedExcept = /except any ([^,.]+?),? have no abilities/.exec(text);
+  if (namedExcept && lower(card?.name) === namedExcept[1].trim()) return false;
   if (/pok[eé]mon break/.test(text) && lower(card?.stage) !== 'break') return false;
   if (/rapid strike/.test(text) && !(card?.subtypes || []).includes('Rapid Strike')) {
     return false;
@@ -2418,6 +2450,27 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     if (![...byName.values()].includes(sameNameCount)) {
       return `You need exactly ${sameNameCount} Pokémon with the same name in play to use this Ability.`;
     }
+  }
+  // customhb Doublade Dual Wield (me03-057, set.json record customhb-099): "You must have at least 2
+  // Honedge in play in order to use this Ability." Callers without `sideCards` fail open.
+  const musthave = lower(cardAbilityText(card)).match(
+    /you must have at least (\d+|an?) ([a-z0-9 .'’-]+?) in play in order to use this ability/
+  );
+  if (rulesEnabled && musthave && Array.isArray(ctx.sideCards)) {
+    const required = /^\d+$/.test(musthave[1]) ? Number(musthave[1]) : 1;
+    const named = musthave[2].trim();
+    const present = sideTops(ctx.sideCards).filter((top) => lower(top.name) === named).length;
+    if (present < required) return `You need at least ${required} ${musthave[2].trim()} in play to use this Ability.`;
+  }
+  // customhb Heatran VMAX Magma Gain (set.json record customhb-1313): "Once during your turn, if you have a
+  // Stadium in play, you may heal 30 damage from this Pokémon." Callers whose context omits `stadium` fail open.
+  if (
+    rulesEnabled &&
+    'stadium' in ctx &&
+    /^once during your turn(?: \(before your attack\))?, if you have a stadium in play, /.test(lower(cardAbilityText(card))) &&
+    !(ctx.stadium?.card || ctx.stadium)
+  ) {
+    return 'You need a Stadium in play to use this Ability.';
   }
   // customhb Deino Find a Friend: "You can use this Ability only if this Pokémon is your only Pokémon in play."
   if (

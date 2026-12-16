@@ -63,6 +63,7 @@ test('normalizeStage: VMAX/VSTAR/LEVEL-UP collapse to their own stages (GP 798/7
     MEGAHB: 3,
     TERAHB: 3,
     VMAXHB: 3,
+    VSTARHB: 3,
   });
 });
 
