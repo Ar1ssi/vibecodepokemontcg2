@@ -1433,7 +1433,7 @@ export function abilityHpParts(pokemon, ctx = {}) {
       const basics = attachedEnergy(pokemon, ctx.sideCards || ctx.inPlayCards).filter(
         (e) => isBasicEnergy(e) && (energyTypeOf(e) === type || lower(e.name).includes(type))
       );
-      total += Number(perEnergy[1]) * basics.length;
+      grant(holder, Number(perEnergy[1]) * basics.length);
       continue;
     }
     if (!t || !parseHpBonus(holder).bonus) continue;
