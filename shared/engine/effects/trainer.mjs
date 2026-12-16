@@ -18,7 +18,8 @@ import {
   attachLegacyTrainerTo,
 } from './trainer-steps.mjs';
 import { legacyAttachedTrainer } from '../rules/legacy-attached-trainer.mjs';
-import { abilityTrainersToLostZone } from '../rules/ability-combat.mjs';
+import { abilityPlayLocks, abilityTrainersToLostZone } from '../rules/ability-combat.mjs';
+import { hybridItemText } from '../rules/hybrid-trainer.mjs';
 import { abilitySideContext, inPlayView } from '../reduce/shared.mjs';
 import { rootsIn } from '../pokemon-in-play.mjs';
 
@@ -324,12 +325,16 @@ export function executeTrainer(draft, {
   }
 
   // A Tool's text is a passive modifier; playing it without a target means attaching it.
+  // A hybrid Tool (homebrew Mega Signal) asks first: play it as its Item, or attach it.
   const text = card.text || card.effect || card.cardText || '';
-  const parsed = isToolCard(card)
-    ? { steps: [{ type: 'attachTool' }] }
-    : attachSpec
-      ? { steps: [{ type: 'attachLegacyTrainer' }] }
-      : parseTrainerEffect(text);
+  const itemText = hybridItemText(card);
+  const parsed = itemText
+    ? hybridToolOrItemSteps(draft, player, card, itemText)
+    : isToolCard(card)
+      ? { steps: [{ type: 'attachTool' }] }
+      : attachSpec
+        ? { steps: [{ type: 'attachLegacyTrainer' }] }
+        : parseTrainerEffect(text);
 
   // A "Choose 1:" card queues its damage bonus only when that mode is chosen (turnDamageBonusTrainer step).
   const modal = Boolean(parsed?.steps?.some((s) => s.type === 'chooseMode'));
@@ -375,4 +380,26 @@ export function executeTrainer(draft, {
 
   draft.pendingChoice = null;
   return { pendingChoice: null, completed: true };
+}
+
+/**
+ * A hybrid Tool's play: "Choose 1" between its Item text and attaching it (chooseMode offers only
+ * the modes that can run, and runs a lone one without asking). An Item lock leaves the Tool.
+ */
+function hybridToolOrItemSteps(draft, player, card, itemText) {
+  const toolMode = { label: 'Attach it as a Pokémon Tool', steps: [{ type: 'attachTool' }] };
+  if (itemModeLocked(draft, player, card)) return { steps: [toolMode.steps[0]] };
+  const itemSteps = parseTrainerEffect(itemText).steps || [];
+  const itemMode = { label: `Play it as an Item: ${itemText}`, steps: itemSteps };
+  return { steps: [{ type: 'chooseMode', max: 1, modes: [itemMode, toolMode] }] };
+}
+
+// The locks legality.mjs reads for an Item: an opponent's attack (playLocks) or an in-play Ability.
+function itemModeLocked(draft, player, card) {
+  const turnNumber = draft.turn?.number || 1;
+  const attackLock = (player.playLocks || []).some(
+    (lock) => (lock.untilTurn || 0) >= turnNumber && (lock.kinds || []).some((kind) => ['any', 'item', 'trainer'].includes(kind))
+  );
+  const asItem = { ...card, type: 'Trainer', trainerType: 'Item', subtypes: ['Item'] };
+  return attackLock || Boolean(abilityPlayLocks(asItem, abilitySideContext(draft, player.playerId)));
 }

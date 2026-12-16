@@ -155,6 +155,69 @@ test('HB 491 Mega Signal: 3 Basic Darkness Energy pay Mega Absol Z ex\'s {P}{P}{
   assert.equal(!attack(game({ p1: cards, p2: [mon('Def')] })).error, true);
 });
 
+// The homebrew Mega Signal is a hybrid: its printed Tool text, or the Item it restyles (Mega Signal,
+// Ascended Heroes 193, corpus out/pkmn-trainer-cards.json). Exported log ptcg-log_public_1_20261216-211925:
+// played from hand, it went straight to the attach prompt.
+function playMegaSignal({ toolOnEveryPokemon = false } = {}) {
+  const active = mon('Latias ex', { types: ['Psychic'] });
+  const benched = mon('Deoxys V', { types: ['Psychic'] });
+  const p1 = [active];
+  const p1Bench = [benched];
+  if (toolOnEveryPokemon) {
+    p1.push(trainer('Tool A', 'Pokémon Tool', { attachedTo: active.instanceId }));
+    p1Bench.push(trainer('Tool B', 'Pokémon Tool', { attachedTo: benched.instanceId }));
+  }
+  const state = game({ p1, p1Bench, p2: [mon('Def')] });
+  const megaEx = mon('Mega Latias ex', { stage: 'Stage 1', types: ['Dragon', 'Psychic'], subtypes: ['Stage 1', 'ex'] });
+  state.players.p1.zones.deck.push(megaEx);
+  const signal = hbTrainer('491', null, { id: 'customhb-491' });
+  state.players.p1.zones.hand.push(signal);
+  const result = applyCommand(state, { type: 'playTrainer', playerId: 'p1', payload: { instanceId: signal.instanceId } }, createRng(3));
+  return { result, signal, megaEx, active, benched };
+}
+const answer = (result, selection) =>
+  applyCommand(
+    result.state,
+    { type: 'resolveChoice', playerId: 'p1', payload: { choiceId: result.state.pendingChoice.choiceId, selection } },
+    createRng(3)
+  );
+const where = (state, card) => {
+  const zones = state.players.p1.zones;
+  return Object.keys(zones).find((z) => zones[z].some((c) => c.instanceId === card.instanceId));
+};
+
+test('HB 491 Mega Signal: playing it asks Item or Tool; the Item searches the deck for a Mega Evolution Pokémon ex', () => {
+  const { result, signal, megaEx } = playMegaSignal();
+  assert.equal(result.error, null);
+  const options = result.state.pendingChoice?.options || [];
+  assert.equal(options.length, 2, 'two modes offered');
+  assert.match(options[0].name, /Item/);
+  assert.match(options[1].name, /Tool/);
+
+  let after = answer(result, [1]);
+  assert.equal(after.error, null);
+  if (after.state.pendingChoice) after = answer(after, [megaEx.instanceId]);
+  assert.equal(where(after.state, megaEx), 'hand', 'Mega ex searched into the hand');
+  assert.equal(where(after.state, signal), 'discard', 'played as an Item, it is discarded');
+});
+
+test('HB 491 Mega Signal: the Tool mode attaches it', () => {
+  const { result, signal, benched } = playMegaSignal();
+  let after = answer(result, [2]);
+  assert.equal(after.error, null);
+  if (after.state.pendingChoice) after = answer(after, [benched.instanceId]);
+  const attached = after.state.players.p1.zones.bench.find((c) => c.instanceId === signal.instanceId);
+  assert.equal(attached?.attachedTo, benched.instanceId);
+});
+
+test('HB 491 Mega Signal: with a Tool on every Pokémon it still plays, as the Item', () => {
+  const { result, signal } = playMegaSignal({ toolOnEveryPokemon: true });
+  assert.equal(result.error, null);
+  const prompt = result.state.pendingChoice;
+  assert.ok(!prompt || !prompt.options.some((o) => /Tool/.test(o.name)), 'no Tool mode offered');
+  assert.notEqual(where(result.state, signal), 'hand');
+});
+
 // customhb 721 is not in the checked-in set.json; its ability text is verbatim from the exported log (ptcg-log 20261123-142340).
 const DARK_SHIELD = { name: 'Dark Shield', type: 'Ability', text: 'As long as this Pokémon is in play, prevent all damage done to your Benched {D} Pokémon.' };
 test('HB 721 Umbreon Dark Shield: "prevent all damage done to your Benched {D} Pokémon" leaves the Active and non-{D} Pokémon alone', () => {

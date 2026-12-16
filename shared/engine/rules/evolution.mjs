@@ -24,7 +24,7 @@ import {
 } from './card-classify.mjs';
 import { isBabyEvolution } from './baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from './pokemon-forms.mjs';
-import { isCustomCardId } from '../../custom-sets/custom-set-schema.mjs';
+import { isHomebrewMegaSignal } from './hybrid-trainer.mjs';
 import { isHomebrewVCard, isHomebrewVmaxCard, isHomebrewVstarCard } from './card-classify.mjs';
 
 export const STAGE1_EVOLVES_FROM = new Map([
@@ -641,13 +641,6 @@ export function hasMatchingSpiritLink(baseCardInPlay, evolvingCardName) {
     if (!n.endsWith('spirit link')) return false;
     return cleanPokemonName(n.replace(/\s*spirit link\s*$/i, '')) === baseSpecies;
   });
-}
-
-// The printed Mega Signal (ASC 193 / MEG 121, 171) is an Item that searches the deck; the homebrew one is a
-// Pokémon Tool (or any custom-set card) of the same name.
-function isHomebrewMegaSignal(card) {
-  if (String(card?.name || '').trim().toLowerCase() !== 'mega signal') return false;
-  return isCustomCardId(card?.id) || /tool/i.test(String(card?.trainerType || ''));
 }
 
 // True when evolving `evolvingCard` onto `baseCardInPlay` must end the
