@@ -29,7 +29,7 @@ const {
 const { parseHpBonus, applyHpBonus, parseRetreatCostModifier } = await import(
   '../ability-executors.mjs'
 );
-const { effectiveHp } = await import('../stadium-effects.mjs');
+const { effectiveHp, effectiveHpBreakdown } = await import('../stadium-effects.mjs');
 
 const tool = (name, text) => ({
   name,
@@ -710,6 +710,39 @@ test('effectiveHp: tool HP routes through the condition layer (I133a)', () => {
     150,
     'condition fails on a non-Cynthia holder'
   );
+});
+
+test('effectiveHpBreakdown: names each source and agrees with effectiveHp', () => {
+  const plain = mkMon();
+  const charm = tool('Bravery Charm', TOOL_TEXTS.bravery);
+  const stadium = {
+    user: 'self',
+    card: { name: 'Test Stadium', type: 'Trainer', subtypes: ['Stadium'], text: 'Pokémon in play have +20 HP.' },
+  };
+  const zone = withTool(plain, charm);
+  assert.deepEqual(effectiveHpBreakdown(150, 'self', plain, zone, stadium), {
+    base: 150,
+    total: 220,
+    parts: [
+      { kind: 'stadium', name: 'Test Stadium', amount: 20 },
+      { kind: 'tool', name: 'Bravery Charm', amount: 50 },
+    ],
+  });
+  assert.equal(effectiveHp(150, 'self', plain, zone, stadium), 220);
+  assert.deepEqual(effectiveHpBreakdown(150, 'self', plain, [plain]), { base: 150, total: 150, parts: [] });
+  assert.deepEqual(effectiveHpBreakdown(0, 'self', plain, zone), { base: 0, total: 0, parts: [] });
+});
+
+test('effectiveHpBreakdown: a −HP Tool lists what it really took, down to 1 HP', () => {
+  const vmax = mkMon({ name: 'Eternatus VMAX', subtypes: ['VMAX'], hp: 340 });
+  const medal = tool('Hero’s Medal', TOOL_TEXTS.heroMedal);
+  assert.deepEqual(effectiveHpBreakdown(340, 'self', vmax, withTool(vmax, medal)).parts, [
+    { kind: 'tool', name: 'Hero’s Medal', amount: -100 },
+  ]);
+  const frail = mkMon({ name: 'Frail VMAX', subtypes: ['VMAX'], hp: 50 });
+  const clamped = effectiveHpBreakdown(50, 'self', frail, withTool(frail, medal));
+  assert.equal(clamped.total, 1);
+  assert.deepEqual(clamped.parts, [{ kind: 'tool', name: 'Hero’s Medal', amount: -49 }]);
 });
 
 test('effectiveHp: a Stadium that negates Tools short-circuits before conditions (edge case 5)', () => {

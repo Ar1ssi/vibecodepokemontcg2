@@ -881,6 +881,11 @@ function opponentRootsInScope(opponent, scope) {
 function discardChosen(ctx, cards, options) {
   const { step } = ctx;
   const removeAll = (picked) => {
+    // Hoopa GX Wormhole GX / Decidueye Poltergeist (customhb): the cards go to their owner's Lost Zone.
+    if (options.toOwnerLostZone) {
+      moveToLostZone(ctx, options.toOwnerLostZone, picked);
+      return null;
+    }
     for (const card of picked) {
       if (options.toOwnerHand) moveToZone(options.toOwnerHand, card, 'hand', 'inPlay', ctx.events);
       else if (options.toOwnerDeck) moveToZone(options.toOwnerDeck, card, 'deck', 'inPlay', ctx.events);
@@ -898,7 +903,9 @@ function discardChosen(ctx, cards, options) {
     ? "return to your opponent's hand"
     : options.toOwnerDeck
       ? "shuffle into your opponent's deck"
-      : 'discard';
+      : options.toOwnerLostZone
+        ? 'put in the Lost Zone'
+        : 'discard';
   return ctx.ask({
     ...(options.chooser ? { player: options.chooser.playerId } : {}),
     prompt: `${attackName(ctx)}: Choose ${step.upTo ? 'up to ' : ''}${max} ${options.label} to ${verb}`,
@@ -950,6 +957,7 @@ function atkDiscardOppEnergy(ctx) {
     label: energyLabel(step),
     toOwnerHand: step.toHand ? opponent : null,
     toOwnerDeck: step.toDeck ? opponent : null,
+    toOwnerLostZone: step.toLostZone ? opponent : null,
     chooser: step.chooser === 'opponent' ? opponent : null,
   });
 }
@@ -1105,7 +1113,7 @@ function atkDiscardOppTools(ctx) {
   const tools = opponentRootsInScope(opponent, step.scope)
     .flatMap((root) => attachedCards(opponent, root.instanceId))
     .filter(isToolCard);
-  return discardChosen(ctx, tools, { label: 'Pokémon Tool' });
+  return discardChosen(ctx, tools, { label: 'Pokémon Tool', toOwnerLostZone: ctx.step.toLostZone ? ctx.opponent : null });
 }
 
 // Electivire LV.X Pulse Barrier: "Discard all of your opponent's Pokémon Tool cards and Stadium
@@ -1291,6 +1299,63 @@ function atkMill(ctx) {
   return milled === 0 && step.half ? skip(ctx, 'nothing_to_mill') : null;
 }
 
+// Mimikyu GX Copycat GX: pick 1 of the opponent's Benched Pokémon, then optionally move every
+// Energy and Tool attached to it (not the Pokémon stacked on it) onto 1 of your Benched Pokémon.
+// A moved card keeps its owner; a Tool the destination has no room for is discarded.
+function atkMoveBenchAttached(ctx) {
+  const { player, opponent } = ctx;
+  const benched = benchRootsOf(opponent).filter((root) => !attackEffectShielded(ctx, opponent, root));
+  let source;
+  if (ctx.memo?.sourceId != null) source = benched.find((c) => c.instanceId === ctx.memo.sourceId);
+  else if (benched.length === 1) source = benched[0];
+  else if (ctx.selection) source = benched.find((c) => c.instanceId === ctx.selection[0]);
+  else if (benched.length === 0) return skip(ctx, 'no_opponent_bench');
+  else {
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Choose 1 of your opponent's Benched Pokémon`,
+      options: benched,
+      min: 1,
+      max: 1,
+    });
+  }
+  if (!source) return skip(ctx, 'target_not_found');
+  const moving = attachedCards(opponent, source.instanceId).filter((c) => !isPokemon(c));
+  if (moving.length === 0) return skip(ctx, 'nothing_attached');
+  const mine = benchRootsOf(player);
+  if (mine.length === 0) return skip(ctx, 'no_bench');
+  if (ctx.memo?.sourceId != null) {
+    const dest = mine.find((c) => c.instanceId === ctx.selection?.[0]);
+    if (!dest) return null;
+    for (const card of moving) {
+      if (isToolCard(card) && attachedCards(player, dest.instanceId).some(isToolCard)) {
+        discardCard(ctx.draft, card, ctx.events);
+        continue;
+      }
+      removeFromZones(opponent, card);
+      attachTo(player, card, dest, ctx.events);
+    }
+    return null;
+  }
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Move all cards attached to ${source.name} to which of your Benched Pokémon? (choose none to leave them)`,
+    options: mine,
+    min: 0,
+    max: 1,
+    memo: { sourceId: source.instanceId },
+  });
+}
+
+// Drilbur Dig Up: the bottom card of your own deck goes into your hand (not a draw, so no draw lock).
+function atkBottomToHand(ctx) {
+  const { player } = ctx;
+  const card = player.zones.deck?.[player.zones.deck.length - 1];
+  if (!card) return skip(ctx, 'empty_deck');
+  player.zones.deck.pop();
+  player.zones.hand.push(card);
+  ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'hand', playerId: player.playerId });
+  return null;
+}
+
 // Tyranitar V Tyrant's Will: the top card of the opponent's deck goes into the acting player's
 // hand (it keeps its ownerId, so it returns to its owner's piles).
 function atkTakeOppDeckTop(ctx) {
@@ -1351,7 +1416,11 @@ function atkMillAttachIfEnergy(ctx) {
   if (deck.length === 0) return skip(ctx, 'empty_deck');
   const [card] = deck.splice(0, 1);
   discardCards(player, [card], ctx.events);
-  const attachable = step.anyEnergy ? isEnergy(card) && !isTrainer(card) : isBasicEnergy(card);
+  const attachable = step.energyType
+    ? energyMatches(card, step)
+    : step.anyEnergy
+      ? isEnergy(card) && !isTrainer(card)
+      : isBasicEnergy(card);
   if (!attachable) {
     if (!step.healOtherwise) return null;
     const self = attackerRef(ctx)?.card;
@@ -1470,7 +1539,12 @@ function atkMillAttachMatching(ctx) {
       discardCards(player, taken, ctx.events);
     }
     pending = taken
-      .filter((c) => isEnergy(c) && (!step.energyType || energyMatches(c, { energyType: step.energyType })))
+      .filter(
+        (c) =>
+          isEnergy(c) &&
+          (!step.basic || isBasicEnergy(c)) &&
+          (!step.energyType || energyMatches(c, { energyType: step.energyType }))
+      )
       .map((c) => c.instanceId);
   }
   const heldAt = (id) => (holder.zones[fromOpponent ? 'deck' : 'discard'] || []).find((c) => c.instanceId === id);
@@ -1486,6 +1560,30 @@ function atkMillAttachMatching(ctx) {
       if (card) attachPending(card, ref.card);
     }
     return null;
+  }
+  if (step.target === 'oneBench') {
+    if (pending.length === 0) return null;
+    const benched = benchRootsOf(player).filter(
+      (c) => !step.pokemonType || pokemonHasType(topCardOf(player, c) || c, step.pokemonType)
+    );
+    if (benched.length === 0) return skip(ctx, 'no_target');
+    const picked = ctx.memo?.pending && ctx.selection ? benched.find((c) => c.instanceId === ctx.selection[0]) : null;
+    const target = benched.length === 1 ? benched[0] : picked;
+    if (target) {
+      for (const id of pending) {
+        const card = heldAt(id);
+        if (card) attachPending(card, target);
+      }
+      return null;
+    }
+    if (ctx.memo?.pending && ctx.selection) return skip(ctx, 'target_not_found');
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Attach the discarded Basic Energy to which Benched Pokémon?`,
+      options: benched,
+      min: 1,
+      max: 1,
+      memo: { pending },
+    });
   }
   const targets = rootsOf(player);
   let [current, ...rest] = pending;
@@ -1929,6 +2027,55 @@ function atkMirrorHeal(ctx) {
 }
 
 // ── look at the top of the deck ─────────────────────────────────────────────
+
+// Slowbro Open Book (customhb-1306): "Reveal all of your remaining Prize cards." Both players see them; they stay Prizes.
+function atkRevealOwnPrizes(ctx) {
+  const prizes = ctx.player.zones.prizes;
+  if (prizes.length === 0) return skip(ctx, 'no_prizes');
+  ctx.events.push({ type: 'cardsRevealed', playerId: ctx.player.playerId, cards: prizes.map(revealedCard) });
+  return null;
+}
+
+// Defense Forme Deoxys Adaptation (customhb-581): "Put the top card of your opponent's deck face down as a Prize card."
+function atkOppDeckTopToPrize(ctx) {
+  const { opponent } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const top = opponent.zones.deck[0];
+  if (!top) return skip(ctx, 'empty_deck');
+  removeFromZones(opponent, top);
+  top.attachedTo = null;
+  opponent.zones.prizes.push(top);
+  ctx.events.push({ type: 'cardMoved', instanceId: top.instanceId, from: 'deck', to: 'prizes', playerId: opponent.playerId });
+  return null;
+}
+
+// Wailord ex Gulp (customhb-1288): "Move all attached Energy and Pokémon Tools from 1 of your Benched Pokémon to this
+// Pokémon. Then, discard that Pokémon." Its other attached cards (the Pokémon it evolved from) go with it.
+function atkGulpBench(ctx) {
+  const { player } = ctx;
+  const attacker = attackerRef(ctx)?.card;
+  if (!attacker) return skip(ctx, 'attacker_left_play');
+  const bench = benchRootsOf(player);
+  if (bench.length === 0) return skip(ctx, 'no_bench');
+  const chosen = ctx.selection ? bench.find((c) => c.instanceId === ctx.selection[0]) : bench.length === 1 ? bench[0] : null;
+  if (!chosen) {
+    return ctx.ask({ prompt: `${attackName(ctx)}: Choose a Benched Pokémon`, options: bench, min: 1, max: 1 });
+  }
+  const attached = attachedCards(player, chosen.instanceId);
+  // A Pokémon holds 1 Tool: with one already on this Pokémon, the moved Tool stays and is discarded with its Pokémon.
+  let hasTool = attachedCards(player, attacker.instanceId).some(isToolCard);
+  for (const card of attached.filter((c) => isEnergy(c) || isToolCard(c))) {
+    if (isToolCard(card)) {
+      if (hasTool) continue;
+      hasTool = true;
+    }
+    attachTo(player, card, attacker, ctx.events);
+  }
+  discardCards(player, [chosen, ...attachedCards(player, chosen.instanceId)], ctx.events);
+  return null;
+}
+
+
 
 // The cards an `atkLookTopTake` looks at: the top `look`, or the top and bottom cards
 // (`look: 'topAndBottom'`; one card when the deck holds one).
@@ -2495,7 +2642,25 @@ function atkLostZoneDeckTop(ctx) {
   if (owners.length === 0) return skip(ctx, 'no_opponent');
   const moved = owners.filter((owner) => owner.zones.deck.length > 0);
   if (moved.length === 0) return skip(ctx, 'empty_deck');
-  for (const owner of moved) moveToLostZone(ctx, owner, owner.zones.deck.slice(0, step.count || 1));
+  let count = step.count || 1;
+  if (step.upTo) {
+    // "You may put up to N cards from the top of your deck": the player names how many, 0 included.
+    const most = Math.min(count, moved[0].zones.deck.length);
+    if (!ctx.selection) {
+      return ctx.ask({
+        prompt: `${attackName(ctx)}: How many cards from the top of your deck do you want to put in the Lost Zone?`,
+        options: [
+          { instanceId: ATTACK_NO, name: 'None', type: 'option' },
+          ...Array.from({ length: most }, (_, i) => ({ instanceId: i + 1, name: `Put ${i + 1}`, type: 'option' })),
+        ],
+        min: 1,
+        max: 1,
+      });
+    }
+    count = Math.min(Math.max(Number(ctx.selection[0]) || 0, 0), most);
+    if (count === 0) return skip(ctx, 'declined');
+  }
+  for (const owner of moved) moveToLostZone(ctx, owner, owner.zones.deck.slice(0, count));
   return null;
 }
 
@@ -2768,6 +2933,46 @@ function atkBenchDiscardDamageEach(ctx) {
     min: 0,
     max: cap,
   });
+}
+
+// Aerodactyl GX Ancient Power GX (customhb-1267): "You may devolve any number of your Benched Pokémon by putting their top
+// card into the Lost Zone. For each Pokémon you devolved in this way, this attack does 100 damage to 1 of your opponent's
+// Pokémon." Each picked Pokémon loses one Stage; then one damage pick per devolve, applied as attack damage.
+function atkDevolveBenchDamage(ctx) {
+  const { player, opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  // The text never asks for different Pokémon, so a Pokémon may take several of the hits.
+  const askHit = (picksLeft, hits) =>
+    ctx.ask({
+      prompt: `${attackName(ctx)}: Choose 1 of your opponent's Pokémon to do ${step.amount} damage to (${picksLeft} left)`,
+      options: rootsOf(opponent),
+      min: 1,
+      max: 1,
+      memo: { picksLeft, hits },
+    });
+  if (ctx.memo?.picksLeft != null) {
+    const target = rootsOf(opponent).find((c) => c.instanceId === ctx.selection?.[0]);
+    const hits = target ? [...ctx.memo.hits, target.instanceId] : ctx.memo.hits;
+    if (ctx.memo.picksLeft > 1) return askHit(ctx.memo.picksLeft - 1, hits);
+    for (const instanceId of hits) {
+      ctx.events.push({ type: 'attackDamageRequest', instanceId, victimPlayerId: opponent.playerId, amount: step.amount, immunity: null, attackName: attackName(ctx) });
+    }
+    return null;
+  }
+  const evolved = benchRootsOf(player).filter((root) => topCardOf(player, root) !== root);
+  if (!ctx.selection) {
+    if (evolved.length === 0) return skip(ctx, 'no_evolved_pokemon');
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Choose any number of your Benched Pokémon to devolve (their top card goes to the Lost Zone)`,
+      options: evolved,
+      min: 0,
+      max: evolved.length,
+    });
+  }
+  const picked = pickById(evolved, ctx.selection);
+  let devolved = 0;
+  for (const root of picked) if (devolveRoot(ctx, player, root, step.to || 'lostZone')) devolved++;
+  return devolved > 0 && rootsOf(opponent).length > 0 ? askHit(devolved, []) : null;
 }
 
 function discardChosenBench(ctx, candidates) {
@@ -3051,6 +3256,37 @@ function atkCountersOnChosen(ctx) {
     options: pool,
     min: n,
     max: n,
+  });
+}
+
+// customhb Lycanroc GX Bite Marks GX: "For each damage counter on your opponent's Pokémon, you may
+// place 1 damage counter on any of your opponent's Benched Pokémon." The count is read once, before
+// any counter lands; the player places them one at a time (the same Pokémon may take several)
+// and may stop with Done.
+function atkCountersPerCounter(ctx) {
+  const { opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const pool = benchRootsOf(opponent);
+  let remaining = ctx.memo?.remaining;
+  if (remaining == null) {
+    remaining = rootsOf(opponent).reduce((sum, c) => sum + Math.floor((c.damage || 0) / 10), 0);
+    if (remaining <= 0) return skip(ctx, 'no_damage_counters');
+    if (pool.length === 0) return skip(ctx, 'no_target');
+  } else {
+    const chosen = ctx.selection?.[0];
+    if (chosen === ATTACK_NO) return null;
+    const target = pool.find((c) => c.instanceId === chosen);
+    if (!target) return null;
+    placeCounters(ctx, target, opponent.playerId, (step.count || 1) * 10);
+    remaining -= 1;
+  }
+  if (remaining <= 0 || pool.length === 0) return null;
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Place a damage counter on which Benched Pokémon? (${remaining} left)`,
+    options: [...pool, { instanceId: ATTACK_NO, name: 'Done', type: 'option' }],
+    min: 1,
+    max: 1,
+    memo: { remaining },
   });
 }
 
@@ -3399,6 +3635,8 @@ function atkKnockOutChoose(ctx) {
   const prizeDelta = -(Number(step.prizeReduce) || 0);
   const knockOut = ({ owner, root }) => {
     markKnockOut(ctx, owner, root, prizeDelta);
+    // Assassination GX: "If you do, draw 3 cards."
+    if (step.drawOnKo > 0) drawCards(ctx.player, step.drawOnKo, ctx.events);
     return null;
   };
   if (ctx.selection) {
@@ -3771,7 +4009,10 @@ function devolveRoot(ctx, owner, root, to) {
   if (!top || top === root) return false;
   removeFromZones(owner, top);
   top.attachedTo = null;
-  (to === 'deck' ? owner.zones.deck : owner.zones.hand).push(top);
+  if (to === 'lostZone') {
+    if (!owner.zones.lostZone) owner.zones.lostZone = [];
+    owner.zones.lostZone.push(top);
+  } else (to === 'deck' ? owner.zones.deck : owner.zones.hand).push(top);
   clearConditions(root);
   ctx.events.push({
     type: 'pokemonDevolved',
@@ -4381,6 +4622,42 @@ function atkDeferredActiveHeal(ctx) {
   return null;
 }
 
+// Garchomp Outrage (customhb-041): "During your next turn, … you must use Outrage before you end your
+// turn." The mark sits on this Pokémon while it stays Active (legality.mjs mustUseAttackBlockReason).
+function atkMustUseNextTurn(ctx) {
+  const ref = attackerRef(ctx);
+  if (!ref) return skip(ctx, 'no_attacker');
+  const name = String(ctx.step.attackName || attackName(ctx)).trim().toLowerCase();
+  ref.card.mustUseAttack = {
+    name,
+    untilTurn: (ctx.draft.turn?.number || 1) + 2,
+    activeSince: ref.card.movedToActiveTurn ?? 0,
+  };
+  ctx.events.push({ type: 'mustUseAttackScheduled', playerId: ctx.player.playerId, instanceId: ref.card.instanceId, attackName: name });
+  return null;
+}
+
+// Garchomp Outrage: "At the end of your next turn, this Pokémon is now Confused." Lives on this Pokémon
+// and lands only if it is still Active then (turn.mjs applyDeferredSelfConditions).
+function atkDeferredSelfCondition(ctx) {
+  const { player, step } = ctx;
+  const ref = attackerRef(ctx);
+  if (!ref) return skip(ctx, 'no_attacker');
+  const atTurn = (ctx.draft.turn?.number || 1) + 2;
+  ref.card.deferredConditions = [
+    ...(ref.card.deferredConditions || []),
+    { atTurn, condition: step.condition, activeSince: ref.card.movedToActiveTurn ?? 0, sourceAttack: attackName(ctx) },
+  ];
+  ctx.events.push({
+    type: 'deferredConditionScheduled',
+    playerId: player.playerId,
+    instanceId: ref.card.instanceId,
+    atTurn,
+    condition: step.condition,
+  });
+  return null;
+}
+
 // Dialga-GX Timeless-GX / Togepi & Cleffa & Igglybuff-GX Supreme Puff-GX: the attack tail
 // consumes `flags.extraTurn` and advances the turn to the same player without a checkup.
 function atkTakeAnotherTurn(ctx) {
@@ -4569,6 +4846,22 @@ function atkBenchShield(ctx) {
   const untilTurn = (ctx.draft.turn?.number || 1) + 1;
   ctx.player.benchAttackShieldUntilTurn = Math.max(ctx.player.benchAttackShieldUntilTurn || 0, untilTurn);
   ctx.events.push({ type: 'benchAttackShield', playerId: ctx.player.playerId, untilTurn });
+  return null;
+}
+
+// Aerodactyl VSTAR Ancient Star: "Until this Pokémon leaves play, it gains an Ability that has the
+// effect '…'". The root keeps the grant (pokemon-in-play.mjs evolvedView shows it; state.mjs clears
+// it once the Pokémon is out of play); the quoted text names the Pokémon as "this Pokémon".
+function atkGrantAbility(ctx) {
+  const root = attackerRef(ctx)?.card;
+  if (!root) return skip(ctx, 'no_attacker');
+  const name = attackName(ctx);
+  const own = shownPokemon(ctx, root).toLowerCase();
+  const lowered = String(ctx.step.text).replace(/\bthis pokémon\b/g, own);
+  const text = lowered.charAt(0).toUpperCase() + lowered.slice(1);
+  const kept = (root.grantedAbilities || []).filter((a) => a.name !== name);
+  root.grantedAbilities = [...kept, { type: 'Ability', name, text, effect: text }];
+  ctx.events.push({ type: 'abilityGranted', playerId: ctx.player.playerId, instanceId: root.instanceId, name });
   return null;
 }
 
@@ -5013,9 +5306,14 @@ function atkOppAttachTrap(ctx) {
   const turn = (ctx.draft.turn?.number || 1) + 1;
   opponent.attachTraps = [
     ...(opponent.attachTraps || []).filter((trap) => trap.untilTurn >= turn - 1),
-    { count: step.count, fromTurn: turn, untilTurn: turn, source: attackName(ctx) },
+    {
+      ...(step.status ? { status: step.status } : { count: step.count }),
+      fromTurn: turn,
+      untilTurn: turn,
+      source: attackName(ctx),
+    },
   ];
-  ctx.events.push({ type: 'attachTrapSet', playerId: opponent.playerId, count: step.count });
+  ctx.events.push({ type: 'attachTrapSet', playerId: opponent.playerId, count: step.count, status: step.status });
   return null;
 }
 
@@ -5291,16 +5589,17 @@ function atkAttachEachBench(ctx) {
     chosen = pickById(bench, selection || []);
     selection = null;
     if (step.what === 'tool') return attachEachBenchTools({ ...ctx, selection: null }, chosen.map((c) => c.instanceId));
-  } else if (step.max && bench.length > step.max) {
-    if (!selection) {
+  } else if (step.max && (bench.length > step.max || step.upTo)) {
+    if (!selection && !ctx.memo?.picked) {
       return ctx.ask({
         prompt: `${attackName(ctx)}: Choose ${step.exact ? '' : 'up to '}${step.max} of your Benched Pokémon`,
         options: bench,
         min: step.exact ? step.max : 0,
         max: step.max,
+        memo: { picked: true },
       });
     }
-    chosen = pickById(bench, selection).slice(0, step.max);
+    chosen = pickById(bench, selection || []).slice(0, step.max);
     selection = null;
   }
   const zone = step.source === 'deck' ? player.zones.deck : player.zones.discard;
@@ -5634,6 +5933,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkLookDeckReorder,
   atkLookTopMayDiscard,
   atkAttachEachBench,
+  atkGrantAbility,
   atkBenchShield,
   atkShuffleFromDiscard: optional(atkShuffleFromDiscard, () => 'Shuffle cards from your discard pile into your deck'),
   atkShuffleOppActive,
@@ -5652,6 +5952,8 @@ export const ATTACK_STEP_HANDLERS = {
   atkDeckBottomAttachIfEnergy,
   atkMillAttachMatching,
   atkTakeOppDeckTop,
+  atkBottomToHand,
+  atkMoveBenchAttached,
   atkSearchItemToolOption,
   atkAttachDiscardedForDamage,
   atkPickOppHandCard,
@@ -5666,6 +5968,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkSourceFromDiscardToBench,
   atkLostZoneSourceAndOppTopSupporter,
   atkCountersOnChosen,
+  atkCountersPerCounter,
   evolveSelfFromHand,
   abilityStage2OntoBasic,
   abilityEnergyTypeThisTurn,
@@ -5692,6 +5995,10 @@ export const ATTACK_STEP_HANDLERS = {
   atkCureSelf,
   atkMirrorHeal,
   atkLookTopTake,
+  atkDevolveBenchDamage,
+  atkGulpBench,
+  atkOppDeckTopToPrize,
+  atkRevealOwnPrizes,
   atkShuffleOppBench,
   atkOppHandRandomToDeck,
   atkRevealOppHand,
@@ -5771,6 +6078,8 @@ export const ATTACK_STEP_HANDLERS = {
   atkFreezeBoth,
   atkDeferredActiveDamage,
   atkDeferredActiveHeal,
+  atkMustUseNextTurn,
+  atkDeferredSelfCondition,
   atkTakeAnotherTurn,
   atkShuffleOppAllBench,
   atkBothDrawUntil,

@@ -5,6 +5,7 @@
  */
 
 import { findCard, attachmentHostId } from '../state.mjs';
+import { isHomebrewCard } from '../rules/card-classify.mjs';
 import { isBasicPokemon, isPokemon } from '../cards.mjs';
 import { shuffleInPlace } from '../rng.mjs';
 import { executeAbility, resolveAbilitySteps } from '../effects/ability.mjs';
@@ -245,10 +246,12 @@ export function useVStarGXCommand({ draft, command, playerId, events, payload })
   // `kind === null` is the legacy fallback: no discriminator and no classifiable
   // source card, so spend both allowances as before.
   const oncePerGame = ensureOncePerGame(draft, playerId);
-  if (kind !== 'gx') {
+  // Homebrew GX and VSTAR share one use: spending one spends the other.
+  const shared = isHomebrewCard(findCard(draft, payload.instanceId)?.card);
+  if (kind !== 'gx' || shared) {
     if (oncePerGame) oncePerGame.vstarUsed = true;
   }
-  if (kind !== 'vstar') {
+  if (kind !== 'vstar' || shared) {
     if (oncePerGame) oncePerGame.gxUsed = true;
   }
   events.push({

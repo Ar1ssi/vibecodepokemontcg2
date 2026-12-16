@@ -43,7 +43,7 @@ import {
   stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, stadiumAllowsSameTurnTeraEvolution, evolvedThisTurn, stadiumAttackLockReason,
 } from '../rules/stadium-effects.mjs';
 import {
-  isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
+  isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy, homebrewGameAllowanceBlock,
 } from '../rules/card-classify.mjs';
 import {
   trainerPlayBlockReason, noEffectPlayReason, playConditionActiveReads, isToolOrMachineTrainer,
@@ -51,7 +51,7 @@ import {
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
 import { activeOf, activesOf, isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
-import { isSameNameVmaxEvolution, normalizeStage, pokemonNamesMatch, evolutionStepBlockReason } from '../rules/evolution.mjs';
+import { isSameNameHomebrewEvolution, normalizeStage, evolvesFromPokemon, evolutionStepBlockReason } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { hasCondition, listConditions } from '../rules/special-conditions.mjs';
@@ -198,6 +198,10 @@ const startingActivesMissing = (state) =>
 
 export function onceAttackBlockReason(state, playerId, attack, attacker = null) {
   const player = state.players?.[playerId];
+  if ((isGxAttack(attack) || isVstarPowerAttack(attack)) && !gxReuseAllowed(state, player, attacker)) {
+    const shared = homebrewGameAllowanceBlock(attacker, player?.oncePerGame || player?.flags || {});
+    if (shared) return shared;
+  }
   if (isGxAttack(attack)) {
     const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
     if (state.players?.[opponentId]?.restOfGame?.some((e) => e.kind === 'gxLock')) {
@@ -862,6 +866,27 @@ export function attackCostPayable(state, playerId, active, attack) {
  * @param {object} command
  * @returns {{ allowed: boolean, reason?: string }}
  */
+// Garchomp Outrage (customhb-041): "you must use Outrage before you end your turn". The mark is live on
+// the turn it names, while that Pokémon is still Active; with the attack unusable (Asleep, no Energy …)
+// nothing is owed.
+function mustUseAttackBlockReason(state, playerId) {
+  const player = state.players?.[playerId];
+  if (player?.flags?.attackerAttacked) return null;
+  const turn = state.turn?.number || 1;
+  for (const active of activesOf(player)) {
+    const forced = active.mustUseAttack;
+    if (!forced || forced.untilTurn !== turn || (active.movedToActiveTurn ?? 0) !== forced.activeSince) continue;
+    const attacks = attackViewFor(state, active).attacks || [];
+    const attackIndex = attacks.findIndex((a) => String(a?.name || '').toLowerCase() === forced.name);
+    if (attackIndex < 0) continue;
+    const payload = { attackIndex, attackName: attacks[attackIndex].name, attackerInstanceId: active.instanceId };
+    if (validateLegality(state, { type: 'attack', playerId, payload }).allowed) {
+      return `${attacks[attackIndex].name} must be used before you end your turn.`;
+    }
+  }
+  return null;
+}
+
 export function validateLegality(state, command) {
   if (!state.rulesEnabled) {
     return { allowed: true };
@@ -1350,7 +1375,7 @@ export function validateLegality(state, command) {
             reason: 'Already evolved that Pokémon this turn.',
           };
         }
-        if (isSameNameVmaxEvolution(cardRef.card, topTarget)) return { allowed: true };
+        if (isSameNameHomebrewEvolution(cardRef.card, topTarget)) return { allowed: true };
         const baseStage = normalizeStage(topTarget?.stage) || 'Basic';
         const order = ['Basic', 'Stage 1', 'Stage 2'];
         // Stage-less Evolution (TCGdex Pokémon-GX): the evolvesFrom name check below
@@ -1374,10 +1399,7 @@ export function validateLegality(state, command) {
         if (stepReason) {
           return { allowed: false, reason: stepReason };
         }
-        if (
-          cardRef.card.evolvesFrom &&
-          !pokemonNamesMatch(cardRef.card.evolvesFrom, topTarget.name)
-        ) {
+        if (cardRef.card.evolvesFrom && !evolvesFromPokemon(cardRef.card, topTarget)) {
           return {
             allowed: false,
             reason: `${cardRef.card.name} evolves from ${cardRef.card.evolvesFrom}, not ${topTarget.name}.`,
@@ -1403,6 +1425,13 @@ export function validateLegality(state, command) {
         };
       }
       return { allowed: true };
+    }
+
+    case 'pass':
+    case 'takeTurn': {
+      if (state.turn?.player !== playerId || state.turn?.phase === 'tiebreak') return { allowed: true };
+      const forcedReason = mustUseAttackBlockReason(state, playerId);
+      return forcedReason ? { allowed: false, reason: forcedReason } : { allowed: true };
     }
 
     case 'attack': {
@@ -1540,7 +1569,9 @@ export function validateLegality(state, command) {
         };
       }
       // WotC Leer / Freeze (I227): a lock marker the opponent put on this Pokémon.
-      if (activeAttackMarkers(state, playerId, active).some((m) => m.kind === 'cantAttack')) {
+      // Deoxys Taunt (`noDamageOnly`) locks only the attacks that print no damage.
+      const doesDamage = /\d/.test(String(attack?.damage ?? ''));
+      if (activeAttackMarkers(state, playerId, active).some((m) => m.kind === 'cantAttack' && !(m.noDamageOnly && doesDamage))) {
         return { allowed: false, reason: "This Pokémon can't attack during this turn." };
       }
       // Encore / Amnesia (design 033): attack locks the opponent put on this Pokémon.
@@ -1964,6 +1995,11 @@ export function validateLegality(state, command) {
       // source card when the sender omits it; a null kind is the legacy fallback
       // (no discriminator and no classifiable card), which checks both allowances.
       const kind = effectiveOncePerGameKind(state, command);
+      const sharedReason = homebrewGameAllowanceBlock(
+        findCard(state, command?.payload?.instanceId)?.card,
+        player?.oncePerGame || player?.flags || {}
+      );
+      if (sharedReason) return { allowed: false, reason: sharedReason };
       if (oncePerGameUsed(player, kind)) {
         return {
           allowed: false,

@@ -341,11 +341,21 @@ function cardTextEntries(card) {
 // Every word has to appear in one attack's or one Ability's name or effect, or in
 // a Trainer's or Energy's own text, in any order, so "discard energy" finds
 // "Discard 2 Energy from this Pokémon."
+// Records outlive a pass (the set browser keeps them per set), so each one's text is
+// folded once, not on every keystroke.
+const foldedTextCache = new WeakMap();
+
+function foldedTextsOf(card) {
+  let texts = foldedTextCache.get(card);
+  if (!texts) {
+    texts = cardTextEntries(card).map((entry) => foldText(`${entry?.name ?? ''} ${entry?.effect ?? ''}`));
+    foldedTextCache.set(card, texts);
+  }
+  return texts;
+}
+
 function matchesCardText(card, words) {
-  return cardTextEntries(card).some((entry) => {
-    const text = foldText(`${entry?.name ?? ''} ${entry?.effect ?? ''}`);
-    return words.every((word) => text.includes(word));
-  });
+  return foldedTextsOf(card).some((text) => words.every((word) => text.includes(word)));
 }
 
 function matchesFormat(card, format) {

@@ -16,6 +16,7 @@ import {
   parseAlphaGrowthAttach, parseAttachBenchSearch, parseAttachSelfCounters,
 } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
+import { drawCards } from '../effects/trainer-steps.mjs';
 import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
 import { runSpecialEnergyTriggers } from '../effects/special-energy.mjs';
 import { applyAutomaticEvolveAbility } from '../effects/ability.mjs';
@@ -24,7 +25,7 @@ import {
   abilityEnergyAttachCounters, healBlockedByAbility, abilityAttachMakesSelfAsleep, abilityDoubleHandAttach,
   abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide, stadiumFor,
 } from '../rules/ability-combat.mjs';
-import { pokemonNamesMatch } from '../rules/evolution.mjs';
+import { evolvesOnto } from '../rules/evolution.mjs';
 import { cardPrintedText } from '../rules/trainer-card-text.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { activeOf, cardItself, isAttached, rootsIn, topPokemonCard, watchStacks } from '../pokemon-in-play.mjs';
@@ -169,6 +170,7 @@ function placeAttachCounters(draft, { target, targetPlayerId, creditedPlayerId, 
  *    opponent's Active takes the counters.
  *  - Drednaw VMAX G-Max Stonesurge (`attachTraps`, effects/attack-steps.mjs atkOppAttachTrap): the
  *    trapped player attached an Energy, so the Pokémon it went to takes the counters.
+ *  - Heatran VMAX Max Flare (a `status` trap): an Energy attached to their Active Pokémon leaves it with that condition.
  */
 export function settleAttachCounters(draft, { events }) {
   const turnNumber = draft.turn?.number || 1;
@@ -180,6 +182,13 @@ export function settleAttachCounters(draft, { events }) {
     const attacherId = attach.playerId;
     for (const trap of draft.players[attacherId]?.attachTraps || []) {
       if (trap.fromTurn > turnNumber || trap.untilTurn < turnNumber) continue;
+      // Heatran VMAX Max Flare: an Energy attached to the trapped player's Active Pokémon burns it.
+      if (trap.status) {
+        if (hostRef.zoneId === 'active' && addConditionInPlay(draft, hostRef.card, trap.status)) {
+          events.push(conditionsUpdatedEvent(hostRef.card, trap.status));
+        }
+        continue;
+      }
       placeAttachCounters(draft, {
         target: hostRef.card,
         targetPlayerId: hostRef.playerId,
@@ -218,7 +227,8 @@ export function settleAttachCounters(draft, { events }) {
  */
 function applyAttachAbilityEffects(draft, { host, energy, playerId, events }) {
   const effects = parseOnEnergyAttachAbilities(host, energy, abilitySideContext(draft, playerId));
-  for (const { target, recover, heal, source } of effects) {
+  for (const { target, recover, heal, draw, source } of effects) {
+    if (draw > 0) drawCards(draft.players[playerId], draw, events);
     if (recover) {
       for (const condition of listConditions(target)) {
         if (!removeCondition(target, condition)) continue;
@@ -372,8 +382,7 @@ function energyEvolutionOptions(player, top, energy) {
   return (player?.zones?.deck || []).filter(
     (c) =>
       isPokemon(c) &&
-      c.evolvesFrom &&
-      pokemonNamesMatch(c.evolvesFrom, top?.name || '') &&
+      evolvesOnto(c, top) &&
       (c.types || []).some((t) => String(t).toLowerCase() === type)
   );
 }

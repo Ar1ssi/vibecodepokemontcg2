@@ -4,19 +4,18 @@
  */
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
-import { isGxAttack } from '../rules/damage-parser.mjs';
 import { executeTrainer } from '../effects/trainer.mjs';
 import { executeAbility } from '../effects/ability.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
 import { resumeSpecialEnergyTrigger, SPECIAL_ENERGY_EFFECT } from '../effects/special-energy.mjs';
 import { executeStadium } from '../effects/stadium.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
-import { setGameEnded, ensureOncePerGame, isGameConcluded, shuffleDeckWithRng, benchTargets } from './shared.mjs';
+import { setGameEnded, isGameConcluded, shuffleDeckWithRng, benchTargets } from './shared.mjs';
 import {
-  flipAttackCoins, coinCountReader, NINJA_TRICK_EFFECT, resumeNinjaTrick, spendVstarAttack,
+  flipAttackCoins, coinCountReader, NINJA_TRICK_EFFECT, resumeNinjaTrick, spendGxAttack, spendVstarAttack,
   attackViewFor, resumeCopiedAttack, ninjaTrickSwitch, resumeCopyGate,
 } from './attack.mjs';
-import { attackTargetOptions, distributedPrompt, applyAttackTargets } from './attack-damage.mjs';
+import { attackTargetOptions, distributedPrompt, applyAttackTargets, takeActiveEffectDealt } from './attack-damage.mjs';
 import {
   buildAttackSearchChoice, discardScaleSelection, raiseSpreadAttachChoice,
   attachMilledCards, payOptionalCost, discardHandCards, attachedEnergyCardsFor,
@@ -691,8 +690,14 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       // Design 075 slice 9 (ruling 1925): the defender's on-damage triggers and the
       // main-damage Knockout that queued while the attack was suspended resolve now,
       // before the printed clause pays for every Knock Out of this attack.
+      // The picked target may be the Defending Pokémon itself: that damage reaches its triggers too.
+      const pickedDamage = token.damageContext?.defenderId != null
+        ? takeActiveEffectDealt(draft, token.damageContext.defenderId)
+        : 0;
       settleSuspendedAttackDamage(draft, {
-        damageContext: token.damageContext,
+        damageContext: token.damageContext
+          ? { ...token.damageContext, dmgDealt: token.damageContext.dmgDealt + pickedDamage }
+          : token.damageContext,
         attackerPlayerId: initiatorPlayerId,
         activeRng,
         events,
@@ -741,21 +746,17 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         playerId: initiatorPlayerId,
       });
       // The suspended attack was a GX attack; spend the limit on resolution too.
-      if (isGxAttack(token.effectiveAttack)) {
-        const oncePerGame = ensureOncePerGame(draft, initiatorPlayerId);
-        if (oncePerGame && !oncePerGame.gxUsed) {
-          oncePerGame.gxUsed = true;
-          events.push({
-            type: 'gxAttackUsed',
-            playerId: initiatorPlayerId,
-            attackName: token.effectiveAttack?.name,
-          });
-        }
-      }
+      const spender = token.attackerId != null ? findCard(draft, token.attackerId)?.card : null;
       if (token.effectiveAttack) {
+        spendGxAttack(draft, {
+          playerId: initiatorPlayerId,
+          attacker: spender,
+          attack: token.effectiveAttack,
+          events,
+        });
         spendVstarAttack(draft, {
           playerId: initiatorPlayerId,
-          attacker: null,
+          attacker: spender,
           attack: token.effectiveAttack,
           events,
         });

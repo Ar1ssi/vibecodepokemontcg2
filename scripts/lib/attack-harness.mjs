@@ -181,7 +181,7 @@ function enrich(state, costPool) {
   }
   // "Discard a Special Energy from your opponent's Active Pokémon" (Incineroar GX Crushing Punch): the
   // stock opposing Active carries Basic Energy only, so seed one Special Energy for that wording.
-  if (oppActive && holderAttacks.some((a) => /special energy[^.]*from your opponent's active pok[eé]mon/i.test(a?.text || ''))) {
+  if (oppActive && holderAttacks.some((a) => /special energy[^.]*(?:from|attached to) your opponent's active pok[eé]mon/i.test(a?.text || ''))) {
     state.players.p2.zones.active.push(
       mk({ name: 'Probe Special Energy', supertype: 'Energy', subtypes: ['Special'], type: 'Energy', attachedTo: oppActive.instanceId })
     );

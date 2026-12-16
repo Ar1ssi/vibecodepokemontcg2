@@ -18,7 +18,7 @@ const LIST_TTL_MS = 1 * DAY_MS;
 const RECORD_PATH = /\/v2\/[a-z-]+\/(sets|cards)\/[^/?]+$/i;
 // Custom sets (design 075) are files in this repo that the card editor rewrites while the server runs
 // (it reloads them live): their records always come from the server, the stored copy only when it is down.
-const CUSTOM_RECORD_PATH = /\/v2\/[a-z-]+\/(sets|cards)\/custom[a-z0-9]/i;
+const CUSTOM_RECORD_PATH = /\/v2\/[a-z-]+\/(sets|cards|set-cards)\/custom[a-z0-9]/i;
 const CUSTOM_TTL_MS = 0;
 
 // Lists and queries (`/cards?name=…`, `/sets`) merge the custom sets' cards, which change while pages are open:

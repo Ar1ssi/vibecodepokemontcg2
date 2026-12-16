@@ -11,8 +11,11 @@ import {
   parseAttackInheritance,
   requiresActiveSpot,
   cardAbilityText,
+  damagedHolderBlockReason,
+  powerConditionBlockReason,
 } from './ability-executors.mjs';
 import { parseStadiumCostModifier, mergeAttacks } from './stadium-effects.mjs';
+import { homebrewGameAllowanceBlock } from './card-classify.mjs';
 
 /**
  * Merge prior-evolution attacks when the active has attack-inheritance.
@@ -74,6 +77,10 @@ function gxReuseGranted(card, oncePerGame) {
 // App. 9/19: the server rejects a GX or VSTAR Power attack once that allowance is spent
 // (design 049), so the panel greys it with the same reason.
 function gameAllowanceReason(card, atk, oncePerGame) {
+  if ((isGxAttack(atk) || isVstarPowerAttack(atk)) && !gxReuseGranted(card, oncePerGame)) {
+    const shared = homebrewGameAllowanceBlock(card, oncePerGame);
+    if (shared) return shared;
+  }
   if (isGxAttack(atk) && oncePerGame?.gxUsed && !gxReuseGranted(card, oncePerGame)) {
     return 'Only one GX attack can be used per game.';
   }
@@ -170,12 +177,22 @@ export function listAttacks(card, opts = {}) {
  * Reads the ability through `cardAbilityText` so server-hydrated cards (plural `abilities[]`
  * only) report the same as singular-shape fixtures.
  *
+ * `holderDamage` / `holderConditions` are the Pokémon's own damage and Special Conditions (the
+ * state on the root of its stack), for the Abilities gated on them (Charmeleon Heat Up, legacy
+ * Powers). A caller that has neither leaves them out and those gates stay open.
+ *
  * @param {object} card   - the Pokémon card with an `.ability` or `abilities[0]`
- * @param {object} opts   - { abilityUsed, rulesEnabled, zone }
+ * @param {object} opts   - { abilityUsed, rulesEnabled, zone, holderDamage, holderConditions }
  * @returns {Array<{name, text, usable, reason}>}
  */
 export function listAbilities(card, opts = {}) {
-  const { abilityUsed = false, rulesEnabled = true, zone = 'active' } = opts;
+  const {
+    abilityUsed = false,
+    rulesEnabled = true,
+    zone = 'active',
+    holderDamage = null,
+    holderConditions = null,
+  } = opts;
   const ability =
     card?.ability ??
     (Array.isArray(card?.abilities) && card.abilities.length > 0
@@ -188,9 +205,13 @@ export function listAbilities(card, opts = {}) {
   const offSpot = rulesEnabled && zone !== 'active' && requiresActiveSpot(card);
   // `used` wins the slot: it is the more specific state, and a card that has already spent a
   // once-per-turn ability reads the same from either spot.
+  const holderBlock = rulesEnabled
+    ? damagedHolderBlockReason(card, holderDamage) || powerConditionBlockReason(card, holderConditions)
+    : '';
   let reason = '';
   if (used) reason = 'Already used this turn (once per turn).';
   else if (offSpot) reason = 'This ability can only be used from the Active Spot.';
+  else if (holderBlock) reason = holderBlock;
 
   return [
     {
@@ -201,7 +222,7 @@ export function listAbilities(card, opts = {}) {
       text: (typeof ability === 'string' ? ability : ability.text) || '',
       oncePerTurn,
       used,
-      usable: !used && !offSpot,
+      usable: !used && !offSpot && !holderBlock,
       reason,
     },
   ];

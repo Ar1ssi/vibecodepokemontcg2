@@ -429,3 +429,12 @@ export async function fetchCardDetail(cardId) {
   const card = normalizeTcgdexCard(detail);
   return isReverseHoloId(cardId) ? { ...card, id: cardId, rarity: 'Reverse Holo' } : card;
 }
+
+/**
+ * One set's full card records in one request (design 096: the proxy's `set-cards`
+ * resource), normalized like fetchCardDetail's. Rejects when the request fails.
+ */
+export async function fetchSetCardRecords(setId) {
+  const records = await fetchJson(tcgdexApiUrl(`/set-cards/${encodeURIComponent(setId)}`));
+  return Array.isArray(records) ? records.filter(Boolean).map(normalizeTcgdexCard) : [];
+}

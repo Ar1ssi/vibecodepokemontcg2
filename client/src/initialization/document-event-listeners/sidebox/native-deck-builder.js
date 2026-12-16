@@ -20,8 +20,6 @@ import {
   describeActiveFilters,
   hasActiveFilters,
   removeFilterChip,
-  CARD_TEXT_MAX_LENGTH,
-  setCardText,
   setHpRange,
   toggleFilter,
 } from '../../../setup/deck-builder/core/card-filters.mjs';
@@ -366,8 +364,6 @@ export const initializeNativeDeckBuilder = ({
   const deckCounter = document.getElementById('nativeDeckBuilderCounter');
   const cards = document.getElementById('nativeDeckBuilderCardsPanel');
   const searchInput = document.getElementById('nativeDeckBuilderSearchInput');
-  const textSearchInput = document.getElementById('nativeDeckBuilderTextSearchInput');
-  if (textSearchInput) textSearchInput.maxLength = CARD_TEXT_MAX_LENGTH;
   const cardTypeFilter = document.getElementById(
     'nativeDeckBuilderCardTypeFilter'
   );
@@ -1126,10 +1122,6 @@ const tabCustomize = document.getElementById('nativeDeckBuilderTabCustomize');
   // Applied filters drive both Search and Browse Sets; the drawer edits a
   // draft copy that only replaces them on Apply (design 050).
   let cardFilters = createEmptyFilters();
-  // The card-text bar's words as of the last search; like the name, they apply
-  // to the Search tab only and change on Search/Enter, not per keystroke.
-  let searchCardText = '';
-  const searchFilters = () => setCardText(cardFilters, searchCardText);
   let draftFilters = createEmptyFilters();
   let activeMode = 'search';
   let searchIsStale = false;
@@ -1231,7 +1223,7 @@ const tabCustomize = document.getElementById('nativeDeckBuilderTabCustomize');
     // same either way.
     currentResults = applyLocalControls(
       filterCardsBySupertype(
-        applyCardFilters(currentRawResults, searchFilters(), { quantities: cardQuantities() }),
+        applyCardFilters(currentRawResults, cardFilters, { quantities: cardQuantities() }),
         deckListFilter
       ),
       {
@@ -1819,8 +1811,7 @@ const tabCustomize = document.getElementById('nativeDeckBuilderTabCustomize');
   // latest search may write results: a slow earlier one must not overwrite it.
   const runSearch = async () => {
     const term = searchInput.value.trim();
-    searchCardText = setCardText(cardFilters, textSearchInput?.value).cardText;
-    const params = buildTcgdexFilterParams(searchFilters());
+    const params = buildTcgdexFilterParams(cardFilters);
     const searchId = ++latestSearchId;
     searchListsDeck = false;
 
@@ -1841,14 +1832,9 @@ const tabCustomize = document.getElementById('nativeDeckBuilderTabCustomize');
         return;
       }
       clearSearchResults();
-      if (searchCardText) {
-        searchStatus.textContent =
-          'Card text needs a card name or a filter too (Card type, Pokémon type, Stage, Format…).';
-      } else {
-        searchStatus.textContent = hasActiveFilters(cardFilters)
-          ? 'Add a card name, or a Format, Type, Stage, HP, Rarity or Regulation mark filter, to search.'
-          : '';
-      }
+      searchStatus.textContent = hasActiveFilters(cardFilters)
+        ? 'Add a card name, or a Format, Type, Stage, HP, Rarity or Regulation mark filter, to search.'
+        : '';
       render();
       return;
     }
@@ -2130,14 +2116,12 @@ const tabCustomize = document.getElementById('nativeDeckBuilderTabCustomize');
   searchButton.addEventListener('click', () => {
     runSearch();
   });
-  for (const input of [searchInput, textSearchInput].filter(Boolean)) {
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        runSearch();
-      }
-    });
-  }
+  searchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      runSearch();
+    }
+  });
 
   document.addEventListener('deck-builder-closing', loadCurrentDeck);
 

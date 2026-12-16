@@ -211,6 +211,11 @@
   body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-set-browser-controls {
     gap: 6px;
   }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-set-browser-inputs {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
   body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-set-browser-filter {
     flex: 1 1 auto;
     width: auto;

@@ -24,7 +24,7 @@ import { stadiumCheckupCoinModifiers } from '../rules/stadium-triggers.mjs';
 import {
   inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets, listEndOfTurnAbilityHolders,
   parseEndOfTurnAbilities, parseEndOfTurnHealAbilities, parseSleepRecoveryLocks, sleepRecoveryBlocked,
-  parseOpponentTurnStartDraws, parseOwnTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
+  parseOpponentTurnStartDraws, parseOwnTurnStartDraws, parseConditionTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
   turnStartDrawSkipped,
 } from '../rules/ability-triggers.mjs';
 import { flipCoin } from '../rng.mjs';
@@ -34,7 +34,7 @@ import { isEvolutionCard } from '../rules/tool-combat.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { stampCanEvolve } from '../rules/evolved-pokemon.mjs';
 import { forEachActive, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
-import { cardEffectShielded, pokemonHasType } from '../effects/trainer-steps.mjs';
+import { cardEffectShielded, pokemonHasType, drawCards } from '../effects/trainer-steps.mjs';
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,
 } from '../effects/special-energy.mjs';
@@ -393,6 +393,33 @@ function applyDeferredActiveHeal(draft, { endingPlayerId, events }) {
       source: due[0].sourceAttack,
     });
   });
+}
+
+// Garchomp Outrage (customhb-041): "At the end of your next turn, this Pokémon is now Confused." Lands
+// on the Pokémon that used the attack, only if it has stayed Active (leaving the Active Spot ends the effect).
+function applyDeferredSelfConditions(draft, { endingPlayerId, events }) {
+  const turn = draft.turn?.number || 0;
+  const roots = (draft.players?.[endingPlayerId]?.zones?.active || []).filter(isRoot);
+  const benched = (draft.players?.[endingPlayerId]?.zones?.bench || []).filter(isRoot);
+  for (const card of [...roots, ...benched]) {
+    if (!Array.isArray(card.deferredConditions)) continue;
+    const due = card.deferredConditions.filter((entry) => entry.atTurn === turn);
+    const later = card.deferredConditions.filter((entry) => entry.atTurn > turn);
+    if (later.length > 0) card.deferredConditions = later;
+    else delete card.deferredConditions;
+    if (!roots.includes(card)) continue;
+    for (const entry of due) {
+      if ((card.movedToActiveTurn ?? 0) !== entry.activeSince) continue;
+      if (!addConditionInPlay(draft, card, entry.condition)) continue;
+      events.push({
+        type: 'specialConditionUpdated',
+        instanceId: card.instanceId,
+        condition: entry.condition,
+        conditions: listConditions(card),
+        source: entry.sourceAttack,
+      });
+    }
+  }
 }
 
 // TM/Cube Items (design 035 slice 7): "At the end of your turn, discard <tool>." SV TMs
@@ -928,7 +955,7 @@ export function settleKnockouts(draft, { events }) {
   settleZoneRoles(draft, { events });
   settleKoSearches(draft, { events });
   settleKoHandDiscards(draft, { events });
-  settleKoToolCounters(draft);
+  settleKoToolCounters(draft, { events });
   const order = draft.turnEnd ? turnOrderFrom(draft) : undefined;
   settlePrizeEntitlements(draft, { events, order });
   settlePromotionChoices(draft, { events, order });
@@ -1067,6 +1094,7 @@ export function runEndOfTurnEffects(draft, { events, endingPlayerId = draft.turn
   const triggerCtx = abilitySideContext(draft, endingPlayerId);
   applyEndOfTurnToolHeals(draft, { endingPlayerId, events });
   applyDeferredActiveHeal(draft, { endingPlayerId, events });
+  applyDeferredSelfConditions(draft, { endingPlayerId, events });
   applyEndOfTurnAbilityHeals(draft, { endingPlayerId, ctx: triggerCtx, events });
   runEndOfTurnSpecialEnergies(draft, { events });
   discardEndOfTurnSpecialEnergies(draft, { endingPlayerId, events });
@@ -1195,6 +1223,16 @@ function applyOwnTurnStartDraws(draft, { nextPlayerId, events }) {
   const [card] = deck.splice(0, 1);
   draft.players[nextPlayerId].zones.hand.push(card);
   events.push({ type: 'cardsDrawn', playerId: nextPlayerId, count: 1, cards: [{ instanceId: card.instanceId }] });
+}
+
+/**
+ * Haunter Haunt: "If your opponent's Active Pokémon is affected by a Special Condition, draw a
+ * card at the start of your turn." One draw per live holder, after the turn's own draw.
+ */
+function applyConditionTurnStartDraws(draft, { nextPlayerId, events }) {
+  if (isGameConcluded(draft)) return;
+  const draws = parseConditionTurnStartDraws(inPlayEntries(draft), abilitySideContext(draft, nextPlayerId), nextPlayerId);
+  for (const { count } of draws) drawCards(draft.players[nextPlayerId], count, events);
 }
 
 /**
@@ -1331,6 +1369,7 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
   }
   applyNextTurnDraws(draft, { nextPlayerId, events });
   applyOwnTurnStartDraws(draft, { nextPlayerId, events });
+  applyConditionTurnStartDraws(draft, { nextPlayerId, events });
   applyOpponentTurnStartDraws(draft, { nextPlayerId, events });
   applyEnergyDiscardedDraws(draft, { nextPlayerId, events });
 }

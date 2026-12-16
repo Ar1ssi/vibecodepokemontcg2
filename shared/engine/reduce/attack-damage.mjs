@@ -42,7 +42,7 @@ import {
 import {
   hasSpecialEnergyEffectShield, blocksSpecialEnergyBenchDamage,
 } from '../rules/special-energy-parse.mjs';
-import { isGxCard, isUltraBeastCard } from '../rules/card-classify.mjs';
+import { isGxCard, isUltraBeastCard, isVCard } from '../rules/card-classify.mjs';
 import {
   discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp, abilitySideContext,
   teamDamageReductionMarkers,
@@ -651,6 +651,7 @@ const TARGET_FILTERS = {
   damaged: (view) => (view?.damage || 0) > 0,
   gxOrEx: (view) => isGxCard(view) || /-EX$/.test(String(view?.name || '')),
   lvx: (view) => /\bLV\.X\b/i.test(String(view?.name || '')),
+  v: isVCard,
 };
 
 /** In-play roots a chosen-target clause may pick: the opponent's, or the attacker's own. */
@@ -790,6 +791,10 @@ export function applyFlatDamageToTarget(
     damage: victim.damage,
     dealt: amount,
   });
+  if (!countersPlaced && ref.zoneId === 'active' && ref.playerId !== attackerPlayerId) {
+    const tally = (draft.__attackActiveDealt ||= {});
+    tally[victim.instanceId] = (tally[victim.instanceId] || 0) + amount;
+  }
   const koHp = cardEffectiveHp(draft, victim, ref.playerId);
   if (koHp > 0 && victim.damage >= koHp) {
     queueOrSettleKnockout(draft, {
@@ -802,6 +807,19 @@ export function applyFlatDamageToTarget(
     });
   }
   return amount;
+}
+
+/**
+ * Damage an attack's effect clauses (damage-each, chosen target) did to a Defending Pokémon
+ * since the last read, and clears it. "Damaged by an attack" triggers (Rocky Helmet, Spiky
+ * Energy) count it with the printed damage (compendium ruling 2371). Damage counters placed
+ * by an effect are not damage and are never tallied.
+ */
+export function takeActiveEffectDealt(draft, instanceId) {
+  const tally = draft.__attackActiveDealt;
+  const dealt = tally?.[instanceId] || 0;
+  if (tally && instanceId in tally) delete tally[instanceId];
+  return dealt;
 }
 
 // Prize-count inputs computeAttackDamage reads, from the attacking player's side.

@@ -154,6 +154,26 @@ export function requiresDamagedHolder(card) {
   return /you can use this ability only if this pok[eé]mon has any damage counters on it/.test(textOf(card));
 }
 
+// The two gates below read the Pokémon's own state, which sits on the root of its stack while the
+// Ability is printed on its top card: the caller passes the root's damage and conditions. A caller
+// that has neither (a presence-only picker) passes null and fails open.
+
+/** Why a Heat Up-style Ability can't be used: its Pokémon has no damage counters. '' when usable. */
+export function damagedHolderBlockReason(card, holderDamage) {
+  if (holderDamage == null || !requiresDamagedHolder(card)) return '';
+  return holderDamage > 0 ? '' : 'This Pokémon has no damage counters on it.';
+}
+
+/** Why a legacy Power is off: its Pokémon has one of the Special Conditions it names. '' when usable. */
+export function powerConditionBlockReason(card, holderConditions) {
+  const restriction = powerConditionRestriction(card);
+  if (!restriction) return '';
+  const blocked = (holderConditions || []).some(
+    (condition) => restriction === 'any' || ['Asleep', 'Confused', 'Paralyzed'].includes(condition)
+  );
+  return blocked ? "This power can't be used while this Pokémon is affected by that Special Condition." : '';
+}
+
 // Ditto Transformative Start, Fan Call, Abnormal Outbreak: "Once during your first turn, …".
 export function requiresFirstTurn(card) {
   return /once during your first turn\b/.test(textOf(card));
@@ -249,12 +269,20 @@ export function isBenchPlayedTrigger(card) {
   return matchesFirstAbilityOrText(card, BENCH_PLAYED_CLAUSE);
 }
 
+// "When this Pokémon is put into play, you may …" (customhb Larvesta Carry The Flame) prints a trigger and
+// no "use this Ability" sentence: playing it onto the Bench runs it at once (reduce.mjs moveCard).
+const PUT_INTO_PLAY_AUTO_CLAUSE = /when this pok[eé]mon is put into play, you may\b/;
+
+export function isPutIntoPlayAutoTrigger(card) {
+  return matchesFirstAbilityOrText(card, PUT_INTO_PLAY_AUTO_CLAUSE);
+}
+
 // Wording that makes an ability something the player activates. Anything else is a passive
 // ("As long as…", "Prevent all damage…") or an automatic trigger ("If this Pokémon is Knocked
 // Out…", "Whenever your opponent attaches…") that must never run from the ability button.
 // Checked over the full corpus (S266): every non-matching text is a passive or trigger.
 const ACTIVATED_ABILITY_CLAUSE =
-  /once during your turn|during your (?:first )?turn\b[^.]*?\byou may\b|at any time during your turn|once during a game on your turn|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand|you may move [^.]*energy[^.]*from your opponent's active pok[eé]mon to this pok[eé]mon|when this pok[eé]mon is put into play, you may|you can use this ability only/;
+  /once during your turn|during your (?:first )?turn\b[^.]*?\byou may\b|at any time during your turn|once during a game on your turn|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand|you may move [^.]*energy[^.]*from your opponent's active pok[eé]mon to this pok[eé]mon|when this pok[eé]mon is put into play, you may|you can use this ability only|^if this pok[eé]mon's (?:remaining )?hp is less than \d+, you may/;
 
 export function isActivatedAbility(card, abilityIndex = 0) {
   const ability = Array.isArray(card?.abilities) ? card.abilities[abilityIndex] : null;
@@ -964,7 +992,8 @@ function retreatPerEachCount(unit, card, board) {
  * must hold on `board` (`zoneCards`, `stadium`) — an unrecognised one fails closed.
  */
 function selfRetreatModifier(card, board = {}) {
-  const t = selfFolded(card);
+  // Mega Lucario Z ex Nimble (customhb-756) prints no comma: "If this Pokémon has any Energy attached it has no Retreat Cost."
+  const t = selfFolded(card).replace(/\b(if this pok[eé]mon has [^,.]*? attached(?: to it)?) it has no retreat cost/g, '$1, it has no retreat cost');
   if (!/retreat/.test(t)) return { delta: 0 };
   for (const sentence of t.split(/(?<=\.)\s+/)) {
     const self =

@@ -25,6 +25,7 @@ import {
   abilityUsed,
 } from '../../../../shared/engine/rules/rules-state.mjs';
 import { resolveAttackContext } from '../../../../shared/engine/rules/resolve-attack-context.mjs';
+import { holderGateContext } from '../../../../shared/engine/rules/collect-usable-abilities.mjs';
 import { specialEnergyBoard } from '../../../../shared/engine/rules/special-energy-parse.mjs';
 import {
   attachedEnergiesFor,
@@ -40,6 +41,7 @@ import {
   getAuthoritativeAttackExtras,
   getAuthoritativeActionVerdicts,
   getAuthoritativeCostDiscounts,
+  getAuthoritativeHpModifiers,
   getAuthoritativeOncePerGame,
   inPlayRootOf,
 } from '../netcode/apply-view.js';
@@ -118,6 +120,36 @@ const buildStadiumChrome = (model) => {
   return chrome;
 };
 
+const signed = (amount) => (amount > 0 ? `+${amount}` : `−${Math.abs(amount)}`);
+
+// "170 HP (printed 120)", one line per source, then the damage on it.
+const hpTitle = (model) => {
+  const lines = [`${model.hp} HP`];
+  if (model.hpParts?.length) {
+    lines[0] += ` (printed ${model.hpPrinted})`;
+    lines.push(...model.hpParts.map((part) => `${signed(part.amount)} ${part.name}`));
+  }
+  if (model.damage) lines.push(`${model.damage} damage on it`);
+  return lines.join('\n');
+};
+
+/**
+ * The HP pill: the HP the server judges the Pokémon by, tinted with its difference from the printed
+ * HP when a Tool, Stadium, Special Energy or Ability changes it, and a tooltip naming each source.
+ */
+export const buildHpPill = (model) => {
+  const hp = el('div', 'ptcg-hp');
+  hp.appendChild(el('span', 'ptcg-hp__num', model.hp));
+  const delta = model.hpParts?.length ? model.hp - model.hpPrinted : 0;
+  if (delta) {
+    hp.classList.add(delta > 0 ? 'ptcg-hp--up' : 'ptcg-hp--down');
+    hp.appendChild(el('span', 'ptcg-hp__delta', signed(delta)));
+  }
+  if (model.type) hp.appendChild(orb(model.type, 'ptcg-orb ptcg-hp__orb'));
+  hp.title = hpTitle(model);
+  return hp;
+};
+
 /**
  * The chrome for the card-focus view (design 067), laid out as TCG Live's attack overlay is rather
  * than over the printed bands: the list is anchored to the bottom of the card, a little wider than
@@ -127,13 +159,7 @@ const buildStadiumChrome = (model) => {
 const buildFocusChrome = (model) => {
   const chrome = el('div', 'ptcg-chrome ptcg-chrome--focus');
 
-  const hp = el('div', 'ptcg-hp');
-  hp.appendChild(el('span', 'ptcg-hp__num', model.hp));
-  if (model.type) hp.appendChild(orb(model.type, 'ptcg-orb ptcg-hp__orb'));
-  hp.title = model.damage
-    ? `${model.hp} HP · ${model.damage} damage on it`
-    : `${model.hp} HP`;
-  chrome.appendChild(hp);
+  chrome.appendChild(buildHpPill(model));
 
   // The frame is the game's ExpandingRegion: it holds the scrolling list and carries the cap sprite
   // over its top edge, which the list's own overflow clip would cut off.
@@ -428,7 +454,8 @@ const retreatBoardContext = () => ({
   benchCards: getZone('self', 'bench').array,
 });
 
-// Damage counters on the attacker, for attacks that scale with them.
+// Damage counters on the attacker, for attacks that scale with them. An evolved Pokémon's tapped
+// card carries its Pokémon's damage (apply-view.js stampHolderState).
 const attackerDamageOf = (card) => Math.max(0, Math.round(Number(card?.damage) || 0) / 10);
 
 // Design 094: the zone the Pokémon plays as — under Distortion World the Bench row is the Active
@@ -441,6 +468,8 @@ const stampContextFor = (card, zone = 'active') => ({
   zone,
   roleZone: roleZoneFor(card, zone),
   serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
+  hpModifiers: getAuthoritativeHpModifiers(card?.instanceId),
+  ...holderGateContext(card),
   ...retreatBoardContext(),
   damageCtx: {
     attackerDamage: attackerDamageOf(card),
@@ -590,10 +619,12 @@ async function resolveLiveContext(card, zone = 'active') {
     passiveDiscounts: getAuthoritativeCostDiscounts(card?.instanceId),
     // The server's Retreat / attack verdicts for this Active Pokémon (null elsewhere).
     serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
+    hpModifiers: getAuthoritativeHpModifiers(card?.instanceId),
     oncePerGame: getAuthoritativeOncePerGame(),
     attacker: card,
     zone,
     roleZone: roleZoneFor(card, zone),
+    ...holderGateContext(card),
     ...retreatBoardContext(),
     damageCtx: {
       attackerDamage: attackerDamageOf(card),

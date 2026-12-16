@@ -1155,6 +1155,11 @@ function parseSearchDeckKind(lower) {
     what = isBasic ? 'Basic Pokémon without a Rule Box' : 'Pokémon without a Rule Box';
     const m = lower.match(/up to\s+(\d+)/);
     if (m) count = Number(m[1]);
+  } else if (/search your deck for (?:an?|up to\s+\d+) (?:basic )?pok[ée]mon (?:with|that (?:has|have)) a rule box/i.test(lower)) {
+    // Archaludon Bridge to Heaven (customhb-1320): "a Pokémon with a Rule Box" — search-match reads the filter.
+    what = /search your deck for (?:an?|up to\s+\d+) basic /i.test(lower) ? 'Basic Pokémon with a Rule Box' : 'Pokémon with a Rule Box';
+    const m = lower.match(/up to\s+(\d+)/);
+    if (m) count = Number(m[1]);
   }
   else if (lower.includes('supporter card')) what = 'Supporter';
   else if (lower.includes('trainer card')) what = 'Trainer';
@@ -2853,10 +2858,15 @@ function parseTrainerStepsInner(lower) {
 
   // Tool Scrapper / Field Blower — discard up to 2 attached Pokémon Tools
   // (Field Blower's Stadium half is not modelled here)
-  if (lower.includes('pokémon tools attached to pokémon') ||
+  // customhb Tool Scrapper (customhb-1185): "Choose up to a Pokémon Tool attached to a Pokémon (yours or your
+  // opponent's) and discard it." The printed count is read; the classic wordings stay at 2.
+  const singleTool = /choose up to (?:a|an|1) pokémon tool attached to a pokémon \(yours or your opponent's\) and discard it/.test(lower);
+  if (singleTool ||
+      lower.includes('pokémon tools attached to pokémon') ||
       lower.includes('pokémon tool cards attached to pokémon in play') ||
       lower.includes('combination of pokémon tool cards and stadium cards in play')) {
-    steps.push({ type: 'discardTools', count: 2 });
+    const printed = Number(lower.match(/choose up to (\d+) pokémon tool/)?.[1]);
+    steps.push({ type: 'discardTools', count: singleTool ? 1 : printed || 2 });
     return { steps, recognizable: true };
   }
 
@@ -4187,7 +4197,7 @@ function describeStepBody(step) {
     case 'moveEnergy': return 'Move a Basic Energy from 1 of your Pokémon to another of your Pokémon.';
     case 'moveEnergyToActive': return `Move up to ${step.count} Energy from your Benched Pokémon to your Active Pokémon.`;
     case 'devolve': return `Devolve ${step.target} by putting its Evolution cards into your hand (it can't evolve this turn).`;
-    case 'discardTools': return `Choose up to ${step.count} Pokémon Tools attached to Pokémon (yours or your opponent's) and discard them.`;
+    case 'discardTools': return `Choose up to ${step.count} Pokémon Tool${step.count === 1 ? '' : 's'} attached to Pokémon (yours or your opponent's) and discard ${step.count === 1 ? 'it' : 'them'}.`;
     case 'discardFromOpponent': return `Discard ${step.target}.`;
     case 'switchOpponentOut': return "Switch out your opponent's Active Pokémon to the Bench (your opponent chooses the new Active).";
     case 'variableDraw': {

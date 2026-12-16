@@ -34,8 +34,8 @@ export const ENERGY_TYPES = Object.freeze([
 // (the first type top-left, the second bottom-right), paid by one Energy of either type. Two different types, neither
 // Colorless; attack costs only. cardback's publish guard looks for this name to know the simulator takes hybrids.
 export const HYBRID_COST_SEPARATOR = '|';
-// MEGAHB / TERAHB / VMAXHB: the homebrew MEGA, Tera and VMAX stages (evolve from their named Pokémon of any stage; evolution.mjs).
-export const POKEMON_STAGES = Object.freeze(['Basic', 'Stage1', 'Stage2', 'MEGAHB', 'TERAHB', 'VMAXHB']);
+// MEGAHB / TERAHB / VMAXHB / VSTARHB: the homebrew MEGA, Tera, VMAX and VSTAR stages (evolve from their named Pokémon of any stage; evolution.mjs).
+export const POKEMON_STAGES = Object.freeze(['Basic', 'Stage1', 'Stage2', 'MEGAHB', 'TERAHB', 'VMAXHB', 'VSTARHB']);
 // cardback's editor stage for MEGA; its export writes the TCGdex slot below the Mega instead (Stage1/Stage2).
 const EDITOR_MEGA_STAGE = 3;
 const EDITOR_TERA_STAGE = 4;
@@ -273,10 +273,16 @@ export function isEditorVmaxCard(card) {
   return card?.category === 'Pokemon' && card.custom?.layout === 'vmax';
 }
 
+/** A Pokémon cardback built on the "vstar" layout plays at the VSTARHB stage, like the "vmax" layout above. */
+export function isEditorVstarCard(card) {
+  return card?.category === 'Pokemon' && card.custom?.layout === 'vstar';
+}
+
 function editorStageOf(card) {
   if (isEditorMegaCard(card)) return 'MEGAHB';
   if (isEditorTeraCard(card)) return 'TERAHB';
   if (isEditorVmaxCard(card)) return 'VMAXHB';
+  if (isEditorVstarCard(card)) return 'VSTARHB';
   return null;
 }
 

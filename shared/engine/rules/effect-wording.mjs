@@ -118,6 +118,9 @@ const REWRITES = [
   // bottom of your deck." — drawing is what "if you do" asks.
   [/\bdraw a card\. if you do, (you may put a card from your hand on the bottom of your deck)\b/gi, 'Draw a card. $1'],
   [/\bheal all of your pok[ée]mon in play by (\d+) hp\b/gi, 'heal $1 damage from each of your Pokémon'],
+  // customhb Lycanroc GX Ravenous Crunch (set.json record customhb-1242, from cardback) prints
+  // "this attach also deals": the typo for "this attack".
+  [/\bthis attach (?=also deals \d+ damage\b)/gi, 'this attack '],
   // "This attack also deals 20 damage …" is "does".
   [/\b(this attack (?:also )?)deals (?=\d+ (?:more )?damage\b)/gi, '$1does '],
   // Slurpuff Belly Drum: "This attack also does 50 damage to this Pokémon" is the printed recoil.

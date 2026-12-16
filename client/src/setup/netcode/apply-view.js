@@ -47,7 +47,7 @@ import {
   ROTATION_CONDITIONS,
 } from '../../../../shared/engine/rules/special-conditions.mjs';
 import { board3dActive as board3dFlagActive } from '../board3d/board3d.js';
-import { PLAY_ZONES, damageOf, userOfSide, sideOfUser } from './view-card-vocabulary.mjs';
+import { PLAY_ZONES, damageOf, userOfSide, sideOfUser, stampHolderState } from './view-card-vocabulary.mjs';
 import { seatSwapped, verdictsForPokemon } from './zone-roles-view.mjs';
 
 let lastRenderedVersion = -1;
@@ -453,6 +453,24 @@ export function getAuthoritativeActionVerdicts(instanceId) {
     if (!verdicts) continue;
     const found = verdictsForPokemon(verdicts, pokemonRootId(side, instanceId));
     if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * The server's HP read of an in-play Pokémon whose HP is not its printed HP
+ * (reduce/hp-modifiers.mjs): `{ base, total, parts: [{ kind, name, amount }] }`, `parts` the
+ * Stadium, Special Energy, Tool and Ability modifiers behind the difference. Either side's.
+ * null when the Pokémon has no modifier or the view carries none (legacy mode, an older server).
+ *
+ * @param {number} instanceId any card of the Pokémon (its root or its top Evolution)
+ * @returns {{ base: number, total: number, parts: Array<{ kind: string, name: string, amount: number }> }|null}
+ */
+export function getAuthoritativeHpModifiers(instanceId) {
+  for (const side of ['you', 'them']) {
+    const mods = lastAppliedView?.[side]?.hpModifiers;
+    const rootId = mods ? pokemonRootId(side, instanceId) : null;
+    if (rootId != null && mods[rootId]) return mods[rootId];
   }
   return null;
 }
@@ -1416,6 +1434,13 @@ function layoutCardStack(rootRecord, attached) {
       shiftLayer > 0 && cardWidth
         ? `${cardWidth * (1 + shiftLayer * ATTACHED_CARD_SHIFT)}px`
         : '';
+  }
+
+  // The Evolution cards are what a player taps (the visible card, or a lower Stage peeking out
+  // under it) and what every reader is handed, so each carries the Pokémon's damage, conditions
+  // and rotation, which the view keeps on the root.
+  for (const record of members) {
+    if (record !== rootRecord && isPokemon(record.card)) stampHolderState(record.card, rootRecord.card);
   }
 
   // The double-click carousel reads the clicked card's attachedCards

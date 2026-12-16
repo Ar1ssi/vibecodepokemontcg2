@@ -12,7 +12,7 @@ import { resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import { pokemonHasType } from '../effects/trainer-steps.mjs';
 import { liveAttackMarkers } from '../rules/attack-markers.mjs';
 import { replaceSelfName } from '../rules/attack-text.mjs';
-import { effectiveHp, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
+import { effectiveHpBreakdown, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { attachedToolMarkers, toolTypeOverride } from '../rules/tool-combat.mjs';
 import { isGxCard, isVstarCard } from '../rules/card-classify.mjs';
 import { evolvedView, isRoot } from '../pokemon-in-play.mjs';
@@ -251,10 +251,15 @@ export const cardText = (card) =>
 
 // Effective HP including printed base stats, top evolution, attached Tools, Stadium modifiers, and ability HP bonuses.
 export function cardEffectiveHp(state, card, playerId) {
-  if (!card) return 0;
+  return cardHpBreakdown(state, card, playerId).total;
+}
+
+// cardEffectiveHp with its sources: effectiveHpBreakdown's `{ base, total, parts }`.
+export function cardHpBreakdown(state, card, playerId) {
+  if (!card) return { base: 0, total: 0, parts: [] };
   const view = inPlayView(state, card);
   const baseHp = view?.hp || 0;
-  if (!baseHp) return 0;
+  if (!baseHp) return { base: 0, total: 0, parts: [] };
   const ref = findCard(state, card.instanceId);
   const zoneCards = ref?.player?.zones?.[ref.zoneId] || [];
   const zones = state.players?.[playerId]?.zones || {};
@@ -263,7 +268,7 @@ export function cardEffectiveHp(state, card, playerId) {
   // {G} Pokémon whose Basic is another type, audit SE13e).
   const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
   const opponentPrizesLeft = state.players?.[opponentId]?.zones?.prizes?.length;
-  return effectiveHp(baseHp, playerId, view, zoneCards, stadiumFor(state, playerId), sideCards, {
+  return effectiveHpBreakdown(baseHp, playerId, view, zoneCards, stadiumFor(state, playerId), sideCards, {
     ownPrizesLeft: zones.prizes?.length,
     opponentPrizesLeft,
     turnNumber: state.turn?.number,

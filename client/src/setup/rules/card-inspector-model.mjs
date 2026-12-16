@@ -39,6 +39,7 @@ import {
   isRuleBoxPokemon,
 } from '../../../../shared/engine/rules/card-classify.mjs';
 import { canRetreat } from '../../../../shared/engine/rules/retreat.mjs';
+import { isActivatedAbility } from '../../../../shared/engine/rules/ability-executors.mjs';
 import {
   attachedEnergyUnits,
   costFulfillment,
@@ -254,13 +255,6 @@ export function dimLevelFor(attacks = []) {
   return attacks.some((a) => a.payable) ? 'none' : 'full';
 }
 
-// Wording that marks an ability as one the player triggers; anything else ("As long as…", "If this
-// Pokémon has no Energy…") is passive. Same phrases listAbilities keys the once-per-turn gate on,
-// plus the engine's "When you play … from your hand" trigger (Mawile Energy Crunch prints no
-// "during your turn").
-const ACTIVATED_ABILITY_TEXT =
-  /once during your turn|during your turn,? you may|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand/i;
-
 /**
  * Whether the engine would accept a retreat right now (turn, already retreated / attacked, and
  * whether the attached Energy covers the cost). The engine reads a numeric `retreatCost`, so the
@@ -413,6 +407,13 @@ export function buildInspectorModel(card, ctx = {}) {
     // The server's own verdict on this Active Pokémon's Retreat and attacks (apply-view.js
     // getAuthoritativeActionVerdicts): it has every cost reduction the client cannot see.
     serverVerdicts = null,
+    // The Pokémon's own damage and Special Conditions, for the Abilities gated on them (Charmeleon
+    // Heat Up). null when the caller cannot tell: those gates then stay open.
+    holderDamage = null,
+    holderConditions = null,
+    // The server's HP read when this Pokémon's HP is not its printed HP (apply-view.js
+    // getAuthoritativeHpModifiers): `{ total, parts }`.
+    hpModifiers = null,
   } = ctx;
 
   const name = String(card?.name ?? '');
@@ -582,12 +583,13 @@ export function buildInspectorModel(card, ctx = {}) {
   const abilityInfo = rawAbility
     ? (listAbilities(
         { ability: rawAbility },
-        { abilityUsed, rulesEnabled, zone: roleZone }
+        { abilityUsed, rulesEnabled, zone: roleZone, holderDamage, holderConditions }
       )[0] ?? null)
     : null;
   // Only an ability the player can activate is ever greyed or clickable; a passive one is printed
-  // text with nothing to use, so it stays lit and inert.
-  const activated = ACTIVATED_ABILITY_TEXT.test(String(rawAbility?.text ?? ''));
+  // text with nothing to use, so it stays lit and inert. The engine's own reading decides which
+  // (the server refuses on it), so the menu never draws inert an Ability the server would run.
+  const activated = Boolean(rawAbility) && isActivatedAbility({ abilities: [rawAbility] });
   const ability = abilityInfo
     ? {
         name: abilityInfo.name,
@@ -657,11 +659,15 @@ export function buildInspectorModel(card, ctx = {}) {
         blockTopPct
       : null;
 
+  const hpModified = hp != null && Number.isFinite(hpModifiers?.total) && hpModifiers.total !== hp;
   return {
     kind: 'pokemon',
     finish: finishFor(card),
     name,
-    hp,
+    // What the Pokémon is judged by in play; `hpPrinted` and `hpParts` say how it differs.
+    hp: hpModified ? hpModifiers.total : hp,
+    hpPrinted: hp,
+    hpParts: hpModified && Array.isArray(hpModifiers.parts) ? hpModifiers.parts : [],
     types: typesOf(card),
     type: typesOf(card)[0] ?? null,
     damage: Number.isFinite(Number(card?.damage)) ? Number(card.damage) : 0,

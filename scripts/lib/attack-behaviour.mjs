@@ -73,7 +73,7 @@ const MECH = [
   [
     'search-to-bench',
     // "if Mew ex is on your Bench" (Holon Phantoms 100) is a position condition, not a placement;
-    // "for each Stage 2 Pokémon on your Bench" (Mamoswine ex) counts the Bench.
+    // "for each Stage 2 Pokémon on your Bench" (Mamoswine ex) and "for each Ranger's Pokémon on your Bench" count the Bench.
     // "Discard as many {F} Pokémon on your Bench as you like" (Golem ex Dynamic Roll) removes from the Bench.
     /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis |\bfor each [^.]*|\bdiscard (?:as many|any number of|all) [^.]*)(on|onto|to) your bench(?!ed))/,
     /^own:(deck|discard)->bench$/,
@@ -110,6 +110,7 @@ const MECH = [
     /(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
     /^opp:status$/,
   ],
+  ['status-self-deferred', /^at the end of your next turn, this pokémon is now (asleep|burned|confused|paralyzed|poisoned)/, /^own:deferred-status$/],
   ['status-self', /this pokémon is now (asleep|burned|confused|paralyzed|poisoned)/, /^own:status$/],
   [
     'counters-opp',
@@ -154,7 +155,7 @@ const MECH = [
   ],
   ['take-prize', /take (\d+|an?|1) (more )?prize cards?/, /^own:prizes->hand$/],
   ['opp-shuffle-hand', /your opponent shuffles (his or her|their) hand/, /^opp:hand->deck$/],
-  ['discard-opp-tool', /discard (a|all|\d+)? ?pokémon tools?[^.]*your opponent/, /^opp:attached->(discard|gone)$/],
+  ['discard-opp-tool', /discard (a|all|\d+)? ?pokémon tools?[^.]*your opponent|and (?:discard )?all pokémon tools attached to your opponent/, /^opp:attached->(discard|gone)$/],
   ['devolve', /devolve/, /^opp:(attached|active|bench)->(hand|deck)$/],
   // Guzzlord-GX Eat Sloppily: the milled Energy is attached, so it never rests in the discard pile.
   ['mill-self', /discard the top (\d+ cards?|card) of your deck/, /^own:deck->discard$/, MILL_ATTACHES],
@@ -182,6 +183,8 @@ const MECH = [
   ['status-immune', /this pokémon can't be affected by special conditions/, /^own:lock$/],
   // Hisuian Zorua Trick (customhb-749): the two Tools change sides.
   ['swap-tools', /switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card/, /^owner-change$/],
+  // Aerodactyl VSTAR Ancient Star (customhb-1325): the Pokémon gains an Ability until it leaves play.
+  ['grant-ability', /until this pokémon leaves play, it gains an ability that has the effect/, /^own:ability-granted$/],
   // Sprigatito Cat's Eye (customhb-702): the revealed Item moves from their hand to yours.
   ['take-revealed-item', /your opponent reveals an item card from their hand\. you may put that card into your hand/, /^owner-change$/],
 ];
@@ -229,6 +232,7 @@ export const MEANINGFUL = new Set([
   'cardsMovedToDeckBottom',
   'cardsMovedToDeckTop',
   'energyReturned',
+  'abilityGranted',
 ]);
 
 // "Search your deck for a card. Shuffle your deck, then put that card on top of it." (Beldum
@@ -263,6 +267,13 @@ export function attackBoardFor(text) {
         type: 'Stadium',
         ownerId: 'p2',
       });
+    });
+  }
+  // "You can use this attack only if you go second, and only during your first turn" (Scream Tail ex
+  // Scream): the rich board is turn 5, where the printed gate refuses the attack and its effect never shows.
+  if (/only if you go second/i.test(t)) {
+    steps.push((state) => {
+      state.turn.number = 2;
     });
   }
   // "If your opponent's Active Pokémon is Asleep, heal 20 damage" (customhb Haunter Dream Eater): the

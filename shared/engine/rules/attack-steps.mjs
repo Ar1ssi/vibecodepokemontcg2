@@ -87,11 +87,15 @@ const GATES = [
   // Garchomp ex Scale Shot: every coin of the flip came up heads.
   [/^if (?:all of them are|both are) heads, /, { allHeads: true }],
   [/^before doing damage, /, { before: true }],
+  // Metagross X-Beam (customhb-1280): "Before you attack, you may discard …".
+  [/^before you attack, /, { before: true }],
   // Hypno Spiral Aura.
   [/^if your opponent's active pokémon isn't knocked out by the damage from this attack, /, { requiresDefenderSurvived: true }],
   // Scizor Accelerate.
   // Corviknight Accelerate (customhb) says "your opponent's Pokémon".
   [/^if your opponent's (?:active )?pokémon is knocked out by (?:damage from )?this attack, /, { requiresDefenderKnockedOut: true }],
+  // Centiskorch VMAX G-Max Centiferno, Blissey V Blissful Blast.
+  [/^if you did any damage with this attack, /, { requiresDamageDealt: true }],
   [/^after your attack, /, {}],
   [/^after doing damage, /, {}],
   [/^then, /, {}],
@@ -227,6 +231,12 @@ const TEMPLATES = [
     /^during your opponent's next turn, whenever your opponent attaches an? energy(?: card)? to (?:a|1 of their) pokémon, put (\d+) damage counters? on that pokémon$/,
     (m) => ({ type: 'atkOppAttachTrap', count: Number(m[1]) }),
   ],
+  // customhb Heatran VMAX Max Flare (swsh10-026, set.json record customhb-1313): the trap puts a
+  // Special Condition on the Active Pokémon an Energy is attached to.
+  [
+    /^during your opponent's next turn, if they attach any energy(?: cards?)? to their active pokémon, that pokémon is now (asleep|burned|confused|paralyzed|poisoned)$/,
+    (m) => ({ type: 'atkOppAttachTrap', status: m[1][0].toUpperCase() + m[1].slice(1) }),
+  ],
   // Torterra Land Shake.
   [
     /^during your opponent's next turn, when your opponent puts a basic pokémon from their hand onto their bench, put (\d+) damage counters on that pokémon$/,
@@ -259,6 +269,18 @@ const TEMPLATES = [
   [
     /^at the end of your next turn, heal (\d+) damage from your active pokémon$/,
     (m) => ({ type: 'atkDeferredActiveHeal', amount: Number(m[1]) }),
+  ],
+  // Garchomp Outrage (customhb-041, set.json record): the retreat lock is parseNextTurnLock's; the forced
+  // use is legality.mjs mustUseAttackBlockReason's.
+  [
+    /^during your next turn, this pokémon can't retreat, and you must use (.+?) before you end your turn$/,
+    (m) => ({ type: 'atkMustUseNextTurn', attackName: m[1].trim() }),
+  ],
+  // Garchomp Outrage: the Confusion lands on this Pokémon when your next turn ends
+  // (turn.mjs applyDeferredSelfConditions).
+  [
+    new RegExp(String.raw`^at the end of your next turn, this pokémon is now (${CONDITION})$`),
+    (m) => ({ type: 'atkDeferredSelfCondition', condition: capitalize(m[1]) }),
   ],
   // Unown Hidden Power (Unseen Forces I): after its switch, "The new Defending Pokémon is now
   // Burned and Confused." Delcatty Captivating Tail (swsh3-142), Roserade Inviting Poison
@@ -584,6 +606,14 @@ const TEMPLATES = [
     /^if there is (?:a|any) stadium card in play, (you may )?discard it$/,
     (m) => ({ type: 'atkDiscardStadium', owner: 'any', ...(m[1] ? { optional: true } : {}) }),
   ],
+  // Corviknight VMAX G-Max Wind Rage (customhb-1092, set.json record): the Stadium and every opponent's Tool.
+  [
+    /^discard a stadium in play and (?:discard )?all pokémon tools attached to your opponent's pokémon$/,
+    () => [
+      { type: 'atkDiscardStadium', owner: 'any' },
+      { type: 'atkDiscardOppTools', scope: 'any', all: true },
+    ],
+  ],
 
   // Discard from the opponent. Exploud ex Derail: "Discard a Special Energy card, if any,
   // attached to the Defending Pokémon"; Typhlosion Evaporating Heat: "Discard a {W} Energy …".
@@ -597,6 +627,16 @@ const TEMPLATES = [
       ...(m[3] ? { basic: true } : {}),
       ...(m[4] ? { energyType: m[4].toUpperCase() } : {}),
     }),
+  ],
+  // Hoopa GX Wormhole GX (customhb-1050): "Put all Energy attached to your opponent's Active Pokémon into the Lost Zone."
+  [
+    /^put all energy attached to your opponent's active pokémon (?:into|in) the lost zone$/,
+    () => ({ type: 'atkDiscardOppEnergy', scope: 'active', all: true, toLostZone: true }),
+  ],
+  // Decidueye Poltergeist (customhb-1158): "If your opponent's Active Pokémon has a Pokémon Tool attached, put it into the Lost Zone."
+  [
+    /^if your opponent's active pokémon has a pokémon tool attached, put it (?:into|in) the lost zone$/,
+    () => ({ type: 'atkDiscardOppTools', scope: 'active', all: true, toLostZone: true }),
   ],
   // Technical Machine: Spite (customhb-523): the offer exists only while the Defending Pokémon
   // has a Special Condition.
@@ -678,6 +718,12 @@ const TEMPLATES = [
   [
     /^move any number of damage counters on your opponent's pokémon to their other pokémon in any way you like$/,
     () => ({ type: 'atkMoveOppCountersAnyWay' }),
+  ],
+  // customhb Lycanroc GX Bite Marks GX (set.json record customhb-1242, from cardback): one placement
+  // per counter on the opponent's Pokémon, each optional.
+  [
+    /^for each damage counter on your opponent's pokémon, you may (?:put|place) (\d+|a|an) damage counters? on any of your opponent's benched pokémon$/,
+    (m) => ({ type: 'atkCountersPerCounter', count: countOf(m[1]) }),
   ],
   // Masquerain Surprising Pattern (sm7-16) / Skarmory Metallic Sound (sm1-88, both sides).
   [
@@ -842,12 +888,18 @@ const TEMPLATES = [
   // Mill (the "for each card discarded" forms are deckMillScaling's; see parseAttackSteps)
   [
     // Dusk Mane Necrozma-GX (customhb): "Discard the top 5 cards of both yours and your opponent's deck."
-    /^discard the top (?:(\d+) cards|card) (?:of|from) (your|your opponent's|each player's|both (?:yours|your) and your opponent's) deck$/,
+    // Archaludon Raze (sv08.5-070, set.json record customhb-792): "Discard the top card of both decks."
+    /^discard the top (?:(\d+) cards|card) (?:of|from) (your|your opponent's|each player's|both (?:yours|your) and your opponent's|both) decks?$/,
     (m) => ({
       type: 'atkMill',
       side: m[2] === 'your' ? 'self' : /^(?:each|both)/.test(m[2]) ? 'each' : 'opponent',
       count: m[1] ? Number(m[1]) : 1,
     }),
+  ],
+  // Drilbur Dig Up (me05-046, set.json record customhb-076 from cardback).
+  [
+    /^put the bottom card of your deck (?:in|into) your hand$/,
+    () => ({ type: 'atkBottomToHand' }),
   ],
   // Tyranitar V Tyrant's Will (customhb-431): "draw the top card of your opponent's deck and put
   // it into your hand."
@@ -941,6 +993,11 @@ const TEMPLATES = [
     /^put (up to \d+|an?|\d+) (?:((?:trainer|item|supporter|pokémon tool|stadium|basic energy|energy|pokémon) )?)cards? from your discard pile into your hand$/,
     (m) => ({ type: 'atkRecover', ...attachCount(m[1]), what: m[2] ? recoverWhat(m[2].trim()) : null }),
   ],
+  // Wartortle Free Diving (customhb-1099): "Put up to 3 Basic {W} Energy cards from your discard pile into your hand."
+  [
+    /^put (up to \d+|an?|\d+) (basic )?\{([a-z])\} energy cards? from your discard pile into your hand$/,
+    (m) => ({ type: 'atkRecover', ...attachCount(m[1]), what: `${m[2] ? 'basic ' : ''}{${m[3].toUpperCase()}} Energy` }),
+  ],
   // Virizion Bail Out: "Put 2 Pokémon …" (xy7-12) takes as many as it can, at least 1 when any
   // are there (compendium 1632); "Put up to 2 Pokémon …" (swsh8-15) may take 0 (2301).
   [
@@ -1017,6 +1074,12 @@ const TEMPLATES = [
       side: m[2] === 'your' ? 'self' : m[2] === "your opponent's" ? 'opponent' : 'each',
       count: m[1] ? Number(m[1]) : 1,
     }),
+  ],
+  [
+    // Coalossal VMAX Eruption Shot (customhb-1273, set.json record from cardback): "You may put up to 4 cards
+    // from the top of your deck into the Lost Zone." The player picks how many, 0 to the count.
+    /^put up to (\d+) cards? from the top of your deck (?:in|into) the lost zone$/,
+    (m) => ({ type: 'atkLostZoneDeckTop', side: 'self', count: Number(m[1]), upTo: true }),
   ],
   [
     // "Move 2 Energy attached to this Pokémon into the Lost Zone" (customhb Coalossal Bulky Bump) is the same move.
@@ -1985,7 +2048,8 @@ const BLOCKS = [
     (m) => ({ type: 'atkBenchFromDeckTop', look: Number(m[1]) }),
   ],
   [
-    // Drakloak Recon Directive: "Put the other card on the bottom of your deck."
+    // Drakloak Recon Directive: "Put the other card on the bottom of your deck." Comfey Flower Selecting
+    // (Crown Zenith GG14): "Put the other card in the Lost Zone."
     /look at the top (\d+) cards of your deck(?:, choose (\d+) of them,)? and put (\d+|it) (?:of them )?into your hand\. (shuffle the other cards back into your deck|put the other cards? in the lost zone|put the other cards? on the bottom of your deck)\./g,
     (m) => ({
       type: 'atkLookTopTake',
@@ -1998,6 +2062,26 @@ const BLOCKS = [
   [
     /look at the top (\d+) cards of your deck\. for each \{([a-z])\} energy(?: card)? you find(?: there)?, heal (\d+) damage from your active pokémon\. shuffle your deck afterwards?\./g,
     (m) => ({ type: 'atkLookTopHealPerEnergy', look: Number(m[1]), energyType: m[2].toUpperCase(), amount: Number(m[3]) }),
+  ],
+  // Slowbro Open Book (customhb-1306): the reveal; the damage counts the revealed Energy (scaling-count.mjs).
+  [/reveal all of your remaining prize cards\./g, () => ({ type: 'atkRevealOwnPrizes', beforeDamage: true })],
+  // Hoopa ex Ring Around The Rosie (customhb-1294): "Each player switches their Active Pokémon with 1 of their Benched
+  // Pokémon. Your opponent switches first." The Rapid Spin pair: the opponent picks theirs, then the attacker.
+  [
+    /each player switches (?:their|his or her) active pokémon with 1 of (?:their|his or her) benched pokémon\. your opponent switches first\./g,
+    () => [{ type: 'atkGust', chooser: 'opponent' }, { type: 'atkSwitchSelf' }],
+  ],
+  // Defense Forme Deoxys Adaptation (customhb-581); its "does nothing" gate is read by attack-conditions.mjs.
+  [/put the top card of your opponent's deck face down as a prize card\./g, () => ({ type: 'atkOppDeckTopToPrize' })],
+  // Wailord ex Gulp (customhb-1288).
+  [
+    /move all attached energy and pokémon tools from 1 of your benched pokémon to this pokémon\. then, discard that pokémon\./g,
+    () => ({ type: 'atkGulpBench' }),
+  ],
+  // Aerodactyl GX Ancient Power GX (customhb-1267).
+  [
+    /you may devolve any number of your benched pokémon by putting their top card (?:into|in) the lost zone\. for each pokémon you devolved in this way, this attack does (\d+) damage to 1 of your opponent's pokémon\./g,
+    (m) => ({ type: 'atkDevolveBenchDamage', to: 'lostZone', amount: Number(m[1]) }),
   ],
   // Dialga ex Time Twister (customhb set.json, the user's custom set): no shuffle afterward.
   [
@@ -2098,6 +2182,23 @@ const BLOCKS = [
       target: m[3] === 'this pokémon' ? 'self' : 'any',
     }),
   ],
+  // Archaludon Gathering Storm (me02-075, set.json record customhb-1320 from cardback): the Basic
+  // Energy among the milled cards all goes onto 1 chosen Benched Pokémon of the printed type.
+  [
+    /discard the top (\d+) cards of your deck\. if any of those cards are basic energy cards, attach them to 1 of your benched \{([a-z])\} pokémon\./g,
+    (m) => ({ type: 'atkMillAttachMatching', count: Number(m[1]), basic: true, target: 'oneBench', pokemonType: m[2] }),
+  ],
+  // Mimikyu GX Copycat GX (sm8-149, set.json record customhb-1309 from cardback).
+  [
+    /choose 1 of your opponent's benched pokémon\. you may move all cards attached to that pokémon to 1 of your benched pokémon\./g,
+    () => ({ type: 'atkMoveBenchAttached' }),
+  ],
+  // Greninja GX Assassination GX (sma-SV56, set.json record customhb-1059 from cardback): the draw
+  // belongs to the Knock Out ("If you do"), so both sentences are one step.
+  [
+    /knock out (?:1|one) of your opponent's basic pokémon\. if you do, draw (\d+) cards?\./g,
+    (m) => ({ type: 'atkKnockOutChoose', basicOnly: true, drawOnKo: Number(m[1]) }),
+  ],
   // Gengar VMAX G-Max Swallow Up (customhb-987, set.json record from cardback): the Energy in the
   // opponent's top cards is attached to your Pokémon; it is discarded into its owner's pile later.
   [
@@ -2123,6 +2224,17 @@ const BLOCKS = [
       healOtherwise: Number(m[1]),
     }),
   ],
+  // Kyurem VMAX Glaciated World (set.json record customhb-1312, from cardback): the milled card is
+  // attached to 1 of your Pokémon when it is the named Energy ("a Water Energy card" is a Basic one).
+  [
+    /(you may )?discard the top card of your deck\. if (?:that card|it)(?:'s| is) an? (?:\{([a-z])\} |(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy|dragon) )energy card, attach it to 1 of your pokémon\./g,
+    (m) => ({
+      type: 'atkMillAttachIfEnergy',
+      energyType: m[2] ? m[2].toUpperCase() : NAMED_ENERGY_LETTER[m[3]],
+      ...(m[3] ? { basic: true } : {}),
+      ...(m[1] ? { optional: true } : {}),
+    }),
+  ],
   // Excadrill Excavation (customhb-1194): look at the deck bottom; a matching Energy is attached to
   // one of your Pokémon, any other card goes to the hand. One block so neither sentence is read alone.
   [
@@ -2133,8 +2245,16 @@ const BLOCKS = [
   // Energy from the deck. The block consumes all three sentences so the chosen targets stay
   // attached to the search rather than the search going to the hand.
   [
-    new RegExp(String.raw`choose (\d+) of your benched pokémon\. for each of those pokémon, search your deck for an? ${ENERGY_TYPE}energy card and attach it to that pokémon\.(?: shuffle your deck afterward\.)?`, 'g'),
-    (m) => ({ type: 'atkAttachEachBench', source: 'deck', max: Number(m[1]), exact: true, ...energyFilter(m[2], m[0]) }),
+    // Hisuian Voltorb Cheerful Charge (customhb-1322), Chi-Yu ex Flame Surge, Cobalion Follow-Up: "Choose up to N …" and
+    // "Then, shuffle your deck."
+    new RegExp(String.raw`choose (up to )?(\d+) of your benched pokémon\. for each of those pokémon, search your deck for an? ${ENERGY_TYPE}energy card and attach it to that pokémon\.(?: shuffle your deck afterward\.| then, shuffle your deck\.)?`, 'g'),
+    (m) => ({ type: 'atkAttachEachBench', source: 'deck', max: Number(m[2]), ...(m[1] ? { upTo: true } : { exact: true }), ...energyFilter(m[3], m[0]) }),
+  ],
+  // Aerodactyl VSTAR Ancient Star (customhb-1325, set.json record from cardback): the Pokémon gains
+  // the quoted Ability until it leaves play. The VSTAR Power reminder is stripped as reminder text.
+  [
+    /until this pokémon leaves play, it gains an ability that has the effect ["“]([^"”]+?)["”]\.?/g,
+    (m) => ({ type: 'atkGrantAbility', text: m[1] }),
   ],
   // Marshadow & Machamp-GX Acme of Heroism-GX: survive a Knock Out at 10 HP next turn, gated on
   // the extra Energy. (The sentence order is printed with the condition first.)
@@ -2530,6 +2650,11 @@ function searchAttachStep(clause, gate, optional) {
 const ABILITY_PREAMBLE =
   /^(?:(?:once during your turn|as often as you like during your turn|during your turn|when you play this pokémon from your hand (?:to evolve 1 of your pokémon|(?:on)?to your bench) during your turn), (?:you may use this (?:ability|power)\. )?(?:you may |you must )?)/;
 
+const NAMED_ENERGY_LETTER = {
+  grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P',
+  fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', dragon: 'N',
+};
+
 /**
  * An activated Ability's effect read with the attack templates (I89, I95): the effect half
  * of the text, after the activation preamble. Empty when the text is not an activated
@@ -2544,6 +2669,11 @@ export function parseAbilityEffectSteps(text, { selfName = '' } = {}) {
   const normalized = normalizeAttackText(text, selfName)
     .replace(/\s*\([^)]*\)/g, '')
     .replace(PASSIVE_LEAD, '');
+  // Mega Absol Z ex Mercy Killing: the use gate is ability-combat.mjs's; the Knock Out re-checks the HP itself.
+  const mercy = /^you can use this ability only if your opponent's active pokémon has (\d+) hp or less\. you may knock out your opponent's active pokémon\.?$/.exec(normalized);
+  if (mercy) {
+    return { steps: [{ type: 'atkKnockOut', condition: 'maxRemainingHp', maxRemainingHp: Number(mercy[1]) }], holderZone: null };
+  }
   if (!ABILITY_PREAMBLE.test(normalized) && !UNLIMITED_ENERGY_STEAL.test(normalized)) {
     return { steps: [], holderZone: null };
   }

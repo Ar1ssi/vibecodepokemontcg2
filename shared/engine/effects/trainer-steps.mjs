@@ -17,7 +17,7 @@ import { isGxCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } fro
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { becomeFossilPokemon } from '../rules/fossil.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
-import { normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
+import { evolvesOnto, normalizeStage, requiresTurnEndOnEvolve } from '../rules/evolution.mjs';
 import {
   addConditionInPlay,
   clearConditions,
@@ -1925,6 +1925,7 @@ function moveOwnDamageToOpponent(ctx) {
   // Fusion Strike Energy: the counters an opponent's Ability would place on its host
   // are prevented, so the host is not a legal destination.
   const destinations = rootsOf(opponent).filter((root) => {
+    if (step.toActiveOnly && !(opponent.zones.active || []).includes(root)) return false;
     if (!specialEnergyShielded(opponent, root, 'ability', ctx.draft.stadium)) return !effectShieldBlocks(ctx, opponent, root);
     ctx.events.push({
       type: 'damagePrevented',
@@ -2364,11 +2365,9 @@ function hasAbility(card) {
 }
 
 function evolvesFromTop(player, card) {
-  const from = String(card.evolvesFrom || '').toLowerCase();
-  if (!from) return [];
   return rootsOf(player).filter((root) => {
     const top = topCardOf(player, root);
-    return String(top.name || '').toLowerCase() === from && formsAllowEvolution(card, top);
+    return evolvesOnto(card, top) && formsAllowEvolution(card, top);
   });
 }
 
@@ -2442,12 +2441,12 @@ function searchEvolve(ctx) {
       shuffleDeck(player, ctx);
       return null;
     }
-    const evolvedName = String(evolvedCard.name || '').toLowerCase();
+    // "a Stage 2 Pokémon that evolves from that Pokémon": not a MEGA, Tera or VMAX of the same name.
     const candidates = deck.filter(
       (c) =>
         isPokemon(c) &&
-        evolvedName &&
-        String(c.evolvesFrom || '').toLowerCase() === evolvedName &&
+        normalizeStage(c.stage) === 'Stage 2' &&
+        evolvesOnto(c, evolvedCard) &&
         formsAllowEvolution(c, evolvedCard)
     );
     if (candidates.length === 0) {
@@ -3513,7 +3512,13 @@ function discardOwnBenchPokemon(ctx) {
 function lostZoneCost(ctx) {
   const { player, step } = ctx;
   const wanted = String(step.energyType || '').toLowerCase();
-  const hand = (player.zones.hand || []).filter((card) => !wanted || (isEnergy(card) && energyKindMatches(card, wanted)));
+  // `kind` (customhb Mega Heatran ex "an Energy card", Lampent "a Pokémon Tool card") / `tool`: only that kind pays.
+  const hand = (player.zones.hand || []).filter(
+    (card) =>
+      (!wanted || (isEnergy(card) && energyKindMatches(card, wanted))) &&
+      (!step.kind || matchesSearch(card, step.kind)) &&
+      (!step.tool || isToolCard(card))
+  );
   const count = step.count || 1;
 
   if (ctx.selection) {

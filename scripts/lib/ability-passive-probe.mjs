@@ -63,6 +63,7 @@ import {
   abilityPoisonHeal,
   benchLimitOfSide,
   abilityKoDeniesPrizes,
+  abilityKoCountersOnOpponentActive,
   abilityAttackStatuses,
 } from '../../shared/engine/rules/ability-combat.mjs';
 import {
@@ -81,6 +82,8 @@ import {
   sleepRecoveryBlocked,
   parseOpponentTurnStartDraws,
   parseOwnTurnStartDraws,
+  parseConditionTurnStartDraws,
+  parseOnDamageDraw,
   turnStartDrawSkipped,
   parseSupporterPlayDraws,
   parseAttackedLastTurnBurns,
@@ -517,6 +520,16 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('betweenTurns', () => parseBetweenTurnsAbilities(inPlayEntries(state), p1));
     ask('startOfOpponentTurnDraw', () => parseOpponentTurnStartDraws(inPlayEntries(state), p1));
     ask('startOfOwnTurnDraw', () => parseOwnTurnStartDraws(inPlayEntries(state), p1, 'p1'));
+    // Haunter Haunt: the opponent's Active Pokémon is affected by a Special Condition as the turn starts.
+    ask('startOfTurnConditionDraw', () =>
+      parseConditionTurnStartDraws(
+        inPlayEntries(state).map((e) =>
+          e.playerId === 'p2' && e.zone === 'active' ? { ...e, card: { ...e.card, specialCondition: 'Asleep' } } : e
+        ),
+        p1,
+        'p1'
+      )
+    );
     // Litwick Waxy: the opponent's Active is a Rule Box Pokémon as their turn starts.
     ask('turnStartDrawSkipped', () => {
       const ruleBoxed = (c) => ({ ...c, subtypes: [...(c.subtypes || []), 'ex'] });
@@ -543,11 +556,13 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     const ctx = at(p1, holderCard);
     ask('poisonHeal', () => abilityPoisonHeal(holderCard, ctx));
     ask('koDeniesPrizes', () => abilityKoDeniesPrizes(holderCard, ctx));
+    ask('koCountersOnOpponentActive', () => abilityKoCountersOnOpponentActive(holderCard, ctx) || null);
     // Dragonite ex Not For You: the holder's opponent sees no Stadium (stadiumFor in reduce/).
     ask('stadiumShield', () => stadiumEffectsPrevented({ ...state, stadium: { name: 'Probe Stadium' } }, 'p2'));
     ask('koDeniesPrizes:exAttacker', () => abilityKoDeniesPrizes(holderCard, { ...ctx, koByOpponentExAttack: true }));
     ask('onDamage', () => parseOnDamageAbilities(holderCard, ctx));
     ask('onDamageStatus', () => parseOnDamageStatus(holderCard, ctx));
+    ask('onDamageDraw', () => parseOnDamageDraw(holderCard, { ...ctx, isActive: true }));
     ask('onDamageReturnsAttackerEnergy', () => abilityDamagedReturnsAttackerEnergy(holderCard, ctx));
     ask('onEnergyAttach', () =>
       BASIC_ENERGY_NAMES.map((name) =>

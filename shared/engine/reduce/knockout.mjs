@@ -19,6 +19,7 @@ import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.m
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
   abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
+  abilityKoCountersOnOpponentActive, abilityAllKnockoutsToLostZone,
   abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities, parseVictimKoAbility } from '../rules/ability-triggers.mjs';
@@ -557,7 +558,8 @@ export function handleKnockout(
     isStadiumLostCity(draft.stadium?.card || draft.stadium) || opponentActiveLostZonesKnockouts(draft, victimPlayerId);
   const lostCityCard = (c) =>
     c.instanceId === victim.instanceId || (isPokemon(c) && !isAttachedAsEnergy(c) && !isAttachedAsTool(c));
-  const attackLostZone = isLostZoneKnockout(draft, victimPlayerId);
+  // Decidueye Ghostly Gambit: the Pokémon and its attached cards all go to the Lost Zone.
+  const attackLostZone = isLostZoneKnockout(draft, victimPlayerId) || activeSendsAllKnockoutsToLostZone(draft);
 
   // Ability energy-move-on-KO: record the victim's Energy an Ability may move
   // before the stack below is discarded (target chosen/executed at the tail).
@@ -887,7 +889,13 @@ export function stampHealedPokemon(prev, next) {
  * attack and trainer steps — without threading a stamp through each effect
  * module. The whole stack (root plus attached Evolutions/Tools) is stamped so
  * the activation gate reads the stamp off whichever card the client addresses.
+ * A card that joins a Pokémon already in the Active Spot (an Evolution, an Energy)
+ * did not move there: it takes that Pokémon's stamp, so evolving the Active
+ * Pokémon opens no promotion window (Yanmega ex Buzzing Boost).
  */
+// Before every turn of the game, so it matches no turn's promotion window.
+const NEVER_MOVED_TURN = 0;
+
 export function stampActivePromotions(prev, next) {
   // Design 075 slice 7 (ruling 2265): a promotion during the turn-end sequence
   // belongs to the turn that is ENDING (prev), not the one advanceTurn opens.
@@ -901,7 +909,14 @@ export function stampActivePromotions(prev, next) {
     const prevIds = new Set(prevActive.map((c) => c.instanceId));
     const nextIds = new Set(nextActive.map((c) => c.instanceId));
     for (const card of nextActive) {
-      if (!prevIds.has(card.instanceId)) card.movedToActiveTurn = turnNumber;
+      if (prevIds.has(card.instanceId)) continue;
+      if (isRoot(card) || !prevIds.has(card.attachedTo)) {
+        card.movedToActiveTurn = turnNumber;
+        continue;
+      }
+      const host = nextActive.find((other) => other.instanceId === card.attachedTo);
+      // A host with no stamp has stood there since the opening setup: never this turn.
+      card.movedToActiveTurn = host?.movedToActiveTurn ?? NEVER_MOVED_TURN;
     }
     for (const card of prevActive) {
       if (nextIds.has(card.instanceId)) continue;
@@ -1280,6 +1295,14 @@ export function resumeKoSearch(draft, { token, selection, activeRng, events }) {
     events.push({ type: 'deckShuffled', playerId: token.initiatorPlayerId });
   }
   if (Array.isArray(token.obligations) && token.obligations.length > 0) draft.__koSearches = [...token.obligations];
+}
+
+/** Decidueye Ghostly Gambit: either player's Active Pokémon sends every Knocked Out Pokémon and its cards to the Lost Zone. */
+function activeSendsAllKnockoutsToLostZone(draft) {
+  return Object.values(draft.players || {}).some((side) => {
+    const ctx = abilitySideContext(draft, side.playerId);
+    return rootsIn(side.zones?.active || []).some((root) => abilityAllKnockoutsToLostZone(inPlayView(draft, root), ctx));
+  });
 }
 
 /**
@@ -1766,6 +1789,16 @@ function applyKnockoutHolderAbilities(draft, { victim, victimPlayerId, wasActive
     ];
   }
 
+  // Aftermath: any Knock Out of the holder; settleKoToolCounters puts the counters on the Active.
+  const aftermathCounters = abilityKoCountersOnOpponentActive(holder, ctx);
+  if (aftermathCounters > 0) {
+    const opponentId = Object.keys(draft.players).find((id) => id !== victimPlayerId);
+    draft.__koToolCounters = [
+      ...(draft.__koToolCounters || []),
+      { playerId: victimPlayerId, targetPlayerId: opponentId, remaining: aftermathCounters, activeOnly: true, source: holder.name },
+    ];
+  }
+
   // The printed wording says "if this Pokémon is your Active Pokémon", so the Active check is here.
   if (wasActive && koByOpponentAttack && attackerActive && abilityKoConfusesAttacker(holder, ctx)) {
     for (const condition of ['Confused', 'Poisoned']) {
@@ -1891,15 +1924,21 @@ export const KO_TOOL_COUNTERS_EFFECT = 'koToolCounters';
  * opponent's Pokémon in any way you like") once no other choice is pending: one counter per
  * pick, so the owner splits them freely across the opponent's Pokémon in play.
  */
-export function settleKoToolCounters(draft) {
+export function settleKoToolCounters(draft, { events } = {}) {
   if (isGameConcluded(draft)) {
     delete draft.__koToolCounters;
     return;
   }
   if (draft.pendingChoice) return;
   const queue = [...(draft.__koToolCounters || [])];
+  const activePlacements = [];
   while (queue.length > 0) {
     const entry = queue[0];
+    // Aftermath names the Active Pokémon, so nothing is chosen: place it after the queue is saved.
+    if (entry.activeOnly) {
+      activePlacements.push(queue.shift());
+      continue;
+    }
     const target = draft.players?.[entry.targetPlayerId];
     const options = rootsIn([...(target?.zones?.active || []), ...(target?.zones?.bench || [])]);
     if (!draft.players?.[entry.playerId] || options.length === 0 || !(entry.remaining > 0)) {
@@ -1926,6 +1965,18 @@ export function settleKoToolCounters(draft) {
   }
   if (queue.length > 0) draft.__koToolCounters = queue;
   else delete draft.__koToolCounters;
+  for (const entry of activePlacements) placeCountersOnActive(draft, entry, events || []);
+}
+
+/** Aftermath: the counters go on the target's Active Pokémon; lethal counters Knock it Out here. */
+function placeCountersOnActive(draft, entry, events) {
+  const target = draft.players?.[entry.targetPlayerId];
+  const active = activeOf(target);
+  if (!active || !(entry.remaining > 0)) return;
+  active.damage = (active.damage || 0) + entry.remaining * 10;
+  const koHp = cardEffectiveHp(draft, active, entry.targetPlayerId);
+  if (!(koHp > 0 && active.damage >= koHp)) return;
+  handleKnockout(draft, { victimPlayerId: entry.targetPlayerId, attackerPlayerId: entry.playerId, victim: active, events });
 }
 
 /** Places one queued counter on the picked Pokémon; the Knock Out sweep reads the event. */

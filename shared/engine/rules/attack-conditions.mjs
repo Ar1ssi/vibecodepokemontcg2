@@ -317,7 +317,8 @@ const CLAUSES = [
     () => ({ desc: { kind: 'benchVsOpponent', op: 'lte' }, printedNegated: false }),
   ],
   [
-    /^your benched (?:\{([a-z])\} )?pokémon have any damage counters on them$/,
+    // Also "any of your Benched Pokémon have damage counters on them" (customhb Druddigon, design 091).
+    /^(?:any of )?your benched (?:\{([a-z])\} )?pokémon have (?:any )?damage counters on them$/,
     (m) => ({
       desc: { kind: 'damagedBench', ...(m[1] ? { type: ENERGY_LETTER_TYPES[m[1]] } : {}) },
       printedNegated: false,
@@ -380,10 +381,11 @@ const CLAUSES = [
     () => ({ desc: { kind: 'damagedLastOpponentTurn' }, printedNegated: false }),
   ],
   // Alolan Meowth Spoil the Fun (sm8-118): "If you go second, … during your first turn."
-  // Azelf Psychic Abduction (sm6-43): "only if you go second, and only on your first turn".
+  // Azelf Psychic Abduction (sm6-43): "only if you go second, and only on your first turn";
+  // customhb Hisuian Voltorb Cheerful Charge prints "during".
   // Cinccino Amazing Plea: the opponent answered "no" (effects/attack-steps.mjs atkPleaRecover).
   [/^no$/, () => ({ desc: { kind: 'pleaRefused' }, printedNegated: false })],
-  [/^you go second(?:,? and only on your first turn)?$/, () => ({ desc: { kind: 'goingSecondFirstTurn' }, printedNegated: false })],
+  [/^you go second(?:,? and only (?:on|during) your first turn)?$/, () => ({ desc: { kind: 'goingSecondFirstTurn' }, printedNegated: false })],
   // Wigglytuff Charmed Slap (sm8-134).
   [
     /^this pokémon has a pokémon tool(?: card)? that has ["“](.+?)["”] in its name attached to it$/,
@@ -816,7 +818,8 @@ const CLAUSES = [
     }),
   ],
   [
-    /^your opponent has (?:exactly|only) (\d+) prize cards? (?:remaining|left)$/,
+    // Defense Forme Deoxys Adaptation (customhb-581): "If your opponent has 6 Prize cards, this attack does nothing."
+    /^your opponent has (?:(?:exactly|only) )?(\d+) prize cards?(?: remaining| left)?$/,
     (m) => ({ desc: { kind: 'opponentPrizes', op: 'eq', n: Number(m[1]) }, printedNegated: false }),
   ],
   [

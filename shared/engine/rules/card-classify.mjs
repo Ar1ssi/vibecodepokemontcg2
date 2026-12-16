@@ -57,11 +57,24 @@ export function isUltraBeastCard(card = {}) {
 // `endsWith('ex')` also matched plain names like "Toxapex", mis-classifying them
 // as rule-box ex (App. 8). Same separator rule for GX for symmetry.
 // A custom-set (homebrew) card is any whose printing id is a custom id ("customhb-470").
-const isHomebrewCard = (card) => printingIds(card).some(isCustomCardId);
+export const isHomebrewCard = (card) => printingIds(card).some(isCustomCardId);
+
+// Homebrew rule (not printed Pokémon TCG): a VSTAR Power and a GX attack draw on one shared
+// once-per-game allowance, so using either locks the player out of the other. `kind` is the
+// `used` is the player's once-per-game flags (homebrew spends set both). Returns the refusal or null.
+export function homebrewGameAllowanceBlock(card, used) {
+  if (!isHomebrewCard(card) || !(used?.vstarUsed || used?.gxUsed)) return null;
+  return 'A GX attack or VSTAR Power was already used this game (homebrew GX and VSTAR share one use).';
+}
 
 // Homebrew VMAX is built as an ex: it counts as ex and takes 2 Prizes, not VMAX's 3.
 export function isHomebrewVmaxCard(card = {}) {
   return isVmaxCard(card) && isHomebrewCard(card);
+}
+
+// Homebrew VSTAR is built the same way: an ex-sized Pokémon with 2 Prizes (its VSTAR Power rules stay).
+export function isHomebrewVstarCard(card = {}) {
+  return isVstarCard(card) && isHomebrewCard(card);
 }
 
 // Homebrew GX is built as an ex too: it counts as ex (and stays GX, 2 Prizes).
@@ -77,7 +90,7 @@ export function isHomebrewVCard(card = {}) {
 
 export function isExCard(card = {}) {
   if (hasSubtype(card, 'ex')) return true;
-  if (isHomebrewVmaxCard(card) || isHomebrewGxCard(card)) return true;
+  if (isHomebrewVmaxCard(card) || isHomebrewVstarCard(card) || isHomebrewGxCard(card)) return true;
   return /(?:^|[\s-])ex$/i.test(nameOf(card));
 }
 
@@ -109,6 +122,8 @@ export function isVmaxCard(card = {}) {
 
 export function isVstarCard(card = {}) {
   if (hasSubtype(card, 'vstar')) return true;
+  // Homebrew VSTAR (customhb "VSTARHB" stage, evolution.mjs).
+  if (collapse(card?.stage) === 'vstarhb') return true;
   return /(?:^|\s)vstar$/i.test(nameOf(card));
 }
 

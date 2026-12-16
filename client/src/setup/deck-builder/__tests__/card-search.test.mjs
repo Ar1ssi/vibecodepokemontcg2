@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   buildSummaryQuery,
   fetchCardDetail,
+  fetchSetCardRecords,
   newestSummariesFirst,
   normalizeSearchQuery,
   normalizeTcgdexCard,
@@ -552,6 +553,42 @@ test('fetchCardDetail reads a Reverse Holo copy from its base print and keeps it
       stub.requested.map((url) => url.pathname.split('/').pop()),
       ['bw4-93']
     );
+  } finally {
+    stub.restore();
+  }
+});
+
+// Design 096: one request for a set's records, each normalized like a single record.
+// Card text: out/pkmn-trainer-cards.json Arven, Obsidian Flames 186.
+test('fetchSetCardRecords reads one set-cards list and normalizes every record', async () => {
+  const stub = stubFetch(async (url) => {
+    if (url.pathname.endsWith('/set-cards/sv03')) {
+      return [
+        {
+          id: 'sv03-186',
+          localId: '186',
+          name: 'Arven',
+          category: 'Trainer',
+          trainerType: 'Supporter',
+          effect:
+            'Search your deck for an Item card and a Pokémon Tool card, reveal them, and put them into your hand. Then, shuffle your deck.',
+          set: { id: 'sv03', name: 'Obsidian Flames' },
+        },
+        null,
+      ];
+    }
+    if (url.pathname.endsWith('/set-cards/zzz')) return { error: 'odd' };
+    throw new Error(`unexpected request ${url}`);
+  });
+  try {
+    const [arven, ...rest] = await fetchSetCardRecords('sv03');
+    assert.equal(rest.length, 0);
+    assert.equal(arven.supertype, 'Trainer');
+    assert.equal(arven.trainerType, 'Supporter');
+    assert.equal(arven.textEntries.length, 1);
+    assert.match(arven.textEntries[0].effect, /^Search your deck for an Item card/);
+    assert.deepEqual(await fetchSetCardRecords('zzz'), []);
+    assert.equal(stub.requested.length, 2);
   } finally {
     stub.restore();
   }
