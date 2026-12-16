@@ -142,6 +142,35 @@ describe('initializeBoard3d', () => {
     assert.ok(scene.layouts.length >= 2);
   });
 
+  it('a game view loads every card image of both decks into the texture cache; closing the board lets them go', async () => {
+    const deckRow = (name, src) => ['1', name, 'Pokémon', src, '1', 'sv1', `sv1-${name}`];
+    const systemState = {
+      isTwoPlayer: true,
+      selfDeckData: [deckRow('a', 'https://assets.tcgdex.net/a.png'), deckRow('b', 'https://assets.tcgdex.net/b.png')],
+      p2OppDeckData: [deckRow('c', 'https://assets.tcgdex.net/c.png')],
+    };
+    const { host, deps } = setup({ systemState });
+    const textures = { acquired: [], released: [] };
+    const loadModules = deps.loadModules;
+    deps.loadModules = async () => ({
+      ...(await loadModules()),
+      createTextureCache: () => ({
+        acquire: async (url) => textures.acquired.push(url),
+        release: (url) => textures.released.push(url),
+      }),
+      getLastAppliedView: () => ({ you: { zones: {} }, them: { zones: {} } }),
+      boardModelFrom: () => ({}),
+      cardBackSrcFor: (side) => `https://assets.tcgdex.net/${side}-back.png`,
+    });
+    await initializeBoard3d({ host, deps });
+    await flush();
+    const expected = ['a', 'b', 'c', 'self-back', 'opp-back'].map((n) => `https://assets.tcgdex.net/${n}.png`);
+    assert.deepEqual([...textures.acquired].sort(), [...expected].sort());
+
+    disposeBoard3d();
+    assert.deepEqual([...textures.released].sort(), [...expected].sort());
+  });
+
   it('collapsing the side menu relays out the board at the full viewport width, and back', async () => {
     const { host, deps, calls, doc } = setup();
     await initializeBoard3d({ host, deps });
