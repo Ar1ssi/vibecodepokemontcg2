@@ -35,7 +35,7 @@ const webpSize = (url) => {
 
 test('sleeve catalog: the database dump, with TCG Live scans where TCG Live has the same sleeve', () => {
   const sleeves = getSleeves();
-  assert.equal(sleeves.length, 869);
+  assert.equal(sleeves.length, 1127);
 
   const ids = new Set();
   for (const sleeve of sleeves) {

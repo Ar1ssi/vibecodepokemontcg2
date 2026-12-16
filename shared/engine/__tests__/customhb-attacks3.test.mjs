@@ -628,3 +628,25 @@ test('HB 096 Corviknight Accelerate protects it next turn only after a Knock Out
   const noKo = attack(board(text, { damage: '50', defenderExtra: hitBack }).state);
   assert.equal(root(attack(noKo.state, { player: 'p2' }).state, 'p1', 'active').damage, 60);
 });
+
+// Kyurem VMAX Max Hailstorm (customhb-1312; text verbatim from exported log ptcg-log_public_1_20261216-221300,
+// not in the checked-in set.json): the discard prompt read "(120 damage each)", the printed damage.
+test('HB 1312 Kyurem VMAX Max Hailstorm: the prompt prices each Energy at 10 to the Bench; the Active takes 120', () => {
+  const text =
+    "You may discard any amount of Water Energy from this Pokémon. This attack does 10 damage to your opponent's Benched Pokémon for each Energy discarded in this way. (Do not apply Weakness and Resistance for Benched Pokémon.)";
+  const { state } = board(text, {
+    damage: '120',
+    attackerExtra: { types: ['Water'] },
+    setup: (s, { attacker }) => s.players.p1.zones.active.push(...[0, 1, 2, 3].map(() => energy('Water', attacker.instanceId))),
+  });
+  const asked = attack(state);
+  assert.equal(asked.error, null);
+  assert.equal(
+    asked.state.pendingChoice.prompt,
+    "Probe: choose Energy to discard (10 damage each to your opponent's Benched Pokémon)."
+  );
+  const done = choose(asked, asked.state.pendingChoice.options.slice(0, 2).map((o) => o.instanceId));
+  const opp = done.state.players.p2.zones;
+  assert.equal(opp.active[0].damage, 120);
+  assert.deepEqual(opp.bench.map((c) => c.damage || 0), [20, 20]);
+});
