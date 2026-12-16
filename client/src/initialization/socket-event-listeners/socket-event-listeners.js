@@ -32,13 +32,19 @@ import {
   startSpectatorSession,
 } from '../../setup/spectator/spectator-session.js';
 import { publicRoomName } from '../../../../shared/lobby/public-rooms.mjs';
-import { CUSTOM_SETS_CHANGED_EVENT, noteCustomSetsChanged } from '../../../../shared/tcgdex/custom-sets.mjs';
+import {
+  CUSTOM_SETS_CHANGED_EVENT,
+  noteCustomSetsChanged,
+  recheckCustomSets,
+} from '../../../../shared/tcgdex/custom-sets.mjs';
+import { forgetCustomCardData } from '../../../../shared/engine/rules/rules-state.mjs';
 import { seatTokenFor, writeSeatToken } from '../../setup/lobby/seat-token-store.mjs';
 import { rejectEndsSeat, roomRejectMessage } from '../../setup/lobby/public-room-view.mjs';
 import { startKeybindsSleep } from '../../actions/keybinds/keybindSleep.js';
 import { forceRulesEnabledForMultiplayer } from '../../setup/rules/rules-bridge.js';
 import { getStoredMatId } from '../../setup/sizing/apply-mat-layout.js';
 import { restoreLastUsedDeckToPlaymat } from '../document-event-listeners/sidebox/native-deck-builder.js';
+import { noteOppSeenEvent } from '../../setup/netcode/opp-seen-cards.js';
 import { logSync } from '../../log/sync-log.js';
 import { log } from '../../log/client-log.js';
 import { applyViewLogged } from '../../setup/netcode/apply-view-logged.js';
@@ -48,6 +54,8 @@ import {
   resetRenderState,
   getLastRenderedVersion,
   getLastAppliedView,
+  hasAuthoritativeView,
+  viewBackedGetZone,
   clearRenderedBoard,
   claimGameEndChat,
 } from '../../setup/netcode/apply-view.js';
@@ -80,6 +88,7 @@ import {
   reconcileHandStacks,
 } from '../../setup/zones/hand-stack-dom.js';
 import { setInstanceMap } from '../../setup/netcode/dual-run-bridge.js';
+import { resetMirrorResyncThrottle } from '../../setup/netcode/mirror-resync.mjs';
 import { setDealOrder } from '../../setup/netcode/deal-order.js';
 import { registerTurnOrderCallListeners } from '../../setup/netcode/turn-order-call.js';
 import {
@@ -104,16 +113,18 @@ import {
 import {
   computeSyncCheckZones,
   emitSyncCheck,
-  viewBackedGetZone,
   SYNC_CHECK_INTERVAL_MS,
 } from '../../setup/netcode/sync-check.js';
 
-let isImporting = false;
 let pushActionQueue = Promise.resolve();
 let peerLogTimeout = null;
 let syncCheckIntervalId = null;
 const requestActionQueue = createRequestActionQueue();
 let requestActionStaleTimer = null;
+
+// A spectator ticks the Spectate box before joining; it only means anything in a room.
+const isSpectatorSocket = () =>
+  systemState.isTwoPlayer && document.getElementById('spectatorModeCheckbox').checked;
 
 export const removeSyncIntervals = () => {
   if (peerLogTimeout) {
@@ -131,14 +142,14 @@ export const removeSyncIntervals = () => {
 const startSyncCheckHeartbeat = () => {
   if (syncCheckIntervalId || !systemState.serverAuthoritative) return;
   syncCheckIntervalId = setInterval(() => {
-    const isSpectator = document.getElementById(
-      'spectatorModeCheckbox'
-    ).checked;
     if (
-      isSpectator ||
+      isSpectatorSocket() ||
       !systemState.isTwoPlayer ||
       !systemState.roomId ||
-      !socket.connected
+      !socket.connected ||
+      // No view drawn yet: every zone would hash as empty and report a divergence that is
+      // only this client having nothing to report.
+      !hasAuthoritativeView()
     ) {
       return;
     }
@@ -175,6 +186,9 @@ const stopSyncCheckHeartbeat = () => {
 // dropped rather than drawn and then undone.
 const acceptSoloPerspective = (view) => {
   const nearSeat = seatForSide('self', systemState.nearSeat);
+  // A player's view always names its seat; one that does not cannot be shown to be the near
+  // seat's, so it is not drawn as that board.
+  if (!view.isSpectator && !view.you?.playerId) return false;
   if (view.you?.playerId && view.you.playerId !== nearSeat) return false;
   const previous = getLastAppliedView();
   if (previous?.you?.playerId && previous.you.playerId !== nearSeat) clearRenderedBoard();
@@ -198,14 +212,6 @@ const applyPeerAction = async (action, parameters) => {
   startKeybindsSleep();
   await acceptAction('opp', action, parameters);
   systemState.oppCounter++;
-  if (action !== 'exchangeData' && action !== 'loadDeckData') {
-    systemState.exportActionData.push({
-      user: 'opp',
-      emit: true,
-      action,
-      parameters,
-    });
-  }
 };
 
 // O2-B: ask the peer for the tail of its action log past what we've already
@@ -304,6 +310,7 @@ export const resetNetcodeForRoomChange = () => {
   resetRenderState();
   // The next room's seats send their own maps (design 074 D7 keys them by seat).
   setInstanceMap(null);
+  resetMirrorResyncThrottle();
   seedNetcodeContext();
   resetClientSeq(0);
 };
@@ -441,7 +448,7 @@ export const initializeSocketEventListeners = () => {
   socket.on('roomReject', (data) => {
     // Design 074 D7: a refused solo join (or a solo room lost on reconnect) leaves the Solo
     // tab on the local board (solo-room.js).
-    if (String(data?.reason).startsWith('solo_')) {
+    if (typeof data?.reason === 'string' && data.reason.startsWith('solo_')) {
       document.dispatchEvent(new CustomEvent('solo-room-refused', { detail: { reason: data.reason } }));
       return;
     }
@@ -479,14 +486,20 @@ export const initializeSocketEventListeners = () => {
     });
   });
   // The card editor pushed a custom set; the server reloaded it (design 075).
+  // Card details are forgotten first, so the panels the notice redraws read the new cards.
+  const applyCustomSetsChange = (change) => {
+    forgetCustomCardData(change?.sets);
+    return noteCustomSetsChanged(change);
+  };
   socket.on(CUSTOM_SETS_CHANGED_EVENT, (change) => {
-    noteCustomSetsChanged(change).catch((error) => console.error('custom set reload notice failed', error));
+    applyCustomSetsChange(change).catch((error) => console.error('custom set reload notice failed', error));
   });
   socket.on('connect', () => {
-    const notSpectator = !(
-      document.getElementById('spectatorModeCheckbox').checked &&
-      systemState.isTwoPlayer
-    );
+    // a notice sent while this socket was down is lost: the manifest's revision says whether one was
+    recheckCustomSets()
+      .then((change) => change && applyCustomSetsChange(change))
+      .catch((error) => console.error('custom set recheck failed', error));
+    const notSpectator = !isSpectatorSocket();
     if (systemState.isTwoPlayer) {
       const data = {
         roomId: systemState.roomId,
@@ -530,10 +543,7 @@ export const initializeSocketEventListeners = () => {
   });
   socket.on('disconnect', () => {
     if (systemState.isTwoPlayer) {
-      const isSpectator =
-        systemState.isTwoPlayer &&
-        document.getElementById('spectatorModeCheckbox').checked;
-      const username = isSpectator
+      const username = isSpectatorSocket()
         ? systemState.spectatorUsername
         : systemState.p2SelfUsername;
       appendMessage('', username + ' disconnected', 'announcement', false);
@@ -578,6 +588,7 @@ export const initializeSocketEventListeners = () => {
             handleServerBattleLog(event, null, spectatorPlayerNames());
           } else {
             handleServerBattleLog(event, selfPlayerId);
+            noteOppSeenEvent(event, selfPlayerId);
           }
         },
       };
@@ -590,8 +601,13 @@ export const initializeSocketEventListeners = () => {
   });
 
   // Design 074 D7: each map names its seat (a solo socket gets both seats').
+  // Queued behind joinGame: its room reset (after an await) clears the maps, so a map applied
+  // on arrival can be wiped before the room it belongs to has finished joining.
   socket.on('instanceMap', (data) => {
-    if (data?.map) setInstanceMap(data.map, data.seat);
+    if (!data?.map) return;
+    pushActionQueue = pushActionQueue
+      .then(() => setInstanceMap(data.map, data.seat))
+      .catch((err) => console.error('instanceMap apply failed', err));
   });
 
   // Design 002 I17: the server's authoritative opening-deal order, so this client's
@@ -647,7 +663,8 @@ export const initializeSocketEventListeners = () => {
       systemState.solo = false;
       systemState.nearSeat = 'p1';
       systemState.serverAuthoritative = false;
-      systemState.roomId = null;
+      // '' is the no-room value (global-variables.js, solo-room.js, header-buttons.js).
+      systemState.roomId = '';
       removeSyncIntervals();
       endSpectatorSession();
       document.dispatchEvent(new CustomEvent('room-changed'));
@@ -660,15 +677,7 @@ export const initializeSocketEventListeners = () => {
   });
 
   socket.on('requestAction', (data) => {
-    const notSpectator = !(
-      document.getElementById('spectatorModeCheckbox').checked &&
-      systemState.isTwoPlayer
-    );
-    if (!notSpectator) return;
-    if (isImporting) {
-      applyRequestAction(data.action, data.parameters);
-      return;
-    }
+    if (isSpectatorSocket()) return;
     const expected = systemState.selfCounter;
     const admission = admitRequestAction(data.counter, expected);
     if (admission === 'stale') {
@@ -695,27 +704,8 @@ export const initializeSocketEventListeners = () => {
     armRequestActionStaleTimer();
   });
 
-  // reset counter when importing game state
-  socket.on('initiateImport', () => {
-    isImporting = true;
-    cleanActionData('self');
-    cleanActionData('opp');
-  });
-
-  socket.on('endImport', () => {
-    isImporting = false;
-  });
-
-  socket.on('resetCounter', () => {
-    cleanActionData('opp');
-  });
-
   socket.on('pushAction', (data) => {
-    const notSpectator = !(
-      document.getElementById('spectatorModeCheckbox').checked &&
-      systemState.isTwoPlayer
-    );
-    if (!notSpectator) return;
+    if (isSpectatorSocket()) return;
     pushActionQueue = pushActionQueue.then(() =>
       applyPeerAction(data.action, data.parameters)
     );
@@ -723,12 +713,7 @@ export const initializeSocketEventListeners = () => {
 
   // A peer reconnected and is asking for the tail of our action log (O2-B).
   socket.on('requestPeerLog', (data) => {
-    const notSpectator = !(
-      document.getElementById('spectatorModeCheckbox').checked &&
-      systemState.isTwoPlayer
-    );
-    if (!notSpectator || !systemState.isTwoPlayer || !systemState.roomId)
-      return;
+    if (isSpectatorSocket() || !systemState.isTwoPlayer || !systemState.roomId) return;
     const response = buildPeerLogResponse({
       selfActionData: systemState.selfActionData,
       fromCounter: data?.fromCounter,
@@ -766,6 +751,7 @@ export const initializeSocketEventListeners = () => {
       actions: data.actions,
       currentQueue: pushActionQueue,
       applyAction: applyPeerAction,
+      onFailed: announceDesync,
       onSettled: () => {
         systemState.isCatchingUp = false;
       },
@@ -855,13 +841,6 @@ export const initializeSocketEventListeners = () => {
   // socket.on('VSTARGXFunction', (data) => {
   //     VSTARGXFunction(data.user, data.type, data.emit)
   // });
-  socket.on('exportGameStateSuccessful', (key) => {
-    const url = `https://ptcgsim.online/import?key=${key}`;
-    appendMessage('self', url, 'announcement', false);
-  });
-  socket.on('exportGameStateFailed', (message) => {
-    appendMessage('self', message, 'announcement', false);
-  });
 
   if (
     typeof document !== 'undefined' &&

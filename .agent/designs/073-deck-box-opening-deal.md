@@ -211,3 +211,12 @@ commits behind. Ported onto `feature/deck-box-deal` and reworked:
   deck boxes in the blurred band and the opening deal; pure deck-box-math/-gate/-state.mjs; wire arg
   deck-constructor/deck-box-args.mjs (design 073)`.
 - STATE: Active gains "deck box deal (073) awaiting the user's localhost check".
+
+## Revision C (2026-12-03): the box keeps its face; flair
+- The user saw the box go see-through and clip at game start. The lid took the whole front flap, so the open box
+  showed its cards where its face was; the hover lift (0.4 card heights) left the floor's back edge 18 px under the cloth.
+  Now the lid takes the flap only above the flap's own seam (`FLAP_CUT_Z`), and the hover lift is the measured
+  clearance of the standing box with its lid open (`lowestCornerZ`), tested over the whole path.
+- Flair: a wind-up hop and shiver, a one-turn spinning toss, the lid's pop recoil with a gold spark burst and warm
+  glow (board3d/deck-box-sparks.js), cards fanned and spinning on a higher arc, a spark ring off the landed deck, and a
+  spin and one bounce home. Pure timing and poses in deck-box-math.mjs (`boxPoseAt`, `cardFlightStyle`).

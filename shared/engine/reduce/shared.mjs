@@ -7,20 +7,21 @@
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
 import { attachedTrainerMarkers } from '../rules/legacy-attached-trainer.mjs';
-import { isAbilitySuppressed, sideContextFor } from '../rules/ability-combat.mjs';
+import { isAbilitySuppressed, sideContextFor, stadiumFor } from '../rules/ability-combat.mjs';
 import { resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import { pokemonHasType } from '../effects/trainer-steps.mjs';
 import { liveAttackMarkers } from '../rules/attack-markers.mjs';
+import { replaceSelfName } from '../rules/attack-text.mjs';
 import { effectiveHp, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { attachedToolMarkers, toolTypeOverride } from '../rules/tool-combat.mjs';
 import { isGxCard, isVstarCard } from '../rules/card-classify.mjs';
-import { evolvedView } from '../rules/evolved-pokemon.mjs';
+import { evolvedView, isRoot } from '../pokemon-in-play.mjs';
 import { listConditions } from '../rules/special-conditions.mjs';
 
 /** Benched Pokémon of a player, roots only (attached cards are not targets). */
 export function benchTargets(player) {
   return (player?.zones?.bench || []).filter(
-    (c) => !c.attachedTo && isPokemon(c)
+    (c) => isRoot(c) && isPokemon(c)
   );
 }
 
@@ -53,11 +54,51 @@ export function activeAttackMarkers(draft, playerId, card) {
       sourceZoneCards: draft.players[otherId]?.zones?.active || [],
     }),
     ...restOfGameMarkers(draft, playerId, card),
+    ...usedAttackVulnerability(draft, card),
+    ...teamDamageReductionMarkers(draft, playerId, card),
     // I224: PlusPower / Defender / Magnifier attached to it, read as the same marker kinds.
     ...attachedTrainerMarkers(active, card),
     // Head Ringer / Jamming Net: its Tools tax its own attacks (Jamming Tower switches them off).
-    ...(isStadiumToolNegation(draft.stadium?.card || draft.stadium || null) ? [] : attachedToolMarkers(active, card)),
+    ...(isStadiumToolNegation(stadiumFor(draft, playerId)?.card || stadiumFor(draft, playerId) || null) ? [] : attachedToolMarkers(active, card)),
   ];
+}
+
+// Carracosta Shell Smash (customcheck-014): "This Pokémon takes 20 more damage from attacks for each
+// time you have used this attack" lasts while the Pokémon stays in play, so it is read from the
+// printed attack and the uses reduce/attack.mjs counted rather than from a timed marker.
+const USED_ATTACK_VULNERABILITY = /this pok[ée]mon takes (\d+) more damage from attacks for each time you have used this attack/;
+
+function usedAttackVulnerability(draft, card) {
+  const uses = card?.attackUses;
+  if (!uses) return [];
+  const view = inPlayView(draft, card);
+  return (view?.attacks || []).flatMap((attack) => {
+    const text = replaceSelfName(String(attack?.text ?? attack?.effect ?? '').replace(/[‘’]/g, "'"), view.name).toLowerCase();
+    const per = USED_ATTACK_VULNERABILITY.exec(text)?.[1];
+    const count = uses[attack.name] || 0;
+    return per && count > 0 ? [{ kind: 'incomingBonus', amount: Number(per) * count, afterWR: true }] : [];
+  });
+}
+
+/**
+ * Trainer windows "During your opponent's next turn, all of your Pokémon take N less damage"
+ * (Fantina, Jasmine's Gaze, Iron Defender) still open on `card`, as incomingReduce markers.
+ * They live on the player, so Pokémon that come into play during the window carry them too.
+ */
+export function teamDamageReductionMarkers(draft, playerId, card) {
+  const windows = draft.players[playerId]?.teamDamageReductions || [];
+  const turn = draft.turn?.number || 1;
+  const live = windows.filter((w) => w.untilTurn >= turn);
+  if (live.length === 0 || !card) return [];
+  const view = inPlayView(draft, card);
+  return live
+    .filter((w) => !w.pokemonType || pokemonHasType(view, w.pokemonType))
+    .map((w) => ({
+      kind: 'incomingReduce',
+      amount: w.amount,
+      afterWR: true,
+      filter: w.attackerKind ? { any: [w.attackerKind] } : null,
+    }));
 }
 
 // "For the rest of this game, …" (design 036 E) read as the marker kinds the damage path knows:
@@ -75,7 +116,7 @@ function restOfGameMarkers(draft, playerId, card) {
   });
 }
 
-// An in-play Pokémon as its top evolution card (see evolved-pokemon.mjs). Read-only.
+// An in-play Pokémon as its top evolution card (see pokemon-in-play.mjs). Read-only.
 export function inPlayView(state, card) {
   if (!card) return card;
   const ref = findCard(state, card.instanceId);
@@ -96,7 +137,8 @@ function withTypeChange(state, view, card, zone, ownerId) {
     (m) => m.kind === 'typeOverride'
   );
   if (marker?.type) return { ...view, types: [marker.type] };
-  const stadium = state.stadium?.card || state.stadium || null;
+  const shown = stadiumFor(state, ownerId);
+  const stadium = shown?.card || shown || null;
   const toolType = toolTypeOverride({ ...view, instanceId: card.instanceId }, zone, { blockTools: isStadiumToolNegation(stadium), stadium });
   if (toolType) return { ...view, types: [toolType[0].toUpperCase() + toolType.slice(1)] };
   const abilities = Array.isArray(view.abilities) ? view.abilities : [];
@@ -116,7 +158,7 @@ export function energyProvisionContext(state, playerId, host) {
   const zone = ref?.player?.zones?.[ref.zoneId] || [];
   const roots = ['active', 'bench'].flatMap((zoneId) =>
     (player?.zones?.[zoneId] || [])
-      .filter((c) => !c.attachedTo && isPokemon(c))
+      .filter((c) => isRoot(c) && isPokemon(c))
       .map((c) => evolvedView(player.zones[zoneId], c))
   );
   return {
@@ -136,6 +178,7 @@ export function energyProvisionContext(state, playerId, host) {
       ownStage2InPlay: roots.filter(
         (c) => String(c.stage ?? '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'stage2'
       ).length,
+      energyOverrides: energyOverridesFor(state, ref),
     },
   };
 }
@@ -143,7 +186,7 @@ export function energyProvisionContext(state, playerId, host) {
 /** Whether `playerId` has exactly one Pokémon in play (Togepi Egg Shell). */
 export function onlyPokemonInPlay(state, playerId) {
   const zones = state.players?.[playerId]?.zones || {};
-  return [...(zones.active || []), ...(zones.bench || [])].filter((c) => !c.attachedTo && isPokemon(c)).length === 1;
+  return [...(zones.active || []), ...(zones.bench || [])].filter((c) => isRoot(c) && isPokemon(c)).length === 1;
 }
 
 const ALSO_COUNTS_RE =
@@ -164,6 +207,44 @@ function energyAlsoCountsPairs(state, playerId, roots) {
   }
   return pairs;
 }
+const SPECTRAL_BREACH =
+  /all special energy attached to pok[eé]mon \(both yours and your opponent's\) provide \{c\} energy and have no other effect/;
+const DARK_AURA = /all energy attached to this pok[eé]mon are \{([a-z])\} energy instead of their usual type/;
+const LETTER_TYPES = {
+  g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic', f: 'Fighting',
+  d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon', c: 'Colorless',
+};
+
+/**
+ * Design 075 slice 17: the in-play Abilities that rewrite attached Energy (server-energy.mjs
+ * applyInPlayEnergyOverrides). Spectral Breach reaches every Pokémon; Dark Aura only its
+ * own holder (`hostRef`, a findCard ref). A suppressed holder rewrites nothing.
+ */
+function energyOverridesFor(state, hostRef) {
+  const holdsWorking = (playerId, view, pattern) =>
+    pattern.test(abilityTextOf(view)) && !isAbilitySuppressed(view, sideContextFor(state, playerId));
+  const specialAsColorless = Object.entries(state.players || {}).some(([playerId, player]) =>
+    ['active', 'bench'].some((zoneId) =>
+      (player.zones?.[zoneId] || [])
+        .filter((c) => isRoot(c) && isPokemon(c))
+        .some((root) => holdsWorking(playerId, evolvedView(player.zones[zoneId], root), SPECTRAL_BREACH))
+    )
+  );
+  let attachedAs = null;
+  if (hostRef?.card && ['active', 'bench'].includes(hostRef.zoneId)) {
+    const hostView = evolvedView(hostRef.player.zones[hostRef.zoneId], hostRef.card);
+    const aura = abilityTextOf(hostView).match(DARK_AURA);
+    if (aura && holdsWorking(hostRef.playerId, hostView, DARK_AURA)) attachedAs = LETTER_TYPES[aura[1]] || null;
+  }
+  return specialAsColorless || attachedAs ? { specialAsColorless, attachedAs } : null;
+}
+
+const abilityTextOf = (card) =>
+  (Array.isArray(card?.abilities) ? card.abilities : [])
+    .map((ability) => (typeof ability === 'string' ? ability : ability?.text || ''))
+    .join(' ')
+    .toLowerCase()
+    .replace(/’/g, "'");
 
 export const cardText = (card) =>
   [card?.text, card?.effect, card?.cardText].find((v) => typeof v === 'string' && v) || '';
@@ -180,7 +261,13 @@ export function cardEffectiveHp(state, card, playerId) {
   const sideCards = [...(zones.active || []), ...(zones.bench || [])];
   // The view, not the root: +HP gates read the Pokémon in play (Growing Grass on an evolved
   // {G} Pokémon whose Basic is another type, audit SE13e).
-  return effectiveHp(baseHp, playerId, view, zoneCards, state.stadium, sideCards);
+  const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
+  const opponentPrizesLeft = state.players?.[opponentId]?.zones?.prizes?.length;
+  return effectiveHp(baseHp, playerId, view, zoneCards, stadiumFor(state, playerId), sideCards, {
+    ownPrizesLeft: zones.prizes?.length,
+    opponentPrizesLeft,
+    turnNumber: state.turn?.number,
+  });
 }
 
 export function markerCount(markers, kind, field) {
@@ -294,4 +381,3 @@ export function shuffleDeckWithRng(player, rng) {
   if (player?.zones?.deck && rng) player.zones.deck = rng.shuffle(player.zones.deck);
 }
 
-export const rootsIn = (cards) => (cards || []).filter((c) => !c.attachedTo && isPokemon(c));

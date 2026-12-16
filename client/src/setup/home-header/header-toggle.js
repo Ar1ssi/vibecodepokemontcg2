@@ -1,36 +1,24 @@
-import { systemState } from '../../initialization/global-variables/global-variables.js';
-
 export const show = (id, button) => {
   const deckImport = document.getElementById('deckImport');
   const settings = document.getElementById('settings');
   const p1Box = document.getElementById('p1Box');
   const p2Box = document.getElementById('p2Box');
+  const oppCardsBox = document.getElementById('oppCardsBox');
   const p1Button = document.getElementById('p1Button');
   const p2Button = document.getElementById('p2Button');
   const settingsButton = document.getElementById('settingsButton');
   const deckImportButton = document.getElementById('deckImportButton');
+  const oppCardsButton = document.getElementById('oppCardsButton');
   const page = document.getElementById(id);
-  const jsonReplayDiv = document.getElementById('jsonReplayDiv');
-  const exitReplay = document.getElementById('exitReplay');
 
   deckImport.style.display = 'none';
   settings.style.display = 'none';
   p1Box.style.display = 'none';
   p2Box.style.display = 'none';
+  if (oppCardsBox) oppCardsBox.style.display = 'none';
   page.style.display = 'flex';
 
-  if (systemState.isReplay) {
-    jsonReplayDiv.style.display = 'none';
-    exitReplay.style.display = 'block';
-  } else if (id === 'p1Box') {
-    jsonReplayDiv.style.display = 'block';
-    exitReplay.style.display = 'none';
-  } else {
-    jsonReplayDiv.style.display = 'none';
-    exitReplay.style.display = 'none';
-  }
-
-  const buttons = [p1Button, p2Button, settingsButton, deckImportButton];
+  const buttons = [p1Button, p2Button, oppCardsButton, settingsButton, deckImportButton].filter(Boolean);
 
   buttons.forEach((btn) => {
     btn.classList.remove('selected-page');

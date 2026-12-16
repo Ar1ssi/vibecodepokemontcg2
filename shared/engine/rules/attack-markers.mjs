@@ -10,8 +10,8 @@
  * Pure: no state beyond the card passed in, no randomness.
  */
 
-import { topPokemonCard } from './evolved-pokemon.mjs';
-import { isGxCard, isTagTeamCard, isVmaxCard } from './card-classify.mjs';
+import { isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
+import { isExCard, isGxCard, isRuleBoxPokemon, isTagTeamCard, isVCard, isVmaxCard } from './card-classify.mjs';
 import { attackerTypes, cardHasAbility, isEvolutionCard, TYPE_LETTER } from './tool-combat.mjs';
 
 /**
@@ -25,6 +25,18 @@ export function addAttackMarker(card, marker) {
 
 export function clearAttackMarkers(card) {
   if (card) delete card.attackMarkers;
+}
+
+/**
+ * Retreating or switching ends an attack's timed effects on the Pokémon, but not a shield a
+ * Trainer put on it ("Choose 1 of your Pokémon in play. During your opponent's next turn, …"):
+ * those carry `persistent` and last their printed window wherever the Pokémon stands.
+ */
+export function clearMovementMarkers(card) {
+  if (!card?.attackMarkers) return;
+  const kept = card.attackMarkers.filter((marker) => marker.persistent);
+  if (kept.length > 0) card.attackMarkers = kept;
+  else delete card.attackMarkers;
 }
 
 /**
@@ -55,7 +67,7 @@ export function liveAttackMarkers(card, { turnNumber, zoneCards = [], sourceZone
  */
 function sourceStillActive(marker, sourceZoneCards) {
   if (marker.sourceId == null) return true;
-  const source = sourceZoneCards.find((c) => c.instanceId === marker.sourceId && !c.attachedTo);
+  const source = sourceZoneCards.find((c) => c.instanceId === marker.sourceId && isRoot(c));
   if (!source) return false;
   return marker.sourceTopId == null || topPokemonCard(sourceZoneCards, source)?.instanceId === marker.sourceTopId;
 }
@@ -106,11 +118,15 @@ const FILTER_KINDS = {
   stage2: (card) => stageOf(card) === 2,
   vmax: (card) => isVmaxCard(card),
   gx: (card) => isGxCard(card),
+  // Modern lowercase "ex" and "V" (Fantina: "from your opponent's Pokémon ex").
+  ex: (card) => isExCard(card),
+  v: (card) => isVCard(card),
   // Uppercase "-EX" only: the old Pokémon-EX, not the modern lowercase "ex".
   EX: (card) => /-EX$/.test(String(card?.name || '')),
   // "Pokémon-ex" of the EX era (Deoxys ex): normalized text cannot tell it from "Pokémon-EX".
   exEra: (card) => / ex$/.test(String(card?.name || '')),
   tagTeam: (card) => isTagTeamCard(card),
+  ruleBox: (card) => isRuleBoxPokemon(card),
   ability: (card) => cardHasAbility(card),
 };
 
@@ -142,6 +158,8 @@ const FILTER_PHRASES = [
   [/^pokémon-gx and pokémon-ex$/, () => ({ any: ['gx', 'EX'] })],
   [/^pokémon-ex$/, () => ({ any: ['EX'] })],
   [/^pokémon-ex-era$/, () => ({ any: ['exEra'] })],
+  // Zygarde-GX Verdict-GX (customhb): "attacks from Rule Box Pokémon".
+  [/^(?:rule box pokémon|pokémon with a rule box)$/, () => ({ any: ['ruleBox'] })],
   [/^tag team pokémon$/, () => ({ any: ['tagTeam'] })],
   [/^evolution pokémon$/, () => ({ any: ['evolution'] })],
   [/^stage 1 or stage 2 pokémon$/, () => ({ any: ['stage1', 'stage2'] })],
@@ -187,12 +205,20 @@ export function parseDamageImmunity(text) {
   const clauses = [
     ...lower.matchAll(/damage (?:isn't|is not) affected by ([^.]*)/g),
     ...lower.matchAll(/don't apply ([^.]*)/g),
+    // Dawn Wings / Dusk Mane Necrozma-GX (customhb): "This attack ignores all Abilities in play and Resistance."
+    ...lower.matchAll(/this attack ignores ([^.]*)/g),
   ].map((m) => m[1]);
-  if (clauses.length === 0) return null;
+  // Tyranitar-GX Beatdown GX (customhb): every protection of the Defending Pokémon is skipped. Tapu Lele GX
+  // Tapu's Wrath GX (customhb-1232) prints "This attack's damage bypasses all forms of damage reduction and immunity".
+  const bypassAll =
+    /this attack(?:'s damage)? bypasses all forms of (?:immunity and damage reduction|damage reduction and immunity)/.test(lower);
+  if (clauses.length === 0 && !bypassAll) return null;
   const immunity = {
     ignoreWeakness: clauses.some((c) => /\bweakness\b/.test(c)),
-    ignoreResistance: clauses.some((c) => /\bresistance\b/.test(c)),
-    ignoreDefenderEffects: clauses.some((c) => /\beffects on\b/.test(c)),
+    ignoreResistance: bypassAll || clauses.some((c) => /\bresistance\b/.test(c)),
+    ignoreDefenderEffects: bypassAll || clauses.some((c) => /\beffects on\b/.test(c)),
+    ...(bypassAll ? { ignoreStadiumProtection: true } : {}),
+    ...(clauses.some((c) => /\babilities\b/.test(c)) ? { ignoreAbilities: true } : {}),
   };
   return Object.values(immunity).some(Boolean) ? immunity : null;
 }
@@ -220,10 +246,14 @@ const WINDOW_PHRASES = [
     (body) => `when it attacks this pokémon, ${body}`,
   ],
   [/^(.+) during your opponent's next turn$/, 'opponentNextTurn'],
+  // Mega Lucario ex Close Combat (customhb-442, set.json record): "During your next turn, this Pokémon
+  // takes 50 more damage from attacks." Attacks reach this Pokémon only on the opponent's turn, so it
+  // reads as that turn (as Alcremie ex Bakery Bunker's "During your next turn" does).
+  [/^during your next turn, (this pokémon takes \d+ more damage.*)$/, 'opponentNextTurn'],
   [/^during your next turn, (.+)$/, 'yourNextTurn'],
   // Galarian Zapdos ex Bulk Up: lasts while this Pokémon stays in the Active Spot
   // (stampActivePromotions in reduce/knockout.mjs ends `whileActive` markers when it leaves).
-  [/^as long as this pokémon remains in the active spot, (.+)$/, 'whileActive'],
+  [/^as long as this pokémon (?:remains|is) in the active spot, (.+)$/, 'whileActive'],
   // Marshadow Shadow Flicker: "If the Defending Pokémon is Knocked Out during your next
   // turn, take N more Prize cards." Rewrites to the clause form the marker body reads.
   [
@@ -342,7 +372,8 @@ const MARKER_BODIES = [
     (m) => ({ ...incomingPrevent(m[1]), scope: 'side' }),
   ],
   [
-    /^(?:your opponent's active pokémon's attacks do|attacks used by your opponent's active pokémon do) (\d+) less damage$/,
+    // customhb Arcanine Growl: "their Active Pokémon's attacks do 30 less damage".
+    /^(?:(?:your opponent's|their) active pokémon's attacks do|attacks used by your opponent's active pokémon do) (\d+) less damage$/,
     'opponentActive',
     null,
     (m, { wrOrder }) => outgoingReduce(m[1], wrOrder),
@@ -373,6 +404,13 @@ const MARKER_BODIES = [
     'whileActive',
     (m) => [{ kind: 'nextTurnBonus', amount: Number(m[1]), attackName: null }, incomingReduce(m[2])],
   ],
+  // Hisuian Lilligant V Victory Dance (customhb-1203): Bulk Up's two halves plus the free Retreat.
+  [
+    /^its attacks do (\d+) more damage, it takes (\d+) less damage, and it has no retreat cost$/,
+    'self',
+    'whileActive',
+    (m) => [{ kind: 'nextTurnBonus', amount: Number(m[1]), attackName: null }, incomingReduce(m[2]), { kind: 'freeRetreat' }],
+  ],
   [
     /^this pokémon's (.+?) attack does (\d+) more damage$/,
     'self',
@@ -400,7 +438,7 @@ const MARKER_BODIES = [
   // Design 036 A7/A8a. "Takes N more damage" / "is increased by N": computeAttackDamage adds
   // it when the attack does damage (after Weakness and Resistance unless printed before).
   [
-    /^(?:this pokémon takes (\d+) more damage from (?:attacks|your opponent's active pokémon)|any damage done to this pokémon by attacks is increased by (\d+))$/,
+    /^(?:this pokémon takes (\d+) more damage(?: from (?:attacks|your opponent's active pokémon))?|any damage done to this pokémon by attacks is increased by (\d+))$/,
     'self',
     null,
     (m, { wrOrder }) => incomingBonus(m[1] || m[2], wrOrder),
@@ -433,10 +471,14 @@ const MARKER_BODIES = [
   ],
   // Oranguru: only the Weakness type changes, not its amount.
   [
-    /^your opponent's active pokémon's weakness is now \{([a-z])\}$/,
+    // Spiritomb Ticking Terror (TCGdex swsh9-089) prints the type as a word: "is now Darkness".
+    /^your opponent's active pokémon's weakness is now (?:\{([a-z])\}|(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy|dragon|colorless))$/,
     'opponentActive',
     'throughYourNextTurn',
-    (m) => (TYPE_LETTER[m[1]] ? { kind: 'weaknessOverride', type: TYPE_LETTER[m[1]] } : null),
+    (m) => {
+      const type = m[1] ? TYPE_LETTER[m[1]] : m[2];
+      return type ? { kind: 'weaknessOverride', type } : null;
+    },
   ],
   // Flapple V / Mawile: read by attackCostPayable and computeEffectiveRetreatCost.
   [
@@ -614,6 +656,14 @@ function splitWindow(sentence) {
   return { window: null, body: sentence };
 }
 
+/** Whether a sentence's window satisfies its body's requirement (a window, a list, or any opponent-turn window). */
+function windowFits(requiredWindow, window) {
+  if (Array.isArray(requiredWindow)) return requiredWindow.includes(window);
+  if (requiredWindow) return window === requiredWindow;
+  // Bonuses need "during your next turn"; protections need one of the opponent-turn windows.
+  return Boolean(window) && window !== 'yourNextTurn';
+}
+
 /**
  * A timed marker sentence as an `atkAddMarker` step, or null.
  * @param {string} sentence Normalized, gate-stripped sentence
@@ -624,20 +674,14 @@ export function parseMarkerSentence(sentence, context = {}) {
   for (const [re, target, requiredWindow, build] of MARKER_BODIES) {
     const m = re.exec(body);
     if (!m) continue;
-    // Bonuses need "during your next turn"; protections need one of the opponent-turn windows.
-    const windowFits = Array.isArray(requiredWindow)
-      ? requiredWindow.includes(window)
-      : requiredWindow
-        ? window === requiredWindow
-        : window && window !== 'yourNextTurn';
-    if (!windowFits) return null;
+    if (!windowFits(requiredWindow, window)) return null;
     const built = build(m, context);
     // One sentence can set two markers ("… cost {c} more, and its retreat cost is {c} more").
     const [marker, ...alsoMarkers] = Array.isArray(built) ? built : [built];
     if (!marker) return null;
     // "As long as this Pokémon remains in the Active Spot" (Bulk Up) follows the Pokémon through an
     // evolution; the "Benching or evolving ends this effect" markers do not.
-    const presence = /^as long as this pokémon remains in the active spot,/.test(sentence);
+    const presence = /^as long as this pokémon (?:remains|is) in the active spot,/.test(sentence);
     return { type: 'atkAddMarker', target, window, marker, ...(presence ? { presence: true } : {}), ...(alsoMarkers.length ? { alsoMarkers } : {}) };
   }
   return null;
@@ -660,13 +704,28 @@ export const MARKER_TEMPLATES = [
       { type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'cardEffectImmunity' } },
     ],
   ],
+  // Dwebble Retreat (customhb-826): the sentence after "During your opponent's next turn, this
+  // Pokémon takes 30 less damage" runs in the same window (reduce/attack-effect.mjs raiseAttackedSwitch).
+  [
+    /^if your opponent attacks this pokémon, switch this pokémon with 1 of your benched pokémon$/,
+    () => ({ type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'switchWhenAttacked' } }),
+  ],
+  // Nacli Bunker Down (customhb-1191): the Special Condition half is a statusImmunity marker
+  // (markersBlockCondition), the Trainer / Ability half the cardEffectImmunity shield below.
+  [
+    /^(?:during your opponent's next turn, )?this pokémon can't be affected by special conditions, abilities or trainer cards(?: during your opponent's next turn)?$/,
+    () => [
+      { type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'statusImmunity', conditions: null } },
+      { type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'cardEffectImmunity' } },
+    ],
+  ],
   // Read by effects/trainer-steps.mjs freezeShields, like Temporal Freeze's position shield.
   [
     /^this pokémon can't be affected by trainer cards or abilities$/,
     () => ({ type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'cardEffectImmunity' } }),
   ],
   [
-    /^(?:during your|as long as this pokémon remains in the active spot, |at the end of your opponent's next turn|if an attack does damage to this pokémon during|if your opponent's active pokémon attacks this pokémon during your opponent's next turn, |if your opponent's active pokémon is knocked out during your next turn|until the end of your next turn, |.+ (?:during your opponent's|during their|until the end of your|until the end of your opponent's) next turn$)/,
+    /^(?:during your|as long as this pokémon (?:remains|is) in the active spot, |at the end of your opponent's next turn|if an attack does damage to this pokémon during|if your opponent's active pokémon attacks this pokémon during your opponent's next turn, |if your opponent's active pokémon is knocked out during your next turn|until the end of your next turn, |.+ (?:during your opponent's|during their|until the end of your|until the end of your opponent's) next turn$)/,
     (m, rest, context) => parseMarkerSentence(rest, context),
   ],
   // Locks with no turn window. Ariados Spider Web / Piloswine Freeze print "(Benching or evolving
@@ -679,6 +738,38 @@ export const MARKER_TEMPLATES = [
       target: 'opponentActive',
       window: 'whileActive',
       marker: { kind: m[1] === 'attack' ? 'cantAttack' : 'cantRetreat', ...(m[2] ? { whileSourceActive: true } : {}) },
+    }),
+  ],
+  // Mega Manectric ex Flash Ray (customhb-777, set.json record): the lock half of "…is now Paralyzed and
+  // can't be moved out of the Active Spot", run after the cost by optional-cost-bonus.mjs (`then`).
+  [
+    /^your opponent's active pokémon can't be moved out of the active spot$/,
+    () => ({
+      type: 'atkAddMarker',
+      target: 'opponentActive',
+      window: 'whileActive',
+      presence: true,
+      marker: { kind: 'cantRetreat' },
+      alsoMarkers: [{ kind: 'cantSwitchOut' }],
+    }),
+  ],
+  // Darkrai GX Dead End GX (customhb-1046): "… can't retreat or recover from Special Conditions."
+  // (set.json) / "… can't be moved from the Active Spot or recover from Special Conditions." (the
+  // printing the game sends). The statusLock marker is read by special-conditions.mjs (every cure
+  // and Checkup recovery); "moved" also stops switch effects (cantSwitchOut, trainer-steps
+  // switchOutBlocked). A presence marker: the locks follow the Pokémon through an evolution (the
+  // card's owner rules evolving does not cure it) and end when it leaves the Active Spot.
+  [
+    /^your opponent's active pokémon can't (retreat or |be moved from the active spot or )?recover from special conditions$/,
+    (m) => ({
+      type: 'atkAddMarker',
+      target: 'opponentActive',
+      window: 'whileActive',
+      presence: true,
+      marker: { kind: 'statusLock' },
+      ...(m[1]
+        ? { alsoMarkers: [{ kind: 'cantRetreat' }, ...(/moved/.test(m[1]) ? [{ kind: 'cantSwitchOut' }] : [])] }
+        : {}),
     }),
   ],
 ];

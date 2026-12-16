@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   buildSummaryQuery,
   fetchCardDetail,
+  fetchSetCardRecords,
   newestSummariesFirst,
   normalizeSearchQuery,
   normalizeTcgdexCard,
@@ -12,6 +13,7 @@ import {
   setIdOfCardId,
 } from '../core/card-search.mjs';
 import { SET_RELEASE_DATES } from '../core/set-release-dates.generated.mjs';
+import { applyCardFilters, createEmptyFilters, setCardText } from '../core/card-filters.mjs';
 
 // ---------------------------------------------------------------------------
 // normalizeSearchQuery
@@ -197,6 +199,45 @@ test('normalizeTcgdexCard keeps the fields the filter drawer reads', () => {
   assert.deepEqual(card.legal, { standard: false, expanded: true });
   assert.equal(card.suffix, 'ex');
   assert.equal(card.supertype, 'Pokémon');
+});
+
+test('normalizeTcgdexCard keeps attack, Ability and Trainer text for the card-text bar', () => {
+  // Text from out/pkmn-pokemon-cards.json Charizard ex SVP 196 and out/pkmn-trainer-cards.json
+  // Nest Ball PAF 084, in TCGdex's record shape. Before this field the search dropped attacks
+  // and kept Ability names only, so no result could match attack or Ability text.
+  const charizard = normalizeTcgdexCard({
+    id: 'svp-196',
+    name: 'Charizard ex',
+    category: 'Pokemon',
+    abilities: [{ type: 'Ability', name: 'Infernal Reign', effect: 'When you play this Pokémon…' }],
+    attacks: [
+      {
+        name: 'Burning Darkness',
+        damage: '180+',
+        effect: 'This attack does 30 more damage for each Prize card your opponent has taken.',
+      },
+    ],
+  });
+  assert.deepEqual(charizard.abilities, ['Infernal Reign']);
+  assert.deepEqual(charizard.textEntries, [
+    {
+      name: 'Burning Darkness',
+      effect: 'This attack does 30 more damage for each Prize card your opponent has taken.',
+    },
+    { name: 'Infernal Reign', effect: 'When you play this Pokémon…' },
+  ]);
+  const nestBall = normalizeTcgdexCard({
+    id: 'sv04.5-084',
+    name: 'Nest Ball',
+    category: 'Trainer',
+    effect: 'Search your deck for a Basic Pokémon and put it onto your Bench. Then, shuffle your deck.',
+  });
+  assert.equal(nestBall.textEntries.length, 1);
+  const filters = setCardText(createEmptyFilters(), 'prize card');
+  assert.deepEqual(applyCardFilters([charizard, nestBall], filters).map((card) => card.id), ['svp-196']);
+  const shuffle = setCardText(createEmptyFilters(), 'bench shuffle');
+  assert.deepEqual(applyCardFilters([charizard, nestBall], shuffle).map((card) => card.id), ['sv04.5-084']);
+  assert.deepEqual(normalizeTcgdexCard({ id: 'x', name: 'Plain' }).textEntries, []);
 });
 
 test('normalizeTcgdexCard gives Trainers null HP/retreat and empty lists', () => {
@@ -512,6 +553,42 @@ test('fetchCardDetail reads a Reverse Holo copy from its base print and keeps it
       stub.requested.map((url) => url.pathname.split('/').pop()),
       ['bw4-93']
     );
+  } finally {
+    stub.restore();
+  }
+});
+
+// Design 096: one request for a set's records, each normalized like a single record.
+// Card text: out/pkmn-trainer-cards.json Arven, Obsidian Flames 186.
+test('fetchSetCardRecords reads one set-cards list and normalizes every record', async () => {
+  const stub = stubFetch(async (url) => {
+    if (url.pathname.endsWith('/set-cards/sv03')) {
+      return [
+        {
+          id: 'sv03-186',
+          localId: '186',
+          name: 'Arven',
+          category: 'Trainer',
+          trainerType: 'Supporter',
+          effect:
+            'Search your deck for an Item card and a Pokémon Tool card, reveal them, and put them into your hand. Then, shuffle your deck.',
+          set: { id: 'sv03', name: 'Obsidian Flames' },
+        },
+        null,
+      ];
+    }
+    if (url.pathname.endsWith('/set-cards/zzz')) return { error: 'odd' };
+    throw new Error(`unexpected request ${url}`);
+  });
+  try {
+    const [arven, ...rest] = await fetchSetCardRecords('sv03');
+    assert.equal(rest.length, 0);
+    assert.equal(arven.supertype, 'Trainer');
+    assert.equal(arven.trainerType, 'Supporter');
+    assert.equal(arven.textEntries.length, 1);
+    assert.match(arven.textEntries[0].effect, /^Search your deck for an Item card/);
+    assert.deepEqual(await fetchSetCardRecords('zzz'), []);
+    assert.equal(stub.requested.length, 2);
   } finally {
     stub.restore();
   }

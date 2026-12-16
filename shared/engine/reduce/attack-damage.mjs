@@ -12,22 +12,29 @@ import {
 import { attachedTrainerDamageReduction } from '../rules/legacy-attached-trainer.mjs';
 import { applyLegacyDamageModifiers } from '../rules/legacy-power-wording.mjs';
 import { countUnit, normalizeUnit } from '../rules/scaling-count.mjs';
+import { stadiumPreventsBenchEffectsFor, stadiumBlocksBenchCountersFor } from '../rules/stadium-effects.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
-import { evaluateToolKoPrevention, isExCard, isTeraCard } from '../rules/tool-combat.mjs';
+import { evaluateToolKoPrevention, isExCard, isTeraCard, attackerTypes, TYPE_LETTER } from '../rules/tool-combat.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
+import { activeOf, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import {
-  abilityDamageBonus, abilityDamageReduction, abilityDamagePrevention, abilityLegacyDamageModifiers,
+  abilityDamageBonus, abilityDamageReductionScoped, abilityDamagePrevention, abilityLegacyDamageModifiers, isTeamWideDamageShield,
   abilityPreventsAttackEffects, sideContextFor, powersOffActive, abilityWeaknessOverride,
   abilityIgnoresDefenderEffects, abilityExtraTypes, isAbilitySuppressed,
-  abilityIgnoresResistance, abilityIgnoresWeakness, abilityIgnoresDefenderAbilities, abilityIgnoresAttackerBoosts, abilityFlipPreventsAttackDamage,
-  abilityEnergyAttackerShield, healBlockedByAbility,
+  abilityIgnoresResistance, abilityIgnoresWeakness, abilityIgnoresDefenderAbilities, abilityIgnoresAttackerBoosts, abilityFlipPreventsAttackDamage, abilityDisguiseHolds,
+  abilityEnergyAttackerShield, healBlockedByAbility, benchShieldTypeLetters, stadiumEffectsPrevented,
+  abilityRetreatCostDamageBonus,
 } from '../rules/ability-combat.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import {
   stadiumBlocksHealing, stadiumPreventsAttackDamage, stadiumAttackDamageReductionFor,
 } from '../rules/stadium-effects.mjs';
 import { isEnergy } from '../cards.mjs';
-import { flipCoin } from '../rng.mjs';
+import { getEnergyValue } from '../rules/retreat.mjs';
+import { computeEffectiveRetreatCost } from './retreat.mjs';
+import { hasCondition } from '../rules/special-conditions.mjs';
+import { flipCoin } from '../rng.mjs';import { abilityEffectPrevention, abilityEffectReduction } from '../rules/ability-effects.mjs';
 import { parseOnDamageAbilities } from '../rules/ability-triggers.mjs';
 import {
   attackerMatchesFilter, liveAttackMarkers, markersPreventEffects, parseDamageImmunity,
@@ -38,13 +45,40 @@ import {
 import { isGxCard, isUltraBeastCard } from '../rules/card-classify.mjs';
 import {
   discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp, abilitySideContext,
-  rootsIn,
+  teamDamageReductionMarkers,
   onlyPokemonInPlay,
 } from './shared.mjs';
 import { handleKnockout } from './knockout.mjs';
 
+// Groups: 1 "by attacks" (opponent's attacks only unless group 2 follows), 2 "(both yours and your
+// opponent's)". Iron Armor (custom set) prints neither: "prevent all damage done to it" stops the
+// Pokémon's own side's attacks too.
 const SELF_BENCH_SHIELD =
-  /as long as this pok[eé]mon is on your bench, prevent all damage done to this pok[eé]mon by attacks/;
+  /as long as this pok[eé]mon is on your bench, prevent all damage done to (?:this pok[eé]mon|it)( by attacks)?(\s*\(both yours and your opponent's\.?\))?/;
+
+const ENERGY_CONDITION_SHIELD =
+  /if your opponent's active pok[eé]mon has any \{[a-z]\} energy attached, prevent all damage done to this pok[eé]mon/;
+
+function benchSelfShieldStops(text, ownAttack) {
+  const match = SELF_BENCH_SHIELD.exec(text);
+  return Boolean(match) && (!ownAttack || !match[1] || Boolean(match[2]));
+}
+
+/**
+ * Bench damage after the attacking Pokémon's own markers: next-turn bonuses for this attack
+ * and "this Pokémon's attacks do N less damage" (a reduction aimed at one Pokémon only counts
+ * against that one).
+ */
+function benchDamageAfterAttackerMarkers(draft, { attackerPlayerId, attackName, victim, dealt }) {
+  const attacker = activeOf(draft.players[attackerPlayerId]);
+  if (!attacker) return dealt;
+  const markers = activeAttackMarkers(draft, attackerPlayerId, attacker);
+  const name = String(attackName || '').toLowerCase();
+  const sum = (pick) => markers.reduce((total, m) => total + (pick(m) ? m.amount || 0 : 0), 0);
+  const bonus = sum((m) => m.kind === 'nextTurnBonus' && (m.attackName == null || m.attackName === name));
+  const reduction = sum((m) => m.kind === 'outgoingReduce' && (!m.toSource || m.sourceId === victim.instanceId));
+  return Math.max(0, dealt + bonus - reduction);
+}
 
 /**
  * Applies damage to one benched Pokémon: counters, event, and KO through handleKnockout
@@ -62,11 +96,31 @@ export function damageBenchedPokemon(
     ownAttack = false,
     countersPlaced = false,
     ignoreDefenderEffects = false,
+    // The caller already read the defending side's Abilities into `dealt` (Alpha Rage's
+    // controlled attack, with the controlled Pokémon as the attacker).
+    abilityShieldsApplied = false,
     activeRng = null,
     events,
   }
 ) {
   if (dealt <= 0) return;
+
+  // Sky Pillar (design 075 slice 12): no attack effect — damage included — lands on
+  // Benched Pokémon. Battle Cage lets attack damage through (only counters are blocked).
+  // A side under Dragonite ex Not For You reads no Stadium.
+  const benchStadium = stadiumEffectsPrevented(draft, victimPlayerId) ? null : draft.stadium?.card || draft.stadium || null;
+  if (!ownAttack && stadiumPreventsBenchEffectsFor(benchStadium)) return;
+  if (countersPlaced && stadiumBlocksBenchCountersFor(benchStadium)) return;
+
+  // Effects on the attacking Pokémon change all of its attack's damage, Bench included
+  // (design 075 slice 18): Feather Dance's +40 (compendium 437), Moonblast's −30 (1822).
+  if (!countersPlaced && !ownAttack) {
+    dealt = benchDamageAfterAttackerMarkers(draft, { attackerPlayerId, attackName, victim, dealt });
+    if (dealt <= 0) {
+      events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'attacker-reduction' });
+      return;
+    }
+  }
 
   // Transparent Walls gym2-125: "prevent all damage from attacks done to your Benched Pokémon"
   // until the end of the opponent's next turn (counters an attack places are not damage).
@@ -78,10 +132,9 @@ export function damageBenchedPokemon(
 
   // Mountain Ring / Sky Pillar / Neutralization Zone: a Stadium that prevents attack damage to
   // Benched Pokémon; "take N less damage" Stadiums (Full Metal Lab) reduce it. Counters are not damage.
-  const benchStadium = draft.stadium?.card || draft.stadium || null;
   if (benchStadium && !countersPlaced) {
     const benchView = inPlayView(draft, victim) || victim;
-    const striker = (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
+    const striker = activeOf(draft.players[attackerPlayerId]);
     if (
       stadiumPreventsAttackDamage(benchStadium, {
         defender: benchView,
@@ -96,7 +149,11 @@ export function damageBenchedPokemon(
     const strikerZone = (draft.players[attackerPlayerId]?.zones?.active || []);
     const stadiumCut = ownAttack
       ? 0
-      : stadiumAttackDamageReductionFor(benchStadium, benchView, { attacker: striker, attackerZoneCards: strikerZone });
+      : stadiumAttackDamageReductionFor(benchStadium, benchView, {
+          attacker: striker,
+          attackerZoneCards: strikerZone,
+          defenderZoneCards: draft.players[victimPlayerId]?.zones?.bench || [],
+        });
     if (stadiumCut > 0) {
       dealt = Math.max(0, dealt - stadiumCut);
       if (dealt === 0) {
@@ -106,9 +163,53 @@ export function damageBenchedPokemon(
     }
   }
 
+  // Fantina / Jasmine's Gaze: "all of your Pokémon take N less damage" reaches the Bench too.
+  if (!ownAttack && !countersPlaced) {
+    const striker = activeOf(draft.players[attackerPlayerId]);
+    const strikerView = striker ? inPlayView(draft, striker) : null;
+    const teamCut = teamDamageReductionMarkers(draft, victimPlayerId, victim)
+      .filter((marker) => attackerMatchesFilter(marker.filter, strikerView))
+      .reduce((sum, marker) => sum + marker.amount, 0);
+    if (teamCut > 0) {
+      dealt = Math.max(0, dealt - teamCut);
+      if (dealt === 0) {
+        events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'trainer-team-reduction' });
+        return;
+      }
+    }
+  }
+  // A used timed Ability effect (Dummy Doll / Stance / Shield Star) follows the
+  // Pokémon and the whole side (design 075 slice 3; rulings 256, 1913): damage
+  // is prevented by either wording; counters are an effect, so only the
+  // damage-AND-effects wording stops them.
+  const victimEffects = draft.players[victimPlayerId]?.abilityEffects || [];
+  const timedShield = abilityEffectPrevention(victimEffects, victim.instanceId, draft.turn?.number);
+  if (!countersPlaced && timedShield.preventAll) {
+    events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability-effect' });
+    return;
+  }
+  if (countersPlaced && timedShield.preventEffects) {
+    events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability-effect' });
+    return;
+  }
+  const timedReduction = countersPlaced
+    ? { beforeWR: 0, afterWR: 0 }
+    : abilityEffectReduction(victimEffects, draft.turn?.number);
+  if (timedReduction.beforeWR || timedReduction.afterWR) {
+    dealt = Math.max(0, dealt - timedReduction.beforeWR - timedReduction.afterWR);
+    if (dealt <= 0) {
+      events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability-effect' });
+      return;
+    }
+  }
+
+  // Damage COUNTERS are not damage (compendium 1816, 320, 901): every shield below
+  // prevents damage only, so none of them stops an attack that places counters.
+  // Only counterEffectShielded (effects) can still apply.
+
   // Check Tera bench damage immunity ("Tera: As long as this Pokémon is on your Bench, prevent all damage done to this Pokémon by attacks")
   // The Tera rule is printed on the top card: an evolved Tera Pokémon ex's Basic is not Tera.
-  if (isTeraCard(inPlayView(draft, victim) || victim)) {
+  if (!countersPlaced && isTeraCard(inPlayView(draft, victim) || victim)) {
     events.push({
       type: 'damagePrevented',
       instanceId: victim.instanceId,
@@ -122,20 +223,41 @@ export function damageBenchedPokemon(
   // Plume Protection).
   const victimView = inPlayView(draft, victim);
   if (
-    !ownAttack &&
-    SELF_BENCH_SHIELD.test(cardAbilityText(victimView)) &&
+    !countersPlaced &&
+    benchSelfShieldStops(cardAbilityText(victimView), ownAttack) &&
     !isAbilitySuppressed(victimView, abilitySideContext(draft, victimPlayerId))
   ) {
     events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'bench-self-shield' });
     return;
   }
 
+  // Orthworm Earth Eater (custom set): the shield that holds while the attacker has {F} Energy
+  // attached covers the holder on the Bench too.
+  const striker = activeOf(draft.players[attackerPlayerId]);
+  if (
+    !ownAttack &&
+    striker &&
+    ENERGY_CONDITION_SHIELD.test(cardAbilityText(victimView)) &&
+    abilityDamagePrevention(victimView, inPlayView(draft, striker) || striker, {
+      ...abilitySideContext(draft, victimPlayerId),
+      zone: 'bench',
+      isActive: false,
+      attackerIsActive: true,
+    }).preventAll
+  ) {
+    events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability' });
+    return;
+  }
+
   // Check team bench protection abilities (e.g. Manaphy Wave Veil)
   const victimBench = draft.players[victimPlayerId]?.zones?.bench || [];
   const victimActive = draft.players[victimPlayerId]?.zones?.active || [];
-  const allVictimCards = [...victimActive, ...victimBench];
   // Shadowy Darkness Energy (audit SE5): its benched {D} host takes no attack damage.
-  if (!ownAttack && blocksSpecialEnergyBenchDamage(inPlayView(draft, victim), 'bench', victimBench, draft.stadium)) {
+  if (
+    !countersPlaced &&
+    !ownAttack &&
+    blocksSpecialEnergyBenchDamage(inPlayView(draft, victim), 'bench', victimBench, draft.stadium)
+  ) {
     events.push({
       type: 'damagePrevented',
       instanceId: victim.instanceId,
@@ -149,16 +271,21 @@ export function damageBenchedPokemon(
     return;
   }
   // Bench shields stop the opponent's attacks, not the attacker's own recoil.
-  const benchProtected = !ownAttack && allVictimCards.some((c) => {
-    if (c.attachedTo) return false;
-    const t = String(
-      c?.ability?.text ?? c?.abilityText ?? c?.text ?? c?.effect ?? ''
-    ).toLowerCase();
-    return (
-      t.includes('prevent all damage done to your benched pokémon') ||
-      t.includes('prevent all damage done to your benched pokemon')
+  // "…done to your Benched {D} Pokémon" (Umbreon Dark Shield) covers only Benched Pokémon of that type.
+  const victimTypes = attackerTypes(inPlayView(draft, victim) || victim);
+  // Each stack is read through its top card: the Ability lives on the Evolution, which is attached to the Basic.
+  const benchProtected = !countersPlaced && !ownAttack && [victimActive, victimBench].some((zone) => zone.some((root) => {
+    if (isAttached(root)) return false;
+    const c = topPokemonCard(zone, root);
+    const letters = benchShieldTypeLetters(
+      cardAbilityText(c) || String(c?.ability?.text ?? c?.abilityText ?? c?.text ?? c?.effect ?? '')
     );
-  });
+    if (!letters) return false;
+    // A locked holder (Path to the Peak, Garbotoxin) grants no shield.
+    if (isAbilitySuppressed(inPlayView(draft, root) || c, abilitySideContext(draft, victimPlayerId))) return false;
+    const wanted = letters.map((letter) => TYPE_LETTER[letter]).filter(Boolean);
+    return wanted.length === 0 || wanted.some((ty) => victimTypes.includes(ty));
+  }));
   if (benchProtected) {
     events.push({
       type: 'damagePrevented',
@@ -169,6 +296,7 @@ export function damageBenchedPokemon(
     return;
   }
   if (
+    !countersPlaced &&
     !ownAttack &&
     (sideMarkerPrevents(draft, victimPlayerId, attackerPlayerId) ||
       benchMarkerPrevents(draft, victim, victimBench, attackerPlayerId))
@@ -180,6 +308,14 @@ export function damageBenchedPokemon(
       reason: 'attack-marker',
     });
     return;
+  }
+
+  if (!ownAttack && !countersPlaced && !ignoreDefenderEffects && !abilityShieldsApplied) {
+    dealt = benchAbilityShieldedDamage(draft, { victim, victimPlayerId, attackerPlayerId, dealt });
+    if (dealt <= 0) {
+      events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability' });
+      return;
+    }
   }
 
   // Defender (base1-80) on a Benched Pokémon: "Damage done to that Pokémon by attacks is reduced
@@ -202,9 +338,18 @@ export function damageBenchedPokemon(
     }
   }
 
-  if (!countersPlaced && infiltratorPreventsDamage(draft, victim, victimPlayerId, activeRng, events)) {
+  if (!countersPlaced && holderShieldPreventsDamage(draft, victim, victimPlayerId, activeRng, events)) {
     events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'infiltrator' });
     return;
+  }
+
+  // Mega Zeraora ex Volt Absorb: a Benched holder heals instead of taking the attack's damage.
+  if (!ownAttack && !countersPlaced) {
+    const striker = activeOf(draft.players[attackerPlayerId]);
+    if (striker && energyAttackerShieldPrevents(draft, victim, victimPlayerId, striker, attackerPlayerId, events, true)) {
+      events.push({ type: 'damagePrevented', instanceId: victim.instanceId, attackName, reason: 'ability' });
+      return;
+    }
   }
 
   // Read before the damage lands: the holder may be Knocked Out by it.
@@ -255,6 +400,9 @@ export function damageBenchedPokemon(
   }
 
   victim.damage = prevDamage + dealt;
+  // Counter ("damaged by an attack during your opponent's last turn … that much more damage")
+  // counts damage taken on the Bench too (design 075 slice 20, compendium 384).
+  if (!countersPlaced && !ownAttack) victim.attackDamageTaken = { turn: Number(draft.turn?.number) || 1, amount: dealt };
   events.push({
     type: 'damageUpdated',
     instanceId: victim.instanceId,
@@ -272,7 +420,7 @@ export function damageBenchedPokemon(
   });
 
   if (koHp > 0 && victim.damage >= koHp) {
-    handleKnockout(draft, {
+    queueOrSettleKnockout(draft, {
       victimPlayerId,
       attackerPlayerId,
       victim,
@@ -288,13 +436,9 @@ export function damageBenchedPokemon(
  * Palossand Water Compaction: an attacker carrying the printed Energy deals no damage and the holder
  * heals. Returns true when the attack's damage to `victim` is prevented.
  */
-export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, attacker, attackerPlayerId, events) {
+export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, attacker, attackerPlayerId, events, benched = false) {
   const victimView = inPlayView(draft, victim);
-  const attackerZones = draft.players[attackerPlayerId]?.zones || {};
-  const types = [...(attackerZones.active || []), ...(attackerZones.bench || [])]
-    .filter((c) => c.attachedTo === attacker?.instanceId && isEnergy(c))
-    .map((c) => String(serverEnergyDescriptor(c).type || ''));
-  const heal = abilityEnergyAttackerShield(victimView, types, abilitySideContext(draft, victimPlayerId));
+  const heal = energyAttackerShieldHeal(draft, victim, victimPlayerId, attacker, attackerPlayerId, benched);
   if (heal == null) return false;
   const before = victim.damage || 0;
   if (before > 0 && !stadiumBlocksHealing(draft.stadium) && !healBlockedByAbility(draft, victim)) {
@@ -304,13 +448,56 @@ export function energyAttackerShieldPrevents(draft, victim, victimPlayerId, atta
   return true;
 }
 
+// Palossand Water Compaction's read, without the heal: the amount it heals when the attacker's
+// Energy trips it (it then prevents the damage), else null.
+export function energyAttackerShieldHeal(draft, victim, victimPlayerId, attacker, attackerPlayerId, benched = false) {
+  const attackerZones = draft.players[attackerPlayerId]?.zones || {};
+  const types = [...(attackerZones.active || []), ...(attackerZones.bench || [])]
+    .filter((c) => c.attachedTo === attacker?.instanceId && isEnergy(c))
+    .map((c) => String(serverEnergyDescriptor(c).type || ''));
+  // Volt Absorb reads the attacker's types as they stand (Plasma Fists makes the Active a {L} Pokémon).
+  const attackerTypeWords = attacker ? attackerTypes(inPlayView(draft, attacker) || attacker) : [];
+  return abilityEnergyAttackerShield(
+    inPlayView(draft, victim),
+    types,
+    { ...abilitySideContext(draft, victimPlayerId), benched },
+    attackerTypeWords
+  );
+}
+
 /**
- * Dragapult Infiltrator: damage from an attack to a holder is prevented on heads. Returns true
- * when the flip prevents it. Without an RNG nothing flips, so nothing is prevented.
+ * The holder-Ability prevention holderShieldPreventsDamage would apply, read without flipping or
+ * marking anything: 'prevented' (Disguise holds), 'coin' (Infiltrator flips) or null.
  */
-export function infiltratorPreventsDamage(draft, victim, victimPlayerId, activeRng, events) {
-  if (!activeRng) return false;
+export function holderShieldRead(draft, victim, victimPlayerId) {
   const victimView = inPlayView(draft, victim);
+  const side = abilitySideContext(draft, victimPlayerId);
+  if (abilityDisguiseHolds(victimView, side)) return 'prevented';
+  return abilityFlipPreventsAttackDamage(victimView, side) ? 'coin' : null;
+}
+
+// The Energy units attached to `attacker` (a Double Colorless counts 2): the count the attack phase
+// stamps as `attackEnergyCount` for the "attacker with N or fewer Energy" filters.
+export function attackEnergyUnits(draft, attacker) {
+  const ref = attacker ? findCard(draft, attacker.instanceId) : null;
+  if (!ref) return null;
+  return (ref.player.zones[ref.zoneId] || [])
+    .filter((c) => c.attachedTo === attacker.instanceId && isEnergy(c))
+    .reduce((sum, c) => sum + getEnergyValue(c), 0);
+}
+
+/**
+ * A holder's own Ability stopping attack damage to it: Mimikyu ex Disguise (the first hit since it
+ * came into play) or Dragapult Infiltrator (heads on the flip). Returns true when the damage is
+ * prevented. Without an RNG nothing flips, so Infiltrator prevents nothing.
+ */
+export function holderShieldPreventsDamage(draft, victim, victimPlayerId, activeRng, events) {
+  const victimView = inPlayView(draft, victim);
+  if (abilityDisguiseHolds(victimView, abilitySideContext(draft, victimPlayerId))) {
+    victim.disguiseUsed = true;
+    return true;
+  }
+  if (!activeRng) return false;
   if (!abilityFlipPreventsAttackDamage(victimView, abilitySideContext(draft, victimPlayerId))) return false;
   const face = flipCoin(activeRng);
   events.push({ type: 'coinFlipped', playerId: victimPlayerId, face, source: 'Infiltrator' });
@@ -332,7 +519,7 @@ function benchedThornsCounters(draft, victimView, victimPlayerId) {
 
 function thornsOnBenchDamage(draft, { counters, victimPlayerId, attackerPlayerId, activeRng, events }) {
   if (!(counters > 0)) return;
-  const attacker = rootsIn(draft.players[attackerPlayerId]?.zones?.active)[0];
+  const attacker = activeOf(draft.players[attackerPlayerId]);
   if (!attacker) return;
   attacker.damage = (attacker.damage || 0) + counters * 10;
   events.push({
@@ -361,17 +548,22 @@ function thornsOnBenchDamage(draft, { counters, victimPlayerId, attackerPlayerId
 function counterEffectShielded(draft, victim, zoneCards) {
   if (hasSpecialEnergyEffectShield(inPlayView(draft, victim), zoneCards, draft.stadium)) return true;
   const ref = findCard(draft, victim.instanceId);
-  const attacker = rootsIn(draft.players[draft.turn?.player]?.zones?.active)[0];
+  const attacker = activeOf(draft.players[draft.turn?.player]);
   const attackerView = attacker ? inPlayView(draft, attacker) : null;
   const markers = ref ? activeAttackMarkers(draft, ref.playerId, victim) : [];
   return markersPreventEffects(markers, attackerView) || abilityEffectShield(draft, ref, attackerView);
 }
 
 // An Ability on the defending side ("prevent all effects of attacks used by your opponent's
-// Pokémon done to this Pokémon") shielding the Pokémon at `ref`.
+// Pokémon done to this Pokémon") shielding the Pokémon at `ref`, including a used timed
+// Ability's damage-AND-effects wording (design 075 slice 3).
 export function abilityEffectShield(draft, ref, attackerView) {
   if (!ref) return false;
-  return abilityPreventsAttackEffects(inPlayView(draft, ref.card), attackerView, sideContextFor(draft, ref.playerId));
+  if (abilityPreventsAttackEffects(inPlayView(draft, ref.card), attackerView, sideContextFor(draft, ref.playerId))) {
+    return true;
+  }
+  const ctx = sideContextFor(draft, ref.playerId);
+  return abilityEffectPrevention(ctx.abilityEffects, ref.card?.instanceId, ctx.turnNumber).preventEffects;
 }
 
 // Chosen-target damage/counters for attacks that let the player pick one or more
@@ -389,6 +581,9 @@ export function resolveAttackTargetClause(text, parsed, spread) {
     // "put N damage counters on your opponent's Pokémon in any way you like":
     // place them one click at a time, each counter 10 damage, all N must land.
     if (/in any way/i.test(t)) {
+      // Homebrew Dragapult ex Phantom Dive: "For each Energy discarded in this way, place 2
+      // damage counters …" — the total is N per discarded card (attack-effect.mjs).
+      const perDiscard = /for each (?:\{[a-z]\} )?(?:basic )?energy (?:cards? )?discarded in this way, (?:place|put) \d+ damage counters?/i.test(t);
       return {
         kind: 'counters',
         amount: 10,
@@ -396,6 +591,7 @@ export function resolveAttackTargetClause(text, parsed, spread) {
         scope: counters.scope || 'any',
         distributable: true,
         remaining: counters.count,
+        ...(perDiscard ? { remainingPerDiscard: counters.count } : {}),
       };
     }
     return {
@@ -460,8 +656,8 @@ const TARGET_FILTERS = {
 /** In-play roots a chosen-target clause may pick: the opponent's, or the attacker's own. */
 export function attackTargetOptions(draft, defenderPlayerId, scope, filter = null) {
   const player = draft.players[defenderPlayerId];
-  const active = (player?.zones?.active || []).filter((c) => !c.attachedTo);
-  const bench = (player?.zones?.bench || []).filter((c) => !c.attachedTo);
+  const active = (player?.zones?.active || []).filter(isRoot);
+  const bench = (player?.zones?.bench || []).filter(isRoot);
   const roots = scope === 'bench' ? bench : scope === 'active' ? active : [...active, ...bench];
   const keep = TARGET_FILTERS[filter];
   return keep ? roots.filter((root) => keep(inPlayView(draft, root))) : roots;
@@ -525,6 +721,27 @@ export function distributedPrompt(attackName, clause, left) {
     : `${attackName}: Choose a Pokémon to take ${clause.amount} damage (${left} left)`;
 }
 
+
+/**
+ * Knockouts an attack's damage causes are QUEUED while the attack's effect
+ * phase runs (design 075 slice 9, ruling 1925): the attack's own effects
+ * finish first, then resolvePendingAttackKos re-checks each victim. Outside
+ * the effect phase the knockout settles immediately.
+ */
+export function queueOrSettleKnockout(draft, ko) {
+  if (draft.__attackEffectPhase) {
+    if (!Array.isArray(draft.__pendingAttackKos)) draft.__pendingAttackKos = [];
+    draft.__pendingAttackKos.push({
+      victimPlayerId: ko.victimPlayerId,
+      attackerPlayerId: ko.attackerPlayerId,
+      victimId: ko.victim.instanceId,
+      byDamage: ko.byDamage !== false,
+    });
+    return;
+  }
+  handleKnockout(draft, ko);
+}
+
 /** Whose Pokémon a chosen-target clause hits: the opponent's, or (`side: 'own'`) the attacker's. */
 export const targetPlayerOf = (clause, attackerPlayerId, defenderPlayerId) =>
   clause?.side === 'own' ? attackerPlayerId : defenderPlayerId;
@@ -537,7 +754,7 @@ export const targetPlayerOf = (clause, attackerPlayerId, defenderPlayerId) =>
 // Armor, Relaxing Scent, Unown D, …). The Attacking Pokémon is the turn player's Active.
 export function legacyModifiedDamage(draft, { victim, victimPlayerId, amount }) {
   if (!(amount > 0)) return amount;
-  const attacker = rootsIn(draft.players[draft.turn?.player]?.zones?.active)[0];
+  const attacker = activeOf(draft.players[draft.turn?.player]);
   const specs = abilityLegacyDamageModifiers(
     inPlayView(draft, victim),
     attacker ? inPlayView(draft, attacker) : null,
@@ -573,9 +790,13 @@ export function applyFlatDamageToTarget(
     damage: victim.damage,
     dealt: amount,
   });
+  if (!countersPlaced && ref.zoneId === 'active' && ref.playerId !== attackerPlayerId) {
+    const tally = (draft.__attackActiveDealt ||= {});
+    tally[victim.instanceId] = (tally[victim.instanceId] || 0) + amount;
+  }
   const koHp = cardEffectiveHp(draft, victim, ref.playerId);
   if (koHp > 0 && victim.damage >= koHp) {
-    handleKnockout(draft, {
+    queueOrSettleKnockout(draft, {
       victimPlayerId: ref.playerId,
       attackerPlayerId,
       victim,
@@ -587,17 +808,37 @@ export function applyFlatDamageToTarget(
   return amount;
 }
 
+/**
+ * Damage an attack's effect clauses (damage-each, chosen target) did to a Defending Pokémon
+ * since the last read, and clears it. "Damaged by an attack" triggers (Rocky Helmet, Spiky
+ * Energy) count it with the printed damage (compendium ruling 2371). Damage counters placed
+ * by an effect are not damage and are never tallied.
+ */
+export function takeActiveEffectDealt(draft, instanceId) {
+  const tally = draft.__attackActiveDealt;
+  const dealt = tally?.[instanceId] || 0;
+  if (tally && instanceId in tally) delete tally[instanceId];
+  return dealt;
+}
+
 // Prize-count inputs computeAttackDamage reads, from the attacking player's side.
 export function prizeFlags(draft, attackerPlayerId, defenderPlayerId) {
-  const attackerPrizesRemaining = (draft.players[attackerPlayerId]?.zones?.prizes || []).length;
-  const defenderPrizesRemaining = (draft.players[defenderPlayerId]?.zones?.prizes || []).length;
+  const attacker = draft.players[attackerPlayerId];
+  const defender = draft.players[defenderPlayerId];
+  const attackerPrizesRemaining = (attacker?.zones?.prizes || []).length;
+  const defenderPrizesRemaining = (defender?.zones?.prizes || []).length;
   return {
     attackerTrailingPrizes: attackerPrizesRemaining > defenderPrizesRemaining,
     defenderTrailingPrizes: defenderPrizesRemaining > attackerPrizesRemaining,
     attackerPrizesRemaining,
     defenderPrizesRemaining,
+    attackerPrizesTaken: prizesTakenBy(draft.players[attackerPlayerId]),
+    defenderPrizesTaken: prizesTakenBy(draft.players[defenderPlayerId]),
     attackerDeckFormat: draft.players[attackerPlayerId]?.deckFormat,
     defenderDeckFormat: draft.players[defenderPlayerId]?.deckFormat,
+    // Dragonite ex Not For You: a shielded side reads no Stadium in the damage calculation.
+    stadiumAttackerShielded: stadiumEffectsPrevented(draft, attackerPlayerId),
+    stadiumDefenderShielded: stadiumEffectsPrevented(draft, defenderPlayerId),
   };
 }
 
@@ -609,12 +850,77 @@ export function trainerIgnoresDefenderEffects(draft, playerId, attacker) {
   return !flag.ultraBeast || isUltraBeastCard(attacker);
 }
 
+/**
+ * An attack's damage to the Defending Pokémon after Weakness, Resistance and every modifier
+ * computeAttackDamage applies, with the Ability, Trainer, prize and marker reads the attack
+ * reducer feeds it. Pure: the attack phase and the view's damage preview both call it, so the
+ * preview cannot drift from the hit.
+ *
+ * @param {object} draft GameState
+ * @param {object} args
+ * @param {string} args.playerId the attacking player
+ * @param {string} args.defenderPlayerId
+ * @param {object} args.attacker the attacking root card
+ * @param {object} args.defender the defending root card
+ * @param {object} args.attack the attack, its `damage` already scaled by parseAttackDamage
+ * @param {number} [args.attackEnergyCount] overrides the attacker's stamped Energy-unit count
+ */
+export function defendingPokemonDamage(draft, { playerId, defenderPlayerId, attacker, defender, attack, attackEnergyCount }) {
+  const defenderView = inPlayView(draft, defender);
+  // The preview passes the count the attack phase would stamp, on a copy, so the state stays as is.
+  const attackerView =
+    attackEnergyCount == null ? inPlayView(draft, attacker) : { ...inPlayView(draft, attacker), attackEnergyCount };
+  const attackerZoneCards = draft.players[playerId]?.zones?.active || [];
+  const defenderZoneCards = draft.players[defenderPlayerId]?.zones?.active || [];
+  const defenderInPlayCards = [
+    ...(draft.players[defenderPlayerId]?.zones?.active || []),
+    ...(draft.players[defenderPlayerId]?.zones?.bench || []),
+  ];
+  const immunity = parseDamageImmunity(attack?.text) || {};
+  const abilityReads = attackAbilityReads(draft, {
+    attacker: attackerView,
+    defender: defenderView,
+    playerId,
+    defenderPlayerId,
+  });
+  const result = computeAttackDamage(abilityReads.attacker, defenderView, attack, {
+    attackerZoneCards,
+    defenderZoneCards,
+    defenderInPlayCards,
+    stadium: draft.stadium,
+    defenderIsActive: true,
+    ...prizeFlags(draft, playerId, defenderPlayerId),
+    defenderPoisoned: hasCondition(defender, 'Poisoned'),
+    baseDamage: parseInt(attack?.damage, 10) || 0,
+    turnDamageBonuses: draft.players[playerId]?.flags?.turnDamageBonuses || [],
+    ...immunity,
+    ignoreDefenderEffects:
+      immunity.ignoreDefenderEffects ||
+      abilityReads.ignoreDefenderEffects ||
+      trainerIgnoresDefenderEffects(draft, playerId, abilityReads.attacker),
+    // The attack's own "isn't affected by Resistance" (Mist Slash) must survive the Ability read.
+    ignoreResistance: Boolean(immunity.ignoreResistance) || abilityReads.ignoreResistance,
+    ignoreAttackerBoosts: abilityReads.ignoresAttackerBoosts,
+    // Gyarados Dragon DNA: a borrowed Basic attack does 30 more to the Defending Pokémon
+    // (design 049). computeAttackDamage drops every bonus when the attack does no damage.
+    abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR + (Number(attack?.bonusBeforeWR) || 0),
+    abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
+    abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
+    abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+    abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,
+    abilityAttackerReductionAfterWR: abilityReads.abilityAttackerReductionAfterWR,
+    abilityPrevention: abilityReads.abilityPrevention,
+    weaknessOverride: abilityReads.weaknessOverride,
+    defenderMarkers: activeAttackMarkers(draft, defenderPlayerId, defender),
+    attackerMarkers: activeAttackMarkers(draft, playerId, attacker),
+  });
+  return { result, abilityReads, attackerView, defenderView, attackerZoneCards, defenderZoneCards, defenderInPlayCards };
+}
+
 // A chosen-target clause's damage to the opponent's Active after Weakness,
 // Resistance and the other attack modifiers computeAttackDamage applies.
 function activeTargetDamage(draft, { ref, clause, attackerPlayerId, attackName }) {
-  const attacker = (draft.players[attackerPlayerId]?.zones?.active || []).find(
-    (c) => !c.attachedTo
-  );
+  const attacker = activeOf(draft.players[attackerPlayerId]);
   // No Attacking Pokémon to compute from: the flat amount, still through the WotC Powers.
   if (!attacker) {
     return clause.immunity?.ignoreDefenderEffects
@@ -654,8 +960,11 @@ function activeTargetDamage(draft, { ref, clause, attackerPlayerId, attackName }
       ignoreResistance: Boolean(clause.immunity?.ignoreResistance) || abilityReads.ignoreResistance,
       ignoreAttackerBoosts: abilityReads.ignoresAttackerBoosts,
       abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
+      abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
       abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
       abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+      abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,
+      abilityAttackerReductionAfterWR: abilityReads.abilityAttackerReductionAfterWR,
       abilityPrevention: abilityReads.abilityPrevention,
       weaknessOverride: abilityReads.weaknessOverride,
       defenderMarkers: activeAttackMarkers(draft, ref.playerId, ref.card),
@@ -673,7 +982,7 @@ function activeTargetDamage(draft, { ref, clause, attackerPlayerId, attackName }
  */
 export function attackAbilityReads(
   draft,
-  { attacker, defender, playerId, defenderPlayerId, defenderIsActive = true }
+  { attacker, defender, playerId, defenderPlayerId, defenderIsActive = true, holderFilter = null }
 ) {
   const attackerZones = draft.players[playerId]?.zones || {};
   const defenderZones = draft.players[defenderPlayerId]?.zones || {};
@@ -700,6 +1009,7 @@ export function attackAbilityReads(
     opponentPrizesLeft: (defenderZones.prizes || []).length,
     opponentDeckFormat: draft.players[defenderPlayerId]?.deckFormat,
     ownDeckFormat: draft.players[playerId]?.deckFormat,
+    opponentPrizesTaken: prizesTakenBy(draft.players[defenderPlayerId]),
     powersOff: powersOffActive(draft),
   };
   const defenderCtx = {
@@ -711,10 +1021,13 @@ export function attackAbilityReads(
     opponentBench: attackerZones.bench || [],
     zone: 'active',
     isActive: defenderIsActive,
+    ...(holderFilter ? { holderFilter } : {}),
     attackerIsActive: true,
     attackerIsEx: isExCard(attacker),
     turnNumber: draft.turn?.number,
     powersOff: powersOffActive(draft),
+    // The defender's timed activated-Ability effects (design 075 slice 3).
+    abilityEffects: draft.players[defenderPlayerId]?.abilityEffects || [],
   };
   const extraTypes = abilityExtraTypes(attacker, attackerCtx);
   const attackerView = extraTypes.length
@@ -723,17 +1036,27 @@ export function attackAbilityReads(
   // Greninja ex Pain Points: the defending side's Abilities and Resistance do not touch this attack.
   const ignoresDefenderAbilities = abilityIgnoresDefenderAbilities(attackerView, attackerCtx);
   const reduction = ignoresDefenderAbilities
-    ? { beforeWR: 0, afterWR: 0 }
-    : abilityDamageReduction(defender, attackerView, defenderCtx);
+    ? { beforeWR: 0, afterWR: 0, attackerScoped: { beforeWR: 0, afterWR: 0 } }
+    : abilityDamageReductionScoped(defender, attackerView, defenderCtx);
   // Quagsire Unaware: the defender ignores the attacker's Ability damage increases.
   const ignoresAttackerBoosts = abilityIgnoresAttackerBoosts(defender, defenderCtx);
+  // Drednaw V Strong Jaw: a bonus per {C} in the Defending Pokémon's Retreat Cost.
+  const retreatBonus =
+    ignoresAttackerBoosts || !defenderIsActive || !/retreat cost/i.test(cardAbilityText(attackerView))
+      ? { beforeWR: 0, afterWR: 0 }
+      : abilityRetreatCostDamageBonus(attackerView, {
+          ...attackerCtx,
+          defenderRetreatCost: computeEffectiveRetreatCost(draft, defender, defenderPlayerId),
+        });
   return {
     attacker: attackerView,
-    abilityBonusBeforeWR: ignoresAttackerBoosts
-      ? 0
-      : abilityDamageBonus(attackerView, defender, attackerCtx),
+    abilityBonusBeforeWR:
+      (ignoresAttackerBoosts ? 0 : abilityDamageBonus(attackerView, defender, attackerCtx)) + retreatBonus.beforeWR,
+    abilityBonusAfterWR: retreatBonus.afterWR,
     abilityReductionBeforeWR: reduction.beforeWR,
     abilityReductionAfterWR: reduction.afterWR,
+    abilityAttackerReductionBeforeWR: reduction.attackerScoped.beforeWR,
+    abilityAttackerReductionAfterWR: reduction.attackerScoped.afterWR,
     abilityPrevention: ignoresDefenderAbilities
       ? { preventAll: false, reduceHp: 0, legacyModifiers: [] }
       : {
@@ -752,19 +1075,41 @@ export function attackAbilityReads(
   };
 }
 
+// The victim side's team-wide Ability shields read for a Benched victim (Bastiodon Ancient Bulwark
+// "prevent all damage done to each of your Pokémon by attacks …", customhb-874; Primal Fortress
+// "Your Pokémon take 30 less damage from attacks …", customhb-875). Only the unqualified "your
+// Pokémon" wordings (isTeamWideDamageShield): the kind-, type- and self-scoped readers are not yet
+// exact enough to reach the Bench. Bench damage has no Weakness or Resistance, so a before- and an
+// after-W/R reduction both come off.
+function benchAbilityShieldedDamage(draft, { victim, victimPlayerId, attackerPlayerId, dealt }) {
+  const striker = activeOf(draft.players[attackerPlayerId]);
+  if (!striker) return dealt;
+  const reads = attackAbilityReads(draft, {
+    attacker: inPlayView(draft, striker),
+    defender: inPlayView(draft, victim),
+    playerId: attackerPlayerId,
+    defenderPlayerId: victimPlayerId,
+    defenderIsActive: false,
+    holderFilter: isTeamWideDamageShield,
+  });
+  if (reads.abilityPrevention.preventAll) return 0;
+  const reduction = reads.abilityReductionBeforeWR + reads.abilityReductionAfterWR + (reads.abilityPrevention.reduceHp || 0);
+  return Math.max(0, dealt - reduction);
+}
+
 // A side-wide marker on the victim's Active (M Diancie-EX Diamond Force) guards the Bench too.
 // Entei Protective Flame: a damage-prevention marker on the Benched Pokémon itself.
 function benchMarkerPrevents(draft, victim, victimBench, attackerPlayerId) {
   const markers = liveAttackMarkers(victim, { turnNumber: draft.turn?.number || 1, zoneCards: victimBench });
   if (!markers.some((m) => m.kind === 'incomingPrevent')) return false;
-  const attacker = (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
+  const attacker = activeOf(draft.players[attackerPlayerId]);
   const attackerView = attacker ? inPlayView(draft, attacker) : null;
   return markers.some((m) => m.kind === 'incomingPrevent' && attackerMatchesFilter(m.filter, attackerView));
 }
 
 function sideMarkerPrevents(draft, victimPlayerId, attackerPlayerId) {
-  const guard = (draft.players[victimPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
-  const attacker = (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
+  const guard = activeOf(draft.players[victimPlayerId]);
+  const attacker = activeOf(draft.players[attackerPlayerId]);
   if (!guard || !attacker) return false;
   const attackerView = inPlayView(draft, attacker);
   return activeAttackMarkers(draft, victimPlayerId, guard).some(
@@ -783,7 +1128,7 @@ export function applyRetaliation(
     const onAttacker = marker.mode === 'counters' || marker.mode === 'fixedCounters';
     const target = onAttacker
       ? attacker
-      : (draft.players[attackerPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
+      : activeOf(draft.players[attackerPlayerId]);
     const ref = target && findCard(draft, target.instanceId);
     if (!ref || (ref.zoneId !== 'active' && ref.zoneId !== 'bench')) continue;
     // Dracozolt VMAX Spark Trap: a printed number of counters, whatever the damage was.
@@ -840,8 +1185,11 @@ function retaliationAttackDamage(draft, { marker, striker, strikerView, strikerP
       ignoreDefenderEffects: abilityReads.ignoreDefenderEffects,
       ignoreResistance: abilityReads.ignoreResistance,
       abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
+      abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
       abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
       abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+      abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,
+      abilityAttackerReductionAfterWR: abilityReads.abilityAttackerReductionAfterWR,
       abilityPrevention: abilityReads.abilityPrevention,
       weaknessOverride: abilityReads.weaknessOverride,
       defenderMarkers: activeAttackMarkers(draft, attackerPlayerId, target),

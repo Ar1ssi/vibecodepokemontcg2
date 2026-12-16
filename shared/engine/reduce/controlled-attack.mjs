@@ -21,7 +21,7 @@ import {
   applyFlatDamageToTarget,
   damageBenchedPokemon,
   energyAttackerShieldPrevents,
-  infiltratorPreventsDamage,
+  holderShieldPreventsDamage,
   prizeFlags,
   trainerIgnoresDefenderEffects,
 } from './attack-damage.mjs';
@@ -111,6 +111,8 @@ export function applyControlledAttack(draft, { userId, ownerId, targetId, attack
     abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
     abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
     abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
+    abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,
+    abilityAttackerReductionAfterWR: abilityReads.abilityAttackerReductionAfterWR,
     abilityPrevention: abilityReads.abilityPrevention,
     weaknessOverride: abilityReads.weaknessOverride,
     defenderMarkers: activeAttackMarkers(draft, ownerId, target),
@@ -119,7 +121,7 @@ export function applyControlledAttack(draft, { userId, ownerId, targetId, attack
   let dealt = result.total;
   if (dealt > 0 && !abilityReads.ignoresDefenderAbilities) {
     if (
-      infiltratorPreventsDamage(draft, target, ownerId, activeRng, events) ||
+      holderShieldPreventsDamage(draft, target, ownerId, activeRng, events) ||
       energyAttackerShieldPrevents(draft, target, ownerId, user, ownerId, events)
     ) {
       dealt = 0;
@@ -139,6 +141,7 @@ export function applyControlledAttack(draft, { userId, ownerId, targetId, attack
       auto: false,
       activeRng,
       ignoreDefenderEffects: Boolean(immunity.ignoreDefenderEffects),
+      abilityShieldsApplied: true,
       events,
     });
     return dealt;

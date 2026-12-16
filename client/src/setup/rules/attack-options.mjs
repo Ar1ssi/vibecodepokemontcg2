@@ -15,15 +15,10 @@ import { ENERGY_SYMBOL_TO_TYPE } from '../../../../shared/engine/rules/energy-ef
 import { normalizeEnergyType } from '../../actions/move-card-bundle/energy-token-assets.mjs';
 import { TYPE_GLOW } from './card-glow-colors.mjs';
 import { formatWeakResist } from './card-inspector-model.mjs';
+import { hybridKeys } from './attack-ui-model.mjs';
+import { el } from './overlay-chrome.mjs';
 
 const ICON_DIR = '/src/assets/attack-ui/';
-
-const el = (tag, className, text) => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = String(text);
-  return node;
-};
 
 // AttackEntryAssetRegistry indexes its sprites by the card's first type; a type it has no sprites
 // for falls back to Colorless, as the game's NONE entry does.
@@ -34,11 +29,35 @@ export const typeKeyFor = (type) => {
 
 const ICON_KEYS = new Set([...Object.keys(TYPE_GLOW), 'rainbow', 'plus', 'empty']);
 
+const iconSrc = (key, filled) => `${ICON_DIR}type-${key}${filled || key === 'empty' ? '' : '-empty'}.png`;
+
+/**
+ * A hybrid cost slot ("fire|water", custom sets; not a TCG Live icon): one icon box holding both
+ * types' textures, the first clipped to the top-left half and the second to the bottom-right, cut
+ * on the 45° diagonal (attack-options.css).
+ */
+const hybridIcon = (keys, filled, className) => {
+  const box = el('span', `${className} tcgl-icon--hybrid`);
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', `${keys[0]} or ${keys[1]}`);
+  keys.forEach((key, i) => {
+    const half = el('img', `tcgl-icon__half tcgl-icon__half--${i === 0 ? 'first' : 'second'}`);
+    half.src = iconSrc(typeKeyFor(key), filled);
+    half.alt = '';
+    half.draggable = false;
+    box.appendChild(half);
+  });
+  if (!filled) box.classList.add('tcgl-icon--empty');
+  return box;
+};
+
 /** One EnergyCostDisplay icon: the filled type texture, or its empty outline. */
 export const typeIcon = (type, filled = true, className = 'tcgl-icon') => {
+  const hybrid = hybridKeys(type);
+  if (hybrid) return hybridIcon(hybrid, filled, className);
   const key = ICON_KEYS.has(type) ? type : typeKeyFor(type);
   const img = el('img', className);
-  img.src = `${ICON_DIR}type-${key}${filled || key === 'empty' ? '' : '-empty'}.png`;
+  img.src = iconSrc(key, filled);
   img.alt = key;
   img.draggable = false;
   if (!filled) img.classList.add(`${className}--empty`);
@@ -164,6 +183,27 @@ export function buildAbilityOption(ability, cardType) {
 
 // A Stadium prints no type; its row wears Grass green, the colour its 013 banner used.
 const STADIUM_TYPE = 'grass';
+
+/**
+ * A Fossil's "you may discard this card from play" clause as a usable row, in the Stadium row's
+ * shape: a "Fossil" label for the tag, the clause as its text. `entry` is the inspector model's
+ * `fossilDiscard`.
+ */
+export function buildFossilDiscardOption(entry) {
+  const look = entry.recede ? 'off' : 'on';
+  const { row, content } = shell(['tcgl-opt--stadium', `tcgl-opt--${look}`, 'tcgl-opt--text'], 'colorless');
+  row.dataset.ptcgFossilDiscard = '1';
+  const bar = el('div', 'tcgl-opt__bar');
+  const info = el('div', 'tcgl-opt__info');
+  info.appendChild(el('span', 'tcgl-opt__name', entry.name));
+  info.appendChild(el('span', 'tcgl-opt__label', 'Fossil'));
+  bar.appendChild(info);
+  bar.appendChild(el('span', 'tcgl-opt__divider'));
+  content.appendChild(bar);
+  content.appendChild(description(entry.text));
+  if (entry.reason) row.title = entry.reason;
+  return row;
+}
 
 /**
  * The in-play Stadium as an AbilityActionOption_L-style row (TCG Live has no Stadium prefab). An

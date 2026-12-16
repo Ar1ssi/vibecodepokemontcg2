@@ -845,7 +845,8 @@ test('evolution legality: enforces turn-1 ban, same-turn ban, stage order, and o
     playerId: 'p1',
   });
   assert.equal(skipCheck.allowed, false);
-  assert.match(skipCheck.reason, /can't evolve from Basic directly/i);
+  // design 075 slice 1 (ruling 798 family): wording from evolutionStepBlockReason
+  assert.match(skipCheck.reason, /evolves only from a Stage 1/i);
 
   // Valid evolution from Charmander to Charmeleon
   const validCheck = validateLegality(state, {

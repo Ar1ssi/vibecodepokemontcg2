@@ -2,15 +2,20 @@
 import { energyMatchesSearchWhat } from './energy-effects.mjs';
 import { matchesBasicPokemonType, pokemonMatchesEnergyType } from './special-energy-effects.mjs';
 import {
+  isExCard,
   isGxCard,
   isPrismStarCard,
   isRuleBoxPokemon,
   isTagTeamCard,
   isTeraCard,
   isUltraBeastCard,
+  isVCard,
+  isVmaxCard,
+  isVstarCard,
 } from './card-classify.mjs';
 import { hasCardMarker } from './card-markers.mjs';
 import { normalizeStage } from './evolution.mjs';
+import { isFossilItem } from './fossil.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { WORD_POKEMON_TYPES } from './pokemon-type-words.mjs';
 
@@ -34,6 +39,10 @@ const POKEMON_TYPE_WORD_RE =
   /\b(grass|fire|water|lightning|psychic|fighting|darkness|dark|metal|dragon|colorless|fairy)\b/i;
 
 export function isPokemonCard(card) {
+  // A Fossil is an Item until it is played, however much HP its row carries: no Pokémon search
+  // (Call for Friends/Family, Nest Ball) can fetch one (PokeGym Compendium, PUI 2005-07-07;
+  // TPCi 2026-04-02 "Fossils are considered Item cards when in your hand").
+  if (isFossilItem(card) && !card.playedAsPokemon) return false;
   if (card?.hp) return true;
   const t = String(
     card?.type || card?.supertype || card?.image?.type || ''
@@ -134,9 +143,10 @@ function markerKindMatch(card, w) {
   return null;
 }
 
-// "an Item card that has the word "Ball" in its name" (Lopunny Bunny Business).
+// "an Item card that has the word "Ball" in its name" (Lopunny Bunny Business); "an Item that
+// has“Antique” in its name" (Relicanth Antique Search, customhb-890: no "the word", no space).
 export const NAME_WORD_CLAUSE =
-  /\s*(?:that |which )?(?:has|with) the word ["“”]([^"“”]+)["“”] in (?:its|their) names?/i;
+  /\s*(?:that |which )?(?:has|with)\s*(?:the word )?["“”]([^"“”]+)["“”] in (?:its|their) names?/i;
 
 /** Match a card against a parsed search-step `what` string. */
 export function matchesSearch(card, what = '') {
@@ -234,6 +244,11 @@ export function matchesSearch(card, what = '') {
     // A rule-box kind is a filter, not the whole answer: "{L} Pokémon-GX" (Electromagnetic
     // Radar) must still pass the type check below.
     if (/pok[eé]mon-gx\b/.test(w) && !isGxCard(card)) return false;
+    if (/\bpok[eé]mon vmax\b/.test(w) && !isVmaxCard(card)) return false;
+    if (/\bpok[eé]mon vstar\b/.test(w) && !isVstarCard(card)) return false;
+    // Lowercase "ex" after a space is the modern rule box; "Pokémon-EX" is the hyphenated one below.
+    if (/\bpok[eé]mon ex\b/.test(w) && !isExCard(card)) return false;
+    if (/\bpok[eé]mon v\b/.test(w) && !isVCard(card)) return false;
     if (/^basic pok[eé]mon-ex$/.test(w)) return normalizeStage(card.stage) === 'Basic' && /(?:-| )EX$/.test(String(card.name || ''));
     if (/pok[eé]mon-ex\b/.test(w) && !/(?:-| )ex$/i.test(String(card.name || ''))) return false;
     const noRuleBox =

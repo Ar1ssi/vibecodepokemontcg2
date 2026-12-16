@@ -58,10 +58,13 @@
 //   { type: 'ignoredOn', host: 'pokemonEx', unless: 'basicEnergy' }
 //   { type: 'officialIllegal' }
 
+import { unguarded } from '../stack-guard.mjs';
 import { isEnergyCard } from './energy-effects.mjs';
+import { isAttachedToHost } from './energy-attachment.mjs';
 import { isExCard, isGxCard, isRuleBoxPokemon, isUltraBeastCard, isVCard } from './card-classify.mjs';
 import { parseSearchDeckParams } from './trainer-effects.mjs';
 import { canonicalEffectWording } from './effect-wording.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
 
 const SYMBOL_TYPES = {
   c: 'Colorless',
@@ -561,8 +564,9 @@ function parseEffects(lower) {
       against: /opponent's pokémon-ex/.test(lower) ? 'pokemonEx' : undefined,
     });
   } else if (/whenever the \{([a-z])\} pokémon this card is attached to is your active pokémon and is damaged by an attack from your opponent's pokémon-ex/.test(lower)
-    && /put (\d+) damage counters? on the attacking pokémon-ex/.test(lower)) {
-    const m = lower.match(/put (\d+) damage counters? on the attacking pokémon-ex/);
+    // Ancient Origins Dangerous Energy prints "… on the attacking Pokémon." (no "-EX").
+    && /put (\d+) damage counters? on the attacking pokémon(?:-ex)?\b/.test(lower)) {
+    const m = lower.match(/put (\d+) damage counters? on the attacking pokémon(?:-ex)?\b/);
     const host = lower.match(/whenever the \{([a-z])\} pokémon/);
     push({ type: 'onDamagedDamageCounters', count: Number(m[1]), activeOnly: true, hostType: SYMBOL_TYPES[host[1]], against: 'pokemonEx' });
   }
@@ -702,12 +706,9 @@ function parseEffects(lower) {
   }
   if (/damage done to your opponent's pokémon by the pokémon double rainbow energy is attached to is reduced by (\d+)/.test(lower)) {
     const m = lower.match(/is reduced by (\d+)/);
-    push({
-      type: 'attackDamagePenalty',
-      amount: Number(m[1]),
-      target: 'opponentPokemon',
-      afterWR: /reduced by \d+ \(after applying weakness and resistance\)/.test(lower),
-    });
+    // Errata (compendium 718): every Double Rainbow print reduces before Weakness and
+    // Resistance, including Team Magma vs Team Aqua 88's "after" wording.
+    push({ type: 'attackDamagePenalty', amount: Number(m[1]), target: 'opponentPokemon', afterWR: false });
   }
   // Damage reduction on the attached Pokémon.
   const takesLess = lower.match(TAKES_LESS_RE);
@@ -726,7 +727,9 @@ function parseEffects(lower) {
   }
   const doesLess = lower.match(OPPONENT_DOES_LESS_RE);
   if (doesLess) {
-    push({ type: 'damageReduction', amount: Number(doesLess[1]), ...hosted(doesLess[2]), source: 'opponentPokemon', afterWR: false });
+    // Shield Energy (corpus Primal Clash 143) is printed "before applying Weakness and
+    // Resistance"; the errata applies it after (compendium 696).
+    push({ type: 'damageReduction', amount: Number(doesLess[1]), ...hosted(doesLess[2]), source: 'opponentPokemon', afterWR: true });
   }
   // Metal Energy: Call of Legends gates the reduction on a {M} host ("Ignore this effect
   // if … isn't {M}"); Aquapolis / Expedition print it for any host (SE14).
@@ -927,8 +930,12 @@ const cardSubtypes = (card) => {
   return list.map((s) => String(s).toLowerCase());
 };
 
+/** A kind check: reads the stored card, whatever sits on top of it. */
 export function isSpecialEnergyCard(card) {
-  if (!card) return false;
+  return card ? unguarded(() => storedCardIsSpecialEnergy(card)) : false;
+}
+
+function storedCardIsSpecialEnergy(card) {
   const subtypes = cardSubtypes(card);
   if (subtypes.some((s) => s.includes('special'))) return true;
   if (isEnergyCard({ ...card, subtypes })) {
@@ -1151,15 +1158,7 @@ export function planSpecialEnergyTriggers(
 
 export function getAttachedSpecialEnergies(pokemonCard, zoneArray = []) {
   if (!pokemonCard) return [];
-  const targetImg = pokemonCard.image;
-  const targetId = pokemonCard.instanceId;
-  return (zoneArray || []).filter(
-    (c) =>
-      c &&
-      c.type === 'Energy' &&
-      ((targetId != null && c.attachedTo === targetId) ||
-        (targetImg && c.image?.relative === targetImg))
-  );
+  return (zoneArray || []).filter((c) => c && c.type === 'Energy' && isAttachedToHost(c, pokemonCard));
 }
 
 // "Ignore these effects if Holon Energy GL is attached to Pokémon-ex" / Heal Energy (I173).
@@ -1305,7 +1304,6 @@ export function getSpecialEnergyAttackPenalty(attacker, zoneArray = [], { afterW
     const parsed = parseSpecialEnergyEffects(energy);
     if (!parsed) continue;
     for (const step of parsed.steps) {
-      // Double Rainbow MA 88 is printed "after applying Weakness and Resistance" (SE13d).
       if (step.type !== 'attackDamagePenalty' || !!step.afterWR !== afterWR) continue;
       if (!conditionMet(step.condition ?? null, attacker, zoneArray)) continue;
       total += step.amount;
@@ -1519,7 +1517,7 @@ function hostHasAnyBasicEnergy(zoneArray, host) {
     (c) =>
       c &&
       c.type === 'Energy' &&
-      c.attachedTo != null &&
+      isAttached(c) &&
       c.attachedTo === host.instanceId &&
       !isSpecialEnergyCard(c)
   );

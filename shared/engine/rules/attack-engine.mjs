@@ -6,6 +6,7 @@
 import {
   effectiveHp,
   stadiumNullifiesWeakness,
+  stadiumPreventsActiveDamageFor,
   isStadiumWeaknessTimesTwo,
   stadiumIgnoresResistance,
   getStadiumTypeDamageReduction,
@@ -29,6 +30,7 @@ import {
   hasSpecialEnergyNoWeakness,
   hasSpecialEnergyIgnoresResistance,
 } from './special-energy-parse.mjs';
+import { prizesTakenFor } from '../formats.mjs';
 import { turnDamageBonusTotal } from './turn-damage-bonus.mjs';
 import { attackerMatchesFilter, hasMarker } from './attack-markers.mjs';
 import { mergeDamagePrevention } from './ability-executors.mjs';
@@ -66,6 +68,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     defenderZoneCards = [],
     defenderInPlayCards = [],
     stadium = null,
+    stadiumAttackerShielded = false,
+    stadiumDefenderShielded = false,
     defenderIsActive = true,
     attackerTrailingPrizes = false,
     defenderTrailingPrizes = false,
@@ -73,6 +77,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     defenderPrizesRemaining,
     attackerDeckFormat,
     defenderDeckFormat,
+    attackerPrizesTaken = prizesTakenFor(attackerPrizesRemaining, attackerDeckFormat),
+    defenderPrizesTaken = prizesTakenFor(defenderPrizesRemaining, defenderDeckFormat),
     defenderPoisoned = false,
     baseDamage = null,
     blockTools = false,
@@ -83,6 +89,12 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     ignoreWeakness = false,
     ignoreResistance = false,
     ignoreDefenderEffects = false,
+    // Necrozma-GX Photon Geyser: "This attack ignores all Abilities in play": no Ability adds to,
+    // cuts, shields against or re-types the Weakness of this attack.
+    ignoreAbilities = false,
+    // Tyranitar-GX Beatdown GX: "bypasses all forms of immunity and damage reduction" reaches the
+    // Stadium too, which ignoreDefenderEffects leaves in force.
+    ignoreStadiumProtection = false,
     // Quagsire Unaware: the defender ignores every effect that increases the attacker's damage
     // (Tools, Abilities, Special Energy, Trainer boosts, next-turn bonuses).
     ignoreAttackerBoosts = false,
@@ -94,16 +106,35 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     // callers. Passing the reduction/prevention options means the caller has
     // already read abilities, so the internal ability reads are skipped to
     // avoid double-counting; Tools and Special Energy still apply.
-    abilityBonusBeforeWR = 0,
-    abilityReductionBeforeWR,
-    abilityReductionAfterWR,
-    abilityPrevention,
-    weaknessOverride = null,
+    abilityBonusBeforeWR: readBonusBeforeWR = 0,
+    // Strong Jaw: an Ability bonus printed "after applying Weakness and Resistance".
+    abilityBonusAfterWR: readBonusAfterWR = 0,
+    abilityReductionBeforeWR: readReductionBeforeWR,
+    abilityReductionAfterWR: readReductionAfterWR,
+    // The part of the two reductions above that is an effect on the attacking Pokémon
+    // (Gloomy Garbage, Intimidating Fang): it still applies when the attack ignores effects
+    // on the Defending Pokémon (Salamence Shred, design 075 slice 18, compendium 2346, 2214).
+    abilityAttackerReductionBeforeWR: readAttackerReductionBeforeWR = 0,
+    abilityAttackerReductionAfterWR: readAttackerReductionAfterWR = 0,
+    abilityPrevention: readPrevention,
+    weaknessOverride: readWeaknessOverride = null,
   } = options;
+  // Dragonite ex Not For You: the side it shields sees no Stadium (its attacker bonuses, its defender effects).
+  const attackerStadium = stadiumAttackerShielded ? null : stadium;
+  const defenderStadium = stadiumDefenderShielded ? null : stadium;
   const abilityReadsExternal =
-    abilityReductionBeforeWR !== undefined ||
-    abilityReductionAfterWR !== undefined ||
-    abilityPrevention !== undefined;
+    readReductionBeforeWR !== undefined ||
+    readReductionAfterWR !== undefined ||
+    readPrevention !== undefined ||
+    ignoreAbilities;
+  const abilityBonusBeforeWR = ignoreAbilities ? 0 : readBonusBeforeWR;
+  const abilityBonusAfterWR = ignoreAbilities ? 0 : readBonusAfterWR;
+  const abilityReductionBeforeWR = ignoreAbilities ? 0 : readReductionBeforeWR;
+  const abilityReductionAfterWR = ignoreAbilities ? 0 : readReductionAfterWR;
+  const abilityAttackerReductionBeforeWR = ignoreAbilities ? 0 : readAttackerReductionBeforeWR;
+  const abilityAttackerReductionAfterWR = ignoreAbilities ? 0 : readAttackerReductionAfterWR;
+  const abilityPrevention = ignoreAbilities ? undefined : readPrevention;
+  const weaknessOverride = ignoreAbilities ? null : readWeaknessOverride;
   const defenderEffects = ignoreDefenderEffects ? [] : defenderMarkers;
   const markerSum = (markers, pick) =>
     markers.reduce((sum, marker) => sum + (pick(marker) ? marker.amount || 0 : 0), 0);
@@ -137,16 +168,17 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
         defenderPoisoned,
         attackerTrailingPrizes,
         attackerPrizesRemaining,
+        attackerPrizesTaken,
         attackerDeckFormat,
-        stadium,
+        stadium: attackerStadium,
       });
 
   // Step 2b: Attacker special-energy damage bonuses / penalties (taxonomy §F,
   // Gap #4c). Applied BEFORE Weakness and Resistance, like tool bonuses.
   const specialEnergyBonus = ignoreAttackerBoosts
     ? 0
-    : getSpecialEnergyAttackBonus(attacker, attackerZoneCards, { defenderIsActive }, stadium);
-  const specialEnergyPenalty = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, {}, stadium);
+    : getSpecialEnergyAttackBonus(attacker, attackerZoneCards, { defenderIsActive }, attackerStadium);
+  const specialEnergyPenalty = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, {}, attackerStadium);
 
   // Step 2c: Trainer turn boosts (Premium Power Pro), also BEFORE Weakness/Resistance.
   const turnBonus = ignoreAttackerBoosts
@@ -154,14 +186,19 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     : turnDamageBonusTotal(turnDamageBonuses, attacker, defender, {
         defenderIsActive,
         defenderPrizesRemaining,
+        defenderPrizesTaken,
         defenderDeckFormat,
       });
 
   // Step 2c': continuous Stadium bonus before W/R (Fighting Stadium, Postwick, Practice Studio).
-  const stadiumForBonus = stadium?.card || stadium || null;
+  const stadiumForBonus = attackerStadium?.card || attackerStadium || null;
   const stadiumBonus =
     stadiumForBonus && !ignoreAttackerBoosts
-      ? stadiumAttackDamageBonusFor(stadiumForBonus, attacker, defender, { defenderIsActive })
+      ? stadiumAttackDamageBonusFor(stadiumForBonus, attacker, defender, {
+          defenderIsActive,
+          attackerZoneCards,
+          attackerTrailingPrizes,
+        })
       : 0;
 
   // Step 2d: Attack markers placed on earlier turns. A next-turn bonus needs damage to add to.
@@ -186,20 +223,20 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   // Step 2e: Defender special-energy reduction applied BEFORE W/R (Shield Energy, Holon GL).
   const specialEnergyReductionBeforeWR = ignoreDefenderEffects
     ? 0
-    : getSpecialEnergyDamageReduction(defender, defenderZoneCards, { attacker, afterWR: false }, stadium);
+    : getSpecialEnergyDamageReduction(defender, defenderZoneCards, { attacker, afterWR: false }, defenderStadium);
 
   const damageBeforeWR = Math.max(
     0,
     base + attackerBonus + specialEnergyBonus + turnBonus + stadiumBonus + markerBonus + incomingBonusBeforeWR +
       (ignoreAttackerBoosts ? 0 : abilityBonusBeforeWR) - specialEnergyPenalty - markerReductionBeforeWR -
       specialEnergyReductionBeforeWR -
-      (ignoreDefenderEffects ? 0 : abilityReductionBeforeWR || 0)
+      (ignoreDefenderEffects ? abilityAttackerReductionBeforeWR : abilityReductionBeforeWR || 0)
   );
 
   // Continuous Stadium modifiers to Weakness/Resistance (taxonomy §E): some
   // Stadiums nullify Weakness for a filtered set of Pokémon, force Weakness to
   // ×2, ignore Resistance, or reduce damage to a type after W/R.
-  const stadiumCard = stadium?.card || stadium || null;
+  const stadiumCard = defenderStadium?.card || defenderStadium || null;
   const stadiumWeakness = stadiumCard
     ? stadiumWeaknessOverrides(stadiumCard, { attacker, defender })
     : null;
@@ -210,26 +247,29 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
 
   let multiplier = 1;
   let flat = 0;
-  const weaknessType = weaknessOverride?.type || defender?.weakness?.type;
+  // Tapu Fini GX Soak: "is now weak to {W}" gives the Defending Pokémon a x2 Weakness of that type.
+  const weaknessSetType = defenderEffects.findLast((m) => m.kind === 'weaknessSet')?.type;
+  // A weaknessOverride marker (Oranguru, Spiritomb) swaps the type and keeps the amount; on a
+  // Pokémon with no printed Weakness it gives one at ×2 (design 075 slice 18, compendium 2057).
+  const markerType = weaknessSetType || defenderEffects.findLast((m) => m.kind === 'weaknessOverride')?.type;
+  const weaknessType = weaknessSetType || weaknessOverride?.type || defender?.weakness?.type || markerType;
   const weaknessValue =
-    weaknessOverride?.multiplier ?? defender?.weakness?.value;
+    weaknessOverride?.multiplier ?? defender?.weakness?.value ?? (markerType ? 2 : undefined);
   const weaknessApplies =
     !ignoreWeakness &&
     !weaknessNullified &&
     !weaknessOverride?.none &&
     !hasMarker(defenderEffects, 'noWeakness') &&
     // Coating Metal / Weakness Guard / Flash / Holon FF Energy (audit SE7).
-    !(!ignoreDefenderEffects && hasSpecialEnergyNoWeakness(defender, defenderZoneCards, stadium));
+    !(!ignoreDefenderEffects && hasSpecialEnergyNoWeakness(defender, defenderZoneCards, defenderStadium));
   // An ability can give a Weakness the card does not print (Klefki Fairy Lock).
-  if (attacker?.types?.length && (defender?.weakness || weaknessOverride?.type) && weaknessType && weaknessApplies) {
-    // Any of a dual-typed attacker's types triggers Weakness (audit A-5). A
-    // weaknessOverride marker (Oranguru) swaps the type and keeps the amount.
-    const markerType = defenderEffects.findLast((m) => m.kind === 'weaknessOverride')?.type;
+  if (attacker?.types?.length && (defender?.weakness || weaknessOverride?.type || markerType) && weaknessType && weaknessApplies) {
+    // Any of a dual-typed attacker's types triggers Weakness (audit A-5).
     const hasWeakness = markerType
       ? attacker.types.some((t) => String(t).toLowerCase() === markerType)
       : attacker.types.includes(weaknessType);
     if (hasWeakness) {
-      const v = defender?.weakness ? weaknessValue : 2; // a Weakness only an ability gives is ×2
+      const v = defender?.weakness && !weaknessSetType ? weaknessValue : 2; // a Weakness only an ability or Soak gives is ×2
       if (weaknessOverride?.multiplier != null) {
         multiplier = Math.max(1, weaknessOverride.multiplier);
       } else if (stadiumCard && isStadiumWeaknessTimesTwo(stadiumCard)) {
@@ -252,10 +292,10 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     !hasMarker(attackerMarkers, 'ignoreResistance') &&
     !resistanceOverride?.ignore &&
     // Holon FF Energy with a basic {F} Energy beside it (audit SE7).
-    !hasSpecialEnergyIgnoresResistance(attacker, attackerZoneCards, stadium) &&
+    !hasSpecialEnergyIgnoresResistance(attacker, attackerZoneCards, attackerStadium) &&
     attacker?.types?.length &&
     defender?.resistance &&
-    !(stadiumCard && stadiumIgnoresResistance(stadiumCard, attacker))
+    !(attackerStadium && stadiumIgnoresResistance(attackerStadium?.card || attackerStadium, attacker))
   ) {
     // Porygon Conversion 2: a resistanceOverride marker swaps the type and keeps the amount.
     const resistanceType = defenderEffects.findLast((m) => m.kind === 'resistanceOverride')?.type;
@@ -263,7 +303,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       ? attacker.types.some((t) => String(t).toLowerCase() === resistanceType)
       : attacker.types.includes(defender.resistance.type);
     if (resisted) {
-      resistance = Math.abs(defender.resistance.value || 0);
+      // Necrozma-GX Prism Armor: "+10 Resistance" adds to the printed Resistance.
+      resistance = Math.abs(defender.resistance.value || 0) + (weaknessOverride?.resistanceBonus || 0);
     }
   }
   if (resistanceOverride?.reduce) {
@@ -271,9 +312,9 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   }
 
   // "Reduced by N" (Drake's Stadium) and "take N less damage" (Full Metal Lab) are separate wordings.
-  const stadiumReduction = stadiumCard
+  const stadiumReduction = stadiumCard && !ignoreStadiumProtection
     ? getStadiumTypeDamageReduction(stadiumCard, defender, { defenderIsActive }) +
-      stadiumAttackDamageReductionFor(stadiumCard, defender, { attacker, attackerZoneCards })
+      stadiumAttackDamageReductionFor(stadiumCard, defender, { attacker, attackerZoneCards, defenderZoneCards })
     : 0;
 
   let damageAfterWR = damageBeforeWR * multiplier + flat - resistance - stadiumReduction;
@@ -286,14 +327,16 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     : getSpecialEnergyDamageReduction(defender, defenderZoneCards, {
         attacker,
         afterWR: true,
-      }, stadium);
+      }, defenderStadium);
+  // Talonflame Jet Shoot "increased by 40 (after applying Weakness and Resistance)": only damage
+  // that is still there after W/R is increased (design 075 slice 18, compendium 501).
   const incomingBonusAfterWR =
-    damageBeforeWR > 0 ? markerSum(defenderEffects, (m) => m.kind === 'incomingBonus' && m.afterWR) : 0;
-  const specialEnergyPenaltyAfterWR = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, { afterWR: true }, stadium);
+    damageAfterWR > 0 ? markerSum(defenderEffects, (m) => m.kind === 'incomingBonus' && m.afterWR) : 0;
+  const specialEnergyPenaltyAfterWR = getSpecialEnergyAttackPenalty(attacker, attackerZoneCards, { afterWR: true }, attackerStadium);
   // Darkness Energy AQ/EX: "+10 after applying Weakness and Resistance" only when it damages.
   const specialEnergyBonusAfterWR =
     damageAfterWR > 0 && !ignoreAttackerBoosts
-      ? getSpecialEnergyAttackBonus(attacker, attackerZoneCards, { defenderIsActive, afterWR: true }, stadium)
+      ? getSpecialEnergyAttackBonus(attacker, attackerZoneCards, { defenderIsActive, afterWR: true }, attackerStadium)
       : 0;
   // PlusPower (base1-84): "If this Pokémon's attack does damage to the Defending Pokémon (after
   // applying Weakness and Resistance), the attack does 10 more damage to the Defending Pokémon."
@@ -301,9 +344,11 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     damageAfterWR > 0 && defenderIsActive && !ignoreAttackerBoosts
       ? markerSum(attackerMarkers, (m) => m.kind === 'outgoingBonus' && m.afterWR)
       : 0;
+  const abilityBonusAfterWRApplied =
+    damageAfterWR > 0 && defenderIsActive && !ignoreAttackerBoosts ? abilityBonusAfterWR || 0 : 0;
   damageAfterWR = Math.max(
     0,
-    damageAfterWR + incomingBonusAfterWR + specialEnergyBonusAfterWR + outgoingBonusAfterWR -
+    damageAfterWR + incomingBonusAfterWR + specialEnergyBonusAfterWR + outgoingBonusAfterWR + abilityBonusAfterWRApplied -
       specialEnergyReduction - markerReductionAfterWR - specialEnergyPenaltyAfterWR
   );
 
@@ -315,6 +360,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   const defenderFlags = {
     trailingPrizes: defenderTrailingPrizes,
     prizesRemaining: defenderPrizesRemaining,
+    prizesTaken: defenderPrizesTaken,
   };
   if (damageAfterWR > 0 && !ignoreDefenderEffects) {
     damageAfterReduction = applyToolDamageReduction(
@@ -324,7 +370,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       attacker,
       {
         blockTools,
-        stadium,
+        stadium: defenderStadium,
         inPlayCards: defenderInPlayCards,
         flags: defenderFlags,
         abilities: !abilityReadsExternal,
@@ -335,6 +381,9 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       damageAfterReduction - (abilityReductionAfterWR || 0)
     );
     reduced = damageAfterWR - damageAfterReduction;
+  } else if (damageAfterWR > 0 && abilityAttackerReductionAfterWR > 0) {
+    damageAfterReduction = Math.max(0, damageAfterWR - abilityAttackerReductionAfterWR);
+    reduced = damageAfterWR - damageAfterReduction;
   }
 
   // Step 6: Damage prevention (tools + abilities)
@@ -342,7 +391,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     ? null
     : combinedToolDamagePrevention(defender, defenderZoneCards, attacker, {
         blockTools,
-        stadium,
+        stadium: defenderStadium,
         flags: defenderFlags,
         abilities: !abilityReadsExternal,
       });
@@ -355,6 +404,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   let finalDamage = damageAfterReduction;
   const stadiumPrevents =
     !!stadiumCard &&
+    !ignoreStadiumProtection &&
     stadiumPreventsAttackDamage(stadiumCard, {
       defender,
       attacker,
@@ -370,6 +420,17 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       0,
       finalDamage - (prevention.reduce || 0) * 10 - (prevention.reduceHp || 0)
     );
+  }
+  // Design 075 slice 12: a stadium that prevents the damage outright
+  // (Neutralization Zone: non-Rule-Box defender vs an opponent's ex/V attacker).
+  if (
+    !prevented &&
+    finalDamage > 0 &&
+    defenderIsActive &&
+    stadiumPreventsActiveDamageFor(stadiumCard, { attacker, defender })
+  ) {
+    prevented = true;
+    finalDamage = 0;
   }
   // Deflector: the damage the Pokémon takes, halved and rounded down to the nearest 10.
   if (defenderEffects.some((m) => m.kind === 'incomingHalve')) finalDamage = Math.floor(finalDamage / 20) * 10;
@@ -398,7 +459,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     attackerBonus: attackerBonus + stadiumBonus + outgoingBonusAfterWR,
     specialEnergyBonus: specialEnergyBonus + specialEnergyBonusAfterWR,
     specialEnergyPenalty: specialEnergyPenalty + specialEnergyPenaltyAfterWR,
-    abilityBonus: ignoreAttackerBoosts ? 0 : abilityBonusBeforeWR || 0,
+    abilityBonus: ignoreAttackerBoosts ? 0 : (abilityBonusBeforeWR || 0) + abilityBonusAfterWRApplied,
     abilityReduction:
       (abilityReductionBeforeWR || 0) + (abilityReductionAfterWR || 0),
     multiplier,
@@ -472,29 +533,51 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     const costToken = (token) =>
       typeof token === 'string' ? token.split('|').map(costType).join('|') : token;
 
-    // Solo debug switch (debug menu): when set, every attack and retreat cost counts as paid.
-    // Server code never sets it, so authoritative play is unaffected.
-    export const debugCosts = { free: false };
+    /**
+     * The two types of a hybrid cost symbol (custom sets: "Fire|Water", printed as one circle cut
+     * on the diagonal), or null for a plain symbol. One Energy of either type pays it. Two
+     * different types, neither Colorless (the custom-set schema's HYBRID_COST_SEPARATOR rule).
+     */
+    export function hybridCostTypes(symbol) {
+      if (typeof symbol !== 'string' || !symbol.includes('|')) return null;
+      const parts = symbol.split('|').map((part) => costType(part.trim()));
+      if (parts.length !== 2 || !parts[0] || !parts[1] || parts[0] === parts[1]) return null;
+      return parts.includes('Colorless') ? null : parts;
+    }
 
     export function canPayAttackCost(attachedEnergies = [], cost = []) {
-      if (debugCosts.free) return true;
       const pool = expandEnergyEntries(attachedEnergies).map(costToken);
+      // Colored symbols are paid first whatever the cost's listed order; any Energy left over
+      // (including Wildcard/dual) pays a Colorless symbol. Each colored symbol lists the types that
+      // pay it: one, or two for a hybrid symbol.
+      let colorless = 0;
+      const colored = [];
       for (const printedSymbol of cost) {
-        const symbol = costType(printedSymbol);
-        if (symbol === 'Colorless') {
-          const ci = pool.indexOf('Colorless');
-          if (ci !== -1) pool.splice(ci, 1);
-          else if (pool.length === 0) return false;
-          else pool.pop(); // any single energy (including Wildcard/dual) pays a Colorless symbol
-        } else {
-          let idx = pool.indexOf(symbol);
-          if (idx === -1) idx = pool.findIndex((token) => dualMatches(token, symbol));
-          if (idx === -1) idx = pool.indexOf('Wildcard');
-          if (idx === -1) return false;
-          pool.splice(idx, 1);
-        }
+        const hybrid = hybridCostTypes(printedSymbol);
+        const symbol = hybrid ? null : costType(printedSymbol);
+        if (symbol === 'Colorless') colorless += 1;
+        else colored.push(hybrid || [symbol]);
       }
-      return true;
+      if (pool.length < colored.length + colorless) return false;
+      // Hybrid symbols and dual/Wildcard units can pair up several ways, so a first-fit choice can
+      // spend the one Energy a later symbol needed (cost Fire|Water + Fire, Fire and Water attached).
+      // Match symbols to units as a bipartite matching instead (augmenting paths); every unit left
+      // over pays Colorless, so a full matching plus the count above is the whole check.
+      const pays = (token, types) =>
+        token === 'Wildcard' || types.some((type) => token === type || dualMatches(token, type));
+      const owner = new Array(pool.length).fill(-1);
+      const assign = (i, seen) => {
+        for (let k = 0; k < pool.length; k++) {
+          if (seen[k] || !pays(pool[k], colored[i])) continue;
+          seen[k] = true;
+          if (owner[k] === -1 || assign(owner[k], seen)) {
+            owner[k] = i;
+            return true;
+          }
+        }
+        return false;
+      };
+      return colored.every((_, i) => assign(i, new Array(pool.length).fill(false)));
     }
     
     // Full attack flow. Returns a result object for the UI to announce.

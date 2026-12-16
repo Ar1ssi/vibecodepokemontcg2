@@ -20,6 +20,7 @@ import {
 import { orderHomebrewSetCards, usesHomebrewDisplayOrder } from '../shared/custom-sets/homebrew-display-order.mjs';
 import { PTCGL_SET_IDS } from '../client/src/setup/deck-builder/core/deck-text-import.mjs';
 import { LEGACY_SET_CODE_TO_TCGDEX_ID } from '../shared/engine/rules/legacy-set-ids.mjs';
+import { parseTcgdexKey } from './tcgdex-proxy.mjs';
 
 export const CUSTOM_SERIES = Object.freeze({ id: 'custom', name: 'Custom Sets' });
 // A custom code must not shadow a printed set's decklist code ("4 Pikachu ex SVI 57"): printed wins in resolveEntry.
@@ -67,14 +68,14 @@ function setBriefOf(record) {
   };
 }
 
-function cardRecordOf(card, set) {
+function cardRecordOf(card, setRecord) {
   return {
     ...card,
     set: {
-      id: set.id,
-      name: set.name,
-      cardCount: { official: set.cards.length, total: set.cards.length },
-      releaseDate: set.releaseDate || '',
+      id: setRecord.id,
+      name: setRecord.name,
+      cardCount: { ...setRecord.cardCount },
+      releaseDate: setRecord.releaseDate,
     },
   };
 }
@@ -143,7 +144,7 @@ export function loadCustomSets(rootDirs, { log = () => {}, previous = null } = {
   for (const dir of [...chosen.keys()].sort()) {
     const entry = chosen.get(dir);
     sets.set(entry.set.id, entry);
-    for (const card of entry.set.cards) cards.set(card.id, cardRecordOf(card, entry.set));
+    for (const card of entry.set.cards) cards.set(card.id, cardRecordOf(card, entry.record));
   }
   return createCustomSetStore({ sets, cards });
 }
@@ -201,6 +202,12 @@ export function customSetSignatures(rootDirs) {
   return signatures;
 }
 
+/** One token for every set folder's signature: it changes whenever any set's files change, across restarts too. */
+export function customSetsRevision(signatures) {
+  const lines = [...signatures].sort(([a], [b]) => a.localeCompare(b)).map(([dir, signature]) => `${dir}\0${signature}`);
+  return createHash('sha1').update(lines.join('\n')).digest('hex').slice(0, 16);
+}
+
 function changedSetDirs(before, after) {
   const dirs = new Set([...before.keys(), ...after.keys()]);
   return [...dirs].filter((dir) => before.get(dir) !== after.get(dir)).sort();
@@ -223,6 +230,7 @@ export function createLiveCustomSets(
   // signatures before the load: a write landing in between is then seen as a change by the next pass
   let signatures = customSetSignatures(rootDirs);
   let store = loadCustomSets(rootDirs, { log });
+  let revision = customSetsRevision(signatures);
   let version = 0;
   const watchers = new Set();
   let poller = null;
@@ -245,6 +253,7 @@ export function createLiveCustomSets(
     if (!changed.length) return null;
     store = loadCustomSets(rootDirs, { log, previous: store });
     signatures = next;
+    revision = customSetsRevision(signatures);
     version += 1;
     const change = { version, sets: changed };
     try {
@@ -300,10 +309,12 @@ export function createLiveCustomSets(
     },
     size: () => store.size(),
     setRecord: (setId) => store.setRecord(setId),
+    setCards: (setId) => store.setCards(setId),
     card: (cardId) => store.card(cardId),
     setBriefs: () => store.setBriefs(),
     allCards: () => store.allCards(),
-    manifest: () => store.manifest(),
+    // `revision` lets a page's stored TCGdex lists (which merge custom cards) tell they predate a change
+    manifest: () => ({ ...store.manifest(), revision }),
     version: () => version,
     reload,
     close() {
@@ -325,16 +336,18 @@ export function createCustomSetStore({ sets = new Map(), cards = new Map() } = {
     cards,
     size: () => sets.size,
     setRecord: (setId) => sets.get(setId)?.record ?? null,
+    // A set's full card records, for the set browser's bulk filter pass (design 096); [] for an unknown set.
+    setCards: (setId) => (sets.get(setId)?.set.cards ?? []).map((card) => cards.get(card.id)).filter(Boolean),
     card: (cardId) => cards.get(cardId) ?? null,
     setBriefs: () => setList.map((entry) => setBriefOf(entry.record)),
     allCards: () => [...cards.values()],
     manifest: () => ({
-      sets: setList.map(({ set }) => ({
+      sets: setList.map(({ set, record }) => ({
         id: set.id,
         code: set.code,
         name: set.name,
         cardCount: set.cards.length,
-        releaseDate: set.releaseDate || '',
+        releaseDate: record.releaseDate,
         group: set.group || DEFAULT_CUSTOM_SET_GROUP,
       })),
     }),
@@ -416,11 +429,6 @@ export function matchesTcgdexQuery(record, params) {
   return true;
 }
 
-function parseCanonicalKey(key) {
-  const [pathPart, query = ''] = String(key).split('?');
-  return { path: pathPart, params: [...new URLSearchParams(query)] };
-}
-
 function parseListBody(body) {
   try {
     const parsed = JSON.parse(body);
@@ -450,13 +458,15 @@ export function withCustomSets(proxy, store) {
 
   return {
     async get(key) {
-      const { path: p, params } = parseCanonicalKey(key);
-      const record = /^\/v2\/en\/(cards|sets|series)\/([^/]+)$/.exec(p);
-      if (record) {
-        const [, kind, id] = record;
+      const { resource: kind, id, params } = parseTcgdexKey(key);
+      if (id !== null) {
         if (kind === 'cards' && isCustomCardId(id)) {
           const card = store.card(id);
           return card ? json(200, card) : noStore(404, NOT_FOUND);
+        }
+        if (kind === 'set-cards' && isCustomSetId(id)) {
+          const body = JSON.stringify(store.setCards(id));
+          return { status: 200, body, cacheControl: 'no-store', gzip: () => gzipAsync(body) };
         }
         if (kind === 'sets' && isCustomSetId(id)) {
           const set = store.setRecord(id);
@@ -467,15 +477,15 @@ export function withCustomSets(proxy, store) {
         }
         return proxy.get(key);
       }
-      if (p === '/v2/en/cards') {
+      if (kind === 'cards') {
         const matches = store.allCards().filter((card) => matchesTcgdexQuery(card, params)).map(cardBriefOf);
         return appendToList(key, matches);
       }
-      if (p === '/v2/en/sets') {
+      if (kind === 'sets') {
         const matches = store.setBriefs().filter((brief) => matchesTcgdexQuery(brief, params));
         return appendToList(key, matches);
       }
-      if (p === '/v2/en/series') {
+      if (kind === 'series') {
         const series = { ...CUSTOM_SERIES, logo: '' };
         return appendToList(key, matchesTcgdexQuery(series, params) ? [series] : []);
       }

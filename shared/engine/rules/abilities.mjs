@@ -31,11 +31,10 @@ export { rewriteLegacyPowerWording };
 // Normalize printed card text before matching.
 //   curly quotes  ' ' `  →  straight '
 //   energy symbol { P } {G}  →  {P} (no inner spaces)
+const tightenSymbols = (text) => text.replace(/\{\s*([A-Za-z])\s*\}/g, '{$1}');
+
 function normalizeText(text) {
-  return symbolizeTypeWords(text)
-    .replace(/[\u2018\u2019\u201A\u201B`]/g, "'")
-    .replace(/\{\s*([A-Za-z])\s*\}/g, '{$1}')
-    .toLowerCase();
+  return tightenSymbols(symbolizeTypeWords(text).replace(/[\u2018\u2019\u201A\u201B`]/g, "'")).toLowerCase();
 }
 
 // Detect "attach" as a VERB (not the adjective "attached" describing state).
@@ -107,10 +106,18 @@ const typeChangeText = (t) =>
   /is both \{[a-z]\} and \{[a-z]\}/.test(t);
 
 const OPPONENT_ACTIVE_ENERGY_DISCARD = /when you play [^.]*from your hand to evolve[^.]*, you may discard an energy attached to your opponent's active pok[eé]mon/;
+// Orthworm Earth Eater (custom set): the Energy goes onto the holder, not to the opponent's Bench or
+// between your own Pokémon, so neither move-Energy reading below may take it; the attack templates do.
+// Zweilous Split the difference: a coin decides whether Energy moves onto your Pokémon or onto theirs.
+const COIN_ENERGY_SWAP =
+  /if heads, move an? [^.]*energy from 1 of your opponent's pok[eé]mon to 1 of your pok[eé]mon\. if tails, move an? [^.]*energy from 1 of your pok[eé]mon to 1 of your opponent's pok[eé]mon/;
+const OPPONENT_ENERGY_TO_SELF = /from your opponent's active pok[eé]mon to this pok[eé]mon/;
 // Mawile Energy Crunch (HB 160): played onto the Bench, one Energy from any of the opponent's Pokémon.
 const OPPONENT_ANY_ENERGY_DISCARD = /when you play [^.]*from your hand (?:on)?to your bench[^.]*, you may discard (?:1|an?) energy from 1 of your opponent's pok[eé]mon/;
 
 // Mist Concealment (HB 242): the evolve play shields the holder from the opponent's next turn.
+const DECK_BOTTOM_ATTACH =
+  /look at the bottom card of your deck\. if it(?:'|’)?s an? (basic )?(?:\{([a-z])\} )?energy(?: card)?, attach it to (?:1|one) of your pok[eé]mon\.(?! otherwise, put)( otherwise, discard (?:that|the|this) card)?/;
 const MIST_CONCEALMENT = /when you play this pok[eé]mon from your hand to evolve 1 of your pok[eé]mon, you may prevent all effects of attacks, including damage, done to this pok[eé]mon by your opponent[’']s pok[eé]mon during your opponent[’']s next turn/;
 
 // Bench ↔ Active swap wording ("switch … Benched … with your Active …").
@@ -189,6 +196,12 @@ const isSelfHandDiscardCost = (t) =>
   !t.includes("opponent's hand") &&
   !t.includes('from your opponent');
 
+// Printed {X} Energy symbol letter → type name, the one table for every symbol read in this file.
+const ENERGY_SYMBOL_TYPES = {
+  g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic',
+  f: 'Fighting', d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon', c: 'Colorless',
+};
+
 const parseEnergyTypeHint = (t) => {
   const types = [
     'water', 'fire', 'grass', 'lightning', 'psychic', 'fighting',
@@ -198,13 +211,7 @@ const parseEnergyTypeHint = (t) => {
     if (t.includes(type)) return type;
   }
   const sym = t.match(/\{([a-z])\}/);
-  if (sym) {
-    const map = {
-      w: 'water', r: 'fire', g: 'grass', l: 'lightning', p: 'psychic',
-      f: 'fighting', d: 'darkness', m: 'metal', n: 'dragon', y: 'fairy', c: 'colorless',
-    };
-    return map[sym[1]] || null;
-  }
+  if (sym) return ENERGY_SYMBOL_TYPES[sym[1]]?.toLowerCase() || null;
   return null;
 };
 
@@ -367,6 +374,9 @@ export function parseAbilitySearchParams(lower) {
   const typedEnergy = lower.match(/basic\s+(\{[a-z]\})\s+energy/);
   if (typedEnergy) {
     what = `Basic ${typedEnergy[1].toUpperCase()} Energy`;
+  } else if (/\bspecial energy\b/.test(scope)) {
+    // Archeops Primal Turbo (customcheck-017): "a Special Energy card" never matches a Basic Energy.
+    what = 'Special Energy';
   } else if (/\{[a-z]\} energy/.test(scope)) {
     // "search your deck for up to 2 {G} Energy cards" (Rillaboom Voltage Beat)
     what = `${scope.match(/(\{[a-z]\}) energy/)[1].toUpperCase()} Energy`;
@@ -408,7 +418,7 @@ export function parseAbilitySearchParams(lower) {
   }
 
   const nameWord = scope.match(NAME_WORD_CLAUSE)?.[0];
-  if (nameWord && what) what = `${what}${nameWord.startsWith(' ') ? '' : ' '}${nameWord.trim()}`;
+  if (nameWord && what) what = `${what} ${nameWord.trim()}`;
 
   if (!upTo) {
     const upToM = lower.match(/up to\s+(\d+)/);
@@ -430,11 +440,6 @@ export function parseAbilitySearchParams(lower) {
 
   return { what, count, destination, upTo };
 }
-
-const ENERGY_SYMBOL_TYPES = {
-  g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic',
-  f: 'Fighting', d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon',
-};
 
 // "attach a Basic {R} Energy card from your hand to 1 of your Benched {R} Pokémon" (Energy
 // Carnival, Golden Flame, …) → which hand Energy may go where. Null when the text is not a
@@ -509,11 +514,6 @@ function parseTransformShape(lower) {
   };
 }
 
-const PROVIDES_SYMBOL_TYPES = {
-  g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic',
-  f: 'Fighting', d: 'Darkness', m: 'Metal', n: 'Dragon', y: 'Fairy', c: 'Colorless',
-};
-
 // Buzzap / Buzzap Thunder / Battery: what the card provides once attached as Energy and
 // which of your Pokémon may receive it.
 function parseSelfAttachEnergyShape(lower) {
@@ -521,8 +521,8 @@ function parseSelfAttachEnergyShape(lower) {
   const typed = lower.match(/provides (\d+) \{([a-z])\} energy/);
   const provides = every
     ? Array(Number(every[1])).fill('Wildcard')
-    : typed && PROVIDES_SYMBOL_TYPES[typed[2]]
-      ? Array(Number(typed[1])).fill(PROVIDES_SYMBOL_TYPES[typed[2]])
+    : typed && ENERGY_SYMBOL_TYPES[typed[2]]
+      ? Array(Number(typed[1])).fill(ENERGY_SYMBOL_TYPES[typed[2]])
       : null;
   const target = lower.match(
     /attach (?:this card|it) (?:from your hand )?to (?:1|one) of your (other )?([^.]*?) as a special energy/
@@ -546,6 +546,20 @@ function withIfYouDoHalves(lower, parsed) {
   const markCosts = () => {
     for (const step of steps) step.cost = true;
   };
+
+  // Chandelure Haunting Trade (customhb-1170, from swsh11-026): this Pokémon and everything attached
+  // goes to the Lost Zone as the cost, then one Energy of the opponent's follows it. The keyword
+  // branches read "attached to 1 of your opponent's Pokémon" as moving Energy between your own.
+  if (
+    new RegExp(
+      `you may move ${SELF} and all attached cards (?:in|into) the lost zone\\. if you do, move an energy attached to (?:1|one) of your opponent's pok[eé]mon (?:in|into) the lost zone`
+    ).test(lower)
+  ) {
+    return [
+      { type: 'selfLeavesAbility', to: 'lostZone', withAttached: true, cost: true, guidance: 'Put this Pokémon and all attached cards in the Lost Zone (cost).' },
+      { type: 'sendEnergyToLostZone', energy: 'Energy', guidance: "Put an Energy attached to 1 of your opponent's Pokémon in the Lost Zone." },
+    ];
+  }
 
   // Misty's Psyduck Flustered Leap: bottom card of the deck, then this Pokémon onto the deck.
   if (new RegExp(`discard the bottom card of your deck\\. if you do, discard all cards from ${SELF} and put ${SELF} on top of your deck`).test(lower)) {
@@ -604,11 +618,50 @@ function withIfYouDoHalves(lower, parsed) {
     ];
   }
 
+  // Iono's Kilowattrel Flashing Draw: "You must discard a Basic {L} Energy from this Pokémon in
+  // order to use this Ability." The attached-Energy discard is the cost of the draw that follows.
+  const mustDiscardOwn = lower.match(
+    new RegExp(`you must discard an? (basic )?((?:\\{[a-z]\\}|[a-z]+) )?energy(?: card)? from ${SELF} in order to use this ability`)
+  );
+  if (mustDiscardOwn) {
+    const energyType = mustDiscardOwn[2] ? parseEnergyTypeHint(mustDiscardOwn[2]) : null;
+    steps = [
+      {
+        type: 'discardOwnAttachedEnergy',
+        selfOnly: true,
+        cost: true,
+        ...(mustDiscardOwn[1] ? { basicOnly: true } : {}),
+        ...(energyType ? { energyTypes: [energyType] } : {}),
+        guidance: 'Discard an Energy from this Pokémon (cost).',
+      },
+      ...steps,
+    ];
+  }
+
   // Ampharos Unseen Flash: "put 2 {L} Energy cards from your hand in the Lost Zone. If you do".
   const lostCost = lower.match(/you may put (\d+) \{([a-z])\} energy cards? from your hand in the lost zone\. if you do/);
   if (lostCost) {
     steps = [
-      { type: 'lostZoneCost', count: Number(lostCost[1]), energyType: PROVIDES_SYMBOL_TYPES[lostCost[2]] || null, cost: true, guidance: 'Put Energy from your hand in the Lost Zone (cost).' },
+      { type: 'lostZoneCost', count: Number(lostCost[1]), energyType: ENERGY_SYMBOL_TYPES[lostCost[2]] || null, cost: true, guidance: 'Put Energy from your hand in the Lost Zone (cost).' },
+      ...steps,
+    ];
+  }
+
+  // Mega Heatran ex Burning Bargain (customhb-1190): "you may put a card from your hand into the
+  // Lost Zone. If you do, …" — any hand card pays, and the effect after it only runs if one was put.
+  const lostAnyCard = lower.match(/you may put (a|an|\d+) cards? from your hand (?:in|into) the lost zone\. if you do/);
+  if (lostAnyCard && !lostCost) {
+    const count = /^\d+$/.test(lostAnyCard[1]) ? Number(lostAnyCard[1]) : 1;
+    steps = [
+      { type: 'lostZoneCost', count, cost: true, guidance: 'Put a card from your hand in the Lost Zone (cost).' },
+      ...steps,
+    ];
+  }
+
+  // Tyrunt In Fighting (customcheck-012): the Benched Pokémon is the cost, so it runs before the draw.
+  if (/you may discard (?:a|1) benched pok[eé]mon and all cards attached to it in order to/.test(lower)) {
+    steps = [
+      { type: 'discardOwnBenchPokemon', count: 1, required: true, cost: true, guidance: 'Discard a Benched Pokémon and all cards attached to it (cost).' },
       ...steps,
     ];
   }
@@ -659,6 +712,15 @@ function parseWinCondition(lower) {
   return null;
 }
 
+const DISCARD_BENCH_MOVE_ENERGY =
+  /you may discard (?:1|a|one) of your benched pok[eé]mon and move all energy(?: cards?)? attached to that pok[eé]mon to this pok[eé]mon/;
+
+export const PLAY_LOCK_CLAUSE =/can'?t play [^.]*from (?:his or her|their) hand/;
+// "each play" is the corpus typo for "each player"; it must not match the
+// substring inside "each player's hand" (Chandelure TWM's draw text parsed as
+// a play lock that would have blocked every card in hand).
+export const EACH_PLAYER_LOCK = /(?:each player|neither player|each play) can'?t play any/;
+
 export function parseAbility(text = '') {
   const lower = rewriteLegacyPowerWording(normalizeText(text));
   let steps = [];
@@ -689,6 +751,17 @@ export function parseAbility(text = '') {
         type: 'moveToolToOpponentAbility',
         guidance:
           "Once during your turn: move the Pokémon Tool attached to this Pokémon to your opponent's Active Pokémon, discarding any Tool already there (as described).",
+      },
+    ];
+  }
+
+  // Excadrill Excavation: attach a Pokémon Tool from your discard pile to this Pokémon.
+  if (/you may attach a pok[eé]mon tool from your discard pile to this pok[eé]mon/.test(lower)) {
+    return [
+      {
+        type: 'attachToolFromDiscardAbility',
+        guidance:
+          'Once during your turn: you may attach a Pokémon Tool from your discard pile to this Pokémon (as described).',
       },
     ];
   }
@@ -737,10 +810,10 @@ export function parseAbility(text = '') {
     const what = parsed.what;
     // "…and attach it to 1 of your Benched {D} Pokémon" (Sinister Surge), "…attach them to this
     // Pokémon", "…attach them to your Pokémon in any way you like": the searched cards go onto
-    // Pokémon, not into the hand.
+    // Pokémon, not into the hand. "…attach it to your Active Pokémon" (customhb Garchomp Excavation).
     // "…and attach to one of your Pokémon" (Alolan Golem Electrum Deposit) drops the pronoun.
     const attachClause = lower.match(
-      /search your deck for [^.]*? and attach (?:(?:it|them) )?to (this pok[eé]mon|(?:1|one) of your [^.]*?pok[eé]mon|your (?:[^.]*?pok[eé]mon|[a-z0-9 .'’-]+? or [a-z0-9 .'’-]+?) in any way you like)/
+      /search your deck for [^.]*? and attach (?:(?:it|them) )?to (this pok[eé]mon|(?:1|one) of your [^.]*?pok[eé]mon|your (?:[^.]*?pok[eé]mon|[a-z0-9 .'’-]+? or [a-z0-9 .'’-]+?) in any way you like|your active pok[eé]mon)/
     )?.[1];
     const attachEach = Boolean(attachClause?.endsWith('in any way you like'));
     const attachTarget = !attachClause
@@ -840,7 +913,9 @@ export function parseAbility(text = '') {
     // Active Pokémon" — the player picks. Both follow the player's own switch.
     const opponentFollowUp = /if you do, (?:your opponent switches (?:their|his or her) active pok[eé]mon with 1 of (?:their|his or her) benched pok[eé]mon|switch out your opponent's active pok[eé]mon to the bench)/.test(lower)
       ? 'switchOpponentOut'
-      : /if you do, switch 1 of your opponent's benched pok[eé]mon with their active pok[eé]mon/.test(lower)
+      : /if you do, switch 1 of your opponent's benched pok[eé]mon with their active pok[eé]mon/.test(lower) ||
+          // customhb Sneasel Ambush: the whole effect is the player's own gust.
+          /(?:^|[.,] )switch your opponent's active pok[eé]mon with 1 of their benched pok[eé]mon/.test(lower)
         ? 'switchOpponent'
         : null;
     // The follow-up comes after the player's own switch only when one is printed before "If
@@ -917,11 +992,15 @@ export function parseAbility(text = '') {
     // player pick ANY of their Pokémon, unlike a self/Active-only heal. Flag it so the
     // interactive executor opens a target picker instead of healing the ability's owner.
     // Miltank Milk Drink (customhb): "heal 10 damage from each of your Pokémon" heals every one.
-    const target = /from 1 of your pok[eé]mon/.test(lower)
-      ? '1 of your Pokémon'
-      : /heal \d+ damage from each of your pok[eé]mon/.test(lower)
-        ? 'each of your Pokémon'
-        : null;
+    // customhb Garganacl Salt Cure: "heal 50 damage from one of your {F} Pokémon" names the type the pick is limited to.
+    const typedTarget = /from (?:1|one) of your (\{[a-z]\}) pok[eé]mon/.exec(lower);
+    const target = typedTarget
+      ? `1 of your ${typedTarget[1]} Pokémon`
+      : /from (?:1|one) of your pok[eé]mon/.test(lower)
+        ? '1 of your Pokémon'
+        : /heal \d+ damage from each of your pok[eé]mon/.test(lower)
+          ? 'each of your Pokémon'
+          : null;
     steps.push({
       type: 'healAbility',
       amount: amount ? Number(amount) : null,
@@ -941,7 +1020,21 @@ export function parseAbility(text = '') {
   // Magcargo-GX Crushing Charge (design 048): "Discard the top card of your deck. If it's a
   // basic Energy card, attach it to 1 of your Pokémon." is ONE mill-then-maybe-attach step; the
   // generic attach branch below would drop the mill (and a source-less attach does not execute).
-  if (
+  // Excadrill Excavation (customhb-1194): "look at the bottom card of your deck. If it's a {F}
+  // Energy, attach it to one of your Pokémon. Otherwise, discard that card." Without the last
+  // sentence the card stays on the bottom; the "put that card in your hand" print is a template.
+  const bottomAttach = DECK_BOTTOM_ATTACH.exec(lower);
+  if (bottomAttach) {
+    steps.push({
+      type: 'atkDeckBottomAttachIfEnergy',
+      ...(bottomAttach[1] ? { basic: true } : {}),
+      ...(bottomAttach[2] ? { energyType: bottomAttach[2].toUpperCase() } : {}),
+      ...(bottomAttach[3] ? { discardOtherwise: true } : {}),
+      guidance: `Once during your turn: look at the bottom card of your deck; attach it if it's the printed Energy${
+        bottomAttach[3] ? ', otherwise discard it' : ''
+      }.`,
+    });
+  } else if (
     /discard the top card of your deck/.test(lower) &&
     /if it(?:'s| is) a basic energy card, attach it to 1 of your pok[eé]mon/.test(lower)
   ) {
@@ -974,9 +1067,12 @@ export function parseAbility(text = '') {
       lower.match(/from your discard pile to (your [^.]*?pok[eé]mon) in any way you like/)?.[1] ||
       null;
     const handAttach = fromDiscard || triggeredByAttach ? null : parseHandAttach(lower);
+    // customhb Larvesta Carry The Flame: "… from your discard pile to this Pokémon".
+    const selfOnly = fromDiscard && /from your discard pile to this pok[eé]mon/.test(lower);
     steps.push({
       type: 'attachAbility',
       fromDiscard,
+      ...(selfOnly ? { selfOnly: true } : {}),
       ...(handAttach ? { fromHand: true, ...handAttach } : {}),
       energy: energySearchWhat({ basic, energyType }),
       target,
@@ -1004,9 +1100,19 @@ export function parseAbility(text = '') {
     lower.includes('move from your bench to become your active pokémon');
 
   // ── 6. Move energy between Pokémon ──────────────────────────────────────
+  // Omastar Primordial Sacrifice: the Benched Pokémon is discarded, and its Energy moves on.
+  const discardBenchMovesEnergy = DISCARD_BENCH_MOVE_ENERGY.test(lower);
+  if (discardBenchMovesEnergy) {
+    steps.push({
+      type: 'discardBenchMoveEnergyAbility',
+      guidance: 'Once during your turn: discard 1 of your Benched Pokémon and move all Energy attached to it to this Pokémon.',
+    });
+  }
   if (
+    !discardBenchMovesEnergy &&
     !hasPromotionTrigger &&
     !lower.includes('knocked out') &&
+    !OPPONENT_ENERGY_TO_SELF.test(lower) &&
     hasWord(lower, 'move') &&
     lower.includes('energy') &&
     // Energy must be what moves: Adrena-Brain's "has any {D} Energy attached, … move
@@ -1031,6 +1137,8 @@ export function parseAbility(text = '') {
       unlimited,
       energyType,
       basic,
+      // The coin and the opponent's side are the effect templates' to run (effects/ability.mjs resolveAbilitySteps).
+      ...(COIN_ENERGY_SWAP.test(lower) ? { templateOwned: true } : {}),
       guidance: unlimited
         ? 'During your turn (as often as you like): move Energy between your Pokémon as described.'
         : upTo
@@ -1184,8 +1292,10 @@ export function parseAbility(text = '') {
       // Adrena-Brain: "if this Pokémon has any {D} Energy attached, you may move …
       // from 1 of your Pokémon to 1 of your opponent's Pokémon".
       const fromOwn = verb === 'move' && /from (?:1|one) of your (?!opponent)[^.]*?to (?:1|one) of your opponent/.test(lower);
+      // Untyped "has any Energy attached" (customhb Chandelure Spirit Link) reads as 'any'.
       const requiresAttachedEnergy =
-        lower.match(/if this pok[eé]mon has any \{([a-z])\} energy attached/)?.[1] || null;
+        lower.match(/if this pok[eé]mon has any \{([a-z])\} energy attached/)?.[1] ||
+        (/if this pok[eé]mon has any energy attached/.test(lower) ? 'any' : null);
       // "choose 2 of your opponent's Pokémon and put 2 damage counters on each of them"
       const targetCount = Number(
         lower.match(/choose (\d+) of your opponent's pok[eé]mon and (?:put|place) \d+ damage counters? on each/)?.[1] || 0
@@ -1324,7 +1434,9 @@ export function parseAbility(text = '') {
     !evolvesSelf &&
     lower.includes('evolve') &&
     (lower.includes('this pokémon') || lower.includes('onto this pokémon')) &&
-    !/from (?:your|his or her|their) hand to evolve/.test(lower)
+    !/from (?:your|his or her|their) hand to evolve/.test(lower) &&
+    // Zygarde Multicell: "This Pokémon and all cards that evolve from it can have 2 Pokémon Tools …"
+    !/cards? that evolve from (?:it|this pokémon)/.test(lower)
   ) {
     steps.push({
       type: 'evolveAbility',
@@ -1411,10 +1523,13 @@ export function parseAbility(text = '') {
     else if (statusText.includes('poisoned')) status = 'poisoned';
     else if (statusText.includes('confused')) status = 'confused';
     else if (statusText.includes('paralyzed')) status = 'paralyzed';
+    // Hisuian Typhlosion Supernatural Orb (customhb-1204): "… Active Pokémon Burned and Confused" lands both.
+    const both = /\b(asleep|burned|confused|paralyzed|poisoned) and (asleep|burned|confused|paralyzed|poisoned)\b/.exec(statusText);
     steps.push({
       type: 'statusAbility',
       target,
       status,
+      ...(both ? { statuses: [both[1], both[2]] } : {}),
       coinFlip: coinFlipStatus,
       guidance: coinFlipStatus
         ? 'Once during your turn: flip a coin — if heads, apply the Special Condition as described.'
@@ -1562,7 +1677,7 @@ export function parseAbility(text = '') {
   }
 
   // Bench protection (Aurora Veil: Benched Pokémon take no damage from attacks).
-  if (/benched pok[eé]mon (?:do not|don't|does not|doesn't) take damage/.test(lower)) {
+  if (/benched pok[eé]mon (?:take no damage|(?:do not|don't|does not|doesn't) take damage)/.test(lower)) {
     steps.push({
       type: 'damagePreventAbility',
       bench: true,
@@ -1885,13 +2000,8 @@ export function parseAbility(text = '') {
   }
 
   // ── 47. Card-play / evolve locks (continuous) ───────────────────────────
-  const canPlayLock = /can'?t play [^.]*from (?:his or her|their) hand/.test(lower);
-  // "each play" is the corpus typo for "each player"; it must not match the
-  // substring inside "each player's hand" (Chandelure TWM's draw text parsed as
-  // a play lock that would have blocked every card in hand).
-  const eachPlayerLock = /(?:each player|neither player|each play) can'?t play any/.test(
-    lower
-  );
+  const canPlayLock = PLAY_LOCK_CLAUSE.test(lower);
+  const eachPlayerLock = EACH_PLAYER_LOCK.test(lower);
   const neitherCanPlay = /neither player can play/.test(lower);
   // Walrein ex Chilling Breath: a one-shot lock for the opponent's next turn, set when the
   // Ability is used (the attack step's player-level playLocks).
@@ -1969,7 +2079,8 @@ export function parseAbility(text = '') {
   if (
     hasWord(lower, 'move') &&
     lower.includes('energy') &&
-    !steps.some((s) => s.type === 'moveEnergyAbility')
+    !OPPONENT_ENERGY_TO_SELF.test(lower) &&
+    !steps.some((s) => s.type === 'moveEnergyAbility' || s.type === 'discardBenchMoveEnergyAbility')
   ) {
     if (/from your opponent's active pok[eé]mon to/.test(lower)) {
       steps.push({
@@ -2137,9 +2248,16 @@ export function parseAbility(text = '') {
 
   // ── 60. Return this Pokémon to hand / put it on the deck ────────────────
   if (/return [^.]*and all cards attached to it to your hand/.test(lower)) {
+    // Unown U [Undo] returns "your Active Pokémon"; Shiftry Evolutionary Fan "1 of your Evolved
+    // Pokémon in play (excluding any Shiftry)". Every other printing returns the Ability's own Pokémon.
+    const chosenEvolved = /choose 1 of your evolved pok[eé]mon[^.]*\. return that pok[eé]mon and all cards/.test(lower);
     steps.push({
       type: 'returnSelfToHandAbility',
+      ...(/return your active pok[eé]mon and all cards/.test(lower) ? { target: 'active' } : {}),
+      ...(chosenEvolved ? { target: 'evolved', exceptName: lower.match(/\(excluding any ([^)]+)\)/)?.[1] || null } : {}),
       coinFlip: lower.includes('flip a coin'),
+      // "… and all cards attached to it to your hand": nothing is discarded.
+      keepAttached: true,
       guidance: 'Once during your turn: return this Pokémon and all attached cards to your hand (as described).',
     });
   }
@@ -2327,8 +2445,9 @@ export function parseAbility(text = '') {
   );
   if (handCardCost && !steps.some((step) => step.type === 'discardCostAbility')) {
     const count = /^\d+$/.test(handCardCost[1]) ? Number(handCardCost[1]) : 1;
-    // Read the noun from the printed text so the guidance keeps its original casing.
-    const printedCost = String(text || '').match(
+    // Read the noun from the printed text so the guidance keeps its original casing; the
+    // symbols are tightened the same way as `lower` so "{ R }" still reads as a type.
+    const printedCost = tightenSymbols(String(text || '')).match(
       /discard (a|an|\d+) ([^.]*?) from your hand(?: in order to (?:use this ability|draw)|\. (?:if you do|then)\b)/i
     );
     const noun = (printedCost?.[2] || handCardCost[2]).trim();
@@ -2387,7 +2506,9 @@ export function parseAbility(text = '') {
   // "If you attached Energy to a Pokémon in this way, <bonus>" (Teal Dance, Ripening Charge,
   // Psychic Embrace): the attach runs first, the bonus only follows a real attach, and "that
   // Pokémon" is the one that received the Energy.
-  const attachBonus = lower.match(/if you attached energy[^.]*? in this way, ([^.]*)/)?.[1];
+  // customhb Gardevoir ex Psychic Embrace (set.json record customhb-138, from cardback) words it "If you
+  // attach any Energy this way, remove 3 damage counters from that Pokémon."
+  const attachBonus = lower.match(/if you attach(?:ed)? (?:any )?energy[^.]*? (?:in )?this way, ([^.]*)/)?.[1];
   const attachStepIndex = steps.findIndex(
     (step) => step.type === 'attachAbility' || (step.type === 'searchAbility' && step.destination === 'attach')
   );
@@ -2409,7 +2530,8 @@ export function parseAbility(text = '') {
 
   // "Attach … to 1 of your Pokémon. Put 1 damage counter on that Pokémon." (Blastoise ex Energy
   // Rain, I164): the counters land on the attach target, and only when an attach happened.
-  const attachCounters = !attachBonus && lower.match(/\battach[^.]*\.\s*(?:put|place) (\d+) damage counters? on that pok/);
+  // customhb Armarouge Fire Off prints "If you do, put 2 damage counters on that Pokémon."
+  const attachCounters = !attachBonus && lower.match(/\battach[^.]*\.\s*(?:if you do, )?(?:put|place) (\d+) damage counters? on that pok/);
   const handAttach = steps.find((step) => step.type === 'attachAbility' && step.fromHand);
   if (attachCounters && handAttach) {
     handAttach.damage = Number(attachCounters[1]);

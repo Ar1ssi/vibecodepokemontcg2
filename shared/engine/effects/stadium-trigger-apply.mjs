@@ -6,23 +6,31 @@
  */
 
 import {
-  addCondition,
-  clearConditions,
+  addConditionInPlay,
+  cureConditions,
   hasAnyCondition,
   hasCondition,
   listConditions,
 } from '../rules/special-conditions.mjs';
 import { stadiumOnSwitchTriggers } from '../rules/stadium-triggers.mjs';
 import { inPlayEntries, parseOpponentSwitchDamage } from '../rules/ability-triggers.mjs';
-import { healBlockedByAbility, sideContextFor } from '../rules/ability-combat.mjs';
+import { healBlockedByAbility, sideContextFor, stadiumFor } from '../rules/ability-combat.mjs';
+import { drawCards } from './trainer-steps.mjs';
 
 /**
- * Applies one Stadium trigger descriptor to a Pokémon. `draft` is accepted for
- * symmetry with the reducer's other helpers; the descriptor itself carries
- * everything needed.
+ * Applies one Stadium trigger descriptor to a Pokémon. `draft` is read only for the
+ * Ability check that can block a heal.
  */
 export function applyStadiumTriggerEffect(draft, effect, { host, hostPlayerId, events }) {
   if (!host || !effect) return;
+  if (effect.kind === 'draw') {
+    // The player the trigger is about draws first, then the other.
+    const drawers = Object.values(draft.players || {}).sort(
+      (a, b) => Number(b.playerId === hostPlayerId) - Number(a.playerId === hostPlayerId)
+    );
+    for (const player of effect.eachPlayer ? drawers : drawers.slice(0, 1)) drawCards(player, effect.count || 1, events);
+    return;
+  }
   if (effect.kind === 'damage' && effect.amount > 0) {
     host.damage = (host.damage || 0) + effect.amount;
     events.push({
@@ -50,8 +58,7 @@ export function applyStadiumTriggerEffect(draft, effect, { host, hostPlayerId, e
       source: effect.source,
     });
   }
-  if ((effect.kind === 'cure' || effect.cure) && hasAnyCondition(host)) {
-    clearConditions(host);
+  if ((effect.kind === 'cure' || effect.cure) && hasAnyCondition(host) && cureConditions(host)) {
     events.push({
       type: 'specialConditionUpdated',
       instanceId: host.instanceId,
@@ -83,7 +90,9 @@ export function applyStadiumSwitchTriggers(
     events,
   }
 ) {
-  const stadium = draft.stadium?.card || draft.stadium;
+  // Not For You: the Stadium does nothing to the shielded player's switch.
+  const shown = stadiumFor(draft, switchedInPlayerId ?? switchedOutPlayerId);
+  const stadium = shown?.card || shown;
   for (const effect of stadiumOnSwitchTriggers(stadium, {
     switchedOut,
     switchedIn,
@@ -92,7 +101,7 @@ export function applyStadiumSwitchTriggers(
   })) {
     if (effect.kind === 'copyConditions') {
       if (!switchedIn || !hasCondition(switchedOut, effect.condition)) continue;
-      addCondition(switchedIn, effect.condition);
+      addConditionInPlay(draft, switchedIn, effect.condition);
       events.push({
         type: 'specialConditionUpdated',
         instanceId: switchedIn.instanceId,

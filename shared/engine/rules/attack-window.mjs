@@ -11,8 +11,11 @@ import {
   parseAttackInheritance,
   requiresActiveSpot,
   cardAbilityText,
+  damagedHolderBlockReason,
+  powerConditionBlockReason,
 } from './ability-executors.mjs';
 import { parseStadiumCostModifier, mergeAttacks } from './stadium-effects.mjs';
+import { homebrewGameAllowanceBlock } from './card-classify.mjs';
 
 /**
  * Merge prior-evolution attacks when the active has attack-inheritance.
@@ -71,6 +74,20 @@ function gxReuseGranted(card, oncePerGame) {
   return (card?.types || []).some((t) => granted.includes(String(t).toLowerCase()));
 }
 
+// App. 9/19: the server rejects a GX or VSTAR Power attack once that allowance is spent
+// (design 049), so the panel greys it with the same reason.
+function gameAllowanceReason(card, atk, oncePerGame) {
+  if ((isGxAttack(atk) || isVstarPowerAttack(atk)) && !gxReuseGranted(card, oncePerGame)) {
+    const shared = homebrewGameAllowanceBlock(card, oncePerGame);
+    if (shared) return shared;
+  }
+  if (isGxAttack(atk) && oncePerGame?.gxUsed && !gxReuseGranted(card, oncePerGame)) {
+    return 'Only one GX attack can be used per game.';
+  }
+  if (isVstarPowerAttack(atk) && oncePerGame?.vstarUsed) return 'VSTAR Power already used this game.';
+  return '';
+}
+
 export function listAttacks(card, opts = {}) {
   const {
     energyTypes = [],
@@ -92,32 +109,35 @@ export function listAttacks(card, opts = {}) {
   // (`parseAttackInheritance`); `extraAttacks` (Stadium inheritance / grants)
   // apply unconditionally.
   const attacks = mergeAttacks(mergeInheritedAttacks(card, priorAttacks), extraAttacks);
-  const passiveReads = !rulesEnabled
-    ? []
-    : Array.isArray(passiveDiscounts)
+  let passiveReads = [];
+  if (rulesEnabled) {
+    passiveReads = Array.isArray(passiveDiscounts)
       ? passiveDiscounts
       : [{ count: passiveCostDiscount(card), symbol: null }];
-  const passiveDiscount = passiveReads.reduce((sum, read) => sum + (read?.count || 0), 0);
+  }
   const stadiumDiscount = rulesEnabled ? stadiumCostModifier : 0;
-  const discounts = [...passiveReads, { count: stadiumDiscount, symbol: stadiumCostSymbol }];
 
   return attacks.map((atk, i) => {
+    // A read tagged with an attack name (Metagross V Bullet Punch's free cost) prices only that attack.
+    const reads = passiveReads.filter(
+      (read) => !read?.attackName || String(read.attackName).toLowerCase() === String(atk.name || '').toLowerCase()
+    );
+    const passiveDiscount = reads.reduce((sum, read) => sum + (read?.count || 0), 0);
+    const discounts = [...reads, { count: stadiumDiscount, symbol: stadiumCostSymbol }];
     const rawCost = atk.cost || [];
-    const effectiveCost =
+    let effectiveCost =
       passiveDiscount + stadiumDiscount > 0 && rawCost.length > 0
-        ? applyCostDiscount(rawCost, discounts)
+        ? applyCostDiscount(rawCost, discounts, (rest) => canPayAttackCost(energyTypes, rest))
         : rawCost;
+    // An ability that ignores Energy in the attack cost (Cramorant Lost Provisions): the server
+    // applies it after the discounts, and so does the panel.
+    if (reads.some((read) => read?.ignore === 'all')) effectiveCost = [];
+    else if (reads.some((read) => read?.ignore === 'colorless')) {
+      effectiveCost = effectiveCost.filter((symbol) => symbol !== 'Colorless');
+    }
 
     const payable = canPayAttackCost(energyTypes, effectiveCost);
-    // App. 9/19: the server rejects a GX or VSTAR Power attack once that allowance is spent
-    // (design 049), so the panel greys it with the same reason.
-    const gameUsedReason = !rulesEnabled
-      ? ''
-      : isGxAttack(atk) && oncePerGame?.gxUsed && !gxReuseGranted(card, oncePerGame)
-        ? 'Only one GX attack can be used per game.'
-        : isVstarPowerAttack(atk) && oncePerGame?.vstarUsed
-          ? 'VSTAR Power already used this game.'
-          : '';
+    const gameUsedReason = rulesEnabled ? gameAllowanceReason(card, atk, oncePerGame) : '';
     const onceUsed = (rulesEnabled && oncePerTurnClause(atk.text) && abilityUsed) || !!gameUsedReason;
     const blocked = rulesEnabled && !!blockedReason;
 
@@ -157,12 +177,22 @@ export function listAttacks(card, opts = {}) {
  * Reads the ability through `cardAbilityText` so server-hydrated cards (plural `abilities[]`
  * only) report the same as singular-shape fixtures.
  *
+ * `holderDamage` / `holderConditions` are the Pokémon's own damage and Special Conditions (the
+ * state on the root of its stack), for the Abilities gated on them (Charmeleon Heat Up, legacy
+ * Powers). A caller that has neither leaves them out and those gates stay open.
+ *
  * @param {object} card   - the Pokémon card with an `.ability` or `abilities[0]`
- * @param {object} opts   - { abilityUsed, rulesEnabled, zone }
+ * @param {object} opts   - { abilityUsed, rulesEnabled, zone, holderDamage, holderConditions }
  * @returns {Array<{name, text, usable, reason}>}
  */
 export function listAbilities(card, opts = {}) {
-  const { abilityUsed = false, rulesEnabled = true, zone = 'active' } = opts;
+  const {
+    abilityUsed = false,
+    rulesEnabled = true,
+    zone = 'active',
+    holderDamage = null,
+    holderConditions = null,
+  } = opts;
   const ability =
     card?.ability ??
     (Array.isArray(card?.abilities) && card.abilities.length > 0
@@ -173,6 +203,15 @@ export function listAbilities(card, opts = {}) {
   const oncePerTurn = /once during your turn/i.test(cardAbilityText(card));
   const used = rulesEnabled && oncePerTurn && abilityUsed;
   const offSpot = rulesEnabled && zone !== 'active' && requiresActiveSpot(card);
+  // `used` wins the slot: it is the more specific state, and a card that has already spent a
+  // once-per-turn ability reads the same from either spot.
+  const holderBlock = rulesEnabled
+    ? damagedHolderBlockReason(card, holderDamage) || powerConditionBlockReason(card, holderConditions)
+    : '';
+  let reason = '';
+  if (used) reason = 'Already used this turn (once per turn).';
+  else if (offSpot) reason = 'This ability can only be used from the Active Spot.';
+  else if (holderBlock) reason = holderBlock;
 
   return [
     {
@@ -183,14 +222,8 @@ export function listAbilities(card, opts = {}) {
       text: (typeof ability === 'string' ? ability : ability.text) || '',
       oncePerTurn,
       used,
-      usable: !used && !offSpot,
-      // `used` wins the slot: it is the more specific state, and a card that has already spent a
-      // once-per-turn ability reads the same from either spot.
-      reason: used
-        ? 'Already used this turn (once per turn).'
-        : offSpot
-          ? 'This ability can only be used from the Active Spot.'
-          : '',
+      usable: !used && !offSpot && !holderBlock,
+      reason,
     },
   ];
 }
@@ -224,5 +257,7 @@ const SYMBOL_LABELS = {
 
 function symbolLabel(sym) {
   if (typeof sym !== 'string') return '?';
+  // A hybrid symbol ("Fire|Water"): either type, written "🔥/💧".
+  if (sym.includes('|')) return sym.split('|').map(symbolLabel).join('/');
   return SYMBOL_LABELS[sym] || sym;
 }

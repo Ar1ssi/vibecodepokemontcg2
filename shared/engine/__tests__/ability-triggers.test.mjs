@@ -725,7 +725,8 @@ test('parseAlphaGrowthAttach: only the printed α marker, with a count', () => {
   assert.equal(parseAlphaGrowthAttach(pokemon({ name: 'Plain' })), null);
 });
 
-test('α Growth: attaching an Energy to Primal Kyogre-EX offers 2 more from hand', () => {
+// "you may attach 2 Energy cards" counts the triggering attach: 1 more (ruling 19, design 075 slice 21).
+test('α Growth: attaching an Energy to Primal Kyogre-EX offers 1 more from hand', () => {
   const state = setupGame();
   const kyogre = pokemon({ instanceId: 10, name: 'Kyogre-EX' });
   const primal = pokemon({
@@ -750,7 +751,7 @@ test('α Growth: attaching an Energy to Primal Kyogre-EX offers 2 more from hand
   assert.ok(choice, 'α Growth raises a PendingChoice');
   assert.equal(choice.player, 'p1');
   assert.equal(choice.min, 0);
-  assert.equal(choice.max, 2);
+  assert.equal(choice.max, 1);
   assert.deepEqual(
     choice.options.map((o) => o.instanceId),
     [31, 32],
@@ -759,7 +760,7 @@ test('α Growth: attaching an Energy to Primal Kyogre-EX offers 2 more from hand
 
   const resolved = applyCommand(attached.state, {
     type: 'resolveChoice',
-    payload: { choiceId: choice.choiceId, selection: [31, 32] },
+    payload: { choiceId: choice.choiceId, selection: [31] },
     playerId: 'p1',
   });
   assert.equal(resolved.error, null);
@@ -769,8 +770,8 @@ test('α Growth: attaching an Energy to Primal Kyogre-EX offers 2 more from hand
   );
   assert.deepEqual(
     hosted.map((c) => c.instanceId).sort((a, b) => a - b),
-    [30, 31, 32],
-    'the first Energy plus both α Growth picks are attached to the host'
+    [30, 31],
+    'the first Energy plus the α Growth pick are attached to the host'
   );
 });
 

@@ -43,7 +43,7 @@ import { createPropBuilder } from './stadium-env-props.mjs';
 import { KIT_LIGHT, KIT_UNIFORMS, createKitProps, kitUniforms } from './stadium-kit.mjs';
 import { placeAsset } from './stadium-kit-assets.mjs';
 import { tableBounds } from './table-uv.mjs';
-import { patchy } from './stadium-env-spots.mjs';
+import { distanceToRect, hash, oppHandRect, patchy, union } from './stadium-env-spots.mjs';
 
 export const VALLEY_KEY = 'dimension-valley';
 /** The island runs this far past the cards' box, its corners this round, its edge wandering this much. */
@@ -66,20 +66,6 @@ export const DISC_HUES = Object.freeze([
 ]);
 const SPARKLE_COUNT = 150;
 
-/** A small deterministic 0..1 from three numbers. */
-const hash = (x, y, salt) => {
-  const s = Math.sin(x * 127.1 + y * 311.7 + salt * 74.7) * 43758.5453;
-  return s - Math.floor(s);
-};
-
-const distanceToRect = (x, y, r) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
-
-const union = (rects) => {
-  const x = Math.min(...rects.map((r) => r.x));
-  const y = Math.min(...rects.map((r) => r.y));
-  return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
-};
-
 /** The island edge's wander at (x, y), -1..1 (the shader's `wander`). */
 export const edgeWander = (x, y) =>
   0.55 * Math.sin(x * 0.013 + 1.1) * Math.sin(y * 0.017 + 0.3) +
@@ -94,15 +80,6 @@ export function islandDistance(island, x, y) {
   const box = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - island.corner;
   return box - island.wander * edgeWander(x, y);
 }
-
-/** The opponent's hand where the board fans it, past the far edge: the cards' width either side of the middle. */
-const oppHandRect = (layout, core) => {
-  const hand = layout.opp?.hand;
-  const cardH = layout.opp?.cardBox?.hand?.h ?? 0;
-  if (!hand || !(cardH > 0) || !Number.isFinite(hand.baselineY)) return null;
-  const halfW = Math.max(Math.abs(core.x), Math.abs(core.x + core.w));
-  return { x: -halfW, y: hand.baselineY - cardH, w: 2 * halfW, h: cardH };
-};
 
 /**
  * Dimension Valley's layout: the great island round every card, its edge's outline, the painted mark
@@ -206,11 +183,15 @@ export function valleySpots(layout) {
   return { table, scene, core, u, hand, centre, island, outline, emblem, discs: discs.filter((disc) => disc.bob !== 0), flowers, islands, tree };
 }
 
-const VALLEY = /* glsl */ `
+/**
+ * The great island's outline in GLSL (`edgeWander` and `islandDistance` above): its middle, half
+ * size, corner radius and wander, and every small slab, for the shadows each throws on the void.
+ * Shared with the Distortion World board (stadium-env-distortion.mjs), whose isles are these.
+ */
+export const ISLAND_GLSL = /* glsl */ `
 // The island (middle x, y, half width, half height) and its corners' radius, its edge's wander.
 uniform vec4 uIsland;
 uniform vec2 uIslandShape;
-uniform vec3 uEmblem;
 uniform vec4 uScene;
 // Every small slab (x, y, radius; 0 radius: none), for the shadows it throws on the void.
 uniform vec4 uSlabs[${MAX_ISLANDS}];
@@ -222,6 +203,11 @@ float islandDistance(vec2 p) {
   vec2 q = abs(p - uIsland.xy) - (uIsland.zw - uIslandShape.x);
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uIslandShape.x - uIslandShape.y * wander(p);
 }
+`;
+
+const VALLEY = /* glsl */ `
+${ISLAND_GLSL}
+uniform vec3 uEmblem;
 // The void's colour across the scene: a rainbow on the left (red, orange, yellow, green), deep
 // violet on the right, its bands swirling slowly.
 vec3 voidColour(vec2 p, float t) {
@@ -254,7 +240,7 @@ ${VALLEY}
 void main() {
   vec2 p = uMin + vUv * uSize;
   float sd = islandDistance(p);
-  float h = 1.6 * fbm3(p / 50.0) + 2.0 * smoothstep(-26.0, -4.0, sd) * smoothstep(2.0, -4.0, sd);
+  float h = 1.6 * fbm3(p / 50.0) + 2.0 * smoothstep(-26.0, -4.0, sd) * (1.0 - smoothstep(-4.0, 2.0, sd));
   gl_FragColor = vec4(h, sd, fbm3(p / 120.0 + 3.0), 0.0);
 }
 `;

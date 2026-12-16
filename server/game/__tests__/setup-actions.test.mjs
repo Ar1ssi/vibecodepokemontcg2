@@ -143,3 +143,21 @@ test('instanceMap and dealOrder payloads name their seat', () => {
   assert.equal(dealOrderPayload(room, 'solo-setup', 'p2').starter, 'self');
   assert.equal(dealOrderPayload(room, 'solo-setup', 'p2').seat, 'p2');
 });
+
+test('deckLoadRefusal: a loadDeckData packet is refused once the game is dealt, before relay or cache', async () => {
+  const { deckLoadRefusal } = await import('../setup-actions.mjs');
+  const room = new GameRoom({ roomId: 'dealt-room', rulesEnabled: true });
+  const packet = { roomId: 'dealt-room', action: 'loadDeckData', parameters: [DECK, 'tcg'] };
+  assert.equal(deckLoadRefusal(room, packet), null, 'open during setup');
+  room.state.turn.phase = 'main';
+  assert.equal(deckLoadRefusal(room, packet)?.error, 'game_started');
+  assert.equal(deckLoadRefusal(room, { ...packet, action: 'exchangeData' }), null, 'the join handshake still flows');
+  assert.equal(deckLoadRefusal(null, packet), null);
+});
+
+test('deckLoadRefusal: free play (rules off) may swap decks any time', async () => {
+  const { deckLoadRefusal } = await import('../setup-actions.mjs');
+  const room = new GameRoom({ roomId: 'free-room', rulesEnabled: false });
+  room.state.turn.phase = 'main';
+  assert.equal(deckLoadRefusal(room, { action: 'loadDeckData', parameters: [DECK, 'tcg'] }), null);
+});

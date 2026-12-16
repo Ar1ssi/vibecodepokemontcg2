@@ -7,6 +7,7 @@ import {
   startHoloAnimation,
   stopHoloAnimation,
 } from '../deck-builder/core/holo.mjs';
+import { getBoardScene } from '../board3d/board3d.js';
 import { cardBackSrcForUser } from '../deck-constructor/hydrate-holo.js';
 import { isCardFocusOpen } from '../rules/card-focus.mjs';
 import { isStackViewOpen } from '../rules/stack-view.mjs';
@@ -43,6 +44,7 @@ export function initializeHoverPreview() {
       isStatusPopupOpen(),
     isEnabled: () => !readSettings(storage()).hoverPreviewOff,
     cardBackSrc: cardBackSrcForUser,
+    artRects: () => getBoardScene()?.artRects?.() ?? [],
     holo: {
       build: buildHoloCard,
       start: (wrapper) => startHoloAnimation(wrapper, MAT_HOLO_OPTIONS),

@@ -10,15 +10,19 @@
  * - 15: Step budget (MAX_STEPS = 200) prevents infinite recursion
  */
 
-import { findCard, discardCardToPlayerZone } from '../state.mjs';
+import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
 import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
+import { createPendingChoice } from './pending-choice.mjs';
+import { BENCH_LIMIT } from './bench-limit.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { activeOf, activesOf, isAttached, isRoot, rootsOf, shownName, topCardOf, topPokemonCard } from '../pokemon-in-play.mjs';
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
-import { addCondition, clearConditions, hasAnyCondition } from '../rules/special-conditions.mjs';
+import { addConditionInPlay, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
+import { poisonCheckupCounters } from '../rules/attack-status.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
-import { isExCard, isGxCard, isVCard } from '../rules/card-classify.mjs';
+import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
+import { isExCard, isGxCard, isHomebrewVCard, isVCard } from '../rules/card-classify.mjs';
 import { cardEffectiveHp, inPlayView } from '../reduce/shared.mjs';
 import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
@@ -26,12 +30,13 @@ import { effectTextFor, stepRevealsPicks } from '../rules/reveal-picks.mjs';
 import {
   healLocked, addAttackMarker, markerFromTurn, markerUntilTurn,
 } from '../rules/attack-markers.mjs';
-import { healBlockedByAbility, abilityBenchLimit, sideContextFor } from '../rules/ability-combat.mjs';
-import { classifyEnergyEffect, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
+import { healBlockedByAbility, benchLimitOfSide, sideContextFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
+import { attachedEnergyProvides, classifyEnergyEffect, energyMatchesSearchWhat, resolveAttachedEnergyType } from '../rules/energy-effects.mjs';
 import {
   isSingleStrikeCard,
   isEvolutionCard,
   stadiumBlocksHealing,
+  stadiumBlocksStatusApplicationFor,
 } from '../rules/stadium-effects.mjs';
 import {
   EXTRA_STEP_HANDLERS,
@@ -52,7 +57,10 @@ import {
   stepExtraEnergySatisfied,
 } from './attack-steps.mjs';
 import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
+import { isDrawLocked } from '../rules/draw-lock.mjs';
+import { applyBenchPlayStadium } from '../reduce/attach.mjs';
 
+export { createPendingChoice };
 export const MAX_EFFECT_STEPS = 200;
 
 // Step kinds with a case in executeSteps' switch (kept in sync by executor-step-types.test).
@@ -78,7 +86,7 @@ const OPPONENT_ACTIVE_STEPS = new Set([
   'atkGust',
   'atkMoveAllCounters',
   'atkCureOppConditions',
-  'atkDoubleCountersActive',
+  'atkDoubleDefenderCounters',
 ]);
 const OPPONENT_ACTIVE_SCOPED_STEPS = new Set(['atkDiscardOppEnergy', 'atkDiscardOppTools', 'atkDevolve']);
 const OPPONENT_ACTIVE_TARGETED_STEPS = new Set(['atkAddMarker', 'atkHpCap', 'atkChangeType']);
@@ -106,14 +114,14 @@ function targetsOpponentActiveAbilityOnly(step) {
 // Rocky Fighting / Mist / Wash Water / Wonder Energy (audit SE5): "Prevent all effects of
 // attacks used by your opponent's Pokémon done to the Pokémon this card is attached to."
 function opponentActiveEffectShielded(draft, opponent) {
-  const active = (opponent?.zones?.active || []).find((c) => !c.attachedTo);
+  const active = activeOf(opponent);
   return Boolean(active) && specialEnergyShielded(opponent, active, 'effect', draft.stadium);
 }
 
 // Fusion Strike Energy: same shape, for the opponent's Abilities; also an Ability shield on that
 // side ("Prevent all effects of your opponent's Pokémon's Abilities done to this Pokémon", I219).
 function opponentActiveAbilityShielded(draft, opponent) {
-  const active = (opponent?.zones?.active || []).find((c) => !c.attachedTo);
+  const active = activeOf(opponent);
   if (!active) return false;
   return (
     specialEnergyShielded(opponent, active, 'ability', draft.stadium) ||
@@ -129,15 +137,13 @@ function healTargetAllowed(draft, player, root, step) {
   const sideCards = [...(player.zones.active || []), ...(player.zones.bench || [])];
   const top = topPokemonCard(sideCards, root) || root;
   if (step.subtypes?.includes('gx') && !isGxCard(top)) return false;
-  if (step.subtypes?.includes('ex') && !isExCard(top)) return false;
+  if (step.subtypes?.includes('ex') && !isExCard(top) && !isHomebrewVCard(top)) return false;
   const energies = (step.minEnergy || step.energyType)
     ? sideCards.filter((c) => c.attachedTo === root.instanceId && isEnergy(c))
     : [];
   if (step.minEnergy && energies.length < step.minEnergy) return false;
-  if (
-    step.energyType &&
-    !energies.some((e) => String(resolveAttachedEnergyType(e) || '').toLowerCase() === step.energyType)
-  ) {
+  // By what the Energy provides, not its one resolved type: Legacy Energy provides every type.
+  if (step.energyType && !energies.some((e) => attachedEnergyProvides(e, step.energyType))) {
     return false;
   }
   if (step.maxRemainingHp != null) {
@@ -147,9 +153,9 @@ function healTargetAllowed(draft, player, root, step) {
   return true;
 }
 
-/** A player's Bench limit: 5, or fewer under an opposing Sudowoodo Roadblock. */
+/** A player's Bench limit (benchLimitOfSide: Stadiums, Eternal Zone, Roadblock). */
 function benchLimitOf(draft, player) {
-  return player?.playerId ? abilityBenchLimit(sideContextFor(draft, player.playerId)) : 5;
+  return player?.playerId ? benchLimitOfSide(sideContextFor(draft, player.playerId)) : 5;
 }
 
 /** Whether executeSteps has a handler for a step kind (switch case or handler table). */
@@ -192,49 +198,6 @@ function hasRuleBoxKind(player, root, kind) {
   return Boolean(RULE_BOX_SUFFIX[kind]?.test(name));
 }
 
-/**
- * Deterministically creates a PendingChoice without Math.random (Invariant 6).
- */
-export function createPendingChoice({
-  choiceId = null,
-  player,
-  prompt,
-  source = '',
-  options = [],
-  min = 1,
-  max = 1,
-  cancellable = false,
-  resumeToken = {},
-  stateVersion = 0,
-  stepIndex = 0,
-}) {
-  const token = resumeToken ? { ...resumeToken } : {};
-  if (token && !token.initiatorPlayerId && player) {
-    token.initiatorPlayerId = player;
-  }
-  return {
-    choiceId: choiceId || `choice_${player}_${stateVersion}_${stepIndex}`,
-    player,
-    prompt,
-    source,
-    // Blind picks (face-down Prizes) reach the chooser without name or image (I141).
-    options: options.map((opt) =>
-      opt.faceDown
-        ? { instanceId: opt.instanceId, faceDown: true }
-        : {
-            instanceId: opt.instanceId,
-            name: opt.name || '',
-            src: opt.src || '',
-            type: opt.type || '',
-          }
-    ),
-    min,
-    max,
-    cancellable: Boolean(cancellable),
-    resumeToken: token,
-  };
-}
-
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
 
 // "up to 2 Basic Pokémon or 1 Evolution Pokémon": keep only the picks that fit the branch the
@@ -253,11 +216,11 @@ function pickAlternativeBranch(deck, selection, alternatives) {
 }
 
 // X-Boot "a Basic {P} Energy card, a Basic {M} Energy card, or 1 of each": the listed type a
-// Basic Energy card counts as, or null.
+// Basic Energy card counts as, or null. A deck-loaded Energy card often has no `types`, only
+// its name ("Basic Metal Energy"), so the type is matched the way deck searches match it.
 function oneEachTypeOf(card, types) {
   if (!matchesSearch(card, 'Basic Energy')) return null;
-  const own = (card?.types || []).map((t) => String(t).toLowerCase());
-  return types.find((type) => own.includes(type.toLowerCase())) ?? null;
+  return types.find((type) => energyMatchesSearchWhat(card, `Basic ${type} Energy`)) ?? null;
 }
 
 // Keeps the first pick of each listed type.
@@ -314,21 +277,15 @@ function canAssignDistinctTypes(typeLists, used = new Set()) {
 }
 
 function opponentBenchIsEvolved(player, root) {
-  const stage = normalizeStage(root.stage);
-  if (stage && stage !== 'Basic') return true;
-  return [...(player.zones.active || []), ...(player.zones.bench || [])].some(
-    (c) => c.attachedTo === root.instanceId && isPokemon(c)
-  );
+  const top = topCardOf(player, root);
+  if (top !== root) return true;
+  const stage = normalizeStage(top.stage);
+  return Boolean(stage) && stage !== 'Basic';
 }
 
-function inPlayRoots(player) {
-  return [...(player.zones.active || []), ...(player.zones.bench || [])].filter((c) => !c.attachedTo);
-}
-
-// An evolved Pokémon is its Basic (the root) with the Evolution attached on top. What it is —
-// its types and name — is the top card's; only damage and conditions live on the root.
-function inPlayTop(player, root) {
-  return topPokemonCard([...(player.zones.active || []), ...(player.zones.bench || [])], root) || root;
+// "Mega Evolution Pokémon ex": printed as "Mega <name> ex" (rootMatchesTarget reads the same name).
+function isMegaExName(card) {
+  return /^mega .* ex$/i.test(String(card?.name || '').trim());
 }
 
 // A drawUntil target descriptor (design 035 slice 8), a numeric back-compat read,
@@ -352,7 +309,7 @@ function drawUntilBonusApplies(when, draft, player) {
     case 'firstTurn':
       return (draft.turn?.number ?? 99) <= 2;
     case 'noEnergyAttached':
-      return inPlayRoots(player).every(
+      return rootsOf(player).every(
         (root) =>
           ![...(player.zones.active || []), ...(player.zones.bench || [])].some(
             (c) => c.attachedTo === root.instanceId && isEnergy(c)
@@ -361,7 +318,7 @@ function drawUntilBonusApplies(when, draft, player) {
     case 'koedLastTurn':
       return Boolean(player.flags?.koedLastOppTurn);
     case 'teamRocketInPlay':
-      return inPlayRoots(player).every((root) => {
+      return rootsOf(player).every((root) => {
         const zone = [...(player.zones.active || []), ...(player.zones.bench || [])];
         const top = topPokemonCard(zone, root);
         return /team rocket[’']s/i.test(String(top?.name || ''));
@@ -376,29 +333,40 @@ function drawUntilBonusApplies(when, draft, player) {
 function inPlayTypes(player) {
   const zone = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])];
   const types = new Set();
-  for (const root of zone.filter((c) => !c.attachedTo)) {
+  for (const root of zone.filter(isRoot)) {
     for (const t of (topPokemonCard(zone, root) || root).types || []) types.add(String(t).toLowerCase());
   }
   return types;
 }
 
-/** Lowercase names of a player's Pokémon in play, by top card (Love Ball). */
+/** Lowercase names of a player's Pokémon in play, by top card (Love Ball, Repeat Ball). */
 function inPlayNames(player) {
   const zone = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])];
   return new Set(
-    zone.filter((c) => !c.attachedTo).map((root) => String((topPokemonCard(zone, root) || root).name || '').toLowerCase())
+    zone.filter(isRoot).map((root) => String((topPokemonCard(zone, root) || root).name || '').toLowerCase())
   );
 }
 
 export function attachToRoot(player, card, root, events) {
-  for (const zone of [player.zones.deck, player.zones.discard, player.zones.hand]) {
-    const i = (zone || []).indexOf(card);
-    if (i >= 0) zone.splice(i, 1);
+  // `from` lets the command tail run the hand-attach triggers (design 075 slice 15).
+  let from = null;
+  for (const zoneId of ['deck', 'discard', 'hand']) {
+    const zone = player.zones[zoneId] || [];
+    const i = zone.indexOf(card);
+    if (i < 0) continue;
+    zone.splice(i, 1);
+    from = zoneId;
   }
   card.attachedTo = root.instanceId;
   const rootZone = (player.zones.active || []).includes(root) ? player.zones.active : player.zones.bench;
   rootZone.push(card);
-  events.push({ type: 'cardAttached', instanceId: card.instanceId, targetInstanceId: root.instanceId, playerId: player.playerId });
+  events.push({
+    type: 'cardAttached',
+    instanceId: card.instanceId,
+    targetInstanceId: root.instanceId,
+    playerId: player.playerId,
+    ...(from ? { from } : {}),
+  });
 }
 
 /**
@@ -418,9 +386,11 @@ const ABILITY_STATUS_CONDITIONS = {
 function normalizeStatusAbilityStep(step) {
   const condition = ABILITY_STATUS_CONDITIONS[String(step.status || '').toLowerCase()];
   if (!condition) return null;
+  const listed = Array.isArray(step.statuses) ? step.statuses.map((word) => ABILITY_STATUS_CONDITIONS[String(word).toLowerCase()]).filter(Boolean) : [];
   return {
     target: step.target === 'opponent' || step.target === 'opponentActive' ? 'opponentActive' : 'self',
     condition,
+    conditions: listed.length > 0 ? listed : [condition],
     coinFlip: Boolean(step.coinFlip),
   };
 }
@@ -430,7 +400,7 @@ function attackBoardConditionHolds(draft, { playerId, oppId, sourceCard, clause 
   const condition = parseConditionClause(clause);
   if (!condition) return false;
   const attacker = (sourceCard && findCard(draft, sourceCard.instanceId)?.card) || sourceCard || null;
-  const defender = (draft.players[oppId]?.zones?.active || []).find((c) => !c.attachedTo) || null;
+  const defender = activeOf(draft.players[oppId]);
   return attackConditionMet(
     condition,
     buildServerAttackContext(draft, {
@@ -485,6 +455,18 @@ export function executeSteps(draft, {
 
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   const opponent = oppId ? draft.players[oppId] : null;
+  // What prompts call the source: an attacking Pokémon by the name on top of its stack.
+  const sourceTitle = shownName(draft, sourceCard);
+  // "This Pokémon": an Ability is used from the card that prints it, which sits on the Pokémon.
+  const selfRootId = sourceCard?.attachedTo ?? sourceCard?.instanceId;
+
+  // "Your turn ends": the caller ends the turn once the whole effect has resolved. Kept on the
+  // context so it survives a choice resume (Mega Evolution through Grand Tree, then a Stage 2 pick).
+  const requestTurnEnd = () => {
+    if (context.turnEnds) return;
+    context.turnEnds = true;
+    events.push({ type: 'turnEndRequested', playerId, instanceId: sourceCard?.instanceId });
+  };
 
   let currentSelection = selection;
   // A `cost` step ("… you may discard X. If you do, …") that skipped stops the rest of the effect.
@@ -502,7 +484,7 @@ export function executeSteps(draft, {
         type: 'effectLoopAborted',
         reason: 'step_budget_exceeded',
         stepCount: budget.count,
-        source: sourceCard?.name || '',
+        source: sourceTitle,
       });
       return { pendingChoice: null, completed: true };
     }
@@ -567,7 +549,15 @@ export function executeSteps(draft, {
     // attack"; Scizor Accelerate: "If the Defending Pokémon is Knocked Out by this attack".
     // The Defending Pokémon itself, not a Bench Knock Out from the same attack's spread.
     const defenderId = context.attack?.tail?.defenderId;
-    if (events.some((e) => e.type === 'pokemonKnockedOut' && e.playerId === oppId && (defenderId == null || e.instanceId === defenderId))) {
+    // Design 075 slice 9: the Knockout may still be queued (the attack's own
+    // effects run first, ruling 1925) — pending lethality counts as Knocked Out.
+    const queuedDefenderKo =
+      Array.isArray(draft.__pendingAttackKos) &&
+      draft.__pendingAttackKos.some((entry) => entry.victimId === defenderId);
+    if (
+      queuedDefenderKo ||
+      events.some((e) => e.type === 'pokemonKnockedOut' && e.playerId === oppId && (defenderId == null || e.instanceId === defenderId))
+    ) {
       context.defenderKnockedOut = true;
     }
     if (step.requiresDefenderSurvived && context.defenderKnockedOut) {
@@ -576,6 +566,18 @@ export function executeSteps(draft, {
     }
     if (step.requiresDefenderKnockedOut && !context.defenderKnockedOut) {
       events.push({ type: 'effectStepSkipped', reason: 'defender_not_knocked_out', step: step.type });
+      continue;
+    }
+    // "If you did any damage with this attack, …" (Centiskorch VMAX G-Max Centiferno): damage to the
+    // Defending Pokémon or the Bench.
+    if (step.requiresDamageDealt && !(context.attack?.tail?.dmgDealt > 0 || context.attack?.tail?.benchDealt > 0)) {
+      events.push({ type: 'effectStepSkipped', reason: 'no_damage_dealt', step: step.type });
+      continue;
+    }
+    // "… put it onto that Pokémon. If you do, put 1 damage counter on this Pokémon."
+    // (Spiritomb Darkness Grace): the follow-up runs only when the search-evolve evolved.
+    if (step.requiresEvolved && !events.some((e) => e.type === 'pokemonEvolved' && e.playerId === playerId)) {
+      events.push({ type: 'effectStepSkipped', reason: 'nothing_evolved', step: step.type });
       continue;
     }
     if (
@@ -626,9 +628,9 @@ export function executeSteps(draft, {
     const frozenPick = (opt) =>
       Object.values(draft.players || {}).some((side) => {
         const host = (side.zones?.active || []).find(
-          (c) => c.instanceId === opt.instanceId || (opt.attachedTo != null && c.instanceId === opt.attachedTo)
+          (c) => c.instanceId === opt.instanceId || (isAttached(opt) && c.instanceId === opt.attachedTo)
         );
-        return Boolean(host) && !host.attachedTo && shieldedTarget(side, host);
+        return Boolean(host) && isRoot(host) && shieldedTarget(side, host);
       });
 
     // Handle choice resumption for the current step
@@ -654,11 +656,13 @@ export function executeSteps(draft, {
         activeRng,
         events,
         // Design 059: whether the cards this step takes into the hand may be named in events.
-        revealsPicks: stepRevealsPicks(step, effectTextFor({ effectType, sourceCard, context })),
+        revealsPicks: stepRevealsPicks(step, effectTextFor({ effectType, sourceCard: inPlayView(draft, sourceCard), context })),
         selection: stepSelection,
         memo: context[memoKey],
         // Joltik Jolting Charge: how many cards this effect attached (across resumes).
         attachedThisEffect: (context.attachedIds || []).length,
+        // An effect that ends the turn once it resolves (Mega Evolution put onto a Pokémon).
+        requestTurnEnd,
         // Runs `more` right after this step (a Supporter's effect used as an attack's, design
         // 036 E). The widened list rides on later resume tokens.
         insertSteps: (more) => {
@@ -682,7 +686,7 @@ export function executeSteps(draft, {
           return createPendingChoice({
             player: chooser,
             prompt,
-            source: sourceCard?.name || '',
+            source: sourceTitle,
             options,
             min,
             max,
@@ -713,7 +717,7 @@ export function executeSteps(draft, {
         if (!holder) break;
         // Attack markers are read from the in-play base card; topId ties them to the evolved holder.
         let base = holder;
-        while (base.attachedTo != null && findCard(draft, base.attachedTo)?.card) {
+        while (isAttached(base) && findCard(draft, base.attachedTo)?.card) {
           base = findCard(draft, base.attachedTo).card;
         }
         const turn = draft.turn?.number || 1;
@@ -746,19 +750,19 @@ export function executeSteps(draft, {
             playerId,
             cards: discarded.map((c) => ({ instanceId: c.instanceId, name: c.name })),
           });
+          // The same card's recovery never takes back what paid for it (rulings 1179, 1056, 981).
+          context.costPaidIds = [...(context.costPaidIds || []), ...discarded.map((c) => c.instanceId)];
           break;
         }
 
         // Needs input: prompt player to discard N cards. An Energy-discard cost
         // (`energyOnly`) must not offer a non-Energy card just because the cost
         // names a type loosely ("discard an Energy card").
-        const isEnergyCard = (c) =>
-          /energy/i.test(String(c?.type || '') + String(c?.name || ''));
         const candidates = (player.zones.hand || []).filter(
           (c) =>
             c.instanceId !== sourceCard?.instanceId &&
             matchesEnergyTypeFilter(c, step.energyTypes) &&
-            (!step.energyOnly || isEnergyCard(c)) &&
+            (!step.energyOnly || isEnergy(c)) &&
             (!step.basicOnly || classifyEnergyEffect(c) === 'basic') &&
             (!step.what || matchesSearch(c, step.what)) &&
             matchesEnergyTypeFilter(c, step.pokemonTypes) &&
@@ -784,8 +788,8 @@ export function executeSteps(draft, {
         }
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Trainer'}: Discard ${minCount < count ? `up to ${count}` : count} card${count > 1 ? 's' : ''} from your hand`,
-          source: sourceCard?.name || '',
+          prompt: `${sourceTitle || 'Trainer'}: Discard ${minCount < count ? `up to ${count}` : count} card${count > 1 ? 's' : ''} from your hand`,
+          source: sourceTitle,
           options: candidates,
           min: minCount,
           max: Math.min(count, candidates.length),
@@ -813,7 +817,13 @@ export function executeSteps(draft, {
         const dest = String(step.destination || 'hand').toLowerCase();
         // "If you go second and it's your first turn, search for N … instead of 1" (Jasmine).
         const goingSecondCount = step.countIf?.goingSecondFirstTurn;
-        const maxCount = goingSecondCount && draft.turn?.number === 2 ? goingSecondCount : step.count || 1;
+        const maxCount = step.countFromOppHandEnergy
+          ? (opponent?.zones?.hand || []).filter(isEnergy).length
+          : goingSecondCount && draft.turn?.number === 2 ? goingSecondCount : step.count || 1;
+        if (step.countFromOppHandEnergy && maxCount === 0) {
+          events.push({ type: 'effectStepSkipped', reason: 'no_energy_in_opponent_hand' });
+          break;
+        }
         const nameFilter = step.nameFilter
           ? String(step.nameFilter).toLowerCase()
           : null;
@@ -821,19 +831,22 @@ export function executeSteps(draft, {
         const opponentTypes = step.sameTypeAsOpponent ? inPlayTypes(opponent) : null;
         const opponentNames = step.sameNameAsOpponent ? inPlayNames(opponent) : null;
         const oneEachOf = step.oneEachOf || null;
+        const ownNames = step.sameNameInPlay ? inPlayNames(player) : null;
         const cardMatches = (c) =>
           (oneEachOf ? oneEachTypeOf(c, oneEachOf) != null : matchesKind(c, { what, exclude: step.exclude })) &&
           (!opponentNames || opponentNames.has(String(c?.name || '').toLowerCase())) &&
           (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter)) &&
+          (!ownNames || ownNames.has(String(c?.name || '').toLowerCase())) &&
           (!evolvesFrom || String(c?.evolvesFrom || '').toLowerCase() === evolvesFrom) &&
-          (!opponentTypes || (c?.types || []).some((t) => opponentTypes.has(String(t).toLowerCase())));
+          (!opponentTypes || (c?.types || []).some((t) => opponentTypes.has(String(t).toLowerCase()))) &&
+          !(dest === 'bench' && pokemonBarredFromPlay(draft, playerId, c));
 
         const attachKey = `${idx}:searchAttach`;
         const attachRoots = () =>
-          inPlayRoots(player).filter((c) => {
+          rootsOf(player).filter((c) => {
             if (!step.attachTarget) return true;
             if (step.attachTarget === 'evolved') return c.instanceId === context.evolvedRootId;
-            if (step.attachTarget === 'this pokémon') return c.instanceId === sourceCard?.instanceId;
+            if (step.attachTarget === 'this pokémon') return c.instanceId === selfRootId;
             return rootMatchesTarget(player, c, step.attachTarget);
           });
         // "attach them to your Pokémon in any way you like" (attachEach) picks a Pokémon per
@@ -844,8 +857,8 @@ export function executeSteps(draft, {
           const what = step.attachEach && next ? next.name : 'the Energy';
           return createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Search'}: Choose a Pokémon to attach ${what} to`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Search'}: Choose a Pokémon to attach ${what} to`,
+            source: sourceTitle,
             options: attachRoots(),
             min: 1,
             max: 1,
@@ -875,8 +888,8 @@ export function executeSteps(draft, {
           const remaining = state.ids.filter((id) => !state.order.includes(id));
           return createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Search'}: Choose the card to put ${ORDINALS[state.order.length] || `${state.order.length + 1}th`} from the top of your deck`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Search'}: Choose the card to put ${ORDINALS[state.order.length] || `${state.order.length + 1}th`} from the top of your deck`,
+            source: sourceTitle,
             options: deck.filter((c) => remaining.includes(c.instanceId)),
             min: 1,
             max: 1,
@@ -965,8 +978,8 @@ export function executeSteps(draft, {
             return {
               pendingChoice: createPendingChoice({
                 player: playerId,
-                prompt: `${sourceCard?.name || 'Search'}: Choose the Energy to put into your hand (the other is attached to 1 of your Pokémon)`,
-                source: sourceCard?.name || '',
+                prompt: `${sourceTitle || 'Search'}: Choose the Energy to put into your hand (the other is attached to 1 of your Pokémon)`,
+                source: sourceTitle,
                 options: deck.filter((c) => splitIds.includes(c.instanceId)),
                 min: 1,
                 max: 1,
@@ -996,6 +1009,8 @@ export function executeSteps(draft, {
           for (const card of searched) {
             attachToRoot(player, card, root, events);
           }
+          // Ange Floette: "If they do, they may switch that Pokémon to the Active Spot."
+          if (searched.length > 0) context.searchAttachedRootId = root.instanceId;
           // Sinister Surge: "If you attached Energy … in this way, place N damage counters on that Pokémon."
           if (searched.length > 0 && step.attachDamage > 0) {
             root.damage = (root.damage || 0) + step.attachDamage * 10;
@@ -1035,6 +1050,7 @@ export function executeSteps(draft, {
             for (const card of deck.filter((c) => picked.includes(c.instanceId))) {
               attachToRoot(player, card, roots[0], events);
             }
+            context.searchAttachedRootId = roots[0].instanceId;
             if (step.attachDamage > 0) {
               roots[0].damage = (roots[0].damage || 0) + step.attachDamage * 10;
               events.push({ type: 'damageUpdated', instanceId: roots[0].instanceId, damage: roots[0].damage });
@@ -1062,7 +1078,7 @@ export function executeSteps(draft, {
           for (const sId of movedIds) {
             if (dest === 'bench') {
               const currentBench = player.zones.bench || [];
-              const benchCount = currentBench.filter((b) => !b.attachedTo).length;
+              const benchCount = currentBench.filter(isRoot).length;
               if (benchCount >= benchLimitOf(draft, player)) {
                 // Hard limit: bench is full, do not overfill bench
                 continue;
@@ -1078,6 +1094,7 @@ export function executeSteps(draft, {
                 player.zones.bench.push(c);
                 // Dunsparce Strike and Run: "If you put any Pokémon onto your Bench in this way".
                 draft.attackBenchedFromDeck = true;
+                applyBenchPlayStadium(draft, { card: c, playerId, events });
               } else if (dest === 'discard') {
                 player.zones.discard.push(c);
               } else {
@@ -1097,7 +1114,7 @@ export function executeSteps(draft, {
           // Design 059: a card searched into the hand is named only when the text reveals it
           // (Quick Search and Computer Search keep it hidden); a benched card is public anyway.
           // A search that discards its picks (Brilliant Blender) shows them in the discard pile.
-          const revealsPicks = stepRevealsPicks(step, effectTextFor({ effectType, sourceCard, context }));
+          const revealsPicks = stepRevealsPicks(step, effectTextFor({ effectType, sourceCard: inPlayView(draft, sourceCard), context }));
           const shown = dest !== 'discard' && (dest !== 'hand' || revealsPicks) ? pickedCards : [];
           if (shown.length > 0) {
             events.push({
@@ -1118,7 +1135,7 @@ export function executeSteps(draft, {
         // Bench limit check for deck-to-bench search (Edge Case 9)
         if (dest === 'bench') {
           const bench = player.zones.bench || [];
-          const benchCount = bench.filter((c) => !c.attachedTo).length;
+          const benchCount = bench.filter(isRoot).length;
           const availableBenchSlots = Math.max(0, benchLimitOf(draft, player) - benchCount);
           if (availableBenchSlots <= 0) {
             events.push({
@@ -1146,19 +1163,23 @@ export function executeSteps(draft, {
         let effectiveMaxCount = maxCount;
         if (dest === 'bench') {
           const bench = player.zones.bench || [];
-          const benchCount = bench.filter((c) => !c.attachedTo).length;
+          const benchCount = bench.filter(isRoot).length;
           const availableBenchSlots = Math.max(0, benchLimitOf(draft, player) - benchCount);
           effectiveMaxCount = Math.min(maxCount, availableBenchSlots);
         }
 
+        // A private-zone search can fail to find a kind of card, but never "a card": any card
+        // qualifies, so one must be taken unless the text says "up to" (ruling 347).
+        const anyCard = what === 'card' && !step.exclude && !nameFilter && !evolvesFrom && !opponentTypes && !ownNames;
+        const minPick = anyCard && !step.upTo ? 1 : 0;
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Search'}: Select up to ${effectiveMaxCount} ${step.distinctNames ? 'different ' : ''}${step.distinctTypes ? 'different-type ' : ''}card${effectiveMaxCount > 1 ? 's' : ''} (${what}) from your deck`,
-          source: sourceCard?.name || '',
+          prompt: `${sourceTitle || 'Search'}: Select up to ${effectiveMaxCount} ${step.distinctNames ? 'different ' : ''}${step.distinctTypes ? 'different-type ' : ''}card${effectiveMaxCount > 1 ? 's' : ''} (${what}) from your deck`,
+          source: sourceTitle,
           options: matches,
-          min: 0, // In PTCG, private zone searches can fail to find
+          min: minPick,
           max: Math.min(effectiveMaxCount, matches.length),
-          cancellable: true,
+          cancellable: minPick === 0,
           stateVersion: draft.stateVersion,
           stepIndex: idx,
           resumeToken: {
@@ -1177,6 +1198,7 @@ export function executeSteps(draft, {
       case 'draw':
       case 'drawAbility': {
         if (step.until) {
+          if (isDrawLocked(player)) break;
           const target = step.count || 5;
           const hand = player.zones.hand || [];
           const deck = player.zones.deck || [];
@@ -1196,12 +1218,14 @@ export function executeSteps(draft, {
         }
         const sideCards = [...(player.zones.active || []), ...(player.zones.bench || [])];
         const typedInPlay = step.perOwnType
-          ? sideCards.filter((c) => !c.attachedTo && isPokemon(c) && pokemonHasType(topPokemonCard(sideCards, c) || c, step.perOwnType)).length
+          ? sideCards.filter((c) => isRoot(c) && isPokemon(c) && pokemonHasType(topPokemonCard(sideCards, c) || c, step.perOwnType)).length
           : 1;
-        const count = (step.count || 1) * typedInPlay;
+        // Psychic's Third Eye: one card per card in this player's Lost Zone.
+        const lostZoned = step.perLostZone ? (player.zones.lostZone || []).length : 1;
+        const count = (step.count || 1) * typedInPlay * lostZoned;
         // "Each player draws N cards" (Togetic Shared Peace): the user first, then the opponent.
         for (const drawer of step.eachPlayer ? [player, opponent] : [player]) {
-          if (!drawer) continue;
+          if (!drawer || isDrawLocked(drawer)) continue;
           const deck = drawer.zones.deck || [];
           const hand = drawer.zones.hand || [];
           const actualCount = Math.min(count, deck.length);
@@ -1218,6 +1242,7 @@ export function executeSteps(draft, {
       }
 
       case 'drawUntil': {
+        if (isDrawLocked(player)) break;
         // Design 035 slice 8: `target` may be a descriptor ({kind:'fixed'|
         // 'opponentHand'|'opponentHandPlus'}), a numeric back-compat read, or
         // overridden by `targetType` (Mystery Garden) / the bonus clause.
@@ -1227,8 +1252,8 @@ export function executeSteps(draft, {
         // in play"), not a printed number.
         if (step.targetType) {
           const want = String(step.targetType).toLowerCase();
-          target = inPlayRoots(player).filter((root) => {
-            const { types } = inPlayTop(player, root);
+          target = rootsOf(player).filter((root) => {
+            const { types } = topCardOf(player, root);
             return (Array.isArray(types) ? types : [])
               .map((v) => String(v).toLowerCase())
               .includes(want);
@@ -1301,7 +1326,7 @@ export function executeSteps(draft, {
           cards: discarded.map((c) => ({ instanceId: c.instanceId, name: c.name })),
         });
         const count = step.count || 1;
-        const actual = Math.min(count, deck.length);
+        const actual = isDrawLocked(player) ? 0 : Math.min(count, deck.length);
         const drawn = step.fromBottom ? deck.splice(deck.length - actual, actual) : deck.splice(0, actual);
         hand.push(...drawn);
         events.push({
@@ -1322,7 +1347,7 @@ export function executeSteps(draft, {
         const bonusApplies =
           step.bonusCount && step.bonusWhen === 'prizesRemaining==6' && (player.zones.prizes || []).length === 6;
         const count = bonusApplies ? step.bonusCount : step.count || 1;
-        const actual = Math.min(count, deck.length);
+        const actual = isDrawLocked(player) ? 0 : Math.min(count, deck.length);
         const drawn = deck.splice(0, actual);
         hand.push(...drawn);
         events.push({
@@ -1347,7 +1372,7 @@ export function executeSteps(draft, {
             (p.zones.deck || []).push(...returned);
             if (activeRng) shuffleInPlace(activeRng, p.zones.deck);
             events.push({ type: 'cardsShuffledIntoDeck', count: returned.length, playerId: p.playerId, from: 'hand' });
-            const drawn = p.zones.deck.splice(0, Math.min(step.drawCount, p.zones.deck.length));
+            const drawn = isDrawLocked(p) ? [] : p.zones.deck.splice(0, Math.min(step.drawCount, p.zones.deck.length));
             hand.push(...drawn);
             events.push({
               type: 'cardsDrawn',
@@ -1408,7 +1433,7 @@ export function executeSteps(draft, {
               }
               const prizeCount = (p.zones.prizes || []).length;
               const deck = p.zones.deck || [];
-              const drawCount = Math.min(prizeCount, deck.length);
+              const drawCount = isDrawLocked(p) ? 0 : Math.min(prizeCount, deck.length);
               if (drawCount > 0) {
                 const drawn = deck.splice(0, drawCount);
                 (p.zones.hand || []).push(...drawn);
@@ -1432,11 +1457,11 @@ export function executeSteps(draft, {
           if (!opponent) break;
           const oppBench = (opponent.zones.bench || []).filter(
             (c) =>
-              !c.attachedTo &&
+              isRoot(c) &&
               (step.filter !== 'Basic' || !opponentBenchIsEvolved(opponent, c)) &&
               !shieldedTarget(opponent, c)
           );
-          const oppActive = (opponent.zones.active || []).find((c) => !c.attachedTo);
+          const oppActive = activeOf(opponent);
           if (!oppActive || oppBench.length === 0) {
             events.push({ type: 'effectStepSkipped', reason: 'no_opponent_bench', step: step.type });
             break;
@@ -1454,8 +1479,8 @@ export function executeSteps(draft, {
           } else {
             const choice = createPendingChoice({
               player: playerId,
-              prompt: `${sourceCard?.name || 'Gust'}: Select opponent's Benched Pokémon to switch to Active`,
-              source: sourceCard?.name || '',
+              prompt: `${sourceTitle || 'Gust'}: Select opponent's Benched Pokémon to switch to Active`,
+              source: sourceTitle,
               options: oppBench,
               min: 1,
               max: 1,
@@ -1477,20 +1502,8 @@ export function executeSteps(draft, {
           const benchCard = oppBench.find((c) => c.instanceId === chosenBenchId);
           if (benchCard) {
             benchCard.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
-            for (let i = opponent.zones.active.length - 1; i >= 0; i--) {
-              const c = opponent.zones.active[i];
-              if (c.instanceId === oppActive.instanceId || c.attachedTo === oppActive.instanceId) {
-                opponent.zones.active.splice(i, 1);
-                opponent.zones.bench.push(c);
-              }
-            }
-            for (let i = opponent.zones.bench.length - 1; i >= 0; i--) {
-              const c = opponent.zones.bench[i];
-              if (c.instanceId === benchCard.instanceId || c.attachedTo === benchCard.instanceId) {
-                opponent.zones.bench.splice(i, 1);
-                opponent.zones.active.push(c);
-              }
-            }
+            moveStackBetweenZones(opponent.zones.active, opponent.zones.bench, oppActive.instanceId);
+            moveStackBetweenZones(opponent.zones.bench, opponent.zones.active, benchCard.instanceId);
             // Stadium on-switch triggers run before the outgoing conditions clear.
             applyStadiumSwitchTriggers(draft, {
               switchedOut: oppActive,
@@ -1522,8 +1535,11 @@ export function executeSteps(draft, {
           if (step.pokemonType && !matchesEnergyTypeFilter({ types: top.types }, [step.pokemonType])) return false;
           return !(step.exceptName && String(top.name || '').toLowerCase() === step.exceptName);
         };
-        const bench = (player.zones.bench || []).filter((c) => !c.attachedTo && (step.selfSwap || benchAllowed(c)));
-        const active = (player.zones.active || []).find((c) => !c.attachedTo);
+        // `switchInAttached`: only the Pokémon an earlier search attached to may come in (Ange Floette).
+        const benchCandidate = (c) =>
+          step.switchInAttached ? c.instanceId === context.searchAttachedRootId : step.selfSwap || benchAllowed(c);
+        const bench = (player.zones.bench || []).filter((c) => isRoot(c) && benchCandidate(c));
+        const active = activeOf(player);
         // Dragonite ex Dragon Transport (customhb): "Switch your Active {N} Pokémon with …" — only
         // an Active of that type switches.
         const activeTop = active ? topPokemonCard(player.zones.active || [], active) || active : null;
@@ -1549,23 +1565,30 @@ export function executeSteps(draft, {
           break;
         }
 
+        // A "may switch" the player declined (picked nothing).
+        if (step.optional && stepSelection && stepSelection.length === 0) {
+          events.push({ type: 'effectStepSkipped', reason: 'declined', step: step.type });
+          break;
+        }
         let chosenBenchId = null;
-        const selfOnBench = step.selfSwap && bench.some((c) => c.instanceId === sourceCard?.instanceId);
+        const selfOnBench = step.selfSwap && bench.some((c) => c.instanceId === selfRootId);
         if (selfOnBench) {
-          chosenBenchId = sourceCard.instanceId;
+          chosenBenchId = selfRootId;
         } else if (stepSelection && stepSelection.length > 0) {
           chosenBenchId = stepSelection[0];
-        } else if (bench.length === 1) {
+        } else if (bench.length === 1 && !step.optional) {
           // Auto-switch when exactly one bench Pokémon exists
           chosenBenchId = bench[0].instanceId;
         } else {
           // Multi-bench choice
           const choice = createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Switch'}: Select a Benched Pokémon to switch with your Active`,
-            source: sourceCard?.name || '',
+            prompt: step.optional
+              ? `${sourceTitle || 'Switch'}: You may switch a Benched Pokémon with your Active (pick none to keep your Active)`
+              : `${sourceTitle || 'Switch'}: Select a Benched Pokémon to switch with your Active`,
+            source: sourceTitle,
             options: bench,
-            min: 1,
+            min: step.optional ? 0 : 1,
             max: 1,
             cancellable: false,
             stateVersion: draft.stateVersion,
@@ -1587,20 +1610,8 @@ export function executeSteps(draft, {
         const benchCard = bench.find((c) => c.instanceId === chosenBenchId);
         if (benchCard) {
           benchCard.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
-          for (let i = player.zones.active.length - 1; i >= 0; i--) {
-            const c = player.zones.active[i];
-            if (c.instanceId === active.instanceId || c.attachedTo === active.instanceId) {
-              player.zones.active.splice(i, 1);
-              player.zones.bench.push(c);
-            }
-          }
-          for (let i = player.zones.bench.length - 1; i >= 0; i--) {
-            const c = player.zones.bench[i];
-            if (c.instanceId === benchCard.instanceId || c.attachedTo === benchCard.instanceId) {
-              player.zones.bench.splice(i, 1);
-              player.zones.active.push(c);
-            }
-          }
+          moveStackBetweenZones(player.zones.active, player.zones.bench, active.instanceId);
+          moveStackBetweenZones(player.zones.bench, player.zones.active, benchCard.instanceId);
           // Stadium on-switch triggers run before the outgoing conditions clear.
           applyStadiumSwitchTriggers(draft, {
             switchedOut: active,
@@ -1622,7 +1633,15 @@ export function executeSteps(draft, {
           });
           // Pecharunt ex: "If you do, the new Active Pokémon is now Poisoned."
           if (step.poisonNewActive) {
-            addCondition(benchCard, 'Poisoned');
+            if (
+              !stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                benchCard,
+                draft.players[playerId]?.zones?.bench || []
+              )
+            ) {
+              addConditionInPlay(draft, benchCard, 'Poisoned');
+            }
             events.push({ type: 'specialConditionUpdated', instanceId: benchCard.instanceId, condition: 'Poisoned' });
           }
         }
@@ -1641,12 +1660,55 @@ export function executeSteps(draft, {
         }
         const oppBench = (opponent.zones.bench || []).filter(
           (c) =>
-            !c.attachedTo &&
+            isRoot(c) &&
             (step.filter !== 'Basic' || !opponentBenchIsEvolved(opponent, c)) &&
-            (step.filter !== 'V' || isVCard(c)) &&
+            (step.filter !== 'V' || isVCard(topCardOf(opponent, c))) &&
+            (step.filter !== 'MegaEx' || isMegaExName(topCardOf(opponent, c))) &&
             !shieldedTarget(opponent, c)
         );
-        const oppActive = (opponent.zones.active || []).find((c) => !c.attachedTo);
+        // Escape Rope (R11): with several Active Pokémon, their owner picks the one that goes out.
+        const outgoingKey = `${idx}:outgoing`;
+        let benchSelection = stepSelection;
+        if (step.ownerPicksOutgoing && context[outgoingKey] == null && oppBench.length > 0 && activesOf(opponent).length >= 2) {
+          const switchable = activesOf(opponent).filter((root) => !switchLocked(opponent, root));
+          if (switchable.length === 0) {
+            context.opponentSwitchSkipped = true;
+            events.push({ type: 'effectStepSkipped', reason: 'switch_locked', step: step.type });
+            break;
+          }
+          if (switchable.length === 1) {
+            context[outgoingKey] = switchable[0].instanceId;
+          } else if (stepSelection && stepSelection.length > 0) {
+            context[outgoingKey] = stepSelection[0];
+            benchSelection = null;
+          } else {
+            const choice = createPendingChoice({
+              player: opponent.playerId,
+              prompt: `${sourceTitle || 'Switch'}: Choose your Active Pokémon to switch out`,
+              source: sourceTitle,
+              options: switchable,
+              min: 1,
+              max: 1,
+              cancellable: false,
+              stateVersion: draft.stateVersion,
+              stepIndex: idx,
+              resumeToken: {
+                effectType,
+                sourceInstanceId: sourceCard?.instanceId,
+                initiatorPlayerId: playerId,
+                stepIndex: idx,
+                steps,
+                context,
+                budgetCount: budget.count,
+              },
+            });
+            return { pendingChoice: choice, completed: false };
+          }
+        }
+        const oppActive =
+          context[outgoingKey] != null
+            ? activesOf(opponent).find((root) => root.instanceId === context[outgoingKey]) || null
+            : activeOf(opponent);
         if (!oppActive || oppBench.length === 0) {
           // Guzma, Cross Switcher: "If you do, switch your Active Pokémon …" reads this.
           context.opponentSwitchSkipped = true;
@@ -1664,8 +1726,8 @@ export function executeSteps(draft, {
         const choicePlayer = step.type === 'switchOpponentOut' ? opponent.playerId : playerId;
 
         let chosenBenchId = null;
-        if (stepSelection && stepSelection.length > 0) {
-          chosenBenchId = stepSelection[0];
+        if (benchSelection && benchSelection.length > 0) {
+          chosenBenchId = benchSelection[0];
         } else if (oppBench.length === 1) {
           chosenBenchId = oppBench[0].instanceId;
         } else {
@@ -1673,9 +1735,9 @@ export function executeSteps(draft, {
             player: choicePlayer,
             prompt:
               choicePlayer === playerId
-                ? `${sourceCard?.name || 'Gust'}: Select opponent's Benched Pokémon to switch to Active`
-                : `${sourceCard?.name || 'Gust'}: Choose your new Active Pokémon`,
-            source: sourceCard?.name || '',
+                ? `${sourceTitle || 'Gust'}: Select opponent's Benched Pokémon to switch to Active`
+                : `${sourceTitle || 'Gust'}: Choose your new Active Pokémon`,
+            source: sourceTitle,
             options: oppBench,
             min: 1,
             max: 1,
@@ -1698,20 +1760,8 @@ export function executeSteps(draft, {
         const oppBenchCard = oppBench.find((c) => c.instanceId === chosenBenchId);
         if (oppBenchCard) {
           oppBenchCard.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
-          for (let i = opponent.zones.active.length - 1; i >= 0; i--) {
-            const c = opponent.zones.active[i];
-            if (c.instanceId === oppActive.instanceId || c.attachedTo === oppActive.instanceId) {
-              opponent.zones.active.splice(i, 1);
-              opponent.zones.bench.push(c);
-            }
-          }
-          for (let i = opponent.zones.bench.length - 1; i >= 0; i--) {
-            const c = opponent.zones.bench[i];
-            if (c.instanceId === oppBenchCard.instanceId || c.attachedTo === oppBenchCard.instanceId) {
-              opponent.zones.bench.splice(i, 1);
-              opponent.zones.active.push(c);
-            }
-          }
+          moveStackBetweenZones(opponent.zones.active, opponent.zones.bench, oppActive.instanceId);
+          moveStackBetweenZones(opponent.zones.bench, opponent.zones.active, oppBenchCard.instanceId);
           // Stadium on-switch triggers run before the outgoing conditions clear.
           applyStadiumSwitchTriggers(draft, {
             switchedOut: oppActive,
@@ -1730,7 +1780,15 @@ export function executeSteps(draft, {
             benchId: oppBenchCard.instanceId,
           });
           if (step.thenCondition) {
-            addCondition(oppBenchCard, step.thenCondition);
+            if (
+              !stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                oppBenchCard,
+                opponent?.zones?.bench || []
+              )
+            ) {
+              addConditionInPlay(draft, oppBenchCard, step.thenCondition);
+            }
             events.push({
               type: 'statusApplied',
               playerId: opponent.playerId,
@@ -1774,7 +1832,13 @@ export function executeSteps(draft, {
         const count = categories.reduce((sum, c) => sum + (c.count || 1), 0);
         // "Pokémon that have “Hisuian” in their names" (Professor Laventon).
         const nameFilter = step.nameFilter ? String(step.nameFilter).toLowerCase() : '';
-        const nameMatches = (c) => !nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter);
+        const destination = isShuffle ? 'deck' : 'hand';
+        const costPaid = new Set(context.costPaidIds || []);
+        const nameMatches = (c) =>
+          canLeaveDiscardTo(c, destination) &&
+          !costPaid.has(c?.instanceId) &&
+          (!nameFilter || String(c?.name || '').toLowerCase().includes(nameFilter));
+
 
         if (stepSelection) {
           const destZone = isShuffle ? player.zones.deck : player.zones.hand;
@@ -1819,12 +1883,15 @@ export function executeSteps(draft, {
 
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Recover'}: Select up to ${count} card${count > 1 ? 's' : ''} from discard`,
-          source: sourceCard?.name || '',
+          prompt: `${sourceTitle || 'Recover'}: Select ${step.exact ? '' : 'up to '}${count} card${count > 1 ? 's' : ''} from discard`,
+          source: sourceTitle,
+
           options: candidates,
-          min: 0,
+          // The discard pile is public: a wording without "up to" takes what it can (ruling 1011);
+          // a Trainer's or Ability's "up to" takes at least 1 (ruling 2301). Never declinable.
+          min: step.upTo && !step.exact ? 1 : Math.min(count, candidates.length),
           max: Math.min(count, candidates.length),
-          cancellable: true,
+          cancellable: false,
           stateVersion: draft.stateVersion,
           stepIndex: idx,
           resumeToken: {
@@ -1856,27 +1923,33 @@ export function executeSteps(draft, {
         const typeFilter = Array.isArray(step.types) && step.types.length
           ? step.types.map((ty) => String(ty).toLowerCase())
           : null;
+        // Team Yell Towel "both Active Pokémon": the second step heals the opponent's (R10).
+        const healSide = step.side === 'opponent' ? opponent : player;
+        if (!healSide) break;
+        // "your Active Pokémon" is one Pokémon: the focused one under a role swap (design 094 R9).
+        const onlyActive = /^Active\b/.test(step.target || '') ? activeOf(healSide) : undefined;
         const inPlay = [
-          ...(player.zones.active || []),
-          ...(player.zones.bench || []),
+          ...(healSide.zones.active || []),
+          ...(healSide.zones.bench || []),
         ].filter(
           (c) =>
-            !c.attachedTo &&
+            isRoot(c) &&
+            (onlyActive === undefined || c === onlyActive) &&
             ((c.damage || 0) > 0 || (step.cure && hasAnyCondition(c))) &&
             (!typeFilter ||
               // An evolved Pokémon has the type of its top card (Colorless Basic → Metal Stage 1).
-              ((topPokemonCard([...(player.zones.active || []), ...(player.zones.bench || [])], c) || c).types || []).some(
+              ((topPokemonCard([...(healSide.zones.active || []), ...(healSide.zones.bench || [])], c) || c).types || []).some(
                 (ty) => typeFilter.includes(String(ty).toLowerCase())
               )) &&
-            healTargetAllowed(draft, player, c, step) &&
-            !shieldedTarget(player, c) &&
+            healTargetAllowed(draft, healSide, c, step) &&
+            !shieldedTarget(healSide, c) &&
             (step.target === 'attached Pokémon'
               ? c.instanceId === context.attachedTargetId
               : step.target === 'costHost'
               ? c.instanceId === context.costHostId
               : step.target === 'switchedOut'
               ? c.instanceId === context.switchedOutId
-              : rootMatchesTarget(player, c, step.target === 'Pokémon' ? '' : step.target))
+              : rootMatchesTarget(healSide, c, step.target === 'Pokémon' ? '' : step.target))
         );
 
         const healOne = (card) => {
@@ -1891,15 +1964,24 @@ export function executeSteps(draft, {
             damage: card.damage,
             healed: oldDamage - card.damage,
           });
-          if (step.cure && hasAnyCondition(card)) {
-            clearConditions(card);
+          if (step.cure && hasAnyCondition(card) && cureConditions(card)) {
             events.push({ type: 'specialConditionUpdated', instanceId: card.instanceId, condition: null, conditions: [] });
           }
           return oldDamage - card.damage;
         };
 
         if (/each of your/i.test(step.target || '')) {
-          inPlay.forEach(healOne);
+          for (const card of inPlay) {
+            const healed = healOne(card);
+            if (step.discardEnergyOfHealed && healed > 0) {
+              for (const energy of attachedCards(player, card.instanceId).filter(isEnergy)) {
+                removeFromZones(player, energy);
+                energy.attachedTo = null;
+                const to = discardCardToPlayerZone(player, energy);
+                events.push({ type: 'cardMoved', instanceId: energy.instanceId, from: 'inPlay', to, playerId });
+              }
+            }
+          }
           break;
         }
 
@@ -1917,8 +1999,8 @@ export function executeSteps(draft, {
           }
           const choice = createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Heal'}: Choose up to ${step.count} Pokémon to heal (${healAmt} HP each)`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Heal'}: Choose up to ${step.count} Pokémon to heal (${healAmt} HP each)`,
+            source: sourceTitle,
             options: inPlay,
             min: 0,
             max: Math.min(step.count, inPlay.length),
@@ -1946,8 +2028,8 @@ export function executeSteps(draft, {
         } else {
           const choice = createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Heal'}: Select a Pokémon to heal${Number.isFinite(healAmt) ? ` (${healAmt} HP)` : ''}`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Heal'}: Select a Pokémon to heal${Number.isFinite(healAmt) ? ` (${healAmt} HP)` : ''}`,
+            source: sourceTitle,
             options: inPlay,
             min: 1,
             max: 1,
@@ -2018,22 +2100,11 @@ export function executeSteps(draft, {
           : flip.face === 'heads'
             ? step.heads
             : step.tails;
+        // The branch runs inline, so a pick inside it resumes with the steps after the flip
+        // still in the token.
         const branch = normalizeSteps(branchSteps);
         if (branch.length > 0) {
-          const subResult = executeSteps(draft, {
-            steps: branch,
-            fromStepIndex: 0,
-            effectType,
-            sourceCard,
-            playerId,
-            activeRng,
-            events,
-            context,
-            budget,
-          });
-          if (subResult.pendingChoice) {
-            return subResult;
-          }
+          steps = [...steps.slice(0, idx + 1), ...branch, ...steps.slice(idx + 1)];
         }
         break;
       }
@@ -2041,14 +2112,7 @@ export function executeSteps(draft, {
       case 'turnEnds': {
         // "If tails, your turn ends immediately" (Tickling Machine, Minion of Team
         // Rocket): the caller ends the turn once the whole effect has resolved.
-        if (!context.turnEnds) {
-          context.turnEnds = true;
-          events.push({
-            type: 'turnEndRequested',
-            playerId,
-            instanceId: sourceCard?.instanceId,
-          });
-        }
+        requestTurnEnd();
         break;
       }
 
@@ -2064,7 +2128,7 @@ export function executeSteps(draft, {
         if (heads > 0) {
           const deck = player.zones.deck || [];
           const hand = player.zones.hand || [];
-          const actual = Math.min(heads * perHeads, deck.length);
+          const actual = isDrawLocked(player) ? 0 : Math.min(heads * perHeads, deck.length);
           const drawn = deck.splice(0, actual);
           hand.push(...drawn);
           events.push({
@@ -2087,7 +2151,7 @@ export function executeSteps(draft, {
           );
         let moved = null;
         for (const zone of [player.zones.active || [], player.zones.bench || []]) {
-          const idx = zone.findIndex((c) => c.attachedTo && isTool(c));
+          const idx = zone.findIndex((c) => isAttached(c) && isTool(c));
           if (idx >= 0) {
             moved = zone.splice(idx, 1)[0];
             break;
@@ -2115,8 +2179,8 @@ export function executeSteps(draft, {
         const filter = step.nameFilter
           ? String(step.nameFilter).toLowerCase()
           : null;
-        const target = inPlayRoots(player).find(
-          (c) => !filter || String(inPlayTop(player, c).name || '').toLowerCase().includes(filter)
+        const target = rootsOf(player).find(
+          (c) => !filter || String(topCardOf(player, c).name || '').toLowerCase().includes(filter)
         );
         if (!target) {
           events.push({ type: 'effectStepSkipped', reason: 'no_matching_pokemon' });
@@ -2187,6 +2251,7 @@ export function executeSteps(draft, {
           events.push({ type: 'effectStepSkipped', reason: 'deck_empty' });
           break;
         }
+        if (isDrawLocked(player)) break;
         const [drawn] = deck.splice(0, 1);
         hand.push(drawn);
         events.push({
@@ -2237,10 +2302,10 @@ export function executeSteps(draft, {
         }
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Effect'}: Choose ${count} card${
+          prompt: `${sourceTitle || 'Effect'}: Choose ${count} card${
             count > 1 ? 's' : ''
           } from your hand to put into your deck`,
-          source: sourceCard?.name || '',
+          source: sourceTitle,
           options: candidates,
           min: count,
           max: count,
@@ -2301,8 +2366,8 @@ export function executeSteps(draft, {
         return {
           pendingChoice: createPendingChoice({
             player: playerId,
-            prompt: `${sourceCard?.name || 'Stadium'}: Discard the top card of your deck?`,
-            source: sourceCard?.name || '',
+            prompt: `${sourceTitle || 'Stadium'}: Discard the top card of your deck?`,
+            source: sourceTitle,
             options: [top],
             min: 0,
             max: 1,
@@ -2327,7 +2392,7 @@ export function executeSteps(draft, {
         // Twist Mountain: Restored Pokémon from hand to Bench.
         const hand = player.zones.hand || [];
         const bench = player.zones.bench || [];
-        if (bench.filter((c) => !c.attachedTo).length >= benchLimitOf(draft, player)) {
+        if (bench.filter(isRoot).length >= benchLimitOf(draft, player)) {
           events.push({ type: 'effectStepSkipped', reason: 'bench_full' });
           break;
         }
@@ -2354,7 +2419,7 @@ export function executeSteps(draft, {
         const zoneKey = step.source === 'discard' ? 'discard' : 'hand';
         const zone = player.zones[zoneKey] || [];
         const bench = player.zones.bench || [];
-        if (bench.filter((c) => !c.attachedTo).length >= benchLimitOf(draft, player)) {
+        if (bench.filter(isRoot).length >= benchLimitOf(draft, player)) {
           events.push({ type: 'effectStepSkipped', reason: 'bench_full' });
           break;
         }
@@ -2408,20 +2473,34 @@ export function executeSteps(draft, {
         };
         // Every listed condition lands: markers stack with a rotation condition (design 011).
         const conditions = abilityStatus
-          ? [abilityStatus.condition]
+          ? abilityStatus.conditions
           : step.conditions?.length
             ? step.conditions
             : [step.condition || 'Poisoned'];
         for (const side of sides) {
-          const targetActive = side?.zones?.active?.find((c) => !c.attachedTo);
+          const targetActive = activeOf(side);
           if (!targetActive) continue;
-          if (statusTarget === 'bothActiveNonDark' && isDark(inPlayTop(side, targetActive))) continue;
+          if (statusTarget === 'bothActiveNonDark' && isDark(topCardOf(side, targetActive))) continue;
           if (shieldedTarget(side, targetActive)) {
             events.push({ type: 'effectStepSkipped', reason: 'effect_shield', step: step.type, instanceId: targetActive.instanceId });
             continue;
           }
           for (const condition of conditions) {
-            if (!addCondition(targetActive, condition)) continue;
+            if (
+              stadiumBlocksStatusApplicationFor(
+                draft.stadium?.card || draft.stadium,
+                targetActive,
+                [...(player?.zones?.active || []), ...(player?.zones?.bench || [])]
+              )
+            ) {
+              events.push({ type: 'effectStepSkipped', reason: 'stadium_status_immune', step: step.type });
+              continue;
+            }
+            if (!addConditionInPlay(draft, targetActive, condition)) continue;
+            // Hazard Star / Tri-Poison: "put 3 damage counters on that Pokémon instead of 1".
+            if (condition === 'Poisoned') {
+              setPoisonCounters(targetActive, poisonCheckupCounters(effectTextFor({ effectType, sourceCard: inPlayView(draft, sourceCard), context })));
+            }
             events.push({
               type: 'statusApplied',
               playerId: side.playerId,
@@ -2439,8 +2518,6 @@ export function executeSteps(draft, {
         const maxCount = step.count || 1;
         const energyTypes =
           step.energyTypes || (step.typeFilter ? [step.typeFilter] : null);
-        const isEnergy = (c) =>
-          /energy/i.test(String(c?.type || '') + String(c?.name || ''));
         const candidates = discard.filter(
           (c) =>
             isEnergy(c) &&
@@ -2479,8 +2556,8 @@ export function executeSteps(draft, {
         const max = Math.min(maxCount, candidates.length);
         const choice = createPendingChoice({
           player: playerId,
-          prompt: `${sourceCard?.name || 'Recover'}: Select up to ${max} Energy card${max > 1 ? 's' : ''} from your discard pile`,
-          source: sourceCard?.name || '',
+          prompt: `${sourceTitle || 'Recover'}: Select up to ${max} Energy card${max > 1 ? 's' : ''} from your discard pile`,
+          source: sourceTitle,
           options: candidates,
           min: 0,
           max,
@@ -2512,11 +2589,11 @@ export function executeSteps(draft, {
         // (`sameTarget`, Milotic Energy Grace), one each onto different Pokémon
         // (`distinctTargets`, Tapu Koko Prism Star), or in any way (Electrode-GX).
         const progress = context[memoKey] || {};
-        const selfRootId = sourceCard?.attachedTo ?? sourceCard?.instanceId;
-        const targets = inPlayRoots(player).filter(
+        const targets = rootsOf(player).filter(
           (c) =>
             rootMatchesTarget(player, c, step.target) &&
             // `excludeSelf`: the Ability's Pokémon is Knocked Out by the same Ability (Milotic).
+            !(step.selfOnly && c.instanceId !== selfRootId) &&
             !(step.excludeSelf && c.instanceId === selfRootId) &&
             !(step.excludeKinds || []).some((kind) => hasRuleBoxKind(player, c, kind)) &&
             !(progress.lockedTargetId != null && c.instanceId !== progress.lockedTargetId) &&
@@ -2535,7 +2612,7 @@ export function executeSteps(draft, {
             usedTargetIds: step.distinctTargets ? [...(progress.usedTargetIds || []), target.instanceId] : [],
           };
           const moreEnergy = (player.zones.discard || []).some((c) => attachableEnergy(c));
-          const moreTargets = inPlayRoots(player).some(
+          const moreTargets = rootsOf(player).some(
             (c) =>
               targets.includes(c) &&
               (next.lockedTargetId == null || c.instanceId === next.lockedTargetId) &&
@@ -2543,7 +2620,7 @@ export function executeSteps(draft, {
           );
           if (!moreEnergy || !moreTargets) return null;
           return ask(
-            `${sourceCard?.name || 'Attach'}: Select an Energy card from discard to attach (${done + 1} of ${total})`,
+            `${sourceTitle || 'Attach'}: Select an Energy card from discard to attach (${done + 1} of ${total})`,
             (player.zones.discard || []).filter((c) => attachableEnergy(c)),
             next,
             step.upTo
@@ -2577,7 +2654,7 @@ export function executeSteps(draft, {
           return createPendingChoice({
             player: playerId,
             prompt,
-            source: sourceCard?.name || '',
+            source: sourceTitle,
             options,
             min: optional ? 0 : 1,
             max,
@@ -2614,7 +2691,7 @@ export function executeSteps(draft, {
               }
               if (new Set(energies.map((c) => c.name)).size > 1) {
                 return ask(
-                  `${sourceCard?.name || 'Attach'}: Choose a Basic Energy to attach to ${target.name}`,
+                  `${sourceTitle || 'Attach'}: Choose a Basic Energy to attach to ${topCardOf(player, target).name}`,
                   energies,
                   { phase: 'energy', queue }
                 );
@@ -2651,7 +2728,7 @@ export function executeSteps(draft, {
           }
           const max = Math.min(step.count || 1, targets.length, energyCandidates.length);
           const choice = ask(
-            `${sourceCard?.name || 'Attach'}: Choose ${step.target || 'your Pokémon'}`,
+            `${sourceTitle || 'Attach'}: Choose ${step.target || 'your Pokémon'}`,
             targets,
             { phase: 'targets', max },
             true,
@@ -2698,7 +2775,7 @@ export function executeSteps(draft, {
             break;
           }
           const choice = ask(
-            `${sourceCard?.name || 'Attach'}: Choose ${step.target || 'a Pokémon'} to attach ${chosenEnergy.name} to`,
+            `${sourceTitle || 'Attach'}: Choose ${step.target || 'a Pokémon'} to attach ${chosenEnergy.name} to`,
             targets,
             { ...progress, total, energyId: chosenEnergy.instanceId }
           );
@@ -2711,7 +2788,7 @@ export function executeSteps(draft, {
         }
 
         const choice = ask(
-          `${sourceCard?.name || 'Attach'}: Select an Energy card from discard to attach`,
+          `${sourceTitle || 'Attach'}: Select an Energy card from discard to attach`,
           energyCandidates,
           { total },
           step.upTo
@@ -2727,5 +2804,9 @@ export function executeSteps(draft, {
     }
   }
 
-  return { pendingChoice: null, completed: true };
+  // A request made before a resume left its event in an earlier command: say it again here.
+  if (context.turnEnds && !events.some((e) => e.type === 'turnEndRequested' && e.playerId === playerId)) {
+    events.push({ type: 'turnEndRequested', playerId, instanceId: sourceCard?.instanceId });
+  }
+  return { pendingChoice: null, completed: true, turnEnds: Boolean(context.turnEnds) };
 }

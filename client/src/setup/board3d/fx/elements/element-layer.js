@@ -132,7 +132,33 @@ export function createElementLayer({
       uniforms.uHasBoard.value = 1;
       return true;
     },
+    /**
+     * Design 095: this frame's effect light (the collector kinds, kept to their caps) and the board
+     * copy it relights; `board` is null when no copy was taken.
+     */
+    lighting() {
+      const take = (name) => defined.get(name)?.collected?.() ?? [];
+      return {
+        lights: take('light'),
+        dims: take('dim'),
+        occluders: take('occluder'),
+        board: uniforms.uHasBoard.value ? uniforms.uBoard.value : null,
+      };
+    },
     /** Each kind's queued count this frame (`{ kind: number | object }`), for tests and fx-preview. */
+    /**
+     * Builds what a kind only makes on its first emit (a sprite bucket), so the shader warm-up
+     * (shader-warmup.mjs) finds every program's material in the group.
+     */
+    warm() {
+      for (const [name, kind] of defined) {
+        try {
+          kind.warm?.();
+        } catch (error) {
+          warnOnce(`warm:${name}`, 'elements: a kind failed to warm', name, error?.message || error);
+        }
+      }
+    },
     counts() {
       return Object.fromEntries([...defined].map(([name, kind]) => [name, kind.counts?.() ?? null]));
     },

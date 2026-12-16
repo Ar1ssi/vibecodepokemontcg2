@@ -4,8 +4,12 @@
 // dust. Grass leaves become TCG Live leaf sprites turned along the leaf. Larger than the canvas
 // shapes (user: bigger effects, 2026-10-29).
 import { elementKit } from './_kit.js';
+import { energyElements } from './energy.js';
 import { smokeBeats } from './_smoke.js';
 import { alphaOf, dissolveOf, emit, rgb01, stageAngle, stageLen, stageOf } from './_emit.js';
+// design 092 ground-rock-steel
+import { monolithBase } from '../move-drawers.js';
+import { monolithPose } from '../max/ground-rock-steel-poses.mjs';
 
 export const EARTH_SCALE = Object.freeze({ body: 1.25, projectile: 1.35, shard: 1.3, leaf: 1.5 });
 const MAX_STRETCH = 4;
@@ -155,14 +159,67 @@ function stoneKit(look) {
     emit(ctx, 'debris', { at, size, alpha: a, seed, spin: time * 4 + seed, colour, light, dissolve });
   }
 
+  // design 092 ground-rock-steel: the monolith as one real slab of stone (a stone stretched up the
+  // screen, falling onto its foot), its contact shadow tightening as it nears, and dust thrown out
+  // round its foot as it lands.
+  const MONOLITH_DUST = 5;
+  function monolith(ctx, lane, s, info) {
+    const pose = monolithPose(s, lane.h, { ...info.params, beatMs: info.beatMs });
+    if (!(pose.alpha > 0)) return true;
+    const { colour, light, dust } = look(info.material.palette, info.material.smoke);
+    const base = monolithBase(lane, info.params);
+    const a = alphaOf(ctx, pose.alpha);
+    const dissolve = dissolveOf(ctx);
+    const w = pose.w * pose.scale;
+    const half = stageLen(ctx, w) / 2;
+    stoneShadow(ctx, stageOf(ctx, base.x, base.y), half * (1.1 + 0.7 * (1 - pose.shadow)), a * pose.shadow, 0);
+    const visible = Math.max(0, pose.tall - pose.sink) * pose.scale;
+    if (visible > 0) {
+      const lean = pose.lean * DEG;
+      emit(ctx, 'debris', {
+        at: stageOf(ctx, base.x + Math.sin(lean) * visible * 0.5, base.y - pose.height - Math.cos(lean) * visible * 0.5),
+        size: half,
+        stretch: Math.max(1, visible / w),
+        headingDeg: stageAngle(ctx, -90 + pose.lean),
+        alpha: a,
+        seed: 3.7,
+        spin: 0.4,
+        colour,
+        light,
+        dissolve,
+      });
+    }
+    for (let k = 0; pose.impact > 0 && k < MONOLITH_DUST; k += 1) {
+      const angle = (k / MONOLITH_DUST) * Math.PI * 2 + 0.3;
+      const reach = lane.h * (0.25 + 0.45 * (1 - pose.impact));
+      emit(ctx, 'smoke', {
+        at: stageOf(ctx, base.x + Math.cos(angle) * reach, base.y + Math.sin(angle) * reach * 0.45),
+        radius: stageLen(ctx, lane.h * (0.22 + 0.2 * (1 - pose.impact))),
+        alpha: a * pose.impact * 0.7,
+        seed: (info.seed ?? 0) + k * 1.7,
+        tint: dust,
+        light,
+        density: 0.55,
+        rise: 0.4,
+        dissolve,
+      });
+    }
+    return true;
+  }
+
   return elementKit({
     body,
     tongue,
     projectile,
-    beats: smokeBeats((info) => {
-      const style = look(info.material.palette, info.material.smoke);
-      return { tint: style.dust, light: style.light, density: 0.5, rise: 0.4, glow: 0, cloudGlow: 0, alphaGain: 2 };
-    }),
+    // Design 095: a stone kit's glow (dust lit in the sun, a glint) is a light sprite, not a flat disc.
+    glow: energyElements.methods.glow,
+    beats: {
+      ...smokeBeats((info) => {
+        const style = look(info.material.palette, info.material.smoke);
+        return { tint: style.dust, light: style.light, density: 0.5, rise: 0.4, glow: 0, cloudGlow: 0, alphaGain: 2 };
+      }),
+      monolith,
+    },
   });
 }
 
@@ -230,8 +287,53 @@ function leafKit({ texture, channel, blend, tint }) {
       });
     }
   }
-  return elementKit({ tongue: leaf });
+  /**
+   * Design 095: a living seed or bolt of nature thrown along `headingDeg`: a ball of the type's
+   * light (energy's force sphere) shedding leaves behind it, turning as they fall away.
+   */
+  function projectile(ctx, { x, y, r, headingDeg = 0, time = 0, seed = 0, alpha = 1 }) {
+    if (!(r > 0) || !(alpha > 0)) return;
+    seed0.call(this, ctx, x, y, r * 0.8, alpha, 0.7);
+    const back = (headingDeg + 180) * DEG;
+    for (let k = 0; k < TRAIL_LEAVES; k += 1) {
+      const along = r * (1.1 + k * 0.85);
+      const off = Math.sin(time * 6 + seed + k * 2.1) * r * 0.6;
+      leaf.call(this, ctx, {
+        x: x + Math.cos(back) * along - Math.sin(back) * off,
+        y: y + Math.sin(back) * along + Math.cos(back) * off,
+        angleDeg: headingDeg + 180 + 40 * Math.sin(seed * 3 + k + time * 4),
+        length: r * (1.1 - k * 0.15),
+        seed: seed + k * 0.7,
+      }, { alpha: alpha * (1 - k / (TRAIL_LEAVES + 1)) });
+    }
+  }
+
+  /**
+   * Design 095: a seed of light: a soft orb with a bright heart, no hard shell (energy's force
+   * sphere rim read as a hollow ring round a leaf volley), in the type's light.
+   */
+  function seed0(ctx, x, y, r, alpha, hot = 1) {
+    if (!(r > 0) || !(alpha > 0)) return;
+    emit(ctx, 'plasma', {
+      at: stageOf(ctx, x, y),
+      radius: stageLen(ctx, r) * 1.2,
+      alpha: alphaOf(ctx, alpha),
+      heat: Math.min(1, Math.max(0, hot)) * 0.9,
+      arcs: 0,
+      shell: 0.15,
+      seed: r * 0.37,
+      dissolve: dissolveOf(ctx),
+      hot: rgb01(this.base.palette.hot),
+      glow: rgb01(this.base.palette.body),
+    });
+  }
+
+  // Design 095: a seed or a spore cloud is the type's light (a soft orb and energy's halo).
+  return elementKit({ tongue: leaf, projectile, body: seed0, glow: energyElements.methods.glow });
 }
+
+/** Design 095: leaves shed behind a thrown seed. */
+const TRAIL_LEAVES = 3;
 
 export const grassElements = leafKit({ texture: LEAF_TEXTURE, channel: 'rgba', blend: 'over', tint: () => [1, 1, 1] });
 export const petalElements = leafKit({ texture: PETAL_TEXTURE, channel: 'a', blend: 'over', tint: (palette) => rgb01(palette.body, 1.1) });

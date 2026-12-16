@@ -15,6 +15,7 @@
     "test:board3d": "node scripts/e2e/board3d-view-test.mjs",
     "test:board3d-input": "node scripts/e2e/board3d-input-test.mjs",
     "test:board3d-drag": "node scripts/e2e/board3d-drag-test.mjs",
+    "test:distortion-world": "node scripts/e2e/distortion-world-test.mjs",
     "test:board3d-overlays": "node scripts/e2e/board3d-overlays-test.mjs",
     "test:board3d-pick": "node scripts/e2e/board3d-pick-test.mjs",
     "test:board3d-boot": "node scripts/e2e/board3d-boot-test.mjs",
@@ -42,6 +43,7 @@
     "audit:abilities": "node scripts/audit-ability-behaviour.mjs",
     "audit:trainers": "node scripts/audit-trainer-behaviour.mjs",
     "audit:attacks": "node scripts/audit-attack-behaviour.mjs",
+    "audit:distorted": "node scripts/audit-distorted.mjs",
     "vendor:species-stats": "node scripts/vendor-species-stats.mjs",
     "meta:refresh": "node scripts/limitless/build-meta-dataset.mjs",
     "lint": "eslint .",
@@ -60,9 +62,6 @@
     "typescript": "^5.9.3"
   },
   "pnpm": {
-    "onlyBuiltDependencies": [
-      "sqlite3"
-    ],
     "ignoredBuiltDependencies": [
       "esbuild"
     ]

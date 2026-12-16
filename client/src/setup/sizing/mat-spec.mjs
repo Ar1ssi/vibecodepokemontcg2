@@ -10,6 +10,8 @@ import { getMatLayout, resolveMatLayout, withImageAspect } from './mat-layouts.m
 import { resolveMatBoardUrl, toAbsoluteClientPath } from '../deck-builder/core/mat-image-urls.mjs';
 
 export const ZONES_OVERLAY_PATH = 'src/assets/playmats/playmat_zones_overlay.svg';
+/** The same overlay with the 4×2 Bench (scripts/generate-bench8-overlay.mjs). */
+export const BENCH8_OVERLAY_PATH = 'src/assets/playmats/playmat_zones_overlay_bench8.svg';
 
 /** No mat chosen: the edge-to-edge one-player profile the zones overlay svg was drawn against. */
 export const NO_MAT_LAYOUT_ID = 'edge-to-edge';
@@ -101,4 +103,25 @@ export function matSpecFor(mats, { artAspect = { self: null, opp: null }, scale 
     scale: safeScale,
     profile: near,
   };
+}
+
+/**
+ * `spec` with the 4×2 Bench overlay on each half whose side may bench more than five (Eternal Zone,
+ * Sky Field; the board lays those Benches out as a grid, board-layout.mjs withBenchCapacity). Only a
+ * half showing the zones overlay changes; printed mat art has its own zones.
+ *
+ * @param {object|null} spec a matSpecFor result
+ * @param {{ self?: number|null, opp?: number|null }} [capacities] Benched Pokémon each side may have
+ * @returns {object|null} the same spec, or a copy with the overlays swapped
+ */
+export function withBenchOverlays(spec, capacities = {}) {
+  if (!spec) return spec;
+  const zones = toAbsoluteClientPath(ZONES_OVERLAY_PATH);
+  const bench8 = toAbsoluteClientPath(BENCH8_OVERLAY_PATH);
+  const wants = (side) => Number(capacities[side]) > 5;
+  // The near half is this player's side whatever way a shared mat's art faces (`flip`).
+  const out = { ...spec };
+  if (spec.overlaySrc === zones && wants('self')) out.overlaySrc = bench8;
+  if (spec.farOverlaySrc === zones && wants('opp')) out.farOverlaySrc = bench8;
+  return out.overlaySrc === spec.overlaySrc && out.farOverlaySrc === spec.farOverlaySrc ? spec : out;
 }

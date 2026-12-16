@@ -4,8 +4,8 @@
 // drawer's parameters (design § Pinned contracts B); `validateSpec` is the gate every
 // shipped spec passes (specs.test.mjs). Units: lengths in card heights, times in ms on
 // the scene clock, angles in lane space except `direction`/`arms`, which are screen
-// degrees. DOM-free.
-import { MOTION_PARAMS } from './card-motion.mjs';
+// degrees (`fan`'s `direction` is the exception: lane degrees). DOM-free.
+import { MOTION_PARAMS, TRAVELLING_MOTIONS } from './card-motion.mjs';
 import { VG_TYPES } from './move-table.mjs';
 import { checkAgainst, fillDefaults } from './param-kinds.mjs';
 
@@ -46,6 +46,9 @@ export const PARTICLE_KINDS = Object.freeze([
   // Design 065 § F: a Z (Dark Void's sleep motes) and an eighth note (Relic Song).
   'zzz',
   'note',
+  // design 092 fire-normal: G-Max Gold Rush's coins and G-Max Replenish's berries.
+  'coin',
+  'berry',
 ]);
 export const TIER_BAND = Object.freeze({ 1: [900, 1100], 2: [1200, 1500], 3: [1600, 2200], S: [1800, 2600] });
 /** Design 065: tier S (signature moves) contact window, on top of the ratio band. */
@@ -65,7 +68,27 @@ const ANCHORED = (fallback = 'defender') => ({
   dy: ['num', -2, 2, 0],
 });
 /** Design 065 § New pieces C: the bodies a travelling / orbiting drawer can draw (materials/_units.js). */
-export const UNIT_NAMES = Object.freeze(['body', 'rings', 'spiked', 'facet', 'hoop', 'crescent', 'fist', 'hex', 'wheel']);
+export const UNIT_NAMES = Object.freeze([
+  'body',
+  'rings',
+  'spiked',
+  'facet',
+  'hoop',
+  'crescent',
+  'fist',
+  'hex',
+  'wheel',
+  // design 092 psychic-fairy: Max Starfall's five-point stars.
+  'star',
+  // design 092 fire-normal
+  'coin',
+  // design 092 grass-bug-flying
+  'butterfly',
+  // design 092 electric-poison-fighting: the giant Dynamax fist of Max Knuckle / G-Max Chi Strike.
+  'maxFist',
+  // design 092 fire-normal: G-Max Replenish's berries.
+  'berry',
+]);
 const UNIT = ['enum', UNIT_NAMES, 'body'];
 
 const BASE_DRAWER_PARAMS = {
@@ -275,7 +298,8 @@ const BASE_DRAWER_PARAMS = {
   },
   shade: {
     ...ANCHORED('defender'),
-    kind: ['enum', ['disc', 'dome', 'giant', 'sphere'], 'disc'],
+    // design 092 ground-rock-steel: 'bubble', a sphere lit from the upper left (move-drawers.js).
+    kind: ['enum', ['disc', 'dome', 'giant', 'sphere', 'bubble'], 'disc'],
     r: ['num', 0.3, 2, 0.9],
     fill: ['enum', ['deep', 'body', 'hot', 'core'], 'deep'],
     fillAlpha: ['num', 0, 1, 1],
@@ -289,6 +313,171 @@ const BASE_DRAWER_PARAMS = {
   },
   grip: {
     size: ['num', 0.5, 2, 1.2],
+  },
+  // design 092 psychic-fairy: Max Mindstorm's coil of hoops, falling from `height` card heights
+  // onto its anchor by `land` of the beat, then collapsing into a ring that ripples out to
+  // `spread` × r (max/psychic-fairy-poses.mjs).
+  hoopCoil: {
+    ...ANCHORED('defender'),
+    count: ['int', 2, 8, 5],
+    r: ['num', 0.3, 1.2, 0.62],
+    squash: ['num', 0.15, 0.6, 0.3],
+    gap: ['num', 0.1, 0.6, 0.26],
+    height: ['num', 0, 3, 1.4],
+    land: ['num', 0.3, 0.9, 0.65],
+    spread: ['num', 1, 3, 1.7],
+    width: ['num', 0.02, 0.15, 0.05],
+    spin: ['num', -1080, 1080, 360],
+  },
+  // design 092 psychic-fairy: straight shafts of light striking `from` the sky onto points across
+  // `spread` card heights round the anchor (or rising out of them), each `stagger` ms after the
+  // last in a scattered order: the fairy Max Moves' light pillars, the psychic column.
+  skyColumn: {
+    ...ANCHORED('defender'),
+    count: ['int', 1, 6, 4],
+    spread: ['num', 0, 3, 1.5],
+    stagger: ['num', 0, 400, 90],
+    w: ['num', 0.04, 0.6, 0.12],
+    height: ['num', 0.8, 3, 2],
+    from: ['enum', ['above', 'below'], 'above'],
+  },
+  // design 092 ground-rock-steel: a slab of stone dropped out of the sky onto the struck card's
+  // far half (Max Rockfall, G-Max Volcalith; max/ground-rock-steel-poses.mjs monolithPose).
+  // `back` h past the card's centre (up the screen) is its foot; `w`, `tall` its size (h); it
+  // starts `drop` h up, lands at `land` of the beat, stands `hold` of it, then sinks away.
+  monolith: {
+    target: TARGET(),
+    back: ['num', 0, 1, 0.25],
+    w: ['num', 0.2, 1, 0.55],
+    tall: ['num', 0.4, 1.6, 1],
+    drop: ['num', 0.5, 3, 2],
+    land: ['num', 0.2, 0.9, 0.55],
+    hold: ['num', 0, 0.6, 0.12],
+    lean: ['num', -20, 20, 6],
+  },
+  // ---- design 092 ghost-dark-dragon (Max Phantasm, G-Max Terror, Max Darkness, G-Max Snooze,
+  // ---- Max Wyrmwind, G-Max Depletion): moves/max/ghost-dark-dragon-{poses.mjs,drawers.js}.
+  hauntedFurniture: {
+    count: ['int', 2, 8, 6],
+    size: ['num', 0.08, 0.4, 0.2],
+    float: ['num', 0.1, 0.6, 0.4],
+    swarm: ['num', 0.5, 0.95, 0.82],
+    r0: ['num', 0.3, 1.5, 0.75],
+    r1: ['num', 0.3, 1.5, 0.8],
+    spin: ['num', 0, 360, 50],
+  },
+  darkDome: {
+    ...ANCHORED('defender'),
+    r: ['num', 0.4, 1.4, 0.82],
+    grow: ['num', 0.05, 0.5, 0.2],
+    arcs: ['num', 0, 1, 0.5],
+    veins: ['num', 0, 1, 0],
+    end: ['enum', ['fade', 'burst', 'hold'], 'fade'],
+    ink: ['num', 0, 1, 0.85],
+    eyes: ['int', 0, 6, 0],
+  },
+  darkRibbons: {
+    count: ['int', 1, 8, 5],
+    w: ['num', 0.03, 0.4, 0.12],
+    bow: ['num', 0, 1.2, 0.5],
+    length: ['num', 0.1, 1, 0.45],
+    wrap: ['num', 0, 540, 200],
+    turns: ['num', 0, 6, 1.5],
+    stagger: ['num', 0, 0.4, 0.12],
+    z: ['num', 0, 0.6, 0.2],
+  },
+  wyrmTornado: {
+    ...ANCHORED('defender'),
+    height: ['num', 0.4, 2.2, 1.5],
+    r0: ['num', 0.1, 1, 0.35],
+    r1: ['num', 0.2, 1.6, 0.9],
+    bands: ['int', 2, 9, 6],
+    w: ['num', 0.03, 0.3, 0.1],
+    rpm: ['num', 20, 400, 160],
+    fins: ['int', 0, 4, 0],
+    fin: ['hexes', 1, 2, null],
+    debris: ['int', 0, 10, 0],
+    debrisColour: ['hexes', 1, 2, null],
+    metal: ['num', 0, 1, 0],
+    crackle: ['num', 0, 1, 0],
+    crackleColour: ['hexes', 1, 2, null],
+  },
+  // design 092 grass-bug-flying: giant apples / roots / plants rising round the defender, Venusaur's
+  // lashing vines, the horizontal tornado tube (moves/max/max-props.mjs, max-drawers-gbf.js).
+  prop: {
+    ...ANCHORED('defender'),
+    kind: ['enum', ['apple', 'root', 'mushroom', 'dome'], 'apple'],
+    count: ['int', 1, 6, 3],
+    size: ['num', 0.2, 1.4, 0.6],
+    spread: ['num', 0.4, 1.6, 0.85],
+    arc: ['pair', -360, 540, [150, 390]],
+    grow: ['num', 0.05, 0.6, 0.22],
+    stagger: ['num', 0, 0.2, 0.06],
+    sink: ['num', 0.05, 0.6, 0.24],
+    tilt: ['num', 0, 40, 0],
+    grass: ['enum', [false, true], false],
+  },
+  vine: {
+    whipAt: ['num', 0.2, 0.7, 0.45],
+    retract: ['num', 0.1, 0.5, 0.3],
+  },
+  tornado: {
+    w: ['num', 0.2, 1.2, 0.55],
+    rpm: ['num', 30, 600, 300],
+    rings: ['int', 3, 14, 9],
+    growIn: ['num', 0.1, 0.6, 0.35],
+    retract: ['num', 0.1, 0.5, 0.3],
+    streak: ['enum', [false, true], false],
+  },
+  // ---- design 092 electric-poison-fighting: the storm cloud over the target (max/storm-cloud.mjs) ----
+  stormCloud: {
+    ...ANCHORED('sky'),
+    r: ['num', 0.3, 1.5, 0.75],
+    puffs: ['int', 3, 10, 7],
+    flashes: ['int', 0, 6, 3],
+  },
+  // design 092 water-ice: Stonesurge's stones (or Resonance's ice boulders from the sky) and the
+  // Aurora Veil curtains (max/water-ice-poses.mjs).
+  surgeStones: {
+    target: TARGET(),
+    from: ['enum', ['erupt', 'sky'], 'erupt'],
+    count: ['int', 2, 12, 7],
+    distance: ['num', 0.3, 1.8, 0.95],
+    height: ['num', 0.2, 2, 0.7],
+    size: ['pair', 0.03, 0.4, [0.06, 0.11]],
+    gloss: ['num', 0, 1, 0],
+    smooth: ['num', 0, 1, 0],
+    // 1: ice — translucent, a pale Fresnel rim and hard corner glints (Resonance's boulders).
+    frost: ['num', 0, 1, 0],
+  },
+  auroraVeil: {
+    target: TARGET(),
+    count: ['int', 3, 12, 8],
+    r: ['num', 0.4, 2, 1.05],
+    height: ['num', 0.4, 2.5, 1.4],
+    w: ['num', 0.05, 0.6, 0.24],
+    half: ['enum', ['back', 'front', 'both'], 'both'],
+  },
+  // The geyser crown erupting out of the struck card (the water kit's crown flipbook, 2–3 h
+  // tall) and Rapid Flow's lit crescent blades.
+  splashCrown: {
+    target: TARGET(),
+    height: ['num', 1, 3, 2.4],
+    width: ['num', 0.3, 2, 1.1],
+    copies: ['int', 1, 3, 3],
+    spread: ['num', 0, 40, 20],
+    drops: ['int', 0, 10, 6],
+  },
+  chiCrescent: {
+    target: TARGET(),
+    radius: ['num', 0.3, 1.4, 0.85],
+    sweep: ['deg', 150],
+    angle: ['deg', 45],
+    thick: ['num', 0.04, 0.4, 0.16],
+    count: ['int', 1, 3, 1],
+    gapDeg: ['deg', 30],
+    // 0 sweeps round the card; 1 slashes across it (max/water-ice-poses.mjs chiCrescentCentre).
+    cross: ['num', 0, 1.2, 0],
   },
 };
 
@@ -349,12 +538,35 @@ export function tonguesAt(drawer, params) {
       return p.count * p.tongues;
     case 'bolt':
       return p.count * (1 + p.branches);
+    // design 092 psychic-fairy: each hoop is one stroked tube, each shaft one column.
+    case 'hoopCoil':
+    case 'skyColumn':
+      return p.count;
+    // design 092 ground-rock-steel: the monolith is one stone.
+    case 'monolith':
+      return 1;
+    // design 092 ghost-dark-dragon: a piece, a ribbon, a band or a fin each count as a tongue.
+    case 'hauntedFurniture':
+    case 'darkRibbons':
+      return p.count;
+    case 'wyrmTornado':
+      return p.bands + p.fins;
+    // design 092 grass-bug-flying
+    case 'prop':
+      return p.count;
+    case 'vine':
+      return 2;
+    case 'tornado':
+      return p.rings;
+    // design 092 water-ice: each plume of the crown is one stream on a 2D context.
+    case 'splashCrown':
+      return p.copies;
     default:
       return 0;
   }
 }
 
-const resolveArmCount = (arms) => {
+export const resolveArmCount = (arms) => {
   if (Array.isArray(arms)) return arms.length;
   if (arms === 'cross') return 4;
   if (arms === 'ring') return 8;
@@ -383,6 +595,21 @@ const DRAWER_FAMILY = Object.freeze({
   shade: 'chime',
   chain: 'projectile',
   grip: 'punch',
+  // design 092 psychic-fairy: psychic rings chime; a shaft of light is a beam.
+  hoopCoil: 'chime',
+  skyColumn: 'beam',
+  // design 092 ground-rock-steel: a stone slab landing shakes the ground.
+  monolith: 'quake',
+  // design 092 ghost-dark-dragon
+  hauntedFurniture: 'projectile',
+  darkDome: 'chime',
+  darkRibbons: 'beam',
+  wyrmTornado: 'wind',
+  // design 092 water-ice
+  surgeStones: 'burst',
+  auroraVeil: 'chime',
+  splashCrown: 'splash',
+  chiCrescent: 'slash',
 });
 
 /**
@@ -564,8 +791,8 @@ const costErrors = (spec) => {
   const particles = bursts.reduce((sum, b) => sum + (isNum(b.count) ? b.count : 0), 0);
   if (bursts.length > MAX_BURSTS) errors.push(`cost: ${bursts.length} particle bursts exceeds ${MAX_BURSTS}`);
   if (particles > PARTICLE_BUDGET) errors.push(`cost: ${particles} particles exceeds ${PARTICLE_BUDGET}`);
-  // Two dash trails are a ghost + its art each.
-  const trails = spec.attacker?.motion === 'dash' ? 4 : 0;
+  // Every travelling motion (dash, sweep, slam) draws two trails, a ghost + its art each.
+  const trails = TRAVELLING_MOTIONS.includes(spec.attacker?.motion) ? 4 : 0;
   const echo = spec.attacker?.echo !== undefined ? 1 : 0;
   const nodes = 1 + 2 + 2 * 4 + trails + echo + bursts.reduce((sum, b) => sum + 1 + (isNum(b.count) ? b.count : 0), 0);
   if (nodes > MAX_NODES) errors.push(`cost: ${nodes} DOM nodes exceeds ${MAX_NODES}`);

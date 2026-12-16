@@ -4,7 +4,7 @@
  */
 
 import { hashBoardSnapshot, hashZoneMap } from './zones/zone-hash.mjs';
-import { cloneCard, createCard } from './cards.mjs';
+import { cloneCard, createCard, isAttached } from './cards.mjs';
 import { isPrismStarCard } from './rules/card-classify.mjs';
 import { DECK_FORMAT_TCG, isDeckFormat } from './formats.mjs';
 
@@ -50,6 +50,8 @@ export function discardCardToPlayerZone(player, card) {
   }
   // A Pokémon attached as a Tool (Unown Q, Shedinja) is a plain Pokémon card again in the discard.
   delete card?.asTool;
+  // Only a Knock Out marks a Pokémon "Knocked Out" (Max Revive); any other discard clears an old mark.
+  delete card?.knockedOut;
   const zoneKey = isPrismStarCard(card) ? 'lostZone' : 'discard';
   if (!Array.isArray(player.zones[zoneKey])) player.zones[zoneKey] = [];
   player.zones[zoneKey].push(card);
@@ -79,9 +81,13 @@ export function clearDetachedCardMarkers(state) {
       if (!Array.isArray(zone)) continue;
       const inPlay = zoneId === 'active' || zoneId === 'bench';
       for (const card of zone) {
-        if (card && !(inPlay && card.attachedTo != null)) clear(card);
+        if (card && !(inPlay && isAttached(card))) clear(card);
         // Alolan Graveler Rolling Tackle counts uses while the Pokémon stays in play.
-        if (card && !inPlay) delete card.attackUses;
+        if (card && !inPlay) {
+          delete card.attackUses;
+          delete card.disguiseUsed;
+          delete card.stadiumNegated;
+        }
       }
     }
   }
@@ -108,6 +114,28 @@ export function returnOffBoardCardsToOwners(state) {
         zone.splice(i, 1);
         if (!Array.isArray(owner.zones[zoneId])) owner.zones[zoneId] = [];
         owner.zones[zoneId].push(card);
+      }
+    }
+  }
+}
+
+/**
+ * Resets the once-per-turn ability bookkeeping for cards that left play
+ * (hand/deck/discard/lostZone/prizes): a plain "Once during your turn" Ability
+ * may be used again the same turn after the Pokémon re-enters play (ruling
+ * 1707). Name-limited Abilities ("You can't use more than 1 <Name> Ability each
+ * turn") keep their own `abilityName:<name>` key in flags.abilitiesUsed, which is NOT
+ * reset (rulings 72, 1509). Mutates the state.
+ */
+export function clearOffBoardAbilityUse(state) {
+  for (const player of Object.values(state?.players || {})) {
+    const used = player?.flags?.abilitiesUsed;
+    for (const [zoneId, zone] of Object.entries(player?.zones || {})) {
+      if (zoneId === 'active' || zoneId === 'bench' || !Array.isArray(zone)) continue;
+      for (const card of zone) {
+        if (!card || card.abilityUsed == null) continue;
+        delete card.abilityUsed;
+        if (used && card.instanceId != null) delete used[card.instanceId];
       }
     }
   }
@@ -143,10 +171,12 @@ export function createGameState({
     turn: {
       player: null,
       number: 1,
-      phase: 'setup', // 'setup' | 'main' | 'attack' | 'ended'
+      phase: 'setup', // 'setup' | 'main' | 'attack' | 'tiebreak' | 'ended'
     },
     pendingChoice: null,
     commandLog: [],
+    // Design 094: sides a role-swap Stadium swaps (`{ [playerId]: true }`); set by settleZoneRoles.
+    zoneRoles: {},
   };
 
   const playerEntries = Array.isArray(players)
@@ -221,6 +251,19 @@ export function getZone(state, playerId, zoneId) {
  *   card: object
  * }|null}
  */
+/**
+ * Moves a Pokémon root and every card attached to it from one zone to another, keeping their
+ * order (root, then Evolutions, then Energy/Tools): the mat stacks cards in array order, so a
+ * reversed move would put the Basic on top of its Evolutions.
+ * @returns {object[]} the cards moved, in order
+ */
+export function moveStackBetweenZones(from, to, rootId) {
+  const members = from.filter((c) => c.instanceId === rootId || c.attachedTo === rootId);
+  for (const card of members) from.splice(from.indexOf(card), 1);
+  to.push(...members);
+  return members;
+}
+
 export function findCard(state, instanceId) {
   if (!state || instanceId == null) return null;
 
@@ -277,7 +320,7 @@ export function attachmentHostId(state, instanceId) {
   // `seen` only guards a malformed state that points `attachedTo` at itself or into a
   // cycle; a well-formed state has at most one hop (evolutions attach to the Basic).
   const seen = new Set();
-  while (ref?.card?.attachedTo != null && !seen.has(ref.card.instanceId)) {
+  while (isAttached(ref?.card) && !seen.has(ref.card.instanceId)) {
     seen.add(ref.card.instanceId);
     ref = findCard(state, ref.card.attachedTo);
   }
@@ -344,7 +387,13 @@ export function hashState(state, playerId) {
     ? hashBoardSnapshot({ stadium: [state.stadium] })
     : 'stadium:none';
 
-  return `v:${state.stateVersion}|turn:${state.turn?.player},${state.turn?.number},${state.turn?.phase}|stadium:${stadiumHash}|players:${playerHashes}`;
+  return `v:${state.stateVersion}|turn:${state.turn?.player},${state.turn?.number},${state.turn?.phase}|stadium:${stadiumHash}|players:${playerHashes}${zoneRolesHash(state)}`;
+}
+
+// Design 094: swapped sides join the hash; a state with none hashes as it always has.
+function zoneRolesHash(state) {
+  const swapped = Object.keys(state.zoneRoles || {}).filter((id) => state.zoneRoles[id]).sort();
+  return swapped.length > 0 ? `|roles:${swapped.join(',')}` : '';
 }
 
 /**
@@ -362,6 +411,21 @@ export function hashStateZones(state, playerId) {
   return zones ? hashZoneMap(zones) : null;
 }
 
+// A flag holding an object or a list (abilitiesUsed, evolved, energyAttachPlan, …) is written in
+// place by its handler: each is copied, so a command never writes into the state it was given (the
+// Distortion World probe and dry-runs apply one command to the same state several times).
+function cloneFlags(flags) {
+  const out = { ...flags };
+  for (const [key, value] of Object.entries(out)) {
+    if (Array.isArray(value)) out[key] = [...value];
+    else if (value && typeof value === 'object') out[key] = { ...value };
+  }
+  return out;
+}
+
+// The fields `cloneGameState` copies one by one.
+const CLONED_BY_NAME = new Set(['turn', 'pendingChoice', 'commandLog', 'stadium', 'players', 'zoneRoles', 'zoneFrame']);
+
 /**
  * Deep clones a GameState object.
  *
@@ -378,11 +442,20 @@ export function cloneGameState(state) {
     stadium: state.stadium ? cloneCard(state.stadium) : null,
     players: {},
   };
+  // Design 094: the role-swap record and, inside a command, the frame (zone-roles.mjs).
+  if (state.zoneRoles) cloned.zoneRoles = { ...state.zoneRoles };
+  if (state.zoneFrame) cloned.zoneFrame = { ...state.zoneFrame };
+  // Any other field holding an object or a list is a queue an effect keeps between choices
+  // (`__koToolCounters`, `queuedStadiumEvolves`, `pendingEffects`, …) and writes in place: copied
+  // whole, so a command never writes into the state it was given.
+  for (const [key, value] of Object.entries(state)) {
+    if (value && typeof value === 'object' && !CLONED_BY_NAME.has(key)) cloned[key] = structuredClone(value);
+  }
 
   for (const [id, player] of Object.entries(state.players || {})) {
     cloned.players[id] = {
       ...player,
-      flags: { ...player.flags },
+      flags: cloneFlags(player.flags),
         oncePerGame: {
           vstarUsed: Boolean(player.oncePerGame?.vstarUsed),
           gxUsed: Boolean(player.oncePerGame?.gxUsed),

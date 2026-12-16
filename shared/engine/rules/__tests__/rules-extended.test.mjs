@@ -2481,7 +2481,8 @@ import test from 'node:test';
         parseAttackSearchClause(
           'Search your deck for a {L} Energy card and attach it to this Pokémon. Shuffle your deck afterward.'
         ),
-        { what: 'Basic {L} Energy', count: 1, destination: 'attach' }
+        // No printed "Basic": any {L} Energy card qualifies (PR 291, Magnemite customhb-658).
+        { what: '{L} Energy', count: 1, destination: 'attach' }
       );
       assert.deepEqual(
         parseAttackSearchClause(
@@ -2965,7 +2966,8 @@ import test from 'node:test';
       const same = { name: 'Charizard', stage: 'Stage 1', evolvesFrom: 'Charmander', id: 'rc4' };
       const r2 = await canEvolve('self', base1, same, false);
       assert.equal(r2.allowed, false);
-      assert.match(r2.reason, /Rare Candy|can't evolve/i);
+      // design 075 slice 1 (ruling 798 family): wording from evolutionStepBlockReason
+      assert.match(r2.reason, /Rare Candy|can't evolve|evolves only from/i);
     });
 
     test('evolution: a card in hand with no valid stage (e.g. Energy) is rejected', async () => {

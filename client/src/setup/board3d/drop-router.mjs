@@ -3,7 +3,10 @@
 // target predicates (drag.js:133-196) plus drop's target rule (:303-339); `routeDrop` is drop's
 // branches (:341-453), returning the call to make instead of making it. DOM-free.
 
-const PLAY_ZONES = new Set(['active', 'bench']);
+import { PLAY_ZONES } from '../netcode/view-card-vocabulary.mjs';
+import { swappedRetreatFor } from '../netcode/zone-roles-view.mjs';
+
+const PLAY_ZONE_SET = new Set(PLAY_ZONES);
 /** Piles whose drop target in the DOM is their cover (`#deckCover`, …), drawn or empty. */
 const COVER_ZONES = new Set(['deck', 'discard', 'lostZone']);
 /** Zones a manual deck action leaves from (drag.js:390, :407). */
@@ -17,7 +20,10 @@ const DECK_SOURCES = new Set(['deck', 'viewCards']);
  *   (`mouseClick.zoneId`) and legacy index (`mouseClick.cardIndex`); `attached` is its <img>'s
  *   `.attached` flag (drag.js `draggedImage.attached`); `boardRefuses` is drop-zone.mjs's verdict
  *   on the card (a Pokémon or Energy never goes on the Trainer board).
- * @typedef {{ initiator: 'self'|'opp', isSpectator: boolean, rulesEnabled?: boolean, solo: boolean }} DragState
+ * @typedef {{ initiator: 'self'|'opp', isSpectator: boolean, rulesEnabled?: boolean, solo: boolean,
+ *   swapped?: { self?: boolean, opp?: boolean }, reserve?: { self?: number|null, opp?: number|null } }} DragState
+ *   `swapped` marks a side a role-swap Stadium swaps (design 094) and `reserve` the instance id of
+ *   that side's Pokémon in the Active Spot (its one Benched Pokémon); a normal board leaves both out.
  * @typedef {{ kind: 'zone'|'card'|'cover'|'rail'|'stadium', side: 'self'|'opp'|null, zone: string,
  *   instanceId: number|null, highlight: 'card'|'zone'|'both'|null, refused?: boolean,
  *   attached?: boolean, targetIndex?: number }} DropTarget
@@ -47,9 +53,9 @@ const kindOf = (hit) => {
 const highlightFor = (kind, zone, dragging) => {
   const ownZone = dragging.zone;
   const attached = Boolean(dragging.attached);
-  const fromPlay = PLAY_ZONES.has(ownZone);
+  const fromPlay = PLAY_ZONE_SET.has(ownZone);
   if (kind === 'rail') return 'zone';
-  const inPlay = PLAY_ZONES.has(zone);
+  const inPlay = PLAY_ZONE_SET.has(zone);
   if (kind !== 'card') {
     // A zone <div>: movingValidCardToContainer.
     return zone !== ownZone && (!attached || !inPlay) ? 'zone' : null;
@@ -109,13 +115,16 @@ const deckGatesFor = (fromZone, dZoneId) => {
  * The call drag.js's drop makes for this target, or null when it makes none.
  * - `retreat`: `retreat(...args)`; args[2] is the dropped-on Bench card's instance id (drag.js
  *   passes its <img>; the caller resolves it) or null.
+ * - `retreatFocus`: on a swapped side (design 094) a fighter dropped on the Active Spot, or the
+ *   reserve dropped on the Bench row: `retreatWith(user, focus)`, focus naming the fighter
+ *   (`ownActiveId`) and the reserve (`benchInstanceId`) as far as the drop shows them.
  * - `deckTop`: `moveToDeckTop(...args)`, after `manualDeckActionAllowed` of each `gates` entry.
  * - `move`: `moveCardBundle(...args)`, after the same check of each `gates` entry.
  * - `refuse`: no call; the Trainer board turns the card away and says why (drag.js :363-377).
  * @param {DropTarget|null} target
  * @param {Dragging} dragging
  * @param {DragState} state
- * @returns {{ kind: 'retreat'|'deckTop'|'move'|'refuse', args: any[], gates: string[] }|null}
+ * @returns {{ kind: 'retreat'|'retreatFocus'|'deckTop'|'move'|'refuse', args: any[], gates: string[] }|null}
  */
 export function routeDrop(target, dragging, state) {
   if (!target || !dragging || !state || state.isSpectator) return null;
@@ -125,12 +134,24 @@ export function routeDrop(target, dragging, state) {
   if (target.kind === 'rail' && target.side !== dragging.side) return null;
 
   const dZoneId = target.zone;
-  const onPlayCard = target.kind === 'card' && PLAY_ZONES.has(dZoneId);
+  const onPlayCard = target.kind === 'card' && PLAY_ZONE_SET.has(dZoneId);
   const targetIndex = onPlayCard ? (target.targetIndex ?? -1) : undefined;
   const targetInstanceId = onPlayCard ? target.instanceId : null;
   const attached = Boolean(dragging.attached);
   const user = dragging.side;
   const fromZone = dragging.zone;
+
+  if (state.swapped?.[user]) {
+    const focus = swappedRetreatFor({
+      fromZone,
+      toZone: dZoneId,
+      draggedId: dragging.instanceId,
+      targetId: target.kind === 'card' ? target.instanceId : null,
+      reserveId: state.reserve?.[user] ?? null,
+      attached,
+    });
+    if (focus) return { kind: 'retreatFocus', args: [user, focus], gates: [] };
+  }
 
   if (fromZone === 'active' && dZoneId === 'bench' && !attached) {
     return { kind: 'retreat', args: [user, true, target.kind === 'card' ? target.instanceId : null], gates: [] };
@@ -139,7 +160,7 @@ export function routeDrop(target, dragging, state) {
   // The scene draws an open pile's top card on the pile, so its card (zone `discard`) dropped back
   // on that pile (`discardCover`) stays put.
   const moves = pileOf(fromZone) !== pileOf(dZoneId) || attached;
-  const lands = !attached || !PLAY_ZONES.has(dZoneId) || targetIndex !== undefined;
+  const lands = !attached || !PLAY_ZONE_SET.has(dZoneId) || targetIndex !== undefined;
   if (!moves || !lands) return null;
 
   if (dZoneId === 'deckCover') {

@@ -47,7 +47,6 @@ export const initializeHeaderButtons = () => {
       p2ExplanationBox.style.display = 'block';
       lobby.style.display = 'block';
       connectedRoom.style.display = 'none';
-      document.getElementById('importState').style.display = 'inline';
       document.getElementById('flipBoardButton').style.display = 'inline-block';
       systemState.isTwoPlayer = false;
       systemState.serverAuthoritative = false;
@@ -106,6 +105,12 @@ export const initializeHeaderButtons = () => {
     }
     leaveSoloRoom();
     show('p2Box', p2Button);
+    closeOverlays();
+  });
+
+  const oppCardsButton = document.getElementById('oppCardsButton');
+  oppCardsButton?.addEventListener('click', () => {
+    show('oppCardsBox', oppCardsButton);
     closeOverlays();
   });
 

@@ -15,8 +15,18 @@ const easeInCubic = (t) => t ** 3;
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 /**
+ * The turn number players see counts rounds: Turn 1 is both players' first turn. The engine keeps
+ * counting each player's turn on its own (turn.number 1, 2, 3, …), which its rules compare.
+ * @param {number} playerTurn the engine's turn.number (first player's first turn = 1)
+ * @returns {number|null}
+ */
+export function roundOfTurn(playerTurn) {
+  return Number.isFinite(playerTurn) && playerTurn > 0 ? Math.ceil(playerTurn / 2) : null;
+}
+
+/**
  * @param {'self'|'opp'} user
- * @param {number} [number]
+ * @param {number} [number] the engine's turn.number, shown as its round
  * @param {string|null} [playerName] whose turn it is, for a spectator (design 069), who has
  *   no "your" or "opponent's" turn
  * @returns {{title:string, sub:string}|null} null when the side is unknown.
@@ -26,7 +36,7 @@ export function turnBannerText(user, number, playerName = null) {
   const ownTitle = user === 'self' ? 'Your Turn' : "Opponent's Turn";
   return {
     title: playerName ? `${playerName}'s Turn` : ownTitle,
-    sub: Number.isFinite(number) ? `Turn ${number}` : '',
+    sub: roundOfTurn(number) ? `Turn ${roundOfTurn(number)}` : '',
   };
 }
 

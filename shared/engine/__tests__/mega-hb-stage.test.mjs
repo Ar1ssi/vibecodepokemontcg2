@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateLegality } from '../reduce.mjs';
 import { createCard, isBasicPokemon } from '../cards.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../pokemon-in-play.mjs';
 import { rulesState, startGame, beginTurn } from '../rules/rules-state.mjs';
 import {
   MEGAHB,

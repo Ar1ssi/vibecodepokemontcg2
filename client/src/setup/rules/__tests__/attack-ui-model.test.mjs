@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   attachedEnergyUnits,
   costFulfillment,
+  hybridKeys,
   damageOutcome,
   damageReadout,
   statusEffectsFor,
@@ -253,5 +254,41 @@ describe('damagePreviewAgainst → damageOutcome → damageReadout', () => {
   it('no Defending Pokémon: no preview, the printed label stays', () => {
     assert.equal(damagePreviewAgainst({ attacker, defenderZone: [] }), null);
     assert.deepEqual(damageReadout('30', null), { text: '30', tone: 'plain', mod: null, showTab: true });
+  });
+});
+
+describe('costFulfillment — hybrid cost symbols (custom sets)', () => {
+  it('a hybrid symbol is one slot of its own, keyed by both types in printed order', () => {
+    assert.deepEqual(hybridKeys('Fire|Water'), ['fire', 'water']);
+    assert.deepEqual(hybridKeys('Dark|Metal'), ['darkness', 'metal']);
+    assert.equal(hybridKeys('Fire'), null);
+    assert.equal(hybridKeys('Fire|Colorless'), null);
+    assert.equal(hybridKeys('Fire|Fire'), null);
+    assert.equal(fills(costFulfillment(['Fire|Water', 'Fire|Water', 'Colorless'], [])), 'fire|water:0 fire|water:0 colorless:0');
+  });
+
+  it('either type lights it, after plain slots take theirs; it is never read as Colorless', () => {
+    assert.equal(fills(costFulfillment(['Fire|Water', 'Colorless'], [['water']])), 'fire|water:1 colorless:0');
+    assert.equal(fills(costFulfillment(['Fire|Water', 'Fire'], [['fire']])), 'fire|water:0 fire:1');
+    assert.equal(fills(costFulfillment(['Fire|Water', 'Fire'], [['fire'], ['water']])), 'fire|water:1 fire:1');
+    assert.equal(fills(costFulfillment(['Fire|Water'], [['grass']])), 'fire|water:0');
+    assert.equal(fills(costFulfillment(['Fire|Water', 'Colorless'], [['grass']])), 'fire|water:0 colorless:1');
+    assert.equal(fills(costFulfillment(['Fire|Water'], [['grass', 'water']])), 'fire|water:1', 'a dual unit of either type');
+  });
+
+  it('fills every slot of a cost the engine can pay, where greedy would leave one empty', () => {
+    // Greedy gives the Fire to the first hybrid and nothing is left for Fire|Grass; the Water pays the first.
+    assert.equal(
+      fills(costFulfillment(['Fire|Water', 'Fire|Grass'], [['fire'], ['water']])),
+      'fire|water:1 fire|grass:1'
+    );
+    // Two dual units that pay {R}{G} only one way round.
+    assert.equal(fills(costFulfillment(['Fire', 'Grass'], [['fire', 'grass'], ['water', 'fire']])), 'fire:1 grass:1');
+    // The spare Energy still pays Colorless after the reassignment.
+    assert.equal(
+      fills(costFulfillment(['Fire|Water', 'Fire|Grass', 'Colorless'], [['fire'], ['water'], ['metal']])),
+      'fire|water:1 fire|grass:1 colorless:1'
+    );
+    assert.equal(fills(costFulfillment(['Fire|Water', 'Fire|Grass'], [['fire']])), 'fire|water:1 fire|grass:0');
   });
 });

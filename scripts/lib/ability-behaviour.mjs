@@ -5,10 +5,18 @@
 // working, or stops being read, fails the audit instead of drifting back in silently.
 import { resolveAbilitySteps } from '../../shared/engine/effects/ability.mjs';
 import { isExecutableStepType } from '../../shared/engine/effects/executor.mjs';
-import { isActivatedAbility } from '../../shared/engine/rules/ability-executors.mjs';
+import {
+  isActivatedAbility,
+  isBenchPlayedTrigger,
+  isDiscardActivatedAbility,
+  isEvolvePlayedTrigger,
+  isHandActivatedAbility,
+} from '../../shared/engine/rules/ability-executors.mjs';
 import { parseAbility } from '../../shared/engine/rules/abilities.mjs';
 import { passiveReads, stackDrops } from './ability-passive-probe.mjs';
-import { attackKey, attackMismatches } from './attack-behaviour.mjs';
+import { attackKey, attackMismatches, MEANINGFUL } from './attack-behaviour.mjs';
+import { TWIN_SEEDS, flagsOf, scenarioTwin, unplayedFindings } from './evolved-twin.mjs';
+import { buildState, mon, oracleCorpus } from './oracle-harness.mjs';
 import { parseDrift } from './text-variants.mjs';
 
 /**
@@ -38,6 +46,7 @@ export const BEHAVIOUR_CLASSES = [
  */
 export function abilityPlan(text, selfName) {
   const { steps, parsedSteps } = resolveAbilitySteps(text, { selfName });
+  const stepTypes = steps.map((s) => s.type);
   if (steps.length === 0) {
     return {
       activated: false,
@@ -52,16 +61,18 @@ export function abilityPlan(text, selfName) {
       steps.map((s) => s.type).filter((t) => !isExecutableStepType(t))
     ),
   ].sort();
-  return { activated: true, unexecutable };
+  return { activated: true, unexecutable, stepTypes };
 }
 
 /**
  * An ability row changed the board. Unlike the oracle's attack rule (oracle-gate.mjs BASE_TAGS),
  * damage on the opponent's Active and its KO fallout count: an ability deals no attack damage, so
  * they are its own effect. Only `ability-used` (fires even when nothing follows) is noise.
+ * A look-and-reorder (customhb Krokorok Vision) leaves the same cards in the same places on the
+ * oracle board, so its events (`cardsLookedAt`, `deckReordered`) are the evidence it ran.
  */
 export function abilityObserved(row) {
-  return (row.tags || []).some((t) => t !== 'ability-used');
+  return (row.tags || []).some((t) => t !== 'ability-used') || (row.eventTypes || []).some((e) => MEANINGFUL.has(e));
 }
 
 /** The passive readers consuming a row's text (see ability-passive-probe.mjs). */
@@ -77,7 +88,7 @@ const ranForReal = (row) =>
 // them as bench searches.
 const ABILITY_GATES = [
   /\bwhen you (?:put|play) [^,.]+? (?:from your hand )?(?:onto|on|to) your bench(?: during your turn)?,?/g,
-  /\b(?:if|while|as long as) this pokémon is (?:on your bench|in the active spot|your active pokémon),?/g,
+  /\b(?:if|while|as long as) this pokémon is (?:on your bench|in (?:the|your) active spot|your active pokémon),?/g,
   /\bwhen this pokémon moves from your bench to the active spot,?/g,
 ];
 
@@ -86,6 +97,44 @@ export function abilityClauseText(text) {
   let t = String(text || '').toLowerCase().replace(/[‘’]/g, "'");
   for (const re of ABILITY_GATES) t = t.replace(re, '');
   return t;
+}
+
+/**
+ * The Ability on the evolved twin of the oracle board (evolved-twin.mjs), rules on: an activated
+ * Ability is used from each zone it can be used from, a passive one just stands there, and then
+ * each Active Pokémon attacks once. `[{ flag, detail }]`. An Ability the lone board lets it use
+ * from no zone compared nothing: that is the one finding `twin:unplayed`, with the refusal.
+ */
+export function abilityTwinFindings(row, plan = abilityPlan(row.text, row.card)) {
+  const ability = { name: row.name, type: row.abilityType, text: row.text };
+  const holder = () => mon(row.card, { hp: 200, abilities: [ability] });
+  const awayFromPlay = isHandActivatedAbility({ abilities: [ability] })
+    ? 'hand'
+    : isDiscardActivatedAbility({ abilities: [ability] })
+      ? 'discard'
+      : null;
+  const perZone = (awayFromPlay ? [awayFromPlay] : ['active', 'bench']).map((zone) => {
+    const build = () => {
+      const state = Object.assign(buildState(holder, zone), { rulesEnabled: true });
+      // "When you play this Pokémon from your hand to evolve / onto your Bench": it came in this turn.
+      const entered = state.players.p1.zones[zone].find((c) => c.abilities?.length);
+      if (!awayFromPlay && isEvolvePlayedTrigger(entered)) entered.enteredPlayTurn = state.turn.number;
+      if (zone === 'bench' && isBenchPlayedTrigger(entered)) entered.playedToBenchTurn = state.turn.number;
+      return state;
+    };
+    // The command names the card the Ability is printed on: on the twin, the card on top.
+    const command = (state) => ({
+      type: 'useAbility',
+      playerId: 'p1',
+      payload: { instanceId: state.players.p1.zones[zone].find((c) => c.abilities?.length).instanceId, abilityIndex: 0 },
+    });
+    // A passive row has no coin to flip before the probe attacks: one seed covers it.
+    return plan.activated
+      ? scenarioTwin(row.text, { build, commands: [command] })
+      : scenarioTwin(row.text, { build, seeds: TWIN_SEEDS.slice(0, 1) });
+  });
+  if (perZone.every((zone) => zone.unplayed)) return unplayedFindings(perZone[0].unplayed);
+  return perZone.flatMap((zone) => zone.findings);
 }
 
 // Parsers whose output decides what an ability does in play.
@@ -102,15 +151,29 @@ const abilityParsers = (selfName) => ({
  *                          your opponent's Active" half and still read `runs`)
  *   typography:<v>:<p>     parser <p> reads the TCGdex spelling <v> differently (text-variants.mjs)
  *   stack-<zone>:<read>    a passive read lost when the holder is an Evolution on a Basic
+ *   evolved:<kind>         the row's evolved-twin findings (`row.twin`, from `abilityTwinFindings`)
+ *   twin:unplayed          the oracle board could not use the Ability, so the twin compared nothing
  */
 export function rowFlags(row, { plan, reads }) {
   const flags = parseDrift(row.text, abilityParsers(row.card)).map((d) => `typography:${d}`);
   // Only a run that changed the board is cross-checked: a skipped step ("no Energy in hand")
   // means the board could not meet the ability, not that a clause was dropped.
   if (plan.activated && ranForReal(row)) {
-    for (const miss of attackMismatches(abilityClauseText(row.text), row.tags)) flags.push(`clause:${miss.mech}`);
+    for (const miss of attackMismatches(abilityClauseText(row.text), row.tags)) {
+      // Design 075 slice 10: a search-evolve clause is served either by the template's
+      // searchEvolve step (the staging makes it evolve) or by the general parser's search
+      // into the hand; neither is a missed search-to-hand.
+      if (
+        miss.mech === 'search-evolve' &&
+        ((plan.stepTypes || []).includes('searchEvolve') || (row.tags || []).includes('own:deck->hand'))
+      ) {
+        continue;
+      }
+      flags.push(`clause:${miss.mech}`);
+    }
   }
   for (const drop of stackDrops(reads, row.text)) flags.push(drop);
+  flags.push(...flagsOf(row.twin));
   return [...new Set(flags)].sort();
 }
 
@@ -123,8 +186,12 @@ export function classifyRow(row) {
   const plan = abilityPlan(row.text, row.card);
   if (!plan.activated && plan.reason === 'passive') {
     const reads = rowPassiveReads(row);
+    // A lasting effect the engine starts outside the step plan (design 075 slice 3: Zamazenta
+    // VSTAR Shield Star lives on player.abilityEffects) shows on the oracle board, not in a
+    // passive read.
+    const lastingEffect = (row.tags || []).includes('own:ability-effect');
     return {
-      behaviour: reads.length ? 'consumed' : 'unconsumed',
+      behaviour: reads.length ? 'consumed' : lastingEffect ? 'runs' : 'unconsumed',
       unexecutable: [],
       reads,
       flags: rowFlags(row, { plan, reads }),
@@ -145,6 +212,40 @@ export function classifyRow(row) {
 
 /** Per-row flag key: reprints with the same card name, ability name and text share one row. */
 export const flagKey = (row) => `${row.card}|${attackKey(row.name, row.text)}`;
+
+/**
+ * The corpus as independent tasks, one per card name: every printing of an Ability lands in one
+ * task, so its evolved-twin run happens once. `at` is the card's place in the corpus.
+ * @returns {{ at: number, card: object }[][]}
+ */
+export function abilityTasks(corpus) {
+  const byName = new Map();
+  (corpus || []).forEach((card, at) => {
+    if (!byName.has(card.name)) byName.set(card.name, []);
+    byName.get(card.name).push({ at, card });
+  });
+  return [...byName.values()];
+}
+
+/**
+ * One `abilityTasks` task: each card's Ability rows from the oracle harness, classed
+ * (`classifyRow`) with their evolved-twin findings. `[{ at, rows }]`, one entry per card.
+ */
+export function classifyAbilityTask(task) {
+  const twins = new Map();
+  const twinOf = (row) => {
+    const key = flagKey(row);
+    if (!twins.has(key)) twins.set(key, abilityTwinFindings(row));
+    return twins.get(key);
+  };
+  return task.map(({ at, card }) => ({
+    at,
+    rows: oracleCorpus([card], { kinds: ['ability'] }).map((row) => {
+      const twin = twinOf(row);
+      return { ...row, twin, ...classifyRow({ ...row, twin }) };
+    }),
+  }));
+}
 
 /** `{ <flagKey>: { card, name, flags } }` for every row that carries a flag. */
 export function flaggedOf(rows) {

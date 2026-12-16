@@ -16,10 +16,12 @@ import { symbolizeTypeWords } from './attack-text.mjs';
 const USED_BY_RE =
   /during this turn, attacks used by your (?:\{\s*([a-z])\s*\}\s*)?pok[eé]mon (that don[’']t have a rule box )?do (\d+) more damage to your opponent[’']s active pok[eé]mon( ex( and active pok[eé]mon v)?)?/i;
 
-// Groups: 1 type letter, 2 battle style, 3 amount, 4 ex defender, 5 ex-or-V defender,
-// 6 per-Prize scaling.
+// Groups: 1 type letter, 2 battle style, 3 attacker qualifier ('active'|'basic'),
+// 4 amount, 5 ex defender, 6 ex-or-V defender, 7 per-Prize scaling.
+// 'basic' is Ludicolo Enthusiastic Dance (EVS 034): "your Basic Pokémon's
+// attacks do 100 more damage…" (ruling 1586).
 const POSSESSIVE_RE =
-  /during this turn, (?:each of )?your (?:\{\s*([a-z])\s*\}\s*)?(?:(fusion strike|single strike|rapid strike) )?(?:active )?pok[eé]mon[’']s attacks (?:do|does) (\d+) more damage to (?:your opponent[’']s |the )active pok[eé]mon( ex( and active pok[eé]mon v)?)?( for each prize card your opponent has taken)?/i;
+  /during this turn, (?:each of )?your (?:\{\s*([a-z])\s*\}\s*)?(?:(fusion strike|single strike|rapid strike) )?(?:(active|basic) )?pok[eé]mon[’']s attacks (?:do|does) (\d+) more damage to (?:your opponent[’']s |the )active pok[eé]mon( ex( and active pok[eé]mon v)?)?( for each prize card your opponent has taken)?/i;
 
 // Misty gym1-18 (WotC): "If this turn's attack does damage to the Defending Pokémon (after applying
 // Weakness and Resistance), and if the attacking Pokémon has Misty in its name, the attack does 20
@@ -64,12 +66,13 @@ export function parseTurnDamageBonus(text) {
   if (possessive) {
     const letter = possessive[1]?.toLowerCase();
     return {
-      amount: Number(possessive[3]),
+      amount: Number(possessive[4]),
       type: letter ? TYPE_LETTER[letter] || null : null,
       attackerNoRuleBox: false,
-      defenderFilter: possessive[5] ? 'exOrV' : possessive[4] ? 'ex' : null,
+      defenderFilter: possessive[6] ? 'exOrV' : possessive[5] ? 'ex' : null,
       attackerStyle: possessive[2] ? possessive[2].toLowerCase() : null,
-      perPrizeTaken: !!possessive[6],
+      attackerBasic: possessive[3] === 'basic',
+      perPrizeTaken: !!possessive[7],
     };
   }
   return null;
@@ -97,14 +100,17 @@ export function turnDamageBonusTotal(
   bonuses,
   attacker,
   defender,
-  { defenderIsActive = true, defenderPrizesRemaining, defenderDeckFormat } = {}
+  { defenderIsActive = true, defenderPrizesRemaining, defenderPrizesTaken, defenderDeckFormat } = {}
 ) {
   if (!Array.isArray(bonuses) || bonuses.length === 0 || !defenderIsActive)
     return 0;
   const types = attackerTypes(attacker);
-  const prizesTaken = Number.isFinite(defenderPrizesRemaining)
-    ? prizesTakenFor(defenderPrizesRemaining, defenderDeckFormat)
-    : 0;
+  // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+  const prizesTaken = Number.isFinite(defenderPrizesTaken)
+    ? defenderPrizesTaken
+    : Number.isFinite(defenderPrizesRemaining)
+      ? prizesTakenFor(defenderPrizesRemaining, defenderDeckFormat)
+      : 0;
   let total = 0;
   for (const bonus of bonuses) {
     if (!bonus || !(bonus.amount > 0)) continue;

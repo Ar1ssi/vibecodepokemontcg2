@@ -222,9 +222,18 @@ test('attack & KO: a 2+ bench active KO suspends to a promotion mat pick, then p
   const attackRes = applyCommand(state, { type: 'attack', payload: { attackIndex: 0 }, playerId: 'p1' });
   assert.equal(attackRes.error, null);
 
-  // The KO'd player must choose which Benched Pokemon promotes (server-authoritative
+  // Design 075 slice 7 (ruling 817): the Prize choice comes FIRST, and the turn
+  // has not advanced while it pends.
+  const prizeChoice = attackRes.state.pendingChoice;
+  assert.equal(prizeChoice?.player, 'p1');
+  assert.equal(attackRes.state.turn.player, 'p1');
+  const paid = pickPrizes(attackRes, 'p1');
+  assert.equal(paid.error, null);
+  assert.equal(paid.state.players.p1.zones.hand.length, 2);
+
+  // Then the KO'd player chooses which Benched Pokemon promotes (server-authoritative
   // mat picker, PR #178 parity) instead of the server silently taking bench[0].
-  const choice = attackRes.state.pendingChoice;
+  const choice = paid.state.pendingChoice;
   assert.equal(choice?.player, 'p2');
   assert.equal(choice.resumeToken.effectType, 'promote');
   assert.equal(choice.min, 1);
@@ -235,10 +244,10 @@ test('attack & KO: a 2+ bench active KO suspends to a promotion mat pick, then p
     [50, 51]
   );
   // Nothing has promoted yet — the Active Spot is empty and both bench Pokemon remain.
-  assert.equal(attackRes.state.players.p2.zones.active.length, 0);
-  assert.equal(attackRes.state.players.p2.zones.bench.length, 2);
+  assert.equal(paid.state.players.p2.zones.active.length, 0);
+  assert.equal(paid.state.players.p2.zones.bench.length, 2);
 
-  const promoted = applyCommand(attackRes.state, {
+  const promoted = applyCommand(paid.state, {
     type: 'resolveChoice',
     payload: { choiceId: choice.choiceId, selection: [51] },
     playerId: 'p2',
@@ -249,12 +258,9 @@ test('attack & KO: a 2+ bench active KO suspends to a promotion mat pick, then p
     promoted.state.players.p2.zones.bench.map((c) => c.instanceId),
     [50]
   );
-
-  // Prize settlement follows the promotion: p1 still owes 2 prizes for the ex KO.
-  assert.equal(promoted.state.pendingChoice?.player, 'p1');
-  const paid = pickPrizes(promoted, 'p1');
-  assert.equal(paid.error, null);
-  assert.equal(paid.state.players.p1.zones.hand.length, 2);
+  // The promotion resolved the turn-end sequence: the turn advanced to p2.
+  assert.equal(promoted.state.turn.player, 'p2');
+  assert.equal(promoted.state.turnEnd, undefined);
 });
 
 test('retreat: swaps active with bench, clears status, and pays energy cost', () => {

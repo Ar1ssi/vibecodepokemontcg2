@@ -5,11 +5,12 @@
 
 import { findCard } from '../state.mjs';
 import { parseAbility, rewriteLegacyPowerWording, automaticEvolveSteps } from '../rules/abilities.mjs';
-import { cardAbilityText } from '../rules/ability-executors.mjs';
+import { abilityLocksNextTurn, abilityNameLimitKeyFor, cardAbilityText } from '../rules/ability-executors.mjs';
 import { planAbilitySteps } from '../rules/ability-step-plan.mjs';
 import { parseAbilityEffectSteps, resolveCoinGates } from '../rules/attack-steps.mjs';
 import { executeSteps, isExecutableStepType } from './executor.mjs';
 import { flipCoin } from '../rng.mjs';
+import { parseTimedAbilityEffect, addAbilityEffect } from '../rules/ability-effects.mjs';
 
 /**
  * Executes a Pokemon ability or resumes a suspended ability choice.
@@ -67,7 +68,7 @@ export function executeAbility(draft, {
 
     draft.pendingChoice = null;
     // The ability was spent when its first choice opened.
-    return { pendingChoice: null, completed: true, turnEnds: !!resumeToken?.context?.abilityEndsTurn };
+    return { pendingChoice: null, completed: true, turnEnds: Boolean(result.turnEnds) || !!resumeToken?.context?.abilityEndsTurn };
   }
 
   // Do not spend the once-per-turn ability before we know it has anything to do:
@@ -78,6 +79,7 @@ export function executeAbility(draft, {
   const markUsed = () => {
     // "As often as you like during your turn" is never spent; it is still announced.
     if (!isRepeatableAbility(text)) spendAbility();
+    applyTimedAbilityEffects(draft, { card, text, playerId });
     events.push({
       type: 'abilityUsed',
       instanceId: card.instanceId,
@@ -95,6 +97,12 @@ export function executeAbility(draft, {
     // instanceId first: two Pokémon sharing a name must not share one used-flag
     // slot, or using one blocks the other's separate ability (I48).
     player.flags.abilitiesUsed[card.instanceId != null ? card.instanceId : card.name] = true;
+    // "You can't use more than 1 Quick Search Ability each turn": a second copy is spent too,
+    // including when this one left play (Dudunsparce).
+    const limitKey = abilityNameLimitKeyFor(card, abilityIndex);
+    if (limitKey) player.flags.abilitiesUsed[limitKey] = true;
+    // Turn numbers count both players' turns, so this player's next turn is two on.
+    if (abilityLocksNextTurn(text)) card.abilityLockedTurn = (draft.turn?.number || 0) + 2;
   };
 
   const ability = card.abilities?.[abilityIndex];
@@ -113,6 +121,8 @@ export function executeAbility(draft, {
       draft.pendingChoice = null;
       return { pendingChoice: null, completed: true };
     }
+    // A bonus sentence for one spot ("If this Pokémon is in the Active Spot, draw 1 more card").
+    actionableSteps = actionableSteps.filter((step) => !step.whenHolder || step.whenHolder === zone);
     let flip = { coin: null, headsCount: 0 };
     if (actionableSteps.some((step) => step.gate || step.perHeads)) {
       const face = flipCoin(activeRng);
@@ -135,6 +145,21 @@ export function executeAbility(draft, {
       draft.pendingChoice = null;
       return { pendingChoice: null, completed: true, turnEnds: endsTurn };
     }
+  }
+
+  // A pure timed-effect Ability (Espathra Stance, Shield Star) parses to no
+  // executable steps — at most a whenPlayedAbility trigger — so using it IS the
+  // effect (design 075 slice 3).
+  const onlyTriggerSteps =
+    actionableSteps.length > 0 &&
+    actionableSteps.every((step) => step.type === 'whenPlayedAbility');
+  if (
+    (actionableSteps.length === 0 || onlyTriggerSteps) &&
+    parseTimedAbilityEffect(text)
+  ) {
+    markUsed();
+    draft.pendingChoice = null;
+    return { pendingChoice: null, completed: true, turnEnds: endsTurn };
   }
 
   if (actionableSteps.length === 0) {
@@ -177,7 +202,7 @@ export function executeAbility(draft, {
   if (!skippedOnly) markUsed();
 
   draft.pendingChoice = null;
-  return { pendingChoice: null, completed: true, turnEnds: endsTurn && !skippedOnly };
+  return { pendingChoice: null, completed: true, turnEnds: Boolean(result.turnEnds) || (endsTurn && !skippedOnly) };
 }
 
 /**
@@ -192,6 +217,26 @@ export function applyAutomaticEvolveAbility(draft, { evolvedCard, playerId, even
 
 // Steps that attach the Ability's own card to a Pokémon the player names.
 const SELF_ATTACH_STEPS = new Set(['selfAttachEnergyAbility', 'selfAttachToolAbility']);
+
+// A used activated Ability's timed shield/reduction effect (design 075 slice
+// 3): the printed "until the end of your opponent's next turn" wording only
+// describes what using it does. Recorded on the player, so it survives Bench
+// moves and later Ability locks (rulings 1507, 1569). Turn-scoped damage
+// boosts are NOT handled here — the turnDamageBonusAbility step executor owns
+// those (Feraligatr Torrential Heart, Ludicolo Enthusiastic Dance).
+function applyTimedAbilityEffects(draft, { card, text, playerId }) {
+  const player = draft.players[playerId];
+  if (!player || !text) return;
+  const timed = parseTimedAbilityEffect(text);
+  if (!timed) return;
+  // Damage and conditions live on the stack root: an evolution's effect is
+  // keyed to the root so the shields reading the defender match it.
+  addAbilityEffect(player, timed, {
+    turnNumber: draft.turn?.number,
+    holderId: card.attachedTo ?? card.instanceId,
+    source: card.name,
+  });
+}
 
 const ABILITY_ENDS_TURN = /if you use this ability, your turn ends/;
 
@@ -251,8 +296,11 @@ export function resolveAbilitySteps(rawText, { selfName } = {}) {
   // "Look at the top N cards" without the rest of the sentence read (lookAtTopAbility only
   // offers a card): the template's reading names what happens to every card looked at
   // (Drakloak Recon Directive, Hydreigon Tri Howl, Premonition).
+  // Excadrill Excavation: the parser reads the attach alone, the template owns the whole look-at-the-bottom move.
   const templateReadsMore =
-    (templateSteps.length > actionable.length || actionable.some((step) => step.type === 'lookAtTopAbility')) &&
+    (templateSteps.length > actionable.length ||
+      actionable.some((step) => step.type === 'lookAtTopAbility' || step.templateOwned) ||
+      templateSteps.some((step) => step.type === 'atkLookBottomAttachElseHand')) &&
     !/vstar power|^when you play/i.test(String(text || '').trim());
   if ((parserFallsShort || templateReadsMore) && templateSteps.length > 0) {
     return { source: 'template', steps: templateSteps, holderZone, parsedSteps: steps };

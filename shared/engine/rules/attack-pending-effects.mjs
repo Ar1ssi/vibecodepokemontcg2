@@ -83,7 +83,9 @@ export function parsePendingAttackEffects(attackText, attackName = '') {
       scope: 'active',
     });
   }
-  const cantUseNext = t.match(/this pok[ée]mon can't use ([^.]+?)\./);
+  const cantUseNext =
+    t.match(/this pok[ée]mon can't use ([^.]+?)\./) ||
+    t.match(/\byou can't use (?!this attack\b)([^.]+?) during your next turn/);
   if (selfTurn && cantUseNext && !cantUse) {
     out.push({
       kind: 'cant-use-attack',
@@ -228,7 +230,6 @@ export function pendingDamagePrevention(state, defenderPlayer, attackerCard = nu
   let out = { preventAll: false, reduce: 0 };
   for (const e of liveEffects(state, defenderPlayer)) {
     if (e.kind === 'damage-reduce') out.reduce += e.value || 0;
-    if (e.kind === 'damage-prevent-all') out.preventAll = true;
     if (e.kind === 'damage-prevent-basic') {
       const name = lower(attackerCard?.name || '');
       const stage = lower(attackerCard?.stage || 'basic');

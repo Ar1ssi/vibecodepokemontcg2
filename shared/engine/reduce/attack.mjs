@@ -6,7 +6,7 @@
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
-import { flipCoin } from '../rng.mjs';
+import { flipCoin, flipCoinOutsideEffects } from '../rng.mjs';
 import { isGxAttack, isVstarPowerAttack } from '../rules/damage-parser.mjs';
 import {
   attachedLegacyTrainers, hasAttachedTrainerEffect,
@@ -16,7 +16,7 @@ import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { parseGrantedAttacks, toolGrantsAttackTo } from '../rules/tool-attacks.mjs';
 import { attachedTools, isTeraCard } from '../rules/tool-combat.mjs';
 import {
-  isAbilitySuppressed, abilityAttackFlipGate, abilityVictoryStar,
+  isAbilitySuppressed, abilityAttackFlipGate, coinRerollAbility, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import { replaceSelfName, symbolizeTypeWords } from '../rules/attack-text.mjs';
@@ -27,19 +27,28 @@ import {
 import {
   isStadiumToolNegation, isStadiumGlimwoodReFlip, stadiumExtraAttacks, mergeAttacks,
 } from '../rules/stadium-effects.mjs';
-import { isRuleBoxPokemon } from '../rules/card-classify.mjs';
-import { priorEvolutionCards, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { isRuleBoxPokemon, isHomebrewCard } from '../rules/card-classify.mjs';
+import { activeOf, isRoot, priorEvolutionCards, rootsIn, setActiveFocus, topPokemonCard } from '../pokemon-in-play.mjs';
+import { hasSwappedSide } from '../zone-roles.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { isBabyPokemon } from '../rules/baby-rule.mjs';
 import { clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   benchTargets, activeAttackMarkers, inPlayView, cardText, ensureOncePerGame, isGameConcluded,
-  abilitySideContext, shuffleDeckWithRng, rootsIn,
+  abilitySideContext, shuffleDeckWithRng, cardEffectiveHp,
 } from './shared.mjs';
 import { onceAttackBlockReason, resolveAttacker, attackCostPayable } from './legality.mjs';
 import { resolveAttackEffectPhase } from './attack-effect.mjs';
 import { handleKnockout } from './knockout.mjs';
-import { resolveCheckup, advanceTurn } from './turn.mjs';
+import { beginTurnEnd } from './turn.mjs';
+
+/** The one face an attack's flips share (all heads, all tails, or the lone flip); null when mixed. */
+function singleFaceOf(flips, headsCount) {
+  if (flips.length === 1) return flips[0];
+  if (headsCount === flips.length) return 'heads';
+  if (headsCount === 0) return 'tails';
+  return null;
+}
 
 /**
  * Coin flips an attack's own printed text calls for, rolled from the command's RNG so a
@@ -78,18 +87,7 @@ export function flipAttackCoins(attack, rng, countOf = null) {
       : 0;
     const flips = Array.from({ length: count }, flip);
     const headsCount = flips.filter((f) => f === 'heads').length;
-    return {
-      coin:
-        count === 1
-          ? flips[0]
-          : headsCount === count
-            ? 'heads'
-            : headsCount === 0
-              ? 'tails'
-              : null,
-      headsCount,
-      flips,
-    };
+    return { coin: singleFaceOf(flips, headsCount), headsCount, flips };
   }
   // "Flip a coin until you get tails": every flip but the last is heads. No single face, so
   // only "for each heads" clauses read it. Capped like the printed count above.
@@ -119,7 +117,7 @@ export function coinCountReader(draft, { playerId, attacker, attackerView, targe
     if (!built) {
       const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
       const target = targetInstanceId != null ? findCard(draft, targetInstanceId) : null;
-      const defender = target?.card || draft.players[oppId]?.zones?.active?.find((c) => !c.attachedTo) || null;
+      const defender = target?.card || activeOf(draft.players[oppId]);
       built = buildServerAttackContext(draft, {
         attackerPlayerId: playerId,
         defenderPlayerId: target?.playerId || oppId,
@@ -143,7 +141,7 @@ export const NINJA_TRICK_EFFECT = 'ninjaTrick';
 function offerNinjaTrick(draft, declared) {
   const { oppId, playerId, attacker, attack, atkIdx, targetInstanceId } = declared;
   const side = draft.players[oppId];
-  const active = (side?.zones?.active || []).find((c) => !c.attachedTo);
+  const active = activeOf(side);
   if (!active || !hasAttachedTrainerEffect(side.zones.active, active, 'switchWhenAttacked')) return false;
   const bench = benchTargets(side);
   if (bench.length === 0) return false;
@@ -168,7 +166,7 @@ function offerNinjaTrick(draft, declared) {
 
 /** Swaps the defending side's Active for the chosen Benched Pokémon, attachments following. */
 export function ninjaTrickSwitch(draft, player, benchRoot, events) {
-  const active = player.zones.active.find((c) => !c.attachedTo);
+  const active = activeOf(player);
   if (!active || !benchRoot) return;
   const moveStack = (root, from, to) => {
     for (const card of player.zones[from].filter((c) => c === root || c.attachedTo === root.instanceId)) {
@@ -205,7 +203,7 @@ export function resumeNinjaTrick(draft, { token, selection, choicePlayerId, acti
     activeRng,
     events,
     attacker,
-    defender: targetRef ? targetRef.card : (side.zones.active || []).find((c) => !c.attachedTo) || null,
+    defender: targetRef ? targetRef.card : activeOf(side),
     defenderPlayerId: targetRef?.playerId || choicePlayerId,
     oppId: choicePlayerId,
     attack,
@@ -270,16 +268,33 @@ function resolveDeclaredAttack(draft, ctx) {
       return;
     }
   } else if (copy?.coinGate) {
-    // Togetic Mini-Metronome: the attack's own coin decides whether there is a copy at all.
-    const coin = flipCoin(activeRng);
-    events.push({
-      type: 'attackCoinFlipped',
-      playerId,
-      attackName: attack.name,
-      coin,
-      headsCount: coin === 'heads' ? 1 : 0,
-      flips: [coin],
-    });
+    // Togetic Mini-Metronome, Liepard Assist: the attack's own coin decides whether there is a
+    // copy at all. A re-flip offer (Victory Star …) applies to that coin too (compendium 299).
+    const coin = ctx.keptGateCoin || flipCoin(activeRng);
+    if (!ctx.keptGateCoin) {
+      events.push({
+        type: 'attackCoinFlipped',
+        playerId,
+        attackName: attack.name,
+        coin,
+        headsCount: coin === 'heads' ? 1 : 0,
+        flips: [coin],
+        ...(ctx.gateReflip ? { reflip: true } : {}),
+      });
+      const reflip = availableReflip(draft, { playerId, attackerPlayer, attacker });
+      if (reflip) {
+        offerReflip(draft, {
+          reflip,
+          playerId,
+          attack,
+          atkIdx,
+          targetInstanceId,
+          coinResult: { coin, headsCount: coin === 'heads' ? 1 : 0, flips: [coin] },
+          copyGate: true,
+        });
+        return;
+      }
+    }
     if (coin !== copy.coinGate) {
       endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
       return;
@@ -328,8 +343,7 @@ export function endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, ev
   if (!attackerPlayer.flags) attackerPlayer.flags = {};
   attackerPlayer.flags.attackerAttacked = true;
   if (isGameConcluded(draft)) return;
-  resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: playerId });
-  if (!isGameConcluded(draft)) advanceTurn(draft, { nextPlayerId: oppId, events });
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events });
 }
 
 /**
@@ -339,7 +353,7 @@ export function endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, ev
  */
 function babyRuleStopsAttack(draft, { playerId, oppId, attacker, attack, activeRng, events }) {
   const oppActive = draft.players[oppId]?.zones?.active || [];
-  const root = oppActive.find((c) => !c.attachedTo);
+  const root = activeOf(draft.players[oppId]);
   if (!isBabyPokemon(topPokemonCard(oppActive, root))) return false;
   const face = flipCoin(activeRng);
   events.push({ type: 'coinFlipped', playerId, face, source: 'Baby rule', instanceId: root.instanceId });
@@ -362,6 +376,8 @@ function babyRuleStopsAttack(draft, { playerId, oppId, attacker, attack, activeR
 export function spendGxAttack(draft, { playerId, attacker, attack, events }) {
   if (!isGxAttack(attack)) return;
   const oncePerGame = ensureOncePerGame(draft, playerId);
+  // Homebrew GX and VSTAR share one use: spending one spends the other.
+  if (oncePerGame && isHomebrewCard(attacker)) oncePerGame.vstarUsed = true;
   if (oncePerGame && !oncePerGame.gxUsed) {
     oncePerGame.gxUsed = true;
     events.push({
@@ -381,6 +397,7 @@ export function spendGxAttack(draft, { playerId, attacker, attack, events }) {
 export function spendVstarAttack(draft, { playerId, attacker, attack, events }) {
   if (!isVstarPowerAttack(attack)) return;
   const oncePerGame = ensureOncePerGame(draft, playerId);
+  if (oncePerGame && isHomebrewCard(attacker)) oncePerGame.gxUsed = true;
   if (oncePerGame && !oncePerGame.vstarUsed) {
     oncePerGame.vstarUsed = true;
     events.push({
@@ -555,7 +572,7 @@ function grantedAttacksFor(state, card) {
     }
   }
 
-  if (!isStadiumToolNegation(state.stadium?.card || state.stadium)) {
+  if (!isStadiumToolNegation(stadiumFor(state, ref.playerId)?.card || stadiumFor(state, ref.playerId))) {
     for (const tool of attachedTools(card, zone)) {
       const grant = parseAttackGrant(cardText(tool));
       if (grant?.recipients === 'host') out.push(...priorAttacks(tool.name));
@@ -640,7 +657,8 @@ function flipAndResolveAttack(draft, ctx) {
   });
   // Alolan Graveler Rolling Tackle (customhb): "This attack does 20 more damage each time it is
   // used" counts this Pokémon's uses of the attack while it stays in play (cleared off the board).
-  if (ctx.attacker && attack?.name && /\beach time it is used\b/i.test(attack.text || '')) {
+  // Carracosta Shell Smash (customcheck-014): "for each time you have used this attack" counts the same way.
+  if (ctx.attacker && attack?.name && /\beach time (?:it is used|you have used this attack)\b/i.test(attack.text || '')) {
     ctx.attacker.attackUses = { ...(ctx.attacker.attackUses || {}), [attack.name]: (ctx.attacker.attackUses?.[attack.name] || 0) + 1 };
   }
   // A new attack starts with no before-damage discard recorded (attack-steps recordDiscardedForDamage).
@@ -650,12 +668,15 @@ function flipAndResolveAttack(draft, ctx) {
   delete draft.attackBenchedFromDeck;
   delete draft.attackPleaRefused;
   // The attack this player used, for next-turn copy wordings (Mimikyu Copycat, Sudowoodo
-  // Watch and Learn): the copied attack when one was chosen, scoped by turn number so the
-  // opponent reads it only during their next turn (design 039).
+  // Watch and Learn) and "used X during your last turn" gates, scoped by turn number so the
+  // opponent reads it only during their next turn (design 039). A copy attack records itself,
+  // not the attack it copied: Mime Jr. that copied Stun Needle used Mimed Games (compendium
+  // 1942), and Watch and Learn copies the opponent's Watch and Learn (657).
   if (attackerPlayer) {
+    const usedAttack = (copiedAttack && ctx.attackerView?.attacks?.[atkIdx]) || attack;
     // Borrow-only fields (Dragon DNA's bonus, the source labels) belong to how this Pokémon used
     // the attack, not to the attack a next-turn copier reads (design 049 review).
-    const printedAttack = { ...attack };
+    const printedAttack = { ...usedAttack };
     for (const key of ['bonusBeforeWR', 'grantedBy', 'copiedFrom', 'waivesUseGate']) delete printedAttack[key];
     // The attack it replaces stays readable for this attack's own "used … during your last turn"
     // reads (Araquanid Bubble Trap, attack-damage-context.mjs lastTurnAttackOf); one level only.
@@ -663,7 +684,7 @@ function flipAndResolveAttack(draft, ctx) {
     attackerPlayer.lastAttack = {
       ...(attackerPlayer.lastAttack ? { previous } : {}),
       attack: printedAttack,
-      isGx: isGxAttack(attack),
+      isGx: isGxAttack(usedAttack),
       attackerName: ctx.attackerView?.name || ctx.attacker?.name || '',
       attackerInstanceId: ctx.attacker?.instanceId ?? null,
       turnNumber: draft.turn?.number || 1,
@@ -695,56 +716,119 @@ function flipAndResolveAttack(draft, ctx) {
     });
   }
 
-  // Glimwood Tangle: after any coins are flipped for an attack, the player
-  // may ignore the results and re-flip. The choice is offered before any
-  // effect resolves, so a re-flip never has to undo damage or a KO.
-  // Victini Victory Star (design 034 slice 6) offers the same keep-or-re-flip choice, at
-  // most once per turn.
-  const glimwood =
-    isStadiumGlimwoodReFlip(draft.stadium?.card || draft.stadium) &&
-    !attackerPlayer?.flags?.glimwoodUsedThisTurn;
-  const victoryStar =
-    !glimwood &&
-    !attackerPlayer?.flags?.victoryStarUsedThisTurn &&
-    abilityVictoryStar(abilitySideContext(draft, playerId));
-  // Sabrina's ESP (gym1-117): "If that Pokémon uses and attack that involves flipping coins,
-  // Sabrina's ESP lets you re-flip those coins once. If you do, re-flip all the coins."
-  const esp =
-    !glimwood && !victoryStar
-      ? attachedLegacyTrainers(attackerPlayer?.zones?.active || [], ctx.attacker).find(
-          ({ card, spec }) => spec.effect.kind === 'reflipAttackCoins' && !card.reflipUsed
-        )?.card || null
-      : null;
-  if (flips.length > 0 && !preset && (glimwood || victoryStar || esp)) {
-    const reflipSource = glimwood ? 'glimwood' : victoryStar ? 'victoryStar' : 'sabrinasEsp';
-    const sourceLabel = glimwood ? 'Glimwood Tangle' : victoryStar ? 'Victory Star' : esp.name;
-    draft.pendingChoice = createPendingChoice({
-      player: playerId,
-      source: glimwood ? 'stadium' : victoryStar ? 'ability' : 'trainer',
-      prompt: `${attack.name}: keep the coin results or re-flip them (${sourceLabel})?`,
-      // Numeric sentinels: the choice validator only accepts integer
-      // instanceIds. 1 = keep, 2 = re-flip.
-      options: [
-        { instanceId: 1, name: 'Keep results', type: 'option' },
-        { instanceId: 2, name: 'Re-flip coins', type: 'option' },
-      ],
-      min: 1,
-      max: 1,
-      resumeToken: {
-        effectType: 'glimwood',
-        reflipSource,
-        ...(esp ? { reflipCardId: esp.instanceId } : {}),
-        initiatorPlayerId: playerId,
-        attackIndex: atkIdx,
-        targetInstanceId,
-        coinResult,
-        ...(copiedAttack ? { copiedAttack } : {}),
-      },
+  const reflip = flips.length > 0 && !preset ? availableReflip(draft, { playerId, attackerPlayer, attacker: ctx.attacker }) : null;
+  if (reflip) {
+    // Assist-style copies (a coin decides whether there is a copy): re-flipping "all of them"
+    // rewinds to that coin, and the copy is chosen again (compendium 299).
+    const ownCopy = copiedAttack ? parseCopyAttack(ctx.attackerView?.attacks?.[atkIdx]?.text) : null;
+    offerReflip(draft, {
+      reflip,
+      playerId,
+      attack,
+      atkIdx,
+      targetInstanceId,
+      coinResult,
+      copiedAttack,
+      ...(ownCopy?.coinGate && !(ownCopy.coinGateFlips > 1) ? { rewindToCopyGate: true } : {}),
     });
     return;
   }
 
   resolveAttackEffectPhase(draft, { ...ctx, coin, headsCount, flips });
+}
+
+const titleCase = (words) => String(words).replace(/(^| )[a-z]/g, (c) => c.toUpperCase());
+
+/**
+ * A keep-or-re-flip offer the attacker may still use on this attack's coins, or null. Glimwood
+ * Tangle (once per turn, spent by the offer), a coin re-roll Ability such as Victory Star
+ * (design 034 slice 6; once per turn per Ability name, spent by a re-flip), Sabrina's ESP
+ * (gym1-117; once per card). Offered before any effect resolves, so a re-flip never has to
+ * undo damage or a KO.
+ */
+function availableReflip(draft, { playerId, attackerPlayer, attacker }) {
+  if (isStadiumGlimwoodReFlip(draft.stadium?.card || draft.stadium) && !attackerPlayer?.flags?.glimwoodUsedThisTurn) {
+    return { source: 'glimwood', label: 'Glimwood Tangle', choiceSource: 'stadium' };
+  }
+  // Victory Star / Serene Grace: "can't use more than 1 <name> Ability each turn" is per ability name.
+  const rerollAbility = coinRerollAbility(
+    abilitySideContext(draft, playerId),
+    attackerPlayer?.flags?.coinRerollAbilitiesUsed || []
+  );
+  if (rerollAbility) {
+    return {
+      source: 'victoryStar',
+      label: titleCase(rerollAbility.name),
+      choiceSource: 'ability',
+      rerollAbilityName: rerollAbility.name,
+    };
+  }
+  const esp = attachedLegacyTrainers(attackerPlayer?.zones?.active || [], attacker).find(
+    ({ card, spec }) => spec.effect.kind === 'reflipAttackCoins' && !card.reflipUsed
+  )?.card;
+  return esp ? { source: 'sabrinasEsp', label: esp.name, choiceSource: 'trainer', card: esp } : null;
+}
+
+function offerReflip(draft, { reflip, playerId, attack, atkIdx, targetInstanceId, coinResult, copiedAttack, ...flags }) {
+  draft.pendingChoice = createPendingChoice({
+    player: playerId,
+    source: reflip.choiceSource,
+    prompt: `${attack.name}: keep the coin results or re-flip them (${reflip.label})?`,
+    // Numeric sentinels: the choice validator only accepts integer instanceIds. 1 = keep, 2 = re-flip.
+    options: [
+      { instanceId: 1, name: 'Keep results', type: 'option' },
+      { instanceId: 2, name: 'Re-flip coins', type: 'option' },
+    ],
+    min: 1,
+    max: 1,
+    resumeToken: {
+      effectType: 'glimwood',
+      reflipSource: reflip.source,
+      ...(reflip.rerollAbilityName ? { rerollAbilityName: reflip.rerollAbilityName } : {}),
+      ...(reflip.card ? { reflipCardId: reflip.card.instanceId } : {}),
+      initiatorPlayerId: playerId,
+      attackIndex: atkIdx,
+      targetInstanceId,
+      coinResult,
+      ...(copiedAttack ? { copiedAttack } : {}),
+      ...flags,
+    },
+  });
+}
+
+/**
+ * Resumes a copy attack at its gate coin (design 075, compendium 299): after the keep-or-re-flip
+ * offer on that coin (`keptCoin` set), or after a re-flip chosen on the copied attack's coins,
+ * which rewinds the whole attack — the gate is flipped again and the copy chosen again.
+ */
+export function resumeCopyGate(draft, { token, keptCoin = null, activeRng, events }) {
+  const playerId = token.initiatorPlayerId;
+  const attackerPlayer = draft.players[playerId];
+  const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+  const attacker = activeOf(attackerPlayer);
+  const attackerView = attacker ? attackViewFor(draft, attacker) : null;
+  const attack = attackerView?.attacks?.[token.attackIndex ?? 0];
+  if (!attacker || !attack) {
+    endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
+    return;
+  }
+  const targetRef = token.targetInstanceId != null ? findCard(draft, token.targetInstanceId) : null;
+  resolveDeclaredAttack(draft, {
+    playerId,
+    activeRng,
+    events,
+    attacker,
+    defender: targetRef?.card || activeOf(draft.players[oppId]) || null,
+    defenderPlayerId: targetRef?.playerId || oppId,
+    oppId,
+    attack,
+    attackerPlayer,
+    attackerView,
+    atkIdx: token.attackIndex ?? 0,
+    targetInstanceId: token.targetInstanceId ?? null,
+    keptGateCoin: keptCoin,
+    gateReflip: keptCoin == null,
+  });
 }
 
 /** Where a copy attack looks for attacks to use (design 031). */
@@ -753,11 +837,13 @@ function copySourceCards(draft, { copy, playerId, oppId, attacker, deckTopCard }
   const opp = draft.players[oppId]?.zones || {};
   switch (copy.source) {
     case 'ownBench':
-      return rootsIn(own.bench).filter((c) => !copy.group || inCopyGroup(c, copy.group));
+      return rootsIn(own.bench).filter((c) => !copy.group || inCopyGroup(inPlayView(draft, c), copy.group));
     case 'ownDiscard':
       return rootsIn(own.discard).filter((c) => (c.types || []).includes(copy.pokemonType));
     case 'ownInPlay':
       return [...rootsIn(own.active), ...rootsIn(own.bench)];
+    case 'ownLostZone':
+      return rootsIn(own.lostZone);
     case 'ownEvolutionStack': {
       // Incineroar/Charizard: the Basic plus every Evolution below the current top.
       const ref = attacker ? findCard(draft, attacker.instanceId) : null;
@@ -790,6 +876,7 @@ function copySourceCards(draft, { copy, playerId, oppId, attacker, deckTopCard }
 // Sources whose attacks are read from the card as stored, not from its in-play view.
 const RAW_ATTACK_SOURCES = new Set([
   'ownDiscard',
+  'ownLostZone',
   'oppDeckTop',
   'oppDiscard',
   'ownDeckTop',
@@ -813,7 +900,7 @@ function copyCandidateAllowed(draft, { copy, playerId, attacker, attack }) {
   // The full attack view (grants scan both sides) only when a gate needs the board.
   const attackerView = attacker ? attackViewFor(draft, attacker) : null;
   const defenderPlayerId = Object.keys(draft.players || {}).find((id) => id !== playerId);
-  const defender = (draft.players[defenderPlayerId]?.zones?.active || []).find((c) => !c.attachedTo);
+  const defender = activeOf(draft.players[defenderPlayerId]);
   const conditionCtx = buildServerAttackContext(draft, {
     attackerPlayerId: playerId,
     defenderPlayerId,
@@ -848,7 +935,7 @@ function copyAttackCandidates(draft, { copy, playerId, oppId, attacker, deckTopC
       if (copy.excludeGx && isGxAttack(attack)) continue;
       if (copy.needsEnergy && !attackCostPayable(draft, playerId, attacker, attack)) continue;
       if (!copyCandidateAllowed(draft, { copy, playerId, attacker, attack })) continue;
-      candidates.push({ sourceId: card.instanceId, sourceName: card.name, attack: { ...attack } });
+      candidates.push({ sourceId: card.instanceId, sourceName: view.name, attack: { ...attack } });
     }
   }
   return candidates;
@@ -857,7 +944,9 @@ function copyAttackCandidates(draft, { copy, playerId, oppId, attacker, deckTopC
 /**
  * The single attack the opponent used during their last turn (design 039). Empty when they
  * did not attack, when the wording excludes GX attacks and theirs was one, or when the attack
- * they used was itself a copy.
+ * they used itself copies "the attack your opponent used last turn": copied, it would read the
+ * same attack again, so it does nothing (Watch and Learn copying Watch and Learn, compendium 657).
+ * Any other copy attack is copied and runs its own copy anew (Foul Play after Guzma, 656).
  */
 function lastTurnAttackCandidates(draft, { copy, oppId, playerId, attacker }) {
   const last = draft.players?.[oppId]?.lastAttack;
@@ -867,14 +956,14 @@ function lastTurnAttackCandidates(draft, { copy, oppId, playerId, attacker }) {
   // Smeargle Sketch (design 049): the Defending Pokémon must be the one that attacked, and the
   // copier must have been in play during that attack.
   if (copy.fromDefending) {
-    const defending = rootsIn(draft.players?.[oppId]?.zones?.active)[0];
+    const defending = activeOf(draft.players?.[oppId]);
     if (!defending || defending.instanceId !== last.attackerInstanceId) return [];
   }
   if (copy.requiresInPlayDuring && !(last.opponentInPlayIds || []).includes(attacker?.instanceId)) {
     return [];
   }
   const attack = last.attack;
-  if (!attack?.name || parseCopyAttack(attack.text)) return [];
+  if (!attack?.name || parseCopyAttack(attack.text)?.source === 'oppLastAttack') return [];
   if (!copyCandidateAllowed(draft, { copy, playerId, attacker, attack })) return [];
   return [
     {
@@ -1026,14 +1115,14 @@ export function resumeCopiedAttack(draft, { token, selection, activeRng, events 
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
   if (token.shuffleOppDeck) shuffleDeckWithRng(draft.players[oppId], activeRng);
   const attacker = attackerPlayer?.zones?.active?.find(
-    (c) => !c.attachedTo && c.instanceId === token.attackerId
+    (c) => isRoot(c) && c.instanceId === token.attackerId
   );
   if (!attacker) return;
   const attackerView = attackViewFor(draft, attacker);
   const ownAttack = attackerView?.attacks?.[token.attackIndex ?? 0] || { name: 'Attack', damage: 0 };
   const picked = (token.candidates || [])[Number((selection || [])[0]) - 1];
   const copied = picked
-    ? copiedAttackFor(picked.attack, { sourceName: picked.sourceName, copierName: attacker.name })
+    ? copiedAttackFor(picked.attack, { sourceName: picked.sourceName, copierName: attackerView?.name || attacker.name })
     : null;
   // The flag travels with the attack object through every later resume token.
   const copiedAttack = copied && token.waiveUseGate ? { ...copied, waivesUseGate: true } : copied;
@@ -1055,7 +1144,27 @@ export function resumeCopiedAttack(draft, { token, selection, activeRng, events 
     defender = targetRef?.card || null;
     if (targetRef?.playerId) defenderPlayerId = targetRef.playerId;
   } else {
-    defender = rootsIn(draft.players[oppId]?.zones?.active)[0] || null;
+    defender = activeOf(draft.players[oppId]);
+  }
+  // A copied copy attack (Foul Play taken by Watch and Learn) makes its own copy now, against
+  // the current board (compendium 656); with nothing to copy it does only its own text.
+  const nestedCopy = copiedAttack ? parseCopyAttack(copiedAttack.text) : null;
+  if (
+    nestedCopy &&
+    offerCopiedAttack(draft, {
+      copy: nestedCopy,
+      playerId,
+      oppId,
+      defenderPlayerId,
+      attacker,
+      defender,
+      atkIdx: token.attackIndex ?? 0,
+      targetInstanceId: token.targetInstanceId ?? null,
+      activeRng,
+      events,
+    })
+  ) {
+    return;
   }
   flipAndResolveAttack(draft, {
     playerId,
@@ -1074,6 +1183,18 @@ export function resumeCopiedAttack(draft, { token, selection, activeRng, events 
   });
 }
 
+// Design 094: under a role swap "your Active Pokémon" in the attack is the attacker and "your
+// opponent's Active Pokémon" is the target (the Defending Pokémon, R4/R10). The focus lasts for the
+// attack and any choice chain it opens; the frame drops it when the chain closes.
+function focusAttackSides(draft, { attackerPlayer, attacker, defenderPlayer, targetId }) {
+  if (!hasSwappedSide(draft)) return;
+  if (attacker && attackerPlayer?.zones?.active?.includes(attacker)) setActiveFocus(attackerPlayer, attacker.instanceId);
+  const target = targetId != null
+    ? defenderPlayer?.zones?.active?.find((c) => c.instanceId === targetId && isRoot(c))
+    : activeOf(defenderPlayer);
+  if (target) setActiveFocus(defenderPlayer, target.instanceId);
+}
+
 export function attackCommand({ draft, playerId, payload, activeRng, events }) {
   const attackerPlayer = draft.players[playerId];
   const attacker = resolveAttacker(draft, playerId, payload);
@@ -1089,11 +1210,12 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
   const oppId = Object.keys(draft.players || {}).find(
     (id) => id !== playerId
   );
+  focusAttackSides(draft, { attackerPlayer, attacker, defenderPlayer: draft.players[oppId], targetId: payload?.targetInstanceId });
   if (babyRuleStopsAttack(draft, { playerId, oppId, attacker, attack, activeRng, events })) return;
 
   // Memory Berry (Aquapolis 128, Crystal Guardians 80): "discard this card at the end of any
   // turn the Pokémon attacks" — the end-of-turn Tool sweep discards it (design 049).
-  if (attacker && !isStadiumToolNegation(draft.stadium?.card || draft.stadium)) {
+  if (attacker && !isStadiumToolNegation(stadiumFor(draft, playerId)?.card || stadiumFor(draft, playerId))) {
     for (const tool of attachedTools(attacker, attackerZone)) {
       if (parseAttackGrant(cardText(tool))?.discardAfterAttack) tool.discardAtEndOfTurn = true;
     }
@@ -1109,12 +1231,26 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
       defenderPlayerId = targetRef.playerId;
     }
   } else {
-    defender = defenderPlayer?.zones?.active?.find((c) => !c.attachedTo);
+    defender = activeOf(defenderPlayer);
+  }
+
+  // Octillery Smokescreen Shot / Eevee VMAX G-Max Cuddle (design 032): the marked Pokémon's
+  // owner flips when it tries to attack; tails, the attack doesn't happen. This flip comes before
+  // the Confusion flip (design 075 slice 20, compendium 2317, 2326).
+  if (attacker && activeAttackMarkers(draft, playerId, attacker).some((m) => m.kind === 'attackFlipOrFail')) {
+    const coin = flipCoin(activeRng);
+    events.push({ type: 'attackMarkerCoinFlipped', kind: 'attackFlipOrFail', playerId, coin });
+    if (coin === 'tails') {
+      events.push({ type: 'attackPrevented', playerId, attackerId: attacker.instanceId, attackName: attack.name });
+      endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
+      return;
+    }
   }
 
   // Check confused condition
   if (attacker && attacker.specialCondition === 'Confused') {
-    const coin = flipCoin(activeRng);
+    // A rules flip, not an effect's: Will can't choose it (ruling 1202).
+    const coin = flipCoinOutsideEffects(activeRng);
     events.push({ type: 'coinFlipped', playerId, face: coin, source: 'Confused', instanceId: attacker.instanceId });
     if (coin === 'tails') {
       attacker.damage = (attacker.damage || 0) + 30;
@@ -1132,7 +1268,8 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
       });
 
       // Check if confused self-damage KO'd attacker
-      if (attackerView.hp && attacker.damage >= attackerView.hp) {
+      const effectiveHp = cardEffectiveHp(draft, attacker, playerId);
+      if (effectiveHp > 0 && attacker.damage >= effectiveHp) {
         handleKnockout(draft, {
           victimPlayerId: playerId,
           attackerPlayerId: oppId,
@@ -1160,18 +1297,6 @@ export function attackCommand({ draft, playerId, payload, activeRng, events }) {
         ...(defender.attackMarkers || []),
         { kind: 'incomingPrevent', filter: null, fromTurn: turn, untilTurn: turn },
       ];
-    }
-  }
-
-  // Octillery Smokescreen Shot / Eevee VMAX G-Max Cuddle (design 032): the marked Pokémon's
-  // owner flips when it tries to attack; tails, the attack doesn't happen.
-  if (attacker && activeAttackMarkers(draft, playerId, attacker).some((m) => m.kind === 'attackFlipOrFail')) {
-    const coin = flipCoin(activeRng);
-    events.push({ type: 'attackMarkerCoinFlipped', kind: 'attackFlipOrFail', playerId, coin });
-    if (coin === 'tails') {
-      events.push({ type: 'attackPrevented', playerId, attackerId: attacker.instanceId, attackName: attack.name });
-      endTurnAfterFailedAttack(draft, { playerId, oppId, activeRng, events });
-      return;
     }
   }
 

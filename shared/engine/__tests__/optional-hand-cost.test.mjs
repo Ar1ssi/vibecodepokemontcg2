@@ -155,14 +155,15 @@ test('Red & Blue: parses to a GX-only evolve plus the gated Energy attach', () =
   assert.match(describeStep(parsed.steps[2]), /attach to the Pokémon you evolved/);
 });
 
+// Gardevoir-GX (sm3-93) evolves from Kirlia; a plain Gardevoir beside it is the non-GX Evolution.
 const redBlueSetup = () =>
   setup(TEXTS.redBlue, {
-    active: mon(10, 'Ralts'),
+    active: mon(10, 'Kirlia', { stage: 'Stage 1' }),
     // A second Pokémon in play: only the evolved one may take the Energy, so no target prompt.
     bench: [mon(11, 'Pikachu')],
     deck: [
-      mon(20, 'Gardevoir-GX', { stage: 'Stage 2', evolvesFrom: 'Ralts', subtypes: ['GX'] }),
-      mon(21, 'Kirlia', { stage: 'Stage 1', evolvesFrom: 'Ralts' }),
+      mon(20, 'Gardevoir-GX', { stage: 'Stage 2', evolvesFrom: 'Kirlia', subtypes: ['GX'] }),
+      mon(21, 'Gardevoir', { stage: 'Stage 2', evolvesFrom: 'Kirlia' }),
       basicEnergy(30, 'Basic Fire Energy'),
       basicEnergy(31, 'Basic Water Energy'),
       basicEnergy(32, 'Basic Grass Energy'),

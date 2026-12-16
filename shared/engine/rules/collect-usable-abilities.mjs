@@ -1,11 +1,27 @@
 // Pure helpers: scan active + bench for once-per-turn abilities the player can
-// use interactively (same gate as runAbilitySteps / ability-picker).
+// use interactively.
 
 import { isAbilityCard, classifyAbility } from './ability-effects.mjs';
 import { parseAbility } from './abilities.mjs';
 import { planAbilitySteps, actionableAbilityPlan } from './ability-step-plan.mjs';
 import { cardAbilityText, isHandActivatedAbility } from './ability-executors.mjs';
 import { abilityActivationBlockReason } from './ability-combat.mjs';
+import { listConditions } from './special-conditions.mjs';
+
+/**
+ * The `holderDamage` / `holderConditions` the Ability gates read (Charmeleon Heat Up, legacy
+ * Powers), off the card a picker was handed. That card must carry its Pokémon's own state: the
+ * root of its stack, or the visible card the client stamped with it (apply-view.js
+ * `stampHolderState`). A card with no `instanceId` is not a server card and reports null for both,
+ * so the gates stay open instead of reading a damage it never tracked.
+ */
+export function holderGateContext(card) {
+  if (card?.instanceId == null) return { holderDamage: null, holderConditions: null };
+  return {
+    holderDamage: typeof card.damage === 'number' ? card.damage : 0,
+    holderConditions: listConditions(card),
+  };
+}
 
 /**
  * True when a card has an ability with at least one interactive step and is not
@@ -77,15 +93,19 @@ export function benchCardHasAbility(card) {
  * (hand-activated abilities like Luxray Swelling Flash). The zone gate in
  * `filterUsableAbilities` rejects every hand card whose ability is not
  * hand-activated, so the caller can pass the whole hand safely.
+ *
+ * `zoneSwapped` (design 094): a role-swap Stadium swaps the side, so the Pokémon on the Bench row
+ * are its Active Pokémon and the one in the Active Spot its Benched Pokémon. `zone` stays the
+ * physical zone (where the card is found); `roleZone` is the one position gates read.
  */
-export function collectUsableAbilityCandidates(activeCard, benchCards = [], handCards = []) {
+export function collectUsableAbilityCandidates(activeCard, benchCards = [], handCards = [], { zoneSwapped = false } = {}) {
   const candidates = [];
   if (activeCard) {
-    candidates.push({ card: activeCard, zone: 'active', index: 0 });
+    candidates.push({ card: activeCard, zone: 'active', roleZone: zoneSwapped ? 'bench' : 'active', index: 0 });
   }
   benchCards.forEach((card, index) => {
     if (card?.type === 'Pokémon') {
-      candidates.push({ card, zone: 'bench', index });
+      candidates.push({ card, zone: 'bench', roleZone: zoneSwapped ? 'active' : 'bench', index });
     }
   });
   handCards.forEach((card, index) => {
@@ -98,7 +118,7 @@ export function collectUsableAbilityCandidates(activeCard, benchCards = [], hand
 
 /**
  * Filter enriched candidates to usable abilities.
- * @param {Array<{ card, zone, index }>} candidates
+ * @param {Array<{ card, zone, roleZone?, index }>} candidates
  * @param {{ rulesEnabled?: boolean, isUsed?: (card) => boolean,
  *           koedLastOppTurn?: boolean }} opts
  *   Extra keys (sideCards/opponentSideCards/sideActive/…) pass through to
@@ -115,9 +135,11 @@ export function filterUsableAbilities(
     if (
       !isUsableAbilityCard(card, {
         ...ctx,
+        // In play, the Pokémon's own damage and conditions; a card in the hand has none to read.
+        ...(zone === 'hand' ? {} : holderGateContext(card)),
         rulesEnabled,
         used: isUsed(card),
-        zone,
+        zone: entry.roleZone ?? zone,
         koedLastOppTurn,
       })
     ) {

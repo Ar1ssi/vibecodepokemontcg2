@@ -22,38 +22,18 @@ import {
   stadiumBlanksSpecialEnergy,
   getSpecialEnergyStatusImmunity,
 } from '../rules/special-energy-parse.mjs';
-import { clearConditions, hasCondition, removeCondition } from '../rules/special-conditions.mjs';
-import { evolvedView, topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { clearConditions, cureConditions, hasCondition, removeCondition } from '../rules/special-conditions.mjs';
+import { activeOf, evolvedView, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
+import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { isEnergy } from '../cards.mjs';
-import { discardCardToPlayerZone, findCard } from '../state.mjs';
+import { discardCardToPlayerZone, findCard, moveStackBetweenZones } from '../state.mjs';
 import { shuffleInPlace } from '../rng.mjs';
 import { applyStadiumSwitchTriggers } from './stadium-trigger-apply.mjs';
+import { benchLimitFor } from '../rules/ability-combat.mjs';
+import { createPendingChoice } from './pending-choice.mjs';
 
 const SPECIAL_ENERGY_EFFECT = 'specialEnergy';
-// Same value as trainer-steps BENCH_LIMIT; importing it would close an import cycle.
-const BENCH_LIMIT = 5;
-
-/** Deterministic PendingChoice (Invariant 6) — inlined to avoid an effects cycle. */
-function makeChoice({ player, prompt, options, min, max, resumeToken, stateVersion = 0, stepIndex = 0 }) {
-  const token = { ...resumeToken, initiatorPlayerId: player };
-  return {
-    choiceId: `choice_${player}_${stateVersion}_${stepIndex}`,
-    player,
-    prompt,
-    source: SPECIAL_ENERGY_EFFECT,
-    options: (options || []).map((opt) => ({
-      instanceId: opt.instanceId,
-      name: opt.name || '',
-      src: opt.src || '',
-      type: opt.type || '',
-    })),
-    min,
-    max,
-    cancellable: false,
-    resumeToken: token,
-  };
-}
 
 function zoneOf(draft, playerId, zoneId) {
   return draft.players?.[playerId]?.zones?.[zoneId] || [];
@@ -61,7 +41,7 @@ function zoneOf(draft, playerId, zoneId) {
 
 function drawCards(draft, playerId, count, events) {
   const n = Math.max(0, count | 0);
-  if (n <= 0) return 0;
+  if (n <= 0 || isDrawLocked(draft.players?.[playerId])) return 0;
   const deck = zoneOf(draft, playerId, 'deck');
   const hand = draft.players[playerId].zones.hand;
   const drawn = deck.splice(0, Math.min(n, deck.length));
@@ -96,13 +76,7 @@ function moveStackToZone(draft, playerId, root, toZoneId, events) {
   if (fromZoneId === toZoneId) return;
   const from = zones[fromZoneId];
   const to = zones[toZoneId];
-  for (let i = from.length - 1; i >= 0; i--) {
-    const c = from[i];
-    if (c === root || c.attachedTo === root.instanceId) {
-      from.splice(i, 1);
-      to.push(c);
-    }
-  }
+  moveStackBetweenZones(from, to, root.instanceId);
   events.push({
     type: 'cardMoved',
     instanceId: root.instanceId,
@@ -112,10 +86,12 @@ function moveStackToZone(draft, playerId, root, toZoneId, events) {
   });
 }
 
-/** Swaps a player's Active with the given Benched root (attachments follow). */
-function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn = true } = {}) {
-  const zones = draft.players[playerId].zones;
-  const active = zones.active.find((c) => !c.attachedTo);
+/**
+ * Swaps a player's Active (`outgoing`, else the Active) with the given Benched root (attachments
+ * follow).
+ */
+function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn = true, outgoing = null } = {}) {
+  const active = outgoing || activeOf(draft.players[playerId]);
   if (!active || active === benchRoot) return;
   benchRoot.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
   moveStackToZone(draft, playerId, benchRoot, 'active', events);
@@ -131,12 +107,22 @@ function swapActiveBench(draft, playerId, benchRoot, events, { duringOwnersTurn 
     duringOwnersTurn,
     events,
   });
+  clearConditions(active);
+  events.push({
+    type: 'cardSwitched',
+    playerId,
+    activeId: active.instanceId,
+    benchId: benchRoot.instanceId,
+  });
 }
 
 function benchSpace(draft, playerId) {
-  const roots = zoneOf(draft, playerId, 'bench').filter((c) => c && !c.attachedTo);
-  return Math.max(0, BENCH_LIMIT - roots.length);
+  const roots = zoneOf(draft, playerId, 'bench').filter(isRoot);
+  return Math.max(0, benchLimitFor(draft, playerId) - roots.length);
 }
+
+// Warp Energy: "switch that Pokémon" is the host, one of several Actives under a role swap (R9).
+const outgoingHost = (plan, host) => (plan.side === 'self' && plan.target === 'activeToBench' ? host : null);
 
 const searchDestination = (plan) => (plan.destination === 'hand' ? 'hand' : 'bench');
 
@@ -185,7 +171,7 @@ function applyPlan(draft, plan, ctx, selection = null) {
       break;
     case 'removeDamage':
       healCard(host, plan.count * 10, events);
-      if (plan.alsoCure) clearConditions(host);
+      if (plan.alsoCure) cureConditions(host);
       break;
     case 'addDamage': {
       const target =
@@ -195,7 +181,12 @@ function applyPlan(draft, plan, ctx, selection = null) {
             : null
           : host;
       if (!target) break;
-      if (plan.against === 'pokemonEx' && !/\bex\b/i.test(String(target.name || ''))) break;
+      // An evolved Pokémon ex is stored under its Basic: read the top card's name.
+      if (plan.against === 'pokemonEx') {
+        const ref = findCard(draft, target.instanceId);
+        const top = ref ? topPokemonCard(ref.player?.zones?.[ref.zoneId] || [], target) || target : target;
+        if (!/\bex\b/i.test(String(top.name || ''))) break;
+      }
       target.damage = (target.damage || 0) + plan.count * 10;
       events.push({ type: 'damageUpdated', instanceId: target.instanceId, damage: target.damage });
       // Lethal damage must become a knockout (prizes and all). handleKnockout
@@ -221,7 +212,7 @@ function applyPlan(draft, plan, ctx, selection = null) {
     }
     case 'clearStatus':
       if (plan.conditions) for (const condition of plan.conditions) removeCondition(host, condition);
-      else clearConditions(host);
+      else cureConditions(host);
       break;
     case 'returnBasicEnergy': {
       const basic = zone.find(
@@ -293,7 +284,7 @@ function applyPlan(draft, plan, ctx, selection = null) {
           selection && selection.length
             ? findCard(draft, selection[0])?.card
             : host;
-        if (benchRoot) swapActiveBench(draft, ctx.hostPlayerId, benchRoot, events);
+        if (benchRoot) swapActiveBench(draft, ctx.hostPlayerId, benchRoot, events, { outgoing: outgoingHost(plan, host) });
       } else {
         const oppId = Object.keys(draft.players || {}).find((id) => id !== ctx.hostPlayerId);
         const benchRoot = selection && selection.length ? findCard(draft, selection[0])?.card : null;
@@ -349,7 +340,8 @@ function handleChoicePlan(draft, item, ctx, queue, index) {
       discardFromHand(draft, ctx, hand.map((c) => c.instanceId));
       return 'done';
     }
-    return makeChoice({
+    return createPendingChoice({
+      source: SPECIAL_ENERGY_EFFECT,
       player: ctx.hostPlayerId,
       prompt: `Discard ${count} card${count === 1 ? '' : 's'} from your hand`,
       options: hand,
@@ -374,7 +366,8 @@ function handleChoicePlan(draft, item, ctx, queue, index) {
     const host = findCard(draft, ctx.hostInstanceId)?.card;
     const zone = zoneOf(draft, ctx.hostPlayerId, ctx.hostZoneId);
     if (!host || topPokemonCard(zone, host) === host) return 'done';
-    return makeChoice({
+    return createPendingChoice({
+      source: SPECIAL_ENERGY_EFFECT,
       player: ctx.hostPlayerId,
       prompt: 'Retro Energy: remove up to 2 damage counters and discard the top card (devolve)?',
       options: [
@@ -405,7 +398,8 @@ function handleChoicePlan(draft, item, ctx, queue, index) {
       shuffleSearchedDeck(draft, ctx);
       return 'done';
     }
-    return makeChoice({
+    return createPendingChoice({
+      source: SPECIAL_ENERGY_EFFECT,
       player: ctx.hostPlayerId,
       prompt: `Search your deck for up to ${max} ${plan.what}`,
       options: matches,
@@ -435,17 +429,19 @@ function handleChoicePlan(draft, item, ctx, queue, index) {
     plan.side === 'self'
       ? ctx.hostPlayerId
       : Object.keys(draft.players || {}).find((id) => id !== ctx.hostPlayerId);
-  const bench = zoneOf(draft, playerId, 'bench').filter((c) => !c.attachedTo);
+  const bench = zoneOf(draft, playerId, 'bench').filter(isRoot);
   if (bench.length === 0) return 'done';
   if (bench.length === 1) {
     swapActiveBench(draft, playerId, bench[0], ctx.events, {
       duringOwnersTurn: plan.side === 'self',
+      outgoing: outgoingHost(plan, findCard(draft, ctx.hostInstanceId)?.card),
     });
     return 'done';
   }
   // Cyclone: "your opponent switches …" — the switching player picks (audit SE11f).
   const chooserId = plan.chooser === 'opponent' ? playerId : ctx.hostPlayerId;
-  return makeChoice({
+  return createPendingChoice({
+    source: SPECIAL_ENERGY_EFFECT,
     player: chooserId,
     prompt: `${plan.side === 'self' || chooserId !== ctx.hostPlayerId ? 'Switch your Active Pokémon' : "Switch your opponent's Active Pokémon"} — choose a Benched Pokémon`,
     options: bench,
@@ -570,7 +566,7 @@ export function runEndOfTurnSpecialEnergies(draft, { events } = {}) {
     for (const zoneId of ['active', 'bench']) {
       const zone = zoneOf(draft, pid, zoneId);
       for (const host of [...zone]) {
-        if (!host || host.attachedTo) continue;
+        if (!host || isAttached(host)) continue;
         runSpecialEnergyTriggers(draft, {
           trigger: 'endTurn',
           host,
@@ -589,7 +585,10 @@ export function runEndOfTurnSpecialEnergies(draft, { events } = {}) {
  * energy returns to its owner's hand, `'reattach'` when it stays attached
  * (Boomerang/Burning), or null to discard normally.
  */
-export function resolveSpecialEnergyDiscard(draft, { energy, host, hostTop = null, hostPlayerId, hostZoneId }) {
+export function resolveSpecialEnergyDiscard(
+  draft,
+  { energy, host, hostTop = null, hostPlayerId, hostZoneId, attackExecuting = !!draft.__attackEffectPhase }
+) {
   if (!energy || !isSpecialEnergyCard(energy)) return null;
   if (!host) return null;
   const zone = zoneOf(draft, hostPlayerId, hostZoneId);
@@ -597,7 +596,7 @@ export function resolveSpecialEnergyDiscard(draft, { energy, host, hostTop = nul
     trigger: 'discard',
     host: hostTop || host,
     zoneArray: zone,
-    attackExecuting: !!draft.__attackEffectPhase,
+    attackExecuting,
     stadium: draft.stadium,
   });
   if (plans.some((p) => p.action === 'returnToHand')) return 'hand';
@@ -608,28 +607,22 @@ export function resolveSpecialEnergyDiscard(draft, { energy, host, hostTop = nul
 /**
  * On-discard resolution for an attached Energy an attack is discarding right now. Callers that
  * discard outside `resolveAttackEffectPhase` (a resumed choice, an optional cost) have no
- * `__attackEffectPhase` flag, so the attack gate is forced on. Call BEFORE removing the card from
+ * `__attackEffectPhase` flag, so the attack gate is passed in as on. Call BEFORE removing the card from
  * its zone. Returns `'hand'`, `'reattach'`, or null to discard normally.
  */
 export function resolveAttackEnergyDiscard(draft, energy) {
-  if (!energy || energy.attachedTo == null || !isSpecialEnergyCard(energy)) return null;
+  if (!energy || isRoot(energy) || !isSpecialEnergyCard(energy)) return null;
   const hostRef = findCard(draft, energy.attachedTo);
   if (!hostRef) return null;
   const zone = zoneOf(draft, hostRef.playerId, hostRef.zoneId);
-  const previous = draft.__attackEffectPhase;
-  draft.__attackEffectPhase = true;
-  try {
-    return resolveSpecialEnergyDiscard(draft, {
-      energy,
-      host: hostRef.card,
-      hostTop: topPokemonCard(zone, hostRef.card),
-      hostPlayerId: hostRef.playerId,
-      hostZoneId: hostRef.zoneId,
-    });
-  } finally {
-    if (previous === undefined) delete draft.__attackEffectPhase;
-    else draft.__attackEffectPhase = previous;
-  }
+  return resolveSpecialEnergyDiscard(draft, {
+    energy,
+    host: hostRef.card,
+    hostTop: topPokemonCard(zone, hostRef.card),
+    hostPlayerId: hostRef.playerId,
+    hostZoneId: hostRef.zoneId,
+    attackExecuting: true,
+  });
 }
 
 /**
@@ -666,7 +659,7 @@ function inPlayHosts(draft, playerIds = Object.keys(draft?.players || {})) {
     for (const zoneId of ['active', 'bench']) {
       const zone = zoneOf(draft, pid, zoneId);
       for (const root of zone) {
-        if (!root || root.attachedTo || isEnergy(root)) continue;
+        if (!root || isAttached(root) || isEnergy(root)) continue;
         hosts.push({ pid, zoneId, zone, root, view: evolvedView(zone, root) });
       }
     }
@@ -706,7 +699,7 @@ export function applySpecialEnergyStatusImmunity(draft, { events = [] } = {}) {
     if (!attachedSpecialEnergies(zone, root).length) continue;
     for (const condition of getSpecialEnergyStatusImmunity(view, zone, draft.stadium)) {
       if (!hasCondition(root, condition)) continue;
-      removeCondition(root, condition);
+      removeCondition(root, condition, { force: true });
       events.push({ type: 'statusCleared', condition, instanceId: root.instanceId, playerId: pid, reason: 'specialEnergy' });
     }
   }

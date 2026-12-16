@@ -112,8 +112,9 @@ test('computeAttackDamage: weaknessOverride swaps the type and keeps the amount'
   assert.equal(computeAttackDamage(attacker, defender, { damage: '60' }, { defenderMarkers: markers }).total, 120);
   const fighter = { instanceId: 11, types: ['Fighting'] };
   assert.equal(computeAttackDamage(fighter, defender, { damage: '60' }, { defenderMarkers: markers }).total, 60);
+  // No printed Weakness: the marker gives one at ×2 (compendium 2057, design 075 slice 18).
   const noWeakness = { instanceId: 20 };
-  assert.equal(computeAttackDamage(attacker, noWeakness, { damage: '60' }, { defenderMarkers: markers }).total, 60);
+  assert.equal(computeAttackDamage(attacker, noWeakness, { damage: '60' }, { defenderMarkers: markers }).total, 120);
 });
 
 // ── costs on the marked player's turn ────────────────────────────────────────

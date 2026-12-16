@@ -3,7 +3,7 @@
 // DOM skin wears. Seeded by instanceId so a card keeps the same look across
 // re-renders. The 3D board's coat is board3d/tera-coat.mjs.
 import { isPokemon } from '../../../../../shared/engine/cards.mjs';
-import { topPokemonCard } from '../../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../../shared/engine/pokemon-in-play.mjs';
 import { signatureEntryKind } from './entry-kind.mjs';
 import { seededRandom } from './flow-pose.mjs';
 import { TERA_PALETTE } from './tera-palette.mjs';

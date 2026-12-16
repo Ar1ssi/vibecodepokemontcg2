@@ -7,6 +7,8 @@
 // printed ability text.
 
 import { isBasicPokemon, isPokemon, isEnergy, isAttachedAsTool } from '../cards.mjs';
+import { unguarded } from '../stack-guard.mjs';
+import { cardItself, evolvedView, isAttached, rootsIn } from '../pokemon-in-play.mjs';
 import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard } from './card-classify.mjs';
 import { prizesTakenFor } from '../formats.mjs';
 import { rewriteLegacyPowerWording, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
@@ -64,6 +66,42 @@ export const cardAbilityText = (card) =>
 
 const textOf = cardAbilityText;
 
+// "You can't use more than 1 Quick Search Ability each turn" (Pidgeot ex, Dudunsparce): every copy
+// shares the limit, where the once-per-turn flag is each Pokémon's own. Meowth ex's wording
+// covers every Ability with "Last-Ditch" in its name. Printed as `each turn` or `during your turn`.
+// Drakloak Recon Directive (customhb-120) words it "You may not use more than one Recon Directive a turn."
+const ABILITY_NAME_LIMIT =
+  /(?:you can't|you may not) use more than (?:1|one) (?:ability that has ["\u201c]([^"\u201c\u201d]+)["\u201d] in its name|([^.]+?) ability|([^.]+?)) (?:each|during your|a) turn/;
+
+// Homebrew Hydreigon Tri Howl: "You can't use more than one Tri Howl per turn." names the Ability;
+// Chandelure Spirit Link (customhb-1278) words it "You may not use more than one Spirit Link per turn."
+const ABILITY_NAME_PER_TURN = /(?:you can't|you may not) use more than (?:1|one) ([^.]+?) per turn/;
+
+/** The flag key every copy of a name-limited Ability shares (`text` is the Ability's own text), or null. */
+export function abilityNameLimitKey(text) {
+  const lowered = lower(text);
+  const match = ABILITY_NAME_LIMIT.exec(lowered);
+  const name = (match?.[1] ?? match?.[2] ?? match?.[3] ?? ABILITY_NAME_PER_TURN.exec(lowered)?.[1])?.trim();
+  return name ? `abilityName:${name}` : null;
+}
+
+// Homebrew Hydreigon Tri Howl: "You can't use Tri Howl during your next turn." — the Ability
+// skips the holder's following turn. `abilityLockedTurn` on the card carries the turn number.
+const NEXT_TURN_SELF_LOCK = /you can(?:'t|not) use [^.]+? during your next turn/;
+
+/** True when using this Ability text locks that Ability out for its player's next turn. */
+export function abilityLocksNextTurn(text) {
+  return NEXT_TURN_SELF_LOCK.test(lower(text));
+}
+
+/** `abilityNameLimitKey` for one of a card's Abilities, read the way executeAbility reads its text. */
+export function abilityNameLimitKeyFor(card, abilityIndex = 0) {
+  const ability = card?.abilities?.[abilityIndex];
+  return abilityNameLimitKey(
+    typeof ability === 'string' ? ability : ability?.text || card?.abilityText || card?.text || card?.effect || ''
+  );
+}
+
 // --- position ----------------------------------------------------------
 
 // Whether the ability is printed as a conditional on THIS Pokémon's position, which gates where it
@@ -72,11 +110,24 @@ const textOf = cardAbilityText;
 // on the move and stays legal from the Bench, and "As long as this Pokémon is in the Active Spot …"
 // is a passive with nothing to activate. Matching either of those would disable a legal ability,
 // which costs more than the over-permissive behavior this replaces.
-const ACTIVE_SPOT_CLAUSE = /if this pok[eé]mon is (?:in the active spot|active|your active pok[eé]mon)\b/;
+// "As long as this Pokémon is in the Active Spot, once during your turn, you may …" (Latios ex Gentle
+// Jet, customhb-1083) is the same gate on an activated ability: the "once during your turn" follows.
+const ACTIVE_SPOT_CLAUSE =
+  /if this pok[eé]mon is (?:in (?:the|your) active spot|active|your active pok[eé]mon)\b|as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon),? once during your turn\b/;
+
+// The clause gates the Ability only as its use condition: in the first sentence, or a sentence
+// about using it. A later sentence is a bonus or branch the effect reads — Gholdengo ex Coin
+// Bonus "If this Pokémon is in the Active Spot, draw 1 more card", Decidueye ex (Obsidian Flames)
+// "Or, if this Pokémon is in the Active Spot, switch it with 1 of your Benched Pokémon".
+function activeSpotGates(text) {
+  return text
+    .split(/(?<=\.)\s+/)
+    .some((sentence, i) => ACTIVE_SPOT_CLAUSE.test(sentence) && (i === 0 || /use this ability|\bonly if\b/.test(sentence)));
+}
 
 export function requiresActiveSpot(card) {
   const text = textOf(card).replace(/[‘’]/g, "'");
-  if (ACTIVE_SPOT_CLAUSE.test(text)) return true;
+  if (activeSpotGates(text)) return true;
   // WotC Powers name the holder: "if Lt. Surge's Magneton is your Active Pokémon" (Gym Heroes 8).
   const name = lower(card?.name).replace(/[‘’]/g, "'").trim();
   return Boolean(name) && text.includes(`if ${name} is your active pokémon`);
@@ -92,9 +143,50 @@ export function powerConditionRestriction(card) {
   return match[1].startsWith('asleep') ? 'rotation' : 'any';
 }
 
+// customhb Sneasel Ambush: "You can use this Ability only during your first turn if you went second."
+// Turn 2 is the second player's first turn (see requiresFirstTurn's caller).
+export function requiresWentSecondFirstTurn(card) {
+  return /you can use this ability only during your first turn if you went second/.test(textOf(card));
+}
+
+// customhb Charmeleon Heat Up: "You can use this Ability only if this Pokémon has any damage counters on it."
+export function requiresDamagedHolder(card) {
+  return /you can use this ability only if this pok[eé]mon has any damage counters on it/.test(textOf(card));
+}
+
+// The two gates below read the Pokémon's own state, which sits on the root of its stack while the
+// Ability is printed on its top card: the caller passes the root's damage and conditions. A caller
+// that has neither (a presence-only picker) passes null and fails open.
+
+/** Why a Heat Up-style Ability can't be used: its Pokémon has no damage counters. '' when usable. */
+export function damagedHolderBlockReason(card, holderDamage) {
+  if (holderDamage == null || !requiresDamagedHolder(card)) return '';
+  return holderDamage > 0 ? '' : 'This Pokémon has no damage counters on it.';
+}
+
+/** Why a legacy Power is off: its Pokémon has one of the Special Conditions it names. '' when usable. */
+export function powerConditionBlockReason(card, holderConditions) {
+  const restriction = powerConditionRestriction(card);
+  if (!restriction) return '';
+  const blocked = (holderConditions || []).some(
+    (condition) => restriction === 'any' || ['Asleep', 'Confused', 'Paralyzed'].includes(condition)
+  );
+  return blocked ? "This power can't be used while this Pokémon is affected by that Special Condition." : '';
+}
+
 // Ditto Transformative Start, Fan Call, Abnormal Outbreak: "Once during your first turn, …".
 export function requiresFirstTurn(card) {
   return /once during your first turn\b/.test(textOf(card));
+}
+
+// Phantump Spiteful Evolution (CRE 038): "You can't use this Ability during your first turn."
+export function forbidsFirstTurn(card) {
+  return /you can[’']t use this ability during your first turn/.test(textOf(card));
+}
+
+// Scatterbug Abnormal Outbreak (FLI 5): "You can use this Ability only if you go second."
+export function requiresGoingSecond(card) {
+  return /you can use this ability only if you go second/.test(textOf(card));
 }
 
 // Luxray Swelling Flash / Klinklang Emergency Rotation ("if this Pokémon is in your hand"),
@@ -168,12 +260,21 @@ export function isEvolvePlayedTrigger(card) {
 // (Meowth ex Last Ditch Catch) is a one-shot trigger: legal only while the
 // Pokémon is still on the Bench the turn it was played there from hand.
 // Azelf Time Walk prints "when you put Azelf from your hand onto your Bench".
+// customhb Larvesta Carry The Flame: "When this Pokémon is put into play, …" (a Basic goes onto the Bench).
 const BENCH_PLAYED_CLAUSE =
-  /when you (?:play this pok[eé]mon|put [a-z0-9é' -]+?) from your hand (?:on)?to your bench\b/;
+  /when you (?:play this pok[eé]mon|put [a-z0-9é' -]+?) from your hand (?:on)?to your bench\b|when this pok[eé]mon is put into play\b/;
 
 export function isBenchPlayedTrigger(card) {
   if (isLegacyPlayedTrigger(card) && isBasicPokemon(card)) return true;
   return matchesFirstAbilityOrText(card, BENCH_PLAYED_CLAUSE);
+}
+
+// "When this Pokémon is put into play, you may …" (customhb Larvesta Carry The Flame) prints a trigger and
+// no "use this Ability" sentence: playing it onto the Bench runs it at once (reduce.mjs moveCard).
+const PUT_INTO_PLAY_AUTO_CLAUSE = /when this pok[eé]mon is put into play, you may\b/;
+
+export function isPutIntoPlayAutoTrigger(card) {
+  return matchesFirstAbilityOrText(card, PUT_INTO_PLAY_AUTO_CLAUSE);
 }
 
 // Wording that makes an ability something the player activates. Anything else is a passive
@@ -181,7 +282,7 @@ export function isBenchPlayedTrigger(card) {
 // Out…", "Whenever your opponent attaches…") that must never run from the ability button.
 // Checked over the full corpus (S266): every non-matching text is a passive or trigger.
 const ACTIVATED_ABILITY_CLAUSE =
-  /once during your turn|during your (?:first )?turn\b[^.]*?\byou may\b|at any time during your turn|once during a game on your turn|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand/;
+  /once during your turn|during your (?:first )?turn\b[^.]*?\byou may\b|at any time during your turn|once during a game on your turn|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand|you may move [^.]*energy[^.]*from your opponent's active pok[eé]mon to this pok[eé]mon|when this pok[eé]mon is put into play, you may|you can use this ability only/;
 
 export function isActivatedAbility(card, abilityIndex = 0) {
   const ability = Array.isArray(card?.abilities) ? card.abilities[abilityIndex] : null;
@@ -205,14 +306,25 @@ const ATTACK_COST_REDUCTION = [
   /\battacks?\b[^.]*?\bcosts?\b[^.]*?\b(?:less|fewer)\b/,
   /\bcosts? of [^.]*?\battacks?\b[^.]*?\b(?:reduced|less|fewer|lower|decreased)\b/,
   /\breduce the (?:energy )?cost of [^.]*?\battacks?\b/,
+  // customhb Bloodmoon Ursaluna Seasoned Skill: "Blood Moon used by this Pokémon costs {F} less …".
+  /\bused by this pok[eé]mon costs?\b[^.]*?\b(?:less|fewer)\b/,
 ];
+
+// The one attack a "<Attack> used by this Pokémon costs … less" sentence prices, as the holder prints it.
+function namedAttackOf(sentence, source) {
+  const named = sentence.match(/^\s*(.+?) used by this pok[eé]mon costs?\b/)?.[1];
+  if (!named || /\battacks?\b/.test(named)) return null;
+  const printed = (source?.attacks || []).find((a) => lower(a?.name) === named.trim());
+  return printed?.name || named.trim();
+}
 
 const COST_SYMBOL_TYPE = {
   g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic',
   f: 'Fighting', d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon',
 };
 
-const rootsIn = (cards = []) => (cards || []).filter((c) => c && !c.attachedTo && isPokemon(c));
+// Each Pokémon of a list of in-play cards as what it is: its root read as the card on top.
+const viewsIn = (cards = []) => rootsIn(cards).map((root) => evolvedView(cards, root));
 
 // Whose attacks the discount covers, checked against the attacker (for a Tool, its host).
 function discountCoversAttacker(sentence, attacker) {
@@ -243,8 +355,12 @@ const DISCOUNT_CONDITIONS = [
     const opp = rootsIn(ctx.opponentSideCards);
     const wantVmax = /vmax/.test(c);
     const wantGxEx = /pok[eé]mon-gx or pok[eé]mon-ex/.test(c);
-    if (!wantVmax && !wantGxEx) return undefined;
-    return opp.some((p) => (wantVmax && isVmaxCard(p)) || (wantGxEx && (isGxCard(p) || isExCard(p))));
+    // Lycanroc Boiling Blood (customcheck): "If your opponent has any Pokémon ex in play".
+    const wantEx = /pok[eé]mon ex\b/.test(c);
+    if (!wantVmax && !wantGxEx && !wantEx) return undefined;
+    return opp.some(
+      (p) => (wantVmax && isVmaxCard(p)) || (wantGxEx && (isGxCard(p) || isExCard(p))) || (wantEx && isExCard(p))
+    );
   },
   (c, ctx) => {
     if (!/you have more prize cards remaining than your opponent/.test(c)) return undefined;
@@ -258,6 +374,13 @@ const DISCOUNT_CONDITIONS = [
     const names = m[1].split(/, and |, | and /).map((n) => n.trim()).filter(Boolean);
     const own = rootsIn(ctx.ownSideCards).map((p) => lower(p.name));
     return names.every((n) => own.some((o) => o.includes(n)));
+  },
+  // customhb Corvisquire Squire's Resolve: "If your opponent's Active Pokémon has an Ability".
+  // Callers without `opponentActive` fail closed.
+  (c, ctx) => {
+    if (!/^your opponent's active pok[eé]mon has an ability$/.test(c)) return undefined;
+    if (!Array.isArray(ctx.opponentActive)) return false;
+    return viewsIn(ctx.opponentActive).some((p) => Array.isArray(p.abilities) && p.abilities.length > 0);
   },
   // The Tool naming itself ("As long as <Tool> is attached to a Pokémon") always holds here.
   (c) => (/is attached to a pok[eé]mon$/.test(c) ? true : undefined),
@@ -284,7 +407,13 @@ function discountUnits(sentence, ctx) {
   if (/your opponent's benched pok[eé]mon/.test(each)) {
     return opp.filter((p) => !(ctx.opponentActive || []).includes(p)).length;
   }
+  // customhb Deino Irate: "for each damage counter on it" — the attacker's own damage.
+  if (/^damage counters? on (?:it|this pok[eé]mon)$/.test(each)) {
+    return ctx.attacker ? Math.floor((ctx.attacker.damage || 0) / 10) : null;
+  }
   if (/prize card your opponent has taken/.test(each)) {
+    // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+    if (Number.isFinite(ctx.opponentPrizesTaken)) return ctx.opponentPrizesTaken;
     return ctx.opponentPrizesLeft == null ? null : prizesTakenFor(ctx.opponentPrizesLeft, ctx.opponentDeckFormat);
   }
   if (/your opponent's pok[eé]mon v in play/.test(each)) return opp.filter((p) => isVCard(p)).length;
@@ -339,7 +468,8 @@ export function costDiscountRead(source, ctx = {}) {
     const by = sentence.match(/\bby\s*(\d+)/) || sentence.match(/(\d+)\s+(?:energy\s+)?(?:less|fewer)/);
     if (by) per = parseInt(by[1], 10) || 1;
   }
-  return { count: per * units, symbol };
+  const attackName = namedAttackOf(sentence, source);
+  return { count: per * units, symbol, ...(attackName ? { attackName } : {}) };
 }
 
 /** The discount `card` grants as a symbol count (see `costDiscountRead`); 0 when none applies. */
@@ -351,8 +481,10 @@ export function passiveCostDiscount(card, ctx = {}) {
  * Apply cost discounts: a typed one ("{Y} less") removes that many matching symbols; a
  * Colorless one drops symbols from the end of the cost (where Colorless is printed).
  * `discount` may be a count (Colorless) or a list of `costDiscountRead` results.
+ * `payable(cost)` (optional: the attached Energy's `canPayAttackCost`) picks which hybrid symbol a
+ * typed discount takes when several contain its type: one whose removal leaves the rest payable.
  */
-export function applyCostDiscount(cost = [], discount = 0) {
+export function applyCostDiscount(cost = [], discount = 0, payable = null) {
   const reads = Array.isArray(discount) ? discount : [{ count: discount, symbol: null }];
   let out = [...cost];
   let generic = 0;
@@ -363,12 +495,27 @@ export function applyCostDiscount(cost = [], discount = 0) {
       continue;
     }
     for (let i = 0; i < read.count; i++) {
-      const at = out.lastIndexOf(read.symbol);
+      let at = out.lastIndexOf(read.symbol);
+      // No plain symbol of that type left: a hybrid symbol it pays ("Fire|Water" for "{R} less").
+      if (at < 0) at = hybridToDiscount(out, read.symbol, payable);
       if (at < 0) break;
       out.splice(at, 1);
     }
   }
   return out.slice(0, Math.max(0, out.length - generic));
+}
+
+/** The index of the hybrid symbol a typed discount takes: the last one, or the last whose removal stays payable. */
+function hybridToDiscount(cost, symbol, payable) {
+  const candidates = [];
+  cost.forEach((s, at) => {
+    if (typeof s === 'string' && s.split('|').includes(symbol)) candidates.push(at);
+  });
+  if (candidates.length === 0) return -1;
+  const last = candidates[candidates.length - 1];
+  if (typeof payable !== 'function' || candidates.length === 1) return last;
+  const stays = candidates.reverse().find((at) => payable(cost.filter((_, k) => k !== at)));
+  return stays ?? last;
 }
 
 // --- when-played -------------------------------------------------------
@@ -482,14 +629,15 @@ export function mergeDamagePrevention(a, b) {
   return out;
 }
 
-/** Pokémon Tool attached to a host (not Energy / Pokémon). */
+/** Pokémon Tool attached to a host (not Energy / Pokémon). A kind check: reads the stored card. */
 export function isPokemonToolCard(card) {
   if (!card) return false;
   if (isAttachedAsTool(card)) return true;
   const type = String(card.type || '').toLowerCase();
   if (type === 'pokémon' || type === 'pokemon' || type === 'energy')
     return false;
-  const sub = (Array.isArray(card.subtypes) ? card.subtypes : []).map((s) =>
+  const subtypes = unguarded(() => card.subtypes);
+  const sub = (Array.isArray(subtypes) ? subtypes : []).map((s) =>
     String(s).toLowerCase()
   );
   if (sub.includes('tool') || sub.includes('pokémon tool')) return true;
@@ -499,8 +647,8 @@ export function isPokemonToolCard(card) {
   return false;
 }
 
-/** Tools attached to a Pokémon in a zone array. */
-export function attachedTools(pokemon, zoneCards = []) {
+/** Tool cards sitting on a Pokémon in a zone array, whether or not their effects apply to it. */
+export function attachedToolCards(pokemon, zoneCards = []) {
   if (!pokemon) return [];
   return (zoneCards || []).filter((c) => {
     if (!isPokemonToolCard(c)) return false;
@@ -509,6 +657,25 @@ export function attachedTools(pokemon, zoneCards = []) {
     if (pokemon.image && c.image?.relative === pokemon.image) return true;
     return false;
   });
+}
+
+// Hisuian Zorua Crafty (customhb-749): "Prevent all effects of Pokémon Tool cards done to this
+// Pokémon and to any Pokémon that evolve from this Pokémon." The Pokémon, or a card of its stack.
+const TOOL_EFFECT_PREVENTION = /prevent all effects of pok[eé]mon tool cards done to this pok[eé]mon/;
+
+/** Whether a Pokémon (or any Pokémon card under it) prints that Tool shield. */
+export function preventsToolEffects(pokemon, zoneCards = []) {
+  if (!pokemon) return false;
+  const stack = (zoneCards || []).filter(
+    (c) => pokemon.instanceId != null && c.attachedTo === pokemon.instanceId && isPokemon(c)
+  );
+  // Each card of the stack is read as itself: the Basic under an Evolution prints Crafty too.
+  return [pokemon, ...stack].some((card) => TOOL_EFFECT_PREVENTION.test(textOf(cardItself(card))));
+}
+
+/** Tools attached to a Pokémon whose effects apply to it (a Crafty holder has none). */
+export function attachedTools(pokemon, zoneCards = []) {
+  return preventsToolEffects(pokemon, zoneCards) ? [] : attachedToolCards(pokemon, zoneCards);
 }
 
 /** Damage prevention from Pokémon + attached Tools (optional tool block). */
@@ -758,12 +925,11 @@ const SELF_RETREAT_CONDITIONS = [
   // "As long as Illumise is in play" (Volbeat Uplifting Glow): a named partner.
   (c, _card, b) => {
     const m = c.match(/^(.+?) is in play$/);
-    if (!m || /your opponent|you have any|this pok[eé]mon/.test(c)) return undefined;
+    // "If a Stadium is in play" (Cinderace V Field Runner) is the Stadium check above, not a partner.
+    if (!m || /your opponent|you have any|this pok[eé]mon|\bstadium\b/.test(c)) return undefined;
     if (!Array.isArray(b.sideCards) || !Array.isArray(b.opponentSideCards)) return undefined;
     const name = m[1].trim();
-    return [...b.sideCards, ...b.opponentSideCards].some(
-      (x) => !x?.attachedTo && isPokemon(x) && lower(x.name || '').includes(name)
-    );
+    return [...viewsIn(b.sideCards), ...viewsIn(b.opponentSideCards)].some((x) => lower(x.name || '').includes(name));
   },
   // "As long as this Pokémon is your Active Pokémon" — a position gate on the
   // holder's own cost (Magnemite Sparkling Induction). Callers price the Active.
@@ -775,9 +941,7 @@ const SELF_RETREAT_CONDITIONS = [
   (c, _card, b) => {
     if (!/your opponent has any pok[eé]mon-gx or pok[eé]mon-ex in play/.test(c)) return undefined;
     if (!Array.isArray(b.opponentSideCards)) return undefined;
-    return b.opponentSideCards.some(
-      (x) => !x?.attachedTo && isPokemon(x) && (isGxCard(x) || isExCard(x))
-    );
+    return viewsIn(b.opponentSideCards).some((x) => isGxCard(x) || isExCard(x));
   },
   // Alolan Vulpix Secret Alleyway / Wimpod V: a typed Pokémon of your own in play.
   (c, _card, b) => {
@@ -786,12 +950,8 @@ const SELF_RETREAT_CONDITIONS = [
       c.match(/^you have any ([a-z]+) pok[eé]mon in play$/);
     if (!m) return undefined;
     if (!Array.isArray(b.sideCards)) return undefined;
-    return b.sideCards.some(
-      (x) =>
-        !x?.attachedTo &&
-        isPokemon(x) &&
-        (energyIsType({ types: x.types, name: x.name }, m[1]) ||
-          lower(x.name || '').includes(m[1]))
+    return viewsIn(b.sideCards).some(
+      (x) => energyIsType({ types: x.types, name: x.name }, m[1]) || lower(x.name || '').includes(m[1])
     );
   },
 ];
@@ -813,7 +973,13 @@ function retreatPerEachCount(unit, card, board) {
   if (benchMatch) {
     if (!bench) return null;
     const name = lower(card?.name);
-    return bench.filter((b) => lower(b?.name) === name).length;
+    return viewsIn(bench).filter((b) => lower(b.name) === name).length;
+  }
+  // customhb Metang Dual Joining: "for each Beldum on your Bench" — a named Pokémon.
+  const namedBench = u.match(/^([^.,]+?) on your bench$/);
+  if (namedBench) {
+    if (!bench) return null;
+    return viewsIn(bench).filter((b) => lower(b.name) === namedBench[1].trim()).length;
   }
   return null;
 }
@@ -920,7 +1086,7 @@ export function applyRetreatCostModifier(baseCost, delta) {
 // the Active Spot (e.g. Latias ex "Skyliner": "Your Basic Pokémon in play have
 // no Retreat Cost."). The active Pokémon's own copy is handled by
 // parseRetreatCostModifier; this covers the ability holder sitting on the Bench.
-export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCards = []) {
+export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCards = [], { lostZoneCount } = {}) {
   if (!activeCard) return false;
   const activeName = lower(activeCard?.name || '');
   const activeIsBasic = isBasicPokemon(activeCard);
@@ -928,7 +1094,7 @@ export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCar
   const activeEnergy = holderEnergy(activeCard, activeZoneCards);
   // The Active's own team wording ("Your Basic Pokémon in play have no Retreat Cost") counts too.
   for (const card of [activeCard, ...(Array.isArray(benchCards) ? benchCards : [])]) {
-    if (!card || card.attachedTo || card.image?.attached) continue;
+    if (!card || isAttached(card) || card.image?.attached) continue;
     const t = textOf(card);
     if (!/no retreat cost|retreat cost is 0/.test(t)) continue;
     // "All of your Pokémon that have {M} Energy attached have no Retreat Cost."
@@ -955,6 +1121,13 @@ export function teamNoRetreatCostForActive(activeCard, benchCards, activeZoneCar
     if (/except[^.]*pok[eé]mon-(?:gx|ex)/.test(t) && activeIsExOrGx) continue;
     if (/your basic pok[eé]mon in play have no retreat cost/.test(t)) {
       if (activeIsBasic) return true;
+      continue;
+    }
+    // Giratina V Lost Luster (customhb): "If you have 8 cards in the Lost Zone, your Pokémon in play
+    // have no Retreat Cost." Read as "at least"; an unknown Lost Zone count fails closed.
+    const lostZoneGate = t.match(/if you have (\d+)(?: or more)? cards? in the lost zone, your pok[eé]mon in play have no retreat cost/);
+    if (lostZoneGate) {
+      if (Number(lostZoneCount) >= Number(lostZoneGate[1])) return true;
       continue;
     }
     if (/your pok[eé]mon in play have no retreat cost/.test(t)) return true;
@@ -992,6 +1165,11 @@ export function parsePrizeModify(card) {
   return {
     delta: /(fewer|less)/.test(m[2]) ? -n : n,
     side: victim ? 'victim' : 'attacker',
+    // Luxurious Cape: "if it is Knocked Out by damage from an attack from your opponent's Pokémon" —
+    // a Knock Out by Poison, Burn or a retreat-free effect does not pay it.
+    ...(victim && /knocked out by damage from an attack from your opponent'?s pok[eé]mon/.test(t)
+      ? { requiresOpponentAttackKo: true }
+      : {}),
   };
 }
 
@@ -1146,8 +1324,25 @@ export function parseToolCap(card) {
   if (!t || !t.includes('tool') || !/(attach|slot|more|extra)/.test(t)) {
     return { extra: 0 };
   }
+  // "can have 2 Pokémon Tools attached" names the total (Zygarde Multicell): one slot is the default.
+  const total = t.match(/can have (\d+) pok[eé]mon tools? attached/);
+  if (total) return { extra: Math.max(0, parseInt(total[1], 10) - 1) };
   const m = t.match(/(\d+)\s*(?:more|extra)/) || t.match(/extra\s+(\d+)/);
   return { extra: m ? parseInt(m[1], 10) || 1 : 1 };
+}
+
+const TOOL_SLOTS_FOR_EVOLUTIONS = /and all cards that evolve from it/;
+
+/** Extra Tool slots from a lower card of the stack whose Ability reaches its Evolutions (Multicell). */
+function evolutionToolSlots(host, zoneCards) {
+  if (!host || host.instanceId == null) return 0;
+  const rootId = host.attachedTo ?? host.instanceId;
+  // Each lower card is read as itself: the Ability belongs to that card, not to the Pokémon on top.
+  return (zoneCards || [])
+    .filter((c) => c !== host && isPokemon(c) && (c.instanceId === rootId || c.attachedTo === rootId))
+    .map(cardItself)
+    .filter((c) => TOOL_SLOTS_FOR_EVOLUTIONS.test(textOf(c)))
+    .reduce((best, c) => Math.max(best, parseToolCap(c).extra), 0);
 }
 
 // Technical Machine: Confuse etc.: "The Pokémon this card is attached to can have 1 more Pokémon
@@ -1156,11 +1351,11 @@ const TOOL_GRANTED_SLOT = /can have (\d+|an|1) (?:more|extra) pok[eé]mon tools?
 
 /** How many Pokémon Tools a host may hold: 1, plus its own Ability and its attached Tools' extra slots. */
 export function toolCapacity(host, zoneCards = []) {
-  const granted = attachedTools(host, zoneCards).reduce((sum, tool) => {
+  const granted = attachedToolCards(host, zoneCards).reduce((sum, tool) => {
     const m = textOf(tool).replace(/[‘’]/g, "'").match(TOOL_GRANTED_SLOT);
     return sum + (m ? Number(m[1]) || 1 : 0);
   }, 0);
-  return 1 + (parseToolCap(host)?.extra || 0) + granted;
+  return 1 + Math.max(parseToolCap(host)?.extra || 0, evolutionToolSlots(host, zoneCards)) + granted;
 }
 
 // Use attacks from previous Evolutions

@@ -13,6 +13,7 @@ import { darkCityBoard } from './stadium-env-city.mjs';
 import { communityCenterBoard } from './stadium-env-community.mjs';
 import { crystalCaveBoard } from './stadium-env-crystal.mjs';
 import { dimensionValleyBoard } from './stadium-env-dimension.mjs';
+import { distortionWorldBoard } from './stadium-env-distortion.mjs';
 import { fairyGardenBoard } from './stadium-env-fairy.mjs';
 import { fullMetalLabBoard } from './stadium-env-lab.mjs';
 import { grandTreeBoard } from './stadium-env-grandtree.mjs';
@@ -513,7 +514,7 @@ function stormyMountainsBoard({ three, material }) {
         ['Right', peaks.right],
       ]) {
         own[`uPeak${side}`].value.set(peak?.x ?? 0, peak?.y ?? 0, peak?.r ?? 0, peak?.h ?? 0);
-        own[`uRidge${side}`].value.set(peak?.ridge.x ?? 0, peak?.ridge.y ?? 0);
+        own[`uRidge${side}`].value.set(peak?.ridge?.x ?? 0, peak?.ridge?.y ?? 0);
       }
       own.uEmblem.value.set(emblem?.x ?? 0, emblem?.y ?? 0, emblem?.r ?? 0);
       // A far peak painted in the cloud sea past the far-left corner, in the frame (not under the panel).
@@ -820,6 +821,7 @@ const BOARDS = {
   'crystal-cave': crystalCaveBoard,
   'dark-city': darkCityBoard,
   'dimension-valley': dimensionValleyBoard,
+  'distortion-world': distortionWorldBoard,
   'fairy-garden': fairyGardenBoard,
   'fighting-stadium': fightingStadiumBoard,
   'forest-of-vitality': forestOfVitalityBoard,

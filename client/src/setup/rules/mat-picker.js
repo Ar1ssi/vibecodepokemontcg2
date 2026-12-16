@@ -1,5 +1,5 @@
 /**
- * Click-on-the-real-mat picker, extracted from trainer-execution.js so the
+ * Click-on-the-real-mat picker, a module of its own so the
  * server-authoritative netcode path (choice-picker-adapter / mat-picker-adapter)
  * can reuse the exact same UI and hit-testing as legacy rules mode (D19).
  *
@@ -64,6 +64,8 @@ export function openMatPick({
     .map((c) => buildMatPickEntry(c, imageAnchor))
     .filter((e) => e.targetEl || e.img);
   if (!entries.length) {
+    // "Nothing to show", not a user decline: callers use it to release their open-choice slot,
+    // so it fires for a required (non-cancellable) pick too.
     onCancel?.();
     return;
   }
@@ -73,50 +75,26 @@ export function openMatPick({
     Number.isInteger(max) && max >= minCount ? max : minCount;
   const multiSelect = maxCount > 1 && typeof onConfirm === 'function';
 
+  // Looks: index.css `.mat-pick-banner` (the card picker's TCG Live bar).
   const banner = document.createElement('div');
   banner.className = 'mat-pick-banner';
-  Object.assign(banner.style, {
-    position: 'fixed',
-    top: '12px',
-    left: '50%',
-    transform: 'translateX(-50%)',
-    zIndex: '10000',
-    background: 'rgba(20, 20, 24, 0.92)',
-    color: '#fff',
-    padding: '8px 14px',
-    borderRadius: '8px',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '10px',
-    fontSize: '14px',
-    boxShadow: '0 2px 10px rgba(0,0,0,0.4)',
-  });
   const label = document.createElement('span');
+  label.className = 'mat-pick-title';
   label.textContent = title;
   banner.append(label);
 
   const countLabel = multiSelect ? document.createElement('span') : null;
   if (countLabel) {
     countLabel.className = 'mat-pick-count';
-    Object.assign(countLabel.style, { opacity: '0.85' });
     banner.appendChild(countLabel);
   }
-
-  const buttonStyle = {
-    background: '#3a3a42',
-    color: '#fff',
-    border: '1px solid #55555f',
-    borderRadius: '5px',
-    padding: '3px 10px',
-    cursor: 'pointer',
-  };
 
   let confirmBtn = null;
   if (multiSelect) {
     confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
+    confirmBtn.className = 'mat-pick-confirm';
     confirmBtn.textContent = 'Confirm';
-    Object.assign(confirmBtn.style, buttonStyle);
     banner.appendChild(confirmBtn);
   }
 
@@ -124,8 +102,8 @@ export function openMatPick({
   if (cancellable) {
     cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
+    cancelBtn.className = 'mat-pick-cancel';
     cancelBtn.textContent = 'Cancel';
-    Object.assign(cancelBtn.style, buttonStyle);
     banner.appendChild(cancelBtn);
   }
   document.body.appendChild(banner);

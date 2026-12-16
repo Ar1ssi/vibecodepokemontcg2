@@ -440,6 +440,7 @@ export function classifyAttackEffect(attack) {
   if (
     /choose 1 of .* attacks and use it as this attack/.test(t) ||
     /choose an attack from .* and use it as this attack/.test(t) ||
+    /choose 1 of your pok[ée]mon's attacks from the lost zone and use it as this attack/.test(t) ||
     /choose 1 of the defending pok[ée]mon's attacks/.test(t) ||
     /choose 1 of your opponent's benched pok[ée]mon's attacks/.test(t)
   ) {
@@ -933,7 +934,9 @@ export function parseNextTurnLock(
     t.match(
       /during your next turn, this pok[ée]mon can(?:'t|not) use ([^.]+)/i
     ) ||
-    t.match(/this pok[ée]mon can(?:'t|not) use ([^.]+) during your next turn/i);
+    t.match(/this pok[ée]mon can(?:'t|not) use ([^.]+) during your next turn/i) ||
+    // Homebrew Aegislash King's Shield: "You can't use King's Shield during your next turn."
+    t.match(/\byou can(?:'t|not) use (?!this attack\b)([^.]+?) during your next turn/i);
   if (specificMatch) {
     out.selfCannotUseAttack = specificMatch[1].trim();
   } else if (/you can(?:'t|not) use this attack during your next turn/.test(t) && attack?.name) {
@@ -947,7 +950,10 @@ export function parseNextTurnLock(
   }
 
   // Giratina ex Shadow Force (customhb): "This Pokémon cannot retreat during your next turn."
-  if (/this pok[ée]mon can't retreat during your next turn/.test(t)) out.selfCannotRetreat = true;
+  // Garchomp Outrage (customhb-041, set.json record): "During your next turn, this Pokémon can't retreat, and …".
+  if (/this pok[ée]mon can't retreat during your next turn|during your next turn, this pok[ée]mon can't retreat\b/.test(t)) {
+    out.selfCannotRetreat = true;
+  }
 
   // Gouging Fire ex Blaze Blitz: "This Pokémon can't use Blaze Blitz again until it leaves the
   // Active Spot."
@@ -1027,6 +1033,8 @@ export function parseAttackEnergyDiscard(attack) {
   // "You may discard … If you do, <effect>" (Hydreigon Dark Destruction) is an optional step whose
   // cost gates the effect (attack-steps.mjs).
   if (/^you may discard\b/.test(sentence) && /\bif you do, (?!this attack does)/.test(t)) return null;
+  // "… from this Pokémon and your opponent's Active Pokémon" is atkDiscardBothActiveEnergy's.
+  if (/\bthis pok[ée]mon and your opponent's active pok[ée]mon\b/.test(sentence)) return null;
 
   // "Discard all Energy from this Pokémon" / "Discard all Energy attached to this Pokémon"
   if (/discard all energy (?:attached to|from) this pok[ée]mon/i.test(sentence)) {

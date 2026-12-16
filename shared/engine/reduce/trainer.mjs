@@ -6,6 +6,8 @@
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isTrainer } from '../cards.mjs';
+import { isFossilItem } from '../rules/fossil.mjs';
+import { flipCoin } from '../rng.mjs';
 import { isPokemonToolCard } from '../rules/tool-combat.mjs';
 import { stadiumTrainerPlayCoin } from '../rules/stadium-triggers.mjs';
 import { abilityTurnNotEnd } from '../rules/ability-combat.mjs';
@@ -13,6 +15,8 @@ import { executeTrainer } from '../effects/trainer.mjs';
 import { executeSteps } from '../effects/executor.mjs';
 import { executeStadium } from '../effects/stadium.mjs';
 import { trainerEndsTurn } from '../rules/trainer-effects.mjs';
+import { isSupporterTrainer } from '../rules/trainer-play-conditions.mjs';
+import { inPlayEntries, parseSupporterPlayDraws } from '../rules/ability-triggers.mjs';
 import { setGameEnded, isGameConcluded, abilitySideContext } from './shared.mjs';
 import { endTurnFromEffect } from './turn.mjs';
 
@@ -25,7 +29,7 @@ import { endTurnFromEffect } from './turn.mjs';
 export function chaosGymBlocks(draft, { card, playerId, activeRng, events }) {
   const chaos = stadiumTrainerPlayCoin(draft.stadium?.card || draft.stadium, card);
   if (!chaos) return false;
-  const face = activeRng.next() < 0.5 ? 'heads' : 'tails';
+  const face = flipCoin(activeRng);
   events.push({ type: 'coinFlipped', playerId, face, source: chaos.source });
   if (face === 'heads') return false;
   const hand = draft.players[playerId].zones.hand;
@@ -94,6 +98,8 @@ export function endTurnAfterTrainer(draft, { card, playerId, activeRng, events }
  * playTrainer here, from the server's own card data, is what makes the effect run; deciding
  * it server-side also means a client cannot place a Trainer while skipping its effect.
  * A Tool dropped on the board asks which Pokémon to attach to; a Stadium goes to the Stadium zone.
+ * A Fossil Item dropped on the Bench is played the same way (its effect puts it on the Bench as a
+ * Basic Pokémon); other Trainers dropped there stay refused by legality.
  *
  * @param {object} state GameState
  * @param {object} command Shape-valid command envelope
@@ -106,11 +112,7 @@ export function trainerEffectText(card) {
 export function promoteTrainerPlay(state, command) {
   if (!state.rulesEnabled) return command;
   const { type, payload, playerId } = command;
-  if (
-    type !== 'moveCard' ||
-    payload.from !== 'hand' ||
-    payload.to !== 'board'
-  ) {
+  if (type !== 'moveCard' || payload.from !== 'hand' || !['board', 'bench'].includes(payload.to)) {
     return command;
   }
   const cardRef = findCard(state, payload.instanceId);
@@ -118,6 +120,7 @@ export function promoteTrainerPlay(state, command) {
     return command;
   }
   const card = cardRef.card;
+  if (payload.to === 'bench' && !isFossilItem(card)) return command;
   const kind =
     `${card.type || ''} ${card.trainerType || ''} ${card.subtypes || ''}`.toLowerCase();
   if (!isTrainer(card) && !/item|supporter/.test(kind)) return command;
@@ -134,6 +137,29 @@ export function promoteTrainerPlay(state, command) {
   };
 }
 
+/**
+ * Scizor GX Flight: each live holder on the playing side draws when a Supporter is played. A
+ * draw from an empty deck is skipped; the Supporter must have reached the board (`trainerPlayed`).
+ */
+function applySupporterPlayDraws(draft, { card, playerId, events }) {
+  if (isGameConcluded(draft) || !isSupporterTrainer(card)) return;
+  if (!events.some((e) => e.type === 'trainerPlayed' && e.instanceId === card.instanceId)) return;
+  const draws = parseSupporterPlayDraws(inPlayEntries(draft), abilitySideContext(draft, playerId), playerId);
+  const { deck, hand } = draft.players[playerId].zones;
+  for (const { count, source } of draws) {
+    const drawn = deck.splice(0, count);
+    if (drawn.length === 0) continue;
+    hand.push(...drawn);
+    events.push({
+      type: 'cardsDrawn',
+      playerId,
+      count: drawn.length,
+      cards: drawn.map((c) => ({ instanceId: c.instanceId })),
+      source,
+    });
+  }
+}
+
 export function playTrainerCommand({ draft, payload, playerId, activeRng, events }) {
   const cardRef = findCard(draft, payload.instanceId);
   if (cardRef) {
@@ -145,6 +171,7 @@ export function playTrainerCommand({ draft, payload, playerId, activeRng, events
       events,
       targetInstanceId: payload.targetInstanceId,
     });
+    applySupporterPlayDraws(draft, { card: cardRef.card, playerId, events });
     settleTrainerPrizeWin(draft, { playerId, events });
     endTurnAfterTrainer(draft, { card: cardRef.card, playerId, activeRng, events });
   }

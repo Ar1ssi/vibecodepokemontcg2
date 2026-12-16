@@ -137,3 +137,13 @@ test('diffTags sees a Bench trap, a player-level effect no card carries', () => 
   state.players.p2.benchTraps = [{ untilTurn: 3 }];
   assert.ok(diffTags(before, snapshot(state), []).has('opp:play-lock'));
 });
+
+// Design 075 slice 3: Mimikyu V Dummy Doll's prevention is a timed effect on the player.
+test('diffTags sees an activated Ability\'s lasting effect, which sits on the player', () => {
+  const state = buildState(() => mon('Holder'), 'active');
+  const before = snapshot(state);
+  state.players.p1.abilityEffects = [{ kind: 'preventDamage', scope: 'pokemon', instanceId: 11, untilTurn: 6 }];
+  const tags = diffTags(before, snapshot(state), []);
+  assert.ok(tags.has('own:ability-effect'));
+  assert.ok(!tags.has('own:play-lock'));
+});

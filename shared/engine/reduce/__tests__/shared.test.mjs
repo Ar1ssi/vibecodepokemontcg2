@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   benchTargets,
-  rootsIn,
   markerCount,
   setGameEnded,
   ensureOncePerGame,
@@ -18,12 +17,10 @@ import {
 const pokemon = (instanceId, extra = {}) => ({ instanceId, supertype: 'Pokémon', hp: 60, ...extra });
 const energy = (instanceId, attachedTo) => ({ instanceId, supertype: 'Energy', attachedTo });
 
-test('benchTargets and rootsIn keep unattached Pokémon roots only', () => {
+test('benchTargets keeps unattached Pokémon roots only', () => {
   const bench = [pokemon(1), energy(2, 1), pokemon(3, { attachedTo: 1 }), pokemon(4)];
   assert.deepEqual(benchTargets({ zones: { bench } }).map((c) => c.instanceId), [1, 4]);
-  assert.deepEqual(rootsIn(bench).map((c) => c.instanceId), [1, 4]);
   assert.deepEqual(benchTargets(null), []);
-  assert.deepEqual(rootsIn(undefined), []);
 });
 
 test('markerCount sums one field over markers of one kind', () => {

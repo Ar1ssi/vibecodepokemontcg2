@@ -14,6 +14,9 @@ import { deckFormatSlot } from './deck-format-args.mjs';
 import { resolveDeckPacketTail } from './deck-box-args.mjs';
 import { deckBoxes } from '../netcode/mat-fx/deck-box-state.mjs';
 import { rememberOwnDeck } from './own-deck.mjs';
+import { rulesState } from '/shared/engine/rules/rules-state.mjs';
+import { DECK_LOAD_LOCKED_MESSAGE, deckLoadLocked } from './deck-load-lock.mjs';
+import { isRoomOpponent, opponentCardBackKey } from './opponent-seat.mjs';
 
 // Decks are built and loaded in the deck builder's own tab (design 050); this
 // module keeps the board-side loaders it calls and the Deck tab's card back.
@@ -23,8 +26,13 @@ const mainImportHeaderButton = document.getElementById('mainImportHeaderButton')
 // Wire parameters are [deckData, format, deckBoxId]; see deck-box-args.mjs for the argument order.
 export const loadDeckData = (user, deckData, format, deckBoxArg, emitArg) => {
   const { format: deckFormat, emit, deckBoxId } = resolveDeckPacketTail(format, deckBoxArg, emitArg);
+  // A local load only: replays (emit=false) mirror a load the server already accepted.
+  if (emit && deckData && deckLoadLocked(systemState, rulesState)) {
+    appendMessage('', DECK_LOAD_LOCKED_MESSAGE, 'announcement', false);
+    return;
+  }
   // Design 074 D7: a solo room's far deck is the solo "alt" deck, not a room opponent's.
-  const roomOpponent = systemState.isTwoPlayer && !systemState.solo;
+  const roomOpponent = isRoomOpponent(systemState);
   systemState.deckFormat[deckFormatSlot(user, roomOpponent)] = deckFormat;
   if (user === 'self') {
     systemState.selfDeckData = deckData;
@@ -95,10 +103,8 @@ export const changeCardBack = (user, userInput, emit = true) => {
   });
   if (user === 'self') {
     systemState.cardBackSrc = userInput;
-  } else if (systemState.isTwoPlayer) {
-    systemState.p2OppCardBackSrc = userInput;
   } else {
-    systemState.p1OppCardBackSrc = userInput;
+    systemState[opponentCardBackKey(systemState)] = userInput;
   }
 
   processAction(user, emit, 'changeCardBack', [userInput]);

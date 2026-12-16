@@ -488,6 +488,30 @@ test('Minior Falling Star (sm7-83) needs room on the Bench', () => {
   assert.match(setup(5).error || '', /bench is full/i);
 });
 
+// Minior, Celestial Storm 83 (out/pkmn-pokemon-cards.json). Only the bottom card of the Active
+// moved, so its Evolution card and Energy stayed behind in the Active Spot.
+test('Minior Falling Star (sm7-83) moves the Active to the Bench with everything on it', () => {
+  const state = board();
+  const basic = mon('Old Basic', { specialCondition: 'poisoned' });
+  const stage1 = mon('Old Stage 1', { stage: 'Stage 1', subtypes: ['Stage 1'], attachedTo: basic.instanceId });
+  state.players.p1.zones.active.push(basic, stage1, energy('Fire', basic.instanceId));
+  const minior = mon(
+    'Minior',
+    ability(
+      "Once during your turn (before your attack), if this Pokémon is in your hand and your Bench isn't full, you may move your Active Pokémon to your Bench and play this Pokémon as your new Active Pokémon."
+    )
+  );
+  state.players.p1.zones.hand.push(minior);
+  state.players.p2.zones.active.push(mon('Opponent'));
+  const res = useAbility(state, minior);
+  assert.equal(res.error ?? null, null, res.reason);
+  const { active, bench } = res.state.players.p1.zones;
+  assert.deepEqual(active.map((c) => c.name), ['Minior']);
+  assert.deepEqual(bench.map((c) => c.name), ['Old Basic', 'Old Stage 1', 'Basic Fire Energy']);
+  assert.equal(bench[0].specialCondition ?? null, null, 'a Benched Pokémon has no Special Condition');
+  assert.equal(active[0].enteredPlayTurn, 5, 'played this turn: it cannot evolve yet');
+});
+
 test('Trumbeak Mountain Pass (sm8-165) Lost Zones itself and a Supporter on top of the opponent’s deck', () => {
   const text =
     'Once during your turn (before your attack), if this Pokémon is in your hand, you may reveal it. If you do, look at the top card of your opponent’s deck and put this Pokémon in the Lost Zone. If that card is a Supporter card, you may put it in the Lost Zone. If your opponent has no cards in their deck, you can’t use this Ability.';

@@ -51,7 +51,9 @@ const SIM = {
     // height matches an in-play card (active-height * 0.84, the iframe/parent
     // mat-height ratio) so it reads the same size as the cards around it.
     stadium: { bottom: '43.28vh', left: '26%', height: '13.44vh' },
-    board: { bottom: '61%', left: '66%', width: '24%', height: '30%' },
+    // The 3D board places it with even space to the Active card and the deck (board-layout.mjs
+    // boardXBetween); `left` is the fallback where it does not fit between them.
+    board: { bottom: '61%', left: '66%', width: '24%', height: '30%', centerBetweenActiveAndDeck: true },
   },
 };
 
@@ -90,8 +92,9 @@ const ONE_PLAYER = {
     // Straddles the midline: bottom = 100% - height/2 in the half frame, and
     // height matches an in-play card (active-height * 0.84).
     stadium: { bottom: '87.02%', left: '25%', height: '25.96%' },
-    // Trainers in play: the open strip between the battle field and the deck.
-    board: { bottom: '56.6%', left: '63.5%', width: '20.5%', height: '30.9%' },
+    // Trainers in play: the open strip between the battle field and the deck, with even space to
+    // the Active card and the deck (board-layout.mjs boardXBetween; `left` where it does not fit).
+    board: { bottom: '56.6%', left: '63.5%', width: '20.5%', height: '30.9%', centerBetweenActiveAndDeck: true },
   },
 };
 

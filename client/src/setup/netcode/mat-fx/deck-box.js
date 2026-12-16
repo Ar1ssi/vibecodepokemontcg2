@@ -88,7 +88,8 @@ const restFor = (scene, side) => {
   if (boardHidden()) return null;
   const deck = deckOf(scene, side);
   if (!deck) return null;
-  return restPose({ deck: deck.pose, art: artSpanOf(scene), table: tableSpanOf(scene) });
+  const clear = scene.inspect?.()?.layout?.[side]?.lostZone ?? null;
+  return restPose({ deck: deck.pose, art: artSpanOf(scene), table: tableSpanOf(scene), clear });
 };
 
 const dropRigs = () => {
@@ -121,6 +122,8 @@ const ensureRigs = (scene) => {
         return null;
       }
       rigs = created;
+      // The lid, the stack and the deal's sparks first show mid-deal: their programs are compiled now.
+      scene.warmShaders?.(created.object3d);
       lastRestKey = '';
       scheduleSync();
       return created;
@@ -172,7 +175,7 @@ function scheduleSync() {
 }
 
 const shouldSkipDeal = () =>
-  isE2eMode() || fxDisabled() || motionReduced() || document.hidden || boardHidden() || Boolean(systemState.isReplay);
+  isE2eMode() || fxDisabled() || motionReduced() || document.hidden || boardHidden();
 
 const waitForRigs = (scene) =>
   Promise.race([ensureRigs(scene), new Promise((resolve) => setTimeout(() => resolve(null), RIGS_WAIT_MS))]);

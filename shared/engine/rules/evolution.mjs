@@ -4,13 +4,19 @@
 
 import {
   rulesState,
+  getStadium,
   ensureCardData,
   cardDataCache,
   fetchCardDetail,
   fetchTcgdexJson,
 } from './rules-state.mjs';
 import { tcgdexApiUrl } from '../../tcgdex/tcgdex-url.mjs';
-import { getStadiumEvolutionSpeed } from './stadium-effects.mjs';
+import {
+  getStadiumEvolutionSpeed,
+  stadiumAllowsSameTurnMegaEvolution,
+  stadiumAllowsSameTurnTeraEvolution,
+  stadiumKeepsTurnOnMegaEvolve,
+} from './stadium-effects.mjs';
 import {
   isModernMegaCard,
   isLegacyMegaCard as isLegacyMegaOrPrimalCard,
@@ -19,6 +25,7 @@ import {
 import { isBabyEvolution } from './baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from './pokemon-forms.mjs';
 import { isCustomCardId } from '../../custom-sets/custom-set-schema.mjs';
+import { isHomebrewVCard, isHomebrewVmaxCard, isHomebrewVstarCard } from './card-classify.mjs';
 
 export const STAGE1_EVOLVES_FROM = new Map([
   ['piloswine', 'swinub'],
@@ -139,6 +146,43 @@ export function pokemonNamesMatch(a, b) {
   return normA === normB;
 }
 
+// A homebrew Pokémon V's "V" is its Rule Box, not part of its species: the custom set's V cards
+// are Basics and Evolutions of the plain line (Gyarados V, customhb-616, evolves from Magikarp),
+// and its Evolutions name the plain species (Gyarados ex, customhb-507, evolves from Gyarados;
+// Mega Zeraora ex, customhb-521, from Zeraora, which the set prints only as Zeraora V). A printed
+// Pokémon V keeps the V in its name (compendium 798).
+const V_SUFFIX = /\s+v$/i;
+
+/** The names an Evolution card's "Evolves from" may give for this Pokémon (its top card). */
+export function evolutionNamesOf(card) {
+  const name = String(card?.name ?? '').trim();
+  if (!name) return [];
+  if (!V_SUFFIX.test(name) || !isHomebrewVCard(card)) return [name];
+  return [name, name.replace(V_SUFFIX, '')];
+}
+
+/**
+ * Whether `evolution` evolves from `base` by name: its "Evolves from" names `base`, or it is a
+ * homebrew VMAX of `base`'s species (isSameNameHomebrewEvolution). Stage order is the caller's.
+ */
+export function evolvesFromPokemon(evolution, base) {
+  if (isSameNameHomebrewEvolution(evolution, base)) return true;
+  const from = evolution?.evolvesFrom;
+  if (!from) return false;
+  return evolutionNamesOf(base).some((name) => pokemonNamesMatch(from, name));
+}
+
+/**
+ * Whether `evolution` may go onto `base` (the top card) by name and stage, as the from-hand gate
+ * reads it before its timing checks. For the effects that put an Evolution from the deck onto a
+ * Pokémon: the name match alone folds VSTAR/VMAX to V and drops ex, so a Charizard VMAX would
+ * read as evolving from a Charizard VSTAR.
+ */
+export function evolvesOnto(evolution, base) {
+  if (isSameNameHomebrewEvolution(evolution, base)) return true;
+  return evolvesFromPokemon(evolution, base) && !evolutionStepBlockReason(base, evolution);
+}
+
 export async function resolveStage1EvolvesFrom(stage1Name) {
   if (!stage1Name) return null;
   const key = stage1Name.toLowerCase();
@@ -159,10 +203,17 @@ export async function resolveStage1EvolvesFrom(stage1Name) {
 
   if (typeof fetch === 'function' && typeof fetchCardDetail === 'function') {
     try {
-      const searchName = cleanKey || stage1Name;
-      const list = await fetchTcgdexJson(tcgdexApiUrl(`/cards?name=${encodeURIComponent(searchName)}`));
-      if (Array.isArray(list) && list.length > 0) {
-        const detail = await fetchCardDetail(list[0].id);
+      // The printed name first: the search matches "Dark Dragonair" but not "darkdragonair".
+      // The cleaned name second, for printings whose TCGdex name differs in punctuation or case.
+      for (const searchName of new Set([key.trim(), cleanKey].filter(Boolean))) {
+        const list = await fetchTcgdexJson(tcgdexApiUrl(`/cards?name=${encodeURIComponent(searchName)}`));
+        // The search is a substring match: "corvisquire" lists "Hop's Corvisquire" (evolves from
+        // Hop's Rookidee) first. Only a card named like the Stage 1 may answer for it.
+        const sameName = Array.isArray(list)
+          ? list.find((entry) => entry?.id && pokemonNamesMatch(entry.name, stage1Name))
+          : null;
+        if (!sameName) continue;
+        const detail = await fetchCardDetail(sameName.id);
         const from = detail?.evolveFrom || detail?.evolvesFrom;
         if (from) {
           const base = String(from).toLowerCase();
@@ -170,6 +221,7 @@ export async function resolveStage1EvolvesFrom(stage1Name) {
           if (cleanKey) STAGE1_EVOLVES_FROM.set(cleanKey, base);
           return base;
         }
+        break;
       }
     } catch {
       // Offline or TCGdex miss: the caller treats null as "cannot resolve".
@@ -226,16 +278,24 @@ export async function canEvolve(
   // — the card explicitly allows chaining a Stage 2 evolve onto a Pokémon
   // that evolved into Stage 1 earlier THIS SAME activation, skipping both
   // the just-played and already-evolved-this-turn gates for that one
-  // chained step. It does NOT relax the Basic's own "put into play this
-  // turn" gate (still enforced above via wasPlayedThisTurn on the Basic).
+  // chained step (the Stage 1 placed a moment ago counts as just played). The
+  // first step's Basic is still gated: the client calls without the bypass there.
   const evoSpeed = getStadiumEvolutionSpeed(player, baseCardInPlay);
   const bypassJustEvolvedGate = Boolean(options.bypassJustEvolvedGate);
   // Evolution-speed Stadiums (Forest of Vitality) also allow a second evolution this turn
   // (Basic → Stage 1 → Stage 2); a type filter must hold for the evolution card too.
   const evolutionTypes = (evolutionCardInHand.types || []).map((t) => String(t).toLowerCase());
+  // Ange Floette: a Pokémon that evolved this turn (its top card came in this turn, so it is not a
+  // Basic) may Mega Evolve on that turn too.
+  const evolvedBefore = Boolean(wasPlayedThisTurn) && (normalizeStage(baseCardInPlay?.stage) || 'Basic') !== 'Basic';
+  const megaRelaxes =
+    stadiumAllowsSameTurnMegaEvolution(getStadium()?.card, { evolution: evolutionCardInHand, evolvedThisTurn: evolvedBefore }) ||
+    // Area Zero Underdepths: the same permission for a Tera card.
+    stadiumAllowsSameTurnTeraEvolution(getStadium()?.card, { evolution: evolutionCardInHand, evolvedThisTurn: evolvedBefore });
   const stadiumRelaxes =
-    evoSpeed.relaxTurnGate &&
-    (!evoSpeed.typeFilter || !evolutionTypes.length || evolutionTypes.includes(evoSpeed.typeFilter));
+    megaRelaxes ||
+    (evoSpeed.relaxTurnGate &&
+      (!evoSpeed.typeFilter || !evolutionTypes.length || evolutionTypes.includes(evoSpeed.typeFilter)));
   await ensureCardData(baseCardInPlay);
   await ensureCardData(evolutionCardInHand);
 
@@ -245,12 +305,12 @@ export async function canEvolve(
 
   // stage chain check: evolution must be exactly the next stage (or a
   // legal Rare Candy jump from Basic to Stage 2)
-  const baseStage = normalizeStage(baseCardInPlay.stage) || 'Basic';
   const evoStage = normalizeStage(evolutionCardInHand.stage);
+  const sameNameVmax = isSameNameHomebrewEvolution(evolutionCardInHand, baseCardInPlay);
   // A card in hand that has no valid stage (e.g. a misclassified Energy
   // card) is not a Pokémon evolution — reject it instead of silently
   // defaulting to 'Stage 1' and mis-evaluating the stage chain.
-  if (!evoStage) {
+  if (!evoStage && !sameNameVmax) {
     return {
       allowed: false,
       reason: `${evolutionCardInHand.name} is not a Pokémon evolution card (no valid stage).`,
@@ -264,7 +324,9 @@ export async function canEvolve(
   // A Basic played onto the Baby it "Evolves into" is an Evolution card (baby-rule.mjs).
   const babyEvolution = evoStage === 'Basic' && isBabyEvolution(baseCardInPlay, evolutionCardInHand);
 
-  if (isRareCandy) {
+  if (sameNameVmax && !isRareCandy) {
+    // Stage and evolvesFrom checks do not apply; the gates below do.
+  } else if (isRareCandy) {
     if (!rareCandyJump) {
       return {
         allowed: false,
@@ -274,11 +336,13 @@ export async function canEvolve(
     // Evolution line verification for Rare Candy
     const evolvesFromBase = String(evolutionCardInHand.evolvesFromBase || '').toLowerCase();
     const stage1Base = evolvesFrom ? await resolveStage1EvolvesFrom(evolvesFrom) : null;
+    const baseNames = evolutionNamesOf(baseCardInPlay);
+    const namesBase = (from) => Boolean(from) && baseNames.some((name) => pokemonNamesMatch(from, name));
     const matchesLine =
       !evolvesFrom ||
-      pokemonNamesMatch(evolvesFrom, baseName) ||
-      (evolvesFromBase && pokemonNamesMatch(evolvesFromBase, baseName)) ||
-      (stage1Base && pokemonNamesMatch(stage1Base, baseName)) ||
+      namesBase(evolvesFrom) ||
+      namesBase(evolvesFromBase) ||
+      namesBase(stage1Base) ||
       stage1Base === null; // graceful fallback if stage 1 cannot be resolved offline
 
     if (!matchesLine) {
@@ -293,7 +357,7 @@ export async function canEvolve(
     }
   } else if (!babyEvolution) {
     // Normal evolution without Rare Candy
-    if (evolvesFrom && baseName && !pokemonNamesMatch(evolvesFrom, baseName)) {
+    if (evolvesFrom && baseName && !evolvesFromPokemon(evolutionCardInHand, baseCardInPlay)) {
       return {
         allowed: false,
         reason: `${evolutionCardInHand.name} evolves from ${evolutionCardInHand.evolvesFrom}, not ${baseCardInPlay.name}.`,
@@ -303,11 +367,11 @@ export async function canEvolve(
       return { allowed: false, reason: formMismatchReason(evolutionCardInHand, baseCardInPlay) };
     }
 
-    if (!isNextStage(baseStage, evoStage) && !rareCandyJump) {
-      return {
-        allowed: false,
-        reason: `${evoStage} can't evolve from ${baseStage} directly (needs Rare Candy for a skip).`,
-      };
+    if (!rareCandyJump) {
+      const stepReason = evolutionStepBlockReason(baseCardInPlay, evolutionCardInHand);
+      if (stepReason) {
+        return { allowed: false, reason: stepReason };
+      }
     }
   }
 
@@ -340,8 +404,26 @@ export async function canEvolve(
 }
 
 // Stage strings vary by source: local card data uses 'Stage 1' while
-// TCGdex can return 'Stage1' (and case can differ). Canonicalize to the
-// 'Basic' | 'Stage 1' | 'Stage 2' forms used by the stage-order check.
+// Homebrew VMAX and VSTAR (card-classify.mjs) evolve from any Pokémon in play that shares their name
+// once the V/VMAX/VSTAR/ex/GX suffix is dropped: Single Strike Urshifu VMAX goes onto any Single Strike
+// Urshifu (plain, V, ex or VMAX). It skips the stage chain; the turn gates still apply.
+const speciesKey = (card) =>
+  String(card?.name ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+(?:vmax|vstar|v|ex|gx)$/, '');
+
+export function isSameNameHomebrewEvolution(evolutionCard, baseCard) {
+  if (!isHomebrewVmaxCard(evolutionCard) && !isHomebrewVstarCard(evolutionCard)) return false;
+  const species = speciesKey(evolutionCard);
+  return species !== '' && species === speciesKey(baseCard);
+}
+
+// Stage strings vary by source: local card data uses 'Stage 1' while
+// TCGdex can return 'Stage1' (no space, and case can differ). Canonicalize to the
+// 'Basic' | 'Stage 1' | 'Stage 2' | 'BREAK' | 'VMAX' | 'VSTAR' | 'LV.X' forms
+// used by the stage-order check (compendium ids 798, 795, 1168, 773), plus the
+// homebrew MEGAHB / TERAHB / VMAXHB / VSTARHB tokens.
 export function normalizeStage(stage) {
   const s = String(stage || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   if (s === 'basic' || s.startsWith('basic')) return 'Basic';
@@ -349,10 +431,18 @@ export function normalizeStage(stage) {
   if (s === 'stage2' || s.startsWith('stage2')) return 'Stage 2';
   if (s === MEGAHB.toLowerCase()) return MEGAHB;
   if (s === TERAHB.toLowerCase()) return TERAHB;
+  if (s === VMAXHB.toLowerCase()) return VMAXHB;
+  if (s === VSTARHB.toLowerCase()) return VSTARHB;
   if (s === 'mega' || s.startsWith('mega')) return 'Stage 1';
   // BREAK Evolution is an Evolution (not Basic); it keeps the previous
-  // Evolution's stats and attacks (see evolved-pokemon.mjs).
+  // Evolution's stats and attacks (see pokemon-in-play.mjs).
   if (s === 'break' || s.startsWith('break')) return 'BREAK';
+  // VMAX/VSTAR evolve from the Basic Pokémon V; LV.X ("LEVEL-UP") levels up
+  // the same-named Pokémon (DP-era). All three are Evolution Pokémon, never
+  // Basics, so they can't be played from hand onto an empty Bench spot.
+  if (s === 'vmax' || s.startsWith('vmax')) return 'VMAX';
+  if (s === 'vstar' || s.startsWith('vstar')) return 'VSTAR';
+  if (s === 'levelup' || s === 'lvx' || s.startsWith('levelup')) return 'LV.X';
   return null;
 }
 
@@ -366,23 +456,134 @@ export const MEGAHB = 'MEGAHB';
 // MEGAHB's placement, with the ordinary evolution timing gates.
 export const TERAHB = 'TERAHB';
 
+// The homebrew set's VMAX stage (stamped from the "vmax" layout by custom-set-schema.mjs): placed like
+// MEGAHB/TERAHB, so a VMAX on a Stage 2 outranks it as the stack's top card instead of reading as Stage 1.
+export const VMAXHB = 'VMAXHB';
+
+// The homebrew set's VSTAR stage (stamped from the "vstar" layout): placed exactly like VMAXHB.
+export const VSTARHB = 'VSTARHB';
+
 const NUMBERED_STAGES = ['Basic', 'Stage 1', 'Stage 2'];
 
 // Whether `evoStage` is one evolution step onto a Pokémon of `baseStage`
 // (both normalized). The evolvesFrom name check is the caller's.
 export function isNextStage(baseStage, evoStage) {
   const baseIdx = NUMBERED_STAGES.indexOf(baseStage);
-  if (evoStage === MEGAHB || evoStage === TERAHB) return baseIdx >= 0;
+  if (evoStage === MEGAHB || evoStage === TERAHB || evoStage === VMAXHB || evoStage === VSTARHB) return baseIdx >= 0;
   const evoIdx = NUMBERED_STAGES.indexOf(evoStage);
   return evoIdx >= 0 && evoIdx === baseIdx + 1;
+}
+
+// Rank of each stage for stack ordering (which card is the "top" evolution).
+// VMAX/VSTAR sit directly on a Basic (rank 1 like Stage 1); BREAK and LV.X
+// sit on top of a completed Stage 1/Stage 2 line (rank 3), and so do the
+// homebrew MEGAHB/TERAHB/VMAXHB/VSTARHB stages, which go onto any numbered stage.
+export const STAGE_RANK = {
+  Basic: 0,
+  'Stage 1': 1,
+  VMAX: 1,
+  VSTAR: 1,
+  'Stage 2': 2,
+  BREAK: 3,
+  'LV.X': 3,
+  [MEGAHB]: 3,
+  [TERAHB]: 3,
+  [VMAXHB]: 3,
+  [VSTARHB]: 3,
+};
+
+// Sea of Nothingness: "Special Conditions are not removed when the Pokémon evolves
+// or devolves." Pure predicate over the Stadium's printed text (design 075 slice 10);
+// stadium-effects' isStadiumStatusPersistsOnEvolve delegates here.
+export function persistsConditionsOnEvolve(stadium) {
+  const text = String(stadium?.text ?? stadium?.effect ?? stadium?.cardText ?? '').toLowerCase();
+  return /special conditions are not removed/.test(text) && /evolve|devolve/.test(text);
+}
+
+// Ruling 1798: the WotC-era "Unown V" (Neo Destiny) is an Unown *letter*, not
+// a Pokémon V — a bare name suffix never qualifies a base for VMAX/VSTAR.
+// Subtype data (TCGdex 'V'/'VMAX'/'VSTAR'/'V-UNION') is authoritative.
+function isPokemonVBase(card) {
+  const subs = (card?.subtypes || [])
+    .map((s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, ''));
+  if (subs.includes('v') || subs.includes('vmax') || subs.includes('vstar') || subs.includes('vunion')) {
+    return true;
+  }
+  const name = String(card?.name || '').trim();
+  if (/^unown\b/i.test(name)) return false;
+  return /(?:^|\s)v(?:star|max|-?union)?$/i.test(name);
+}
+
+/**
+ * One-stage evolution check shared by canEvolve and the reducer's evolve
+ * legality (compendium ids 798, 795, 1168, 773, 1798). Returns a block
+ * reason string or null when `evo` may evolve `base` by stage alone
+ * (the evolvesFrom name check is the caller's job).
+ *  - Stage 1 needs a Basic base; Stage 2 needs a Stage 1 base.
+ *  - VMAX/VSTAR need a Basic base that is a Pokémon V.
+ *  - BREAK needs a Basic/Stage 1/Stage 2 base.
+ *  - LV.X needs a non-LV.X base with the same species name.
+ *  - Homebrew MEGAHB/TERAHB/VMAXHB/VSTARHB need a Basic/Stage 1/Stage 2 base (isNextStage).
+ *  - A stage-less card with an evolvesFrom (TCGdex Pokémon-GX) is treated as
+ *    one step past the base it lands on (the name check still gates it).
+ */
+export function evolutionStepBlockReason(base, evo) {
+  const baseStage = normalizeStage(base?.stage) || 'Basic';
+  let evoStage = normalizeStage(evo?.stage);
+  if (!evoStage) {
+    if (!evo?.evolvesFrom) {
+      return `${evo?.name || 'That card'} is not an Evolution Pokémon.`;
+    }
+    const inferred = { Basic: 'Stage 1', 'Stage 1': 'Stage 2' }[baseStage] || null;
+    if (!inferred) {
+      return `${evo.name} can't evolve from ${baseStage}.`;
+    }
+    evoStage = inferred;
+  }
+  const mismatch = (need) =>
+    `${evo.name} evolves only from ${need}, not from a ${baseStage} Pokémon.`;
+  if (evoStage === 'Basic') {
+    return `${evo.name} is not an Evolution Pokémon.`;
+  }
+  switch (evoStage) {
+    case MEGAHB:
+    case TERAHB:
+    case VMAXHB:
+    case VSTARHB:
+      return isNextStage(baseStage, evoStage) ? null : mismatch('a Basic, Stage 1 or Stage 2 Pokémon');
+    case 'Stage 1':
+      return baseStage === 'Basic' ? null : mismatch('a Basic Pokémon');
+    case 'Stage 2':
+      return baseStage === 'Stage 1' ? null : mismatch('a Stage 1 Pokémon');
+    case 'VMAX':
+    case 'VSTAR':
+      if (baseStage !== 'Basic' || !isPokemonVBase(base)) {
+        return `${evo.name} evolves only from a Pokémon V.`;
+      }
+      return null;
+    case 'BREAK':
+      return ['Basic', 'Stage 1', 'Stage 2'].includes(baseStage)
+        ? null
+        : mismatch('a Basic, Stage 1 or Stage 2 Pokémon');
+    case 'LV.X': {
+      if (baseStage === 'LV.X') return `${evo.name} can't level up a LV.X Pokémon.`;
+      const baseName = cleanPokemonName(base?.name || '');
+      const evoName = cleanPokemonName(evo?.name || '');
+      if (!baseName || !evoName || baseName !== evoName) {
+        return `${evo.name} can only level up ${String(evo?.name || '').replace(/\s*lv\.?\s*x\b/i, '').trim()}.`;
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
 }
 
 // Rare Candy: Basic -> Stage 2 directly (item, so it also needs the item
 // to be playable — the item rules are handled by trainer guidance)
 export function isRareCandyJump(baseCardInPlay, evolutionCardInHand) {
   const baseStage = normalizeStage(baseCardInPlay.stage) || 'Basic';
-  const evoStage = normalizeStage(evolutionCardInHand.stage) || 'Stage 1';
-  return baseStage === 'Basic' && evoStage === 'Stage 2';
+  return baseStage === 'Basic' && normalizeStage(evolutionCardInHand.stage) === 'Stage 2';
 }
 
 export function markEvolvedThisTurn(player, targetCardOrName) {
@@ -452,9 +653,12 @@ function isHomebrewMegaSignal(card) {
 // True when evolving `evolvingCard` onto `baseCardInPlay` must end the
 // turn immediately per the Gen 6 Mega Evolution / Primal Reversion rule
 // (legacy "M <Name>-EX" / "Primal" cards and homebrew Megas).
-export function requiresTurnEndOnEvolve(evolvingCard, baseCardInPlay) {
+export function requiresTurnEndOnEvolve(evolvingCard, baseCardInPlay, stadiumCard = null) {
   if (!isLegacyMegaOrPrimalCard(evolvingCard) && !isHomebrewMegaCard(evolvingCard)) return false;
   if (hasMatchingSpiritLink(baseCardInPlay, evolvingCard?.name)) return false;
+  // Ange Floette: "If a player Mega Evolves their Pokémon while this Stadium is in play, that
+  // player's turn does not end."
+  if (stadiumKeepsTurnOnMegaEvolve(stadiumCard)) return false;
   return true;
 }
 
@@ -475,7 +679,12 @@ export function requiresTurnEndOnEvolve(evolvingCard, baseCardInPlay) {
         stage === 'Stage 2' ||
         stage === MEGAHB ||
         stage === TERAHB ||
+        stage === VMAXHB ||
+        stage === VSTARHB ||
         stage === 'BREAK' ||
+        stage === 'VMAX' ||
+        stage === 'VSTAR' ||
+        stage === 'LV.X' ||
         collapsed === 'restored' ||
         collapsed === 'vunion';
       if (notPlayableFromHand) {

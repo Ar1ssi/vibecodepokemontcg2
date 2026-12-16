@@ -1,4 +1,5 @@
-// HB 691 Giratina ex (customhb set.json; text from the user's card scan). Shadow Strike: "This attack
+// Giratina V (customhb set.json HB 743; was HB 691 Giratina ex before the set regeneration da2d5701,
+// same attack text; looked up by attack, since a regeneration renumbers). Text from the user's card scan. Shadow Strike: "This attack
 // does 40 damage to 2 of your opponent's Pokémon. (Don't apply Weakness and Resistance for Benched
 // Pokémon.)" Shadow Force: "Prevent all damage done to this Pokémon by your opponent's Active Pokémon.
 // This Pokémon can't be affected by Trainer cards or Abilities. At the end of your opponent's next
@@ -17,7 +18,7 @@ import { cardEffectShielded } from '../effects/trainer-steps.mjs';
 const SET = JSON.parse(
   fs.readFileSync(new URL('../../../client/src/assets/custom-sets/customhb/set.json', import.meta.url), 'utf8')
 );
-const printed = SET.cards.find((c) => c.localId === '691');
+const printed = SET.cards.find((c) => (c.attacks || []).some((a) => a.name === 'Shadow Force'));
 
 let nextId = 1;
 const mon = (name, extra = {}) =>
@@ -101,10 +102,17 @@ test('Shadow Force: the 150 lands on whichever Pokémon is Active then, and its 
   assert.equal(p2Active(state).name, 'Small');
   state = pass(state, 'p2');
   assert.ok(state.players.p2.zones.discard.some((c) => c.name === 'Small'));
+  // Design 075 slice 7 (ruling 817): the Prize is taken before the replacement is promoted.
+  const prize = state.pendingChoice;
+  assert.equal(prize?.player, 'p1');
+  assert.match(prize?.prompt || '', /Prize/);
+  state = run(state, {
+    type: 'resolveChoice',
+    playerId: 'p1',
+    payload: { choiceId: prize.choiceId, selection: [prize.options[0].instanceId] },
+  });
   assert.equal(p2Active(state).name, 'Foe', 'promoted after the Knock Out');
   assert.equal(p2Active(state).damage, 0, 'the Pokémon that was Benched is spared');
-  assert.equal(state.pendingChoice?.player, 'p1');
-  assert.match(state.pendingChoice?.prompt || '', /Prize/);
 });
 
 test("Shadow Force: Trainer cards and Abilities can't affect it during the opponent's next turn", () => {

@@ -285,6 +285,37 @@ test('lookAtTop (Bug Catching Set): only {G} Pokémon / Basic {G} Energy offered
   );
 });
 
+// Source: customhb-1025 (set.json, from swsh11-168) printed effect text.
+test('lookAtTop (Tool Box): only Pokémon Tools are offered, any number may be taken', () => {
+  const game = setup();
+  const toolA = tool('Air Balloon');
+  const toolB = tool('Choice Belt');
+  const item = card({ name: 'Potion', type: 'Trainer', trainerType: 'Item' });
+  const mon = pokemon('Pidgey');
+  const basicEnergy = energy();
+  game.p1.zones.deck.push(toolA, item, mon, toolB, basicEnergy);
+  const { res } = play(
+    game,
+    'Look at the top 7 cards of your deck. You may reveal any number of Pokémon Tool cards you find there and put them into your hand. Shuffle the other cards back into your deck.'
+  );
+  assert.deepEqual(ids(res.pendingChoice.options).sort(), ids([toolA, toolB]).sort());
+  assert.equal(res.pendingChoice.max, 2);
+  const done = resolve(game, res, [toolA.instanceId, toolB.instanceId]);
+  assert.deepEqual(ids(zone(done, 'p1', 'hand')).sort(), ids([toolA, toolB]).sort());
+  assert.deepEqual(ids(zone(done, 'p1', 'deck')).sort(), ids([item, mon, basicEnergy]).sort());
+});
+
+test('lookAtTop (Tool Box): no Tool in the top cards offers nothing', () => {
+  const game = setup();
+  game.p1.zones.deck.push(card({ name: 'Potion', type: 'Trainer', trainerType: 'Item' }), pokemon('Pidgey'));
+  const { res } = play(
+    game,
+    'Look at the top 7 cards of your deck. You may reveal any number of Pokémon Tool cards you find there and put them into your hand. Shuffle the other cards back into your deck.'
+  );
+  assert.equal(res.pendingChoice ?? null, null);
+  assert.equal(zone(res, 'p1', 'hand').length, 0);
+});
+
 test('lookAtTop (Raifort): discard any number of the top 5', () => {
   const game = setup();
   const top = [card({ name: 'a' }), card({ name: 'b' }), card({ name: 'c' })];
@@ -542,14 +573,35 @@ const WALLY_TEXT =
 const EVOSODA_TEXT =
   "Search your deck for a card that evolves from 1 of your Pokémon and put it onto that Pokémon. (This counts as evolving that Pokémon.) Shuffle your deck afterward. You can't use this card during your first turn or on a Pokémon that was put into play this turn.";
 
-test('searchEvolve (Wally): evolves a Pokémon put into play this turn on turn 1', () => {
+// Turn 2 is the second player's first turn; the player going first can't play Wally on
+// turn 1 at all (compendium 1498).
+test('searchEvolve (Wally): evolves a Pokémon put into play this turn on its player\'s first turn', () => {
   const game = setup();
-  game.state.turn.number = 1;
+  game.state.turn.number = 2;
   const ralts = game.p1.zones.active[0];
-  ralts.enteredPlayTurn = 1;
+  ralts.enteredPlayTurn = 2;
   const kirlia = pokemon('Kirlia', { stage: 'Stage 1', evolvesFrom: 'Ralts' });
   game.p1.zones.deck.push(kirlia);
   const { res } = play(game, WALLY_TEXT, { name: 'Wally', trainerType: 'Supporter' });
+  assert.deepEqual(ids(res.pendingChoice.options), [kirlia.instanceId]);
+  const done = resolve(game, res, [kirlia.instanceId]);
+  assert.equal(zone(done, 'p1', 'active').find((c) => c.instanceId === kirlia.instanceId).attachedTo, ralts.instanceId);
+});
+
+// Salvatore (pkmn-trainer-cards.json, Temporal Forces 212): its own timing sentence names the
+// Pokémon "put into play this turn", so the card is playable with only such a Pokémon.
+const SALVATORE_TEXT =
+  'Search your deck for a card that has no Abilities and evolves from 1 of your Pokémon, and put it onto that Pokémon to evolve it. Then, shuffle your deck. You can use this card on a Pokémon you put down when you were setting up to play or on a Pokémon that was put into play this turn.';
+
+test('searchEvolve (Salvatore): evolves a Pokémon put into play this turn', () => {
+  const game = setup();
+  const ralts = game.p1.zones.active[0];
+  ralts.enteredPlayTurn = game.state.turn.number;
+  const kirlia = pokemon('Kirlia', { stage: 'Stage 1', evolvesFrom: 'Ralts' });
+  game.p1.zones.deck.push(kirlia);
+  assert.equal(parseTrainerEffect(SALVATORE_TEXT).steps.find((s) => s.type === 'searchEvolve').printedEvolveTiming, true);
+  const { res } = play(game, SALVATORE_TEXT, { name: 'Salvatore', trainerType: 'Supporter' });
+  assert.equal(res.error, null);
   assert.deepEqual(ids(res.pendingChoice.options), [kirlia.instanceId]);
   const done = resolve(game, res, [kirlia.instanceId]);
   assert.equal(zone(done, 'p1', 'active').find((c) => c.instanceId === kirlia.instanceId).attachedTo, ralts.instanceId);
@@ -605,6 +657,19 @@ test('moveEnergy (Energy Switch): different Basic Energy on the source asks whic
   const done = resolve(game, r3, [ralts.instanceId]);
   const moved = zone(done, 'p1', 'active').find((c) => c.instanceId === fire.instanceId);
   assert.equal(moved.attachedTo, ralts.instanceId);
+});
+
+// Source: out/pkmn-trainer-cards.json "Energy Switch".
+test('moveEnergy (Energy Switch): the Energy prompt names the evolved Pokémon, not the Basic under it', () => {
+  const game = setup();
+  const ralts = pokemon('Ralts');
+  const kirlia = pokemon('Kirlia', { stage: 'Stage 1', attachedTo: ralts.instanceId });
+  const psychic = energy('Basic Psychic Energy', { attachedTo: ralts.instanceId });
+  const fire = energy('Basic Fire Energy', { attachedTo: ralts.instanceId });
+  game.p1.zones.bench.push(ralts, kirlia, psychic, fire);
+  const { res } = play(game, 'Move a basic Energy card attached to 1 of your Pokémon to another of your Pokémon.');
+  const asked = resolve(game, res, [ralts.instanceId]);
+  assert.match(asked.pendingChoice.prompt, /Choose a Basic Energy on Kirlia to move$/);
 });
 
 test('devolve (Strange Timepiece): top Evolution card returns to hand', () => {

@@ -3,12 +3,15 @@
 // observation (ok / partial / ran-no-effect / engine-error), tallies per family, and compares
 // every row with the committed baseline so an attack that stops working fails the gate instead
 // of drifting back in silently.
+import { createCard } from '../../shared/engine/cards.mjs';
 import { classifyAttackEffect } from '../../shared/engine/rules/attack-effects.mjs';
 import { parseAttackSteps } from '../../shared/engine/rules/attack-steps.mjs';
-import { parseAttackDamage } from '../../shared/engine/rules/damage-parser.mjs';
+import { parseAttackDamage, parsePrizeOnKo } from '../../shared/engine/rules/damage-parser.mjs';
 import { parseAttackCondition } from '../../shared/engine/rules/attack-conditions.mjs';
+import { addCondition } from '../../shared/engine/rules/special-conditions.mjs';
 import { mon, DEFAULT_SEEDS, printedBase } from './oracle-harness.mjs';
-import { runAttackRich } from './attack-harness.mjs';
+import { runAttackOnce, runAttackRich } from './attack-harness.mjs';
+import { TWIN_SEEDS, flagsOf, stackOnDecoys, twinFindings } from './evolved-twin.mjs';
 import { replayBonuses } from './condition-replay.mjs';
 import { parseDrift } from './text-variants.mjs';
 import { splitCard } from './split-card-text.mjs';
@@ -43,6 +46,10 @@ export function attackKey(name, text) {
   return `${normalizeAttackText(name) || '(unnamed)'}#${hash.toString(36)}`;
 }
 
+// "Discard the top N cards of your deck. If any of those cards are Energy cards, attach them …".
+const MILL_ATTACHES = /discard the top (?:\d+ cards?|card) of your deck\. if [^.]*\battach (?:it|them)\b/;
+const MILL_ATTACHED = /^own:deck->(?:discard|attached)$/;
+
 // Sentence mechanics with the state tag that proves each one ran (S279 probe's cross-check).
 const MECH = [
   ['switch-self', /switch this pokémon with 1 of your benched/, /^own:active-changed$/],
@@ -51,6 +58,9 @@ const MECH = [
     /(switch (in|out)[^.]*your opponent's|your opponent switches|switch[^.]*your opponent's benched pokémon with)/,
     /^opp:active-changed$/,
   ],
+  // Blacephalon-GX Burst-GX: the discarded Prize card is the Energy that gets attached.
+  // customhb Caterpie Feed prints the same sentence after a deck mill: the mill's tag proves it.
+  ['attach-from-prize', /^if it's an energy card, attach it to/, /^own:prizes->(attached|discard)$/, MILL_ATTACHES],
   [
     'attach-from-deck',
     // "take 1 {G} Energy card attached to 1 of your Pokémon and attach it to …" (Energy Trans) moves
@@ -62,13 +72,25 @@ const MECH = [
   ['attach-from-discard', /attach[^.]*from your discard pile/, /^own:discard->attached$/],
   [
     'search-to-bench',
-    // "if Mew ex is on your Bench" (Holon Phantoms 100) is a position condition, not a placement, and so is a
-    // count of "… Pokémon on your Bench" (no printed placement says "Pokémon on your Bench"; design 091).
-    /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis )(?<!pok[eé]mon )on your bench(?!ed)|(onto|to) your bench(?!ed))/,
+    // "if Mew ex is on your Bench" (Holon Phantoms 100) is a position condition, not a placement;
+    // "for each Stage 2 Pokémon on your Bench" (Mamoswine ex) and "for each Ranger's Pokémon on your Bench" count the Bench.
+    // "Discard as many {F} Pokémon on your Bench as you like" (Golem ex Dynamic Roll) removes from the Bench.
+    /(put (it|them|that card|those cards) (on|onto) your bench|(?<!\bis |\bfor each [^.]*|\bdiscard (?:as many|any number of|all) [^.]*)(on|onto|to) your bench(?!ed))/,
     /^own:(deck|discard)->bench$/,
   ],
+  // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
+  ['search-to-lost-zone', /search your deck for [^.]*put (?:it|them) in the lost zone/, /^own:deck->lostZone$/],
+  // Glaceon V Frozen Awakening (swsh7-175): "Search your deck for a card that evolves from this
+  // Pokémon and put it onto this Pokémon to evolve it." The card ends up on the Pokémon, not in hand.
+  ['search-to-evolve', /search your deck for [^.]*put it onto [^.]*to evolve it/, /^own:deck->attached$/],
+  // Design 075 slice 10: a search-evolve clause evolves in play — never search-to-hand.
+  [
+    'search-evolve',
+    /search your deck for [^.]*? that evolves from/,
+    /^own:evolved$/,
+  ],
   ['search-to-hand', /(search your deck for|look through your deck)/, /^own:deck->hand$/],
-  ['draw', /draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
+  ['draw', /(?<!can't )draw (a|an|\d+|\w+) cards?|draw cards until/, /^own:deck->hand$/],
   ['draw-opp', /your opponent draws/, /^opp:deck->hand$/],
   [
     'discard-opp-hand',
@@ -80,12 +102,15 @@ const MECH = [
     /(discard your hand|discard \d+ cards? from your hand|discard a card from your hand)/,
     /^own:hand->(discard|deck)$/,
   ],
-  ['heal', /heal \d+ damage/, /^own:heal$/],
+  ['heal-deferred', /^at the end of your next turn, heal \d+ damage/, /^own:deferred-heal$/],
+  // Caterpie Feed: "Otherwise, heal 20 damage" follows a mill-and-attach; a card milled and attached shows no heal.
+  ['heal', /heal \d+ damage/, /^own:heal$/, /if it(?:'s| is) an? [^.]*energy card, attach it[^.]*\. otherwise, heal/],
   [
     'status-opp',
-    /(opponent's active pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
+    /(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
     /^opp:status$/,
   ],
+  ['status-self-deferred', /^at the end of your next turn, this pokémon is now (asleep|burned|confused|paralyzed|poisoned)/, /^own:deferred-status$/],
   ['status-self', /this pokémon is now (asleep|burned|confused|paralyzed|poisoned)/, /^own:status$/],
   [
     'counters-opp',
@@ -99,12 +124,20 @@ const MECH = [
   ],
   [
     'move-energy',
-    /\bmove (an|a|\d+|all|up to \d+) [^.]*energy[^.]*(from|to)/,
+    // "Move 2 Energy attached to this Pokémon into the Lost Zone" (Bulky Bump) is a Lost Zone move.
+    /\bmove (an|a|\d+|all|up to \d+) (?![^.]*\binto the lost zone)[^.]*energy[^.]*(from|to)/,
     /attached-move|own:(bench|active)->attached|own:attached->attached/,
+  ],
+  // customhb Krookodile Super Chomp: "discard 1 of those Special Energy from it" is the opponent's
+  // Active Pokémon's Energy, not this Pokémon's.
+  [
+    'discard-opp-energy',
+    /^if your opponent's active pokémon has [^,]*energy[^,]*attached, discard [^.]* from it\.?$/,
+    /^opp:attached->(discard|gone|lostZone)$/,
   ],
   [
     'discard-self-energy',
-    /discard (an|a|\d+|all|up to \d+|all basic)[^.]*energy[^.]*(from|attached to) (this pokémon|it\b)/,
+    /discard (an|a|\d+|all|up to \d+|all basic|as many|any (?:number|amount) of)[^.]*energy[^.]*(from|attached to) (this pokémon|it\b)/,
     /^own:attached->(discard|lostZone|gone)$/,
   ],
   [
@@ -122,21 +155,36 @@ const MECH = [
   ],
   ['take-prize', /take (\d+|an?|1) (more )?prize cards?/, /^own:prizes->hand$/],
   ['opp-shuffle-hand', /your opponent shuffles (his or her|their) hand/, /^opp:hand->deck$/],
-  ['discard-opp-tool', /discard (a|all|\d+)? ?pokémon tools?[^.]*your opponent/, /^opp:attached->(discard|gone)$/],
+  ['discard-opp-tool', /discard (a|all|\d+)? ?pokémon tools?[^.]*your opponent|and (?:discard )?all pokémon tools attached to your opponent/, /^opp:attached->(discard|gone)$/],
   ['devolve', /devolve/, /^opp:(attached|active|bench)->(hand|deck)$/],
-  ['mill-self', /discard the top (\d+ cards?|card) of your deck/, /^own:deck->discard$/],
+  // Guzzlord-GX Eat Sloppily: the milled Energy is attached, so it never rests in the discard pile.
+  ['mill-self', /discard the top (\d+ cards?|card) of your deck/, /^own:deck->discard$/, MILL_ATTACHES],
   ['mill-opp', /discard the top (\d+ cards?|card) of your opponent's deck/, /^opp:deck->discard$/],
-  ['lost-zone', /(put|send)[^.]*(in|into) the lost zone/, /->lostZone$/],
+  // Dusk Mane / Dawn Wings Necrozma-GX (customhb): both decks, so the opponent's must move too.
+  ['mill-both', /discard the top \d+ cards? of both yours and your opponent's deck/, /^opp:deck->discard$/],
+  ['lost-zone-both', /put the top \d+ cards? of both yours and your opponent's deck (in|into) the lost zone/, /^opp:deck->lostZone$/],
+  ['lost-zone', /(put|send|move)[^.]*(in|into) the lost zone/, /->lostZone$/],
+  // Alolan Ninetales-GX Moonblast (customhb): the marker lands on the Defending Pokémon.
+  ['outgoing-reduce', /(your opponent's active pokémon|the defending pokémon)(?:'s attacks)? (?:does|do) \d+ less damage/, /^opp:lock$/],
+  // Dialga-GX Roar of Time (customhb): a play lock on the opponent's evolutions.
+  ['lock-opp-evolve', /(they|your opponent) can't evolve/, /^opp:play-lock$/],
   // Locks leave no zone change: the snapshot's per-card locks/markers and per-player play locks
   // (oracle-harness.mjs) are their only evidence. Budew Itchy Pollen's Item lock parsed to
   // nothing and still read `ok` because its 10 damage counted as the effect.
-  ['lock-opp-play', /(your opponent|they) can't play any/, /^opp:play-lock$/],
+  ['lock-opp-play', /(your opponent|they) can't (play|draw) any/, /^opp:play-lock$/],
   [
     'lock-opp-pokemon',
-    /(defending pokémon|your opponent's active pokémon) can't (attack|retreat|use)/,
+    // "can no longer retreat" (Gengar VMAX Fear and Panic) is the same lock as "can't retreat".
+    /(defending pokémon|your opponent's active pokémon) (?:can't|can no longer) (attack|retreat|use)/,
     /^opp:(lock|play-lock)$/,
   ],
-  ['lock-self', /this pokémon can't (attack|retreat|use)/, /^own:lock$/],
+  ['lock-self', /this pokémon (?:can't|can no longer) (attack|retreat|use)/, /^own:lock$/],
+  // Nacli Bunker Down (customhb-1191): a statusImmunity marker on this Pokémon.
+  ['status-immune', /this pokémon can't be affected by special conditions/, /^own:lock$/],
+  // Hisuian Zorua Trick (customhb-749): the two Tools change sides.
+  ['swap-tools', /switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card/, /^owner-change$/],
+  // Sprigatito Cat's Eye (customhb-702): the revealed Item moves from their hand to yours.
+  ['take-revealed-item', /your opponent reveals an item card from their hand\. you may put that card into your hand/, /^owner-change$/],
 ];
 
 // Damage-parser notes that mean a printed count or condition was not understood (the engine
@@ -165,7 +213,7 @@ const CONDITIONAL =
 
 // Events only these producers emit: their presence is evidence the attack's text ran even when
 // the board diff alone shows nothing (a pure look, a marker, an entitlement).
-const MEANINGFUL = new Set([
+export const MEANINGFUL = new Set([
   'attackMarkerAdded',
   'cardsLookedAt',
   'cardsRevealed',
@@ -176,6 +224,7 @@ const MEANINGFUL = new Set([
   'prizeHandSwapped',
   'prizesTaken',
   'knockOutMarked',
+  'deferredDamageScheduled',
   'pokemonDevolved',
   'pokemonEvolved',
   'cardsMovedToDeckBottom',
@@ -183,13 +232,188 @@ const MEANINGFUL = new Set([
   'energyReturned',
 ]);
 
+// "Search your deck for a card. Shuffle your deck, then put that card on top of it." (Beldum
+// Magnetic Lift): the search ends on top of the deck, not in the hand.
+const SEARCH_TO_DECK_TOP =
+  /search your deck for [^.]*\.\s+shuffle your deck,? (?:then|and) put (?:that card|those cards|it|them) on top of (?:it|your deck)/;
+
+const EXTRA_ENERGY_TYPES = {
+  g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic', f: 'Fighting',
+  d: 'Darkness', m: 'Metal', y: 'Fairy', n: 'Dragon', c: 'Colorless',
+};
+
+const DRAW_UNTIL = /draw cards until you have (\d+) cards in your hand/i;
+const STADIUM_IN_PLAY = /\bstadium(?: card)? in play\b/i;
+
+/**
+ * Board changes an attack's text needs to show an effect: a "draw cards until you have N cards"
+ * attack draws nothing on the rich board's stocked hand, and "Discard the Stadium in play" needs
+ * one in play. Undefined when the rich board already serves the text.
+ */
+export function attackBoardFor(text) {
+  const t = String(text || '');
+  const steps = [];
+  if (DRAW_UNTIL.test(t)) steps.push((state) => state.players.p1.zones.hand.splice(1));
+  if (STADIUM_IN_PLAY.test(t)) {
+    steps.push((state) => {
+      state.stadium = createCard({
+        instanceId: 99002,
+        name: 'Probe Stadium',
+        supertype: 'Trainer',
+        subtypes: ['Stadium'],
+        type: 'Stadium',
+        ownerId: 'p2',
+      });
+    });
+  }
+  // "If your opponent's Active Pokémon is Asleep, heal 20 damage" (customhb Haunter Dream Eater): the
+  // stock Defending Pokémon has no Special Condition, so the gated effect never shows.
+  const defenderStatus = /if your opponent['’]s active pok[eé]mon is (asleep|burned|confused|paralyzed|poisoned), heal \d+ damage/i.exec(t);
+  if (defenderStatus) {
+    steps.push((state) => {
+      const defender = state.players.p2.zones.active.find((c) => c.attachedTo == null);
+      if (defender) addCondition(defender, defenderStatus[1][0].toUpperCase() + defenderStatus[1].slice(1).toLowerCase());
+    });
+  }
+  // "Search your deck for a card that evolves from this Pokémon" (Glaceon V Frozen Awakening,
+  // Magikarp Waterfall Evolution) finds nothing in a deck with no Evolution of the holder, and
+  // the rich board's holder entered play this turn, which no Pokémon may evolve on.
+  if (/search your deck for a card that evolves from this pok[ée]mon/i.test(t)) {
+    steps.push((state) => {
+      const holder = state.players.p1.zones.active.find((c) => c.attachedTo == null);
+      if (holder) holder.enteredPlayTurn = state.turn.number - 1;
+      state.players.p1.zones.deck.push(
+        mon('Probe Holder Evolution', { stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: holder?.name })
+      );
+    });
+  }
+  // Ho-Oh-GX Eternal Flame GX: "Put 3 in any combination of Fire Pokémon-GX or Fire Pokémon-EX from
+  // your discard pile onto your Bench" needs rule-box Pokémon of every type in the discard pile.
+  if (/pok[ée]mon-(?:gx|ex)[^.]*from your discard pile (?:onto|on) your bench/i.test(t)) {
+    steps.push((state) =>
+      state.players.p1.zones.discard.push(
+        mon('Probe Discard GX', { subtypes: ['Basic', 'GX'] }),
+        mon('Probe Discard EX', { subtypes: ['Basic', 'EX'] }),
+        mon('Probe Discard GX 2', { subtypes: ['Basic', 'GX'] })
+      )
+    );
+  }
+  // "If your opponent's Active Pokémon is an Evolved Pokémon, devolve it …" (customhb Dialga
+  // Timewinder): the stock Defending Pokémon is a Basic, so the devolve never finds a target.
+  if (/devolve it\b/i.test(t) && /opponent[’']s active pok[ée]mon is an evolved pok[ée]mon/i.test(t)) {
+    steps.push((state) => {
+      const zone = state.players.p2.zones.active;
+      const defender = zone.find((c) => !c.attachedTo);
+      zone.push(
+        createCard({
+          instanceId: 99120,
+          name: 'Probe Defender Evolution',
+          supertype: 'Pokémon',
+          type: 'Pokémon',
+          stage: 'Stage 1',
+          subtypes: ['Stage 1'],
+          types: ['Colorless'],
+          hp: 90,
+          evolvesFrom: defender.name,
+          attachedTo: defender.instanceId,
+          ownerId: 'p2',
+        })
+      );
+    });
+  }
+  // "If this Pokémon has at least 1 extra {D} Energy attached" (customhb Greninja V Poison Tipped
+  // Shurikens): the cost pool pays the attack exactly, so the condition needs spare Energy.
+  const extra = /at least (\d+) extra (?:\{([a-z])\} )?energy attached/i.exec(t);
+  if (extra) {
+    steps.push((state) => {
+      const zone = state.players.p1.zones.active;
+      const attacker = zone.find((c) => !c.attachedTo);
+      const type = EXTRA_ENERGY_TYPES[(extra[2] || 'c').toLowerCase()] || 'Colorless';
+      for (let i = 0; i < Number(extra[1]); i++) {
+        zone.push(
+          createCard({
+            instanceId: 99100 + i,
+            name: `Basic ${type} Energy`,
+            supertype: 'Energy',
+            subtypes: ['Basic'],
+            energyType: type,
+            type: 'Energy',
+            attachedTo: attacker.instanceId,
+            ownerId: 'p1',
+          })
+        );
+      }
+    });
+  }
+  // "If your opponent's Active Pokémon has any Special Energy attached" (customhb Krookodile Super
+  // Chomp): the stock board has Basic Energy only.
+  if (/your opponent's active pok[ée]mon has any special energy/i.test(t)) {
+    steps.push((state) => {
+      const zone = state.players.p2.zones.active;
+      const defender = zone.find((c) => !c.attachedTo);
+      zone.push(
+        createCard({
+          instanceId: 99110,
+          name: 'Probe Special Energy',
+          supertype: 'Energy',
+          subtypes: ['Special'],
+          energyType: 'Colorless',
+          type: 'Energy',
+          attachedTo: defender.instanceId,
+          ownerId: 'p2',
+        })
+      );
+    });
+  }
+  // "If your opponent's Active Pokémon is an Evolved Pokémon, devolve it …" (Dialga Timewinder)
+  // shows nothing on a Basic Active: stack a Stage 1 on it.
+  if (/your opponent[’']s active pok[ée]mon is an evolved pok[ée]mon, devolve/i.test(t)) {
+    steps.push((state) => {
+      const root = state.players.p2.zones.active.find((c) => !c.attachedTo);
+      if (!root) return;
+      state.players.p2.zones.active.push(
+        mon('Probe Opponent Evolution', {
+          instanceId: 99004,
+          stage: 'Stage 1',
+          subtypes: ['Stage 1'],
+          evolvesFrom: root.name,
+          attachedTo: root.instanceId,
+        })
+      );
+    });
+  }
+  // "50 damage for each Prize card your opponent has taken" (Pheromosa GX Beauty GX) deals 0 until
+  // some Prize cards are gone.
+  if (/prize cards? your opponent has taken/i.test(t)) steps.push((state) => state.players.p2.zones.prizes.splice(0, 2));
+  if (/prize cards? you have taken/i.test(t)) steps.push((state) => state.players.p1.zones.prizes.splice(0, 2));
+  // "…to each of your opponent's Pokémon-GX and Pokémon-EX" (Necrozma-GX Black Ray GX, Hoopa-GX
+  // Devilish Hands GX) has no target on a board without a rule-box Pokémon.
+  if (/your opponent[’']s pok[ée]mon-(?:gx|ex)\b/i.test(t)) {
+    steps.push((state) => {
+      const bench = state.players.p2.zones.bench.filter((c) => c.attachedTo == null);
+      if (bench[1]) bench[1].subtypes = [...(bench[1].subtypes || []), 'GX'];
+      if (bench[2]) bench[2].subtypes = [...(bench[2].subtypes || []), 'EX'];
+    });
+  }
+  return steps.length ? (state) => steps.forEach((step) => step(state)) : undefined;
+}
+
 /** Printed sentences whose mechanic has no matching state tag. */
 export function attackMismatches(text, tags) {
   const mismatches = [];
-  for (const sentence of normalizeAttackText(text).split(/(?<=\.)\s+/)) {
-    for (const [mech, re, expect] of MECH) {
+  const whole = normalizeAttackText(text);
+  const searchesToTop = SEARCH_TO_DECK_TOP.test(whole);
+  // "…, take N more Prize cards" on a Knock Out is paid by handleKnockout (parsePrizeOnKo) after the
+  // attack, so a run that knocks nothing out cannot show it.
+  const paysPrizeOnKo = parsePrizeOnKo(text) != null;
+  // Hand-typed "Acitve" (customcheck-004 Rock Tomb) hid its lock from the sentence checks below.
+  for (const sentence of whole.replace(/\bacitve\b/g, 'active').split(/(?<=\.)\s+/)) {
+    for (const [mech, re, expect, alsoWhen] of MECH) {
       if (!re.test(sentence)) continue;
-      if (!(tags || []).some((t) => expect.test(t)))
+      if (mech === 'search-to-hand' && searchesToTop) break;
+      if (mech === 'take-prize' && paysPrizeOnKo) break;
+      const wanted = alsoWhen && alsoWhen.test(whole) ? MILL_ATTACHED : expect;
+      if (!(tags || []).some((t) => wanted.test(t)))
         mismatches.push({ mech, sentence, conditional: CONDITIONAL.test(sentence) });
       break;
     }
@@ -231,12 +455,18 @@ export function attackVerdict({
   return 'ok';
 }
 
-/** The max copies of each cost symbol across the card's attacks (makes the printed cost payable). */
+/**
+ * The max copies of each cost symbol across the card's attacks (makes the printed cost payable).
+ * A hybrid symbol ("Fire|Water") is paid by its first type, so it adds a real Energy, not an "A|B" one.
+ */
 export function costPoolFor(attacks) {
   const pool = {};
   for (const a of attacks) {
     const counts = {};
-    for (const sym of a.cost || []) counts[sym] = (counts[sym] || 0) + 1;
+    for (const printed of a.cost || []) {
+      const sym = typeof printed === 'string' ? printed.split('|')[0] : printed;
+      counts[sym] = (counts[sym] || 0) + 1;
+    }
     for (const [sym, n] of Object.entries(counts)) pool[sym] = Math.max(pool[sym] || 0, n);
   }
   return pool;
@@ -249,6 +479,21 @@ const familyOf = (attack) => {
     return 'ERR';
   }
 };
+
+/**
+ * The attack on the evolved twin of the rich board (evolved-twin.mjs), seed by seed against the
+ * lone-card run `runAttackRich` already made: `[{ flag, detail }]`.
+ */
+export function attackTwinFindings(holder, attackIndex, { text, costPool, board, bySeed, seeds = TWIN_SEEDS }) {
+  const twinBoard = (state) => {
+    board?.(state);
+    stackOnDecoys(state);
+  };
+  return seeds.flatMap((seed) => {
+    const lone = bySeed?.[seed] || runAttackOnce(holder, attackIndex, seed, costPool, board);
+    return twinFindings(text, lone, runAttackOnce(holder, attackIndex, seed, costPool, twinBoard));
+  });
+}
 
 /**
  * Runs one unique attack on the rich board and classes it. `allAttacks` is the holder card's
@@ -267,7 +512,9 @@ export function classifyAttackRow(card, item, attackIndex, allAttacks, { seeds =
     return m;
   };
   const costPool = costPoolFor(allAttacks);
-  const run = runAttackRich(holder, attackIndex, { seeds, costPool });
+  const board = attackBoardFor(item.text);
+  const run = runAttackRich(holder, attackIndex, { seeds, costPool, mutate: board });
+  const twin = attackTwinFindings(holder, attackIndex, { text: item.text, costPool, board, bySeed: run.bySeed });
   const replay = replayBonuses(holder, attackIndex, {
     text: item.text,
     printedBase: printedBase(item.damageText),
@@ -301,6 +548,9 @@ export function classifyAttackRow(card, item, attackIndex, allAttacks, { seeds =
     scaled: run.scaled,
     errors: run.errors,
     mismatches,
+    // Evolved-twin findings, ratcheted per row beside the verdict (checkAttackGate).
+    flags: flagsOf(twin),
+    twin,
     untestedBonus: replay.untested,
     printings: [],
   };
@@ -311,31 +561,26 @@ export function classifyAttackRow(card, item, attackIndex, allAttacks, { seeds =
 const COST_ALIAS = { Dark: 'Darkness' };
 const engineCost = (cost) => (cost || []).map((s) => COST_ALIAS[s] || s);
 
+export const engineAttacksOf = (items) =>
+  items
+    .filter((i) => i.kind === 'attack')
+    .map((a) => ({ name: a.name, cost: engineCost(a.cost), damage: a.damageText || '', text: a.text }));
+
 /**
- * Classes every unique effect-text attack in a pkmncards corpus (printings sharing a name and
- * text are one row; damage-only attacks are skipped). `onProgress(scanned, total, rows)` is
- * called every 500 printings.
+ * The unique effect-text attacks of a pkmncards corpus, first printing first: printings sharing a
+ * name and text are one task, damage-only attacks are skipped. Each task is classed on its own
+ * (`classifyAttackTask`), so the list can be split across workers.
+ * @returns {{ card: object, index: number, printings: string[] }[]} `index` counts the card's attacks
  */
-export function scanCorpus(corpus, { seeds = DEFAULT_SEEDS, onProgress } = {}) {
-  const rows = [];
+export function attackTasks(corpus) {
+  const tasks = [];
   const seen = new Map();
-  let scanned = 0;
   for (const card of corpus || []) {
-    scanned += 1;
-    if (onProgress && scanned % 500 === 0) onProgress(scanned, corpus.length, rows.length);
-    const { items } = splitCard(card);
-    const attacks = items.filter((i) => i.kind === 'attack');
-    const allAttacks = attacks.map((a) => ({
-      name: a.name,
-      cost: engineCost(a.cost),
-      damage: a.damageText || '',
-      text: a.text,
-    }));
     const printing = `${card.name} [${card.set} ${card.number}]`;
-    let idx = -1;
-    for (const item of items) {
+    let index = -1;
+    for (const item of splitCard(card).items) {
       if (item.kind !== 'attack') continue;
-      idx += 1;
+      index += 1;
       if (!String(item.text || '').trim()) continue;
       const key = attackKey(item.name, item.text);
       const existing = seen.get(key);
@@ -343,13 +588,26 @@ export function scanCorpus(corpus, { seeds = DEFAULT_SEEDS, onProgress } = {}) {
         existing.printings.push(printing);
         continue;
       }
-      const row = classifyAttackRow(card, item, idx, allAttacks, { seeds });
-      row.printings.push(printing);
-      seen.set(key, row);
-      rows.push(row);
+      const task = { card, index, printings: [printing] };
+      seen.set(key, task);
+      tasks.push(task);
     }
   }
-  return rows;
+  return tasks;
+}
+
+/** One `attackTasks` task classed (`classifyAttackRow`), carrying its printings. */
+export function classifyAttackTask(task, { seeds = DEFAULT_SEEDS } = {}) {
+  const { items } = splitCard(task.card);
+  const item = items.filter((i) => i.kind === 'attack')[task.index];
+  const row = classifyAttackRow(task.card, item, task.index, engineAttacksOf(items), { seeds });
+  row.printings.push(...task.printings);
+  return row;
+}
+
+/** Classes every unique effect-text attack in a pkmncards corpus, in this thread. */
+export function scanCorpus(corpus, { seeds = DEFAULT_SEEDS } = {}) {
+  return attackTasks(corpus).map((task) => classifyAttackTask(task, { seeds }));
 }
 
 /** `{ <family>: { n, ok, partial, ran-no-effect, engine-error } }` over classed rows. */
@@ -393,6 +651,7 @@ export function baselineOf(rows, { seeds = DEFAULT_SEEDS, corpus = 'out/pkmn-pok
       family: row.family,
       verdict: row.verdict,
       ...(row.errors?.length ? { errors: [...row.errors].sort() } : {}),
+      ...(row.flags?.length ? { flags: [...row.flags].sort() } : {}),
     };
   }
   return { corpus, seeds, unique: rows.length, entries };
@@ -400,11 +659,16 @@ export function baselineOf(rows, { seeds = DEFAULT_SEEDS, corpus = 'out/pkmn-pok
 
 const label = (row) => `${row.name || row.card} ${row.attack}`;
 
+const twinDetail = (row, flag) => {
+  const detail = (row.twin || []).find((f) => f.flag === flag)?.detail;
+  return detail ? ` — ${detail}` : '';
+};
+
 /**
  * Compares the run with the baseline. A row's verdict may only move up and its error strings
- * may only disappear (a failure needs `--update-baseline`); a vanished key is a corpus/text
- * edit and a new key is report-only (trainer-gate precedent), but a new engine error always
- * fails even when another seed kept the verdict up.
+ * and evolved-twin flags may only disappear (a failure needs `--update-baseline`); a vanished
+ * key is a corpus/text edit and a new key is report-only (trainer-gate precedent), but a new
+ * engine error or evolved-twin flag always fails, on a new attack too.
  */
 export function checkAttackGate(rows, baseline) {
   const failures = [];
@@ -429,6 +693,10 @@ export function checkAttackGate(rows, baseline) {
       if (!beforeErrors.has(error)) failures.push(`${label(row)}: engine error ${error}`);
     for (const error of beforeErrors)
       if (!nowErrors.has(error)) improvements.push(`${label(row)}: engine error gone (${error})`);
+    const beforeFlags = new Set(before.flags || []);
+    const nowFlags = new Set(row.flags || []);
+    for (const flag of nowFlags) if (!beforeFlags.has(flag)) failures.push(`${label(row)}: new ${flag}${twinDetail(row, flag)}`);
+    for (const flag of beforeFlags) if (!nowFlags.has(flag)) improvements.push(`${label(row)}: ${flag} gone`);
     if (row.family !== before.family)
       warnings.push(`${label(row)}: family ${before.family} → ${row.family}`);
   }
@@ -437,6 +705,7 @@ export function checkAttackGate(rows, baseline) {
     if (row.verdict === 'engine-error' || row.errors?.length)
       failures.push(`${label(row)}: engine-error (new attack)`);
     else warnings.push(`${label(row)}: new to the corpus (${row.verdict})`);
+    for (const flag of row.flags || []) failures.push(`${label(row)}: ${flag} (new attack)${twinDetail(row, flag)}`);
   }
   return { failures, improvements, warnings };
 }

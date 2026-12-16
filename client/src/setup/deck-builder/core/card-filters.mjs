@@ -127,25 +127,11 @@ export const FILTER_RARITIES = [
   'Promo',
 ];
 
-export const FILTER_RETREAT_COSTS = ['0', '1', '2', '3', '4', '5'];
+// The last retreat pip means "5 or more", not exactly 5.
+const RETREAT_FIVE_OR_MORE = '5';
+export const FILTER_RETREAT_COSTS = ['0', '1', '2', '3', '4', RETREAT_FIVE_OR_MORE];
 
 export const HP_RANGE = { min: 0, max: 400, step: 10 };
-
-const ARRAY_GROUPS = [
-  'supertypes',
-  'energyTypes',
-  'trainerTypes',
-  'energyKinds',
-  'stages',
-  'mechanics',
-  'rarities',
-  'sets',
-  'regulationMarks',
-  'weaknessTypes',
-  'retreatCosts',
-];
-
-const BOOLEAN_GROUPS = ['hasAbility', 'inDeck'];
 
 /** The empty filter state. Array groups toggle members; the rest are scalars. */
 export function createEmptyFilters() {
@@ -166,8 +152,18 @@ export function createEmptyFilters() {
     hpMax: null,
     hasAbility: false,
     inDeck: false,
+    // Set from the search tab's card-text bar, not the drawer: no chip, no badge count.
+    cardText: '',
   };
 }
+
+// Group kinds come from the empty state's shape, so a new group is one edit there.
+const ARRAY_GROUPS = Object.entries(createEmptyFilters())
+  .filter(([, value]) => Array.isArray(value))
+  .map(([group]) => group);
+const BOOLEAN_GROUPS = Object.entries(createEmptyFilters())
+  .filter(([, value]) => typeof value === 'boolean')
+  .map(([group]) => group);
 
 function withDefaults(filters) {
   return { ...createEmptyFilters(), ...(filters || {}) };
@@ -175,22 +171,13 @@ function withDefaults(filters) {
 
 const hasHpRange = (filters) => filters.hpMin != null || filters.hpMax != null;
 
+/** One count per chip the drawer shows, so the badge and the chip list cannot disagree. */
 export function countActiveFilters(filters = {}) {
-  const state = withDefaults(filters);
-  let count = 0;
-  for (const group of ARRAY_GROUPS) {
-    count += Array.isArray(state[group]) ? state[group].length : 0;
-  }
-  if (state.format) count += 1;
-  if (hasHpRange(state)) count += 1;
-  for (const group of BOOLEAN_GROUPS) {
-    if (state[group] === true) count += 1;
-  }
-  return count;
+  return describeActiveFilters(filters).length;
 }
 
 export function hasActiveFilters(filters = {}) {
-  return countActiveFilters(filters) > 0;
+  return countActiveFilters(filters) > 0 || searchWords(filters?.cardText).length > 0;
 }
 
 /**
@@ -242,7 +229,33 @@ export function setHpRange(filters, min, max) {
   return base;
 }
 
+export const CARD_TEXT_MAX_LENGTH = 80;
+
+/**
+ * Sets the card-text search (attacks, Abilities, Trainer and Energy text). Whitespace collapses and the ends trim, so a
+ * box holding only spaces is no filter; the length caps at CARD_TEXT_MAX_LENGTH.
+ */
+export function setCardText(filters, text) {
+  const base = withDefaults(filters);
+  base.cardText = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, CARD_TEXT_MAX_LENGTH);
+  return base;
+}
+
 const lower = (value) => String(value ?? '').toLowerCase();
+
+// Case, accents and curly apostrophes fold away: "pokemon" finds "Pokémon",
+// "opponent's" finds "opponent’s".
+const foldText = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .toLowerCase();
+
+const searchWords = (text) => foldText(text).split(/\s+/).filter(Boolean);
 
 const isPokemon = (card) => lower(card?.supertype).startsWith('pok');
 
@@ -303,7 +316,7 @@ function matchesEnergyKind(card, kind) {
 function matchesRetreat(card, cost) {
   const retreat = Number(card?.retreat);
   if (!isPokemon(card) || !Number.isFinite(retreat)) return false;
-  return cost === '5' ? retreat >= 5 : retreat === Number(cost);
+  return cost === RETREAT_FIVE_OR_MORE ? retreat >= 5 : retreat === Number(cost);
 }
 
 function matchesHp(card, filters) {
@@ -312,6 +325,37 @@ function matchesHp(card, filters) {
   if (filters.hpMin != null && hp < filters.hpMin) return false;
   if (filters.hpMax != null && hp > filters.hpMax) return false;
   return true;
+}
+
+// A search result carries `textEntries` (card-search.mjs normalizeTcgdexCard);
+// a raw TCGdex-shaped record is read directly. Normalized `abilities` are bare
+// names, so they are never mistaken for Ability text.
+function cardTextEntries(card) {
+  if (Array.isArray(card?.textEntries)) return card.textEntries;
+  const objects = (list) =>
+    Array.isArray(list) ? list.filter((item) => item && typeof item === 'object') : [];
+  const own = card?.effect ? [{ effect: card.effect }] : [];
+  return [...objects(card?.attacks), ...objects(card?.abilities), ...own];
+}
+
+// Every word has to appear in one attack's or one Ability's name or effect, or in
+// a Trainer's or Energy's own text, in any order, so "discard energy" finds
+// "Discard 2 Energy from this Pokémon."
+// Records outlive a pass (the set browser keeps them per set), so each one's text is
+// folded once, not on every keystroke.
+const foldedTextCache = new WeakMap();
+
+function foldedTextsOf(card) {
+  let texts = foldedTextCache.get(card);
+  if (!texts) {
+    texts = cardTextEntries(card).map((entry) => foldText(`${entry?.name ?? ''} ${entry?.effect ?? ''}`));
+    foldedTextCache.set(card, texts);
+  }
+  return texts;
+}
+
+function matchesCardText(card, words) {
+  return foldedTextsOf(card).some((text) => words.every((word) => text.includes(word)));
 }
 
 function matchesFormat(card, format) {
@@ -331,6 +375,7 @@ export function applyCardFilters(cards = [], filters = {}, context = {}) {
   const lowerRarities = state.rarities.map(lower);
   const lowerMarks = state.regulationMarks.map(lower);
   const lowerStages = state.stages.map(lower);
+  const textWords = searchWords(state.cardText);
 
   return list.filter((card) => {
     if (!card) return false;
@@ -381,6 +426,7 @@ export function applyCardFilters(cards = [], filters = {}, context = {}) {
       return false;
     }
     if (state.inDeck && !(quantities[card.id] > 0)) return false;
+    if (textWords.length && !matchesCardText(card, textWords)) return false;
 
     return true;
   });
@@ -393,6 +439,41 @@ const SERVER_ENERGY_TYPE = { Basic: 'Normal', Special: 'Special' };
 // Only the suffixes TCGdex stores verbatim; "V" is left to the client because
 // VMAX/VSTAR cards count as Pokémon V but do not carry a "V" suffix.
 const SERVER_SUFFIX = { ex: 'ex', EX: 'EX', GX: 'GX' };
+
+/**
+ * Every param buildTcgdexFilterParams can emit, loosest narrowing first: the order
+ * the query-length guard drops them in when a query outgrows the proxy limit.
+ */
+export const TCGDEX_FILTER_PARAM_DROP_ORDER = [
+  'rarity',
+  'suffix',
+  'retreat',
+  'regulationMark',
+  'trainerType',
+  'energyType',
+  'hp',
+  'stage',
+  'types',
+  'effect',
+  ...FILTER_FORMATS.map((format) => `legal.${format}`),
+  'category',
+];
+
+// TCGdex's `effect` is Trainer and Energy text only (verified live 2026-12-13):
+// a Pokémon's attacks are not in it, so it may narrow only a Trainer/Energy-only
+// search. `like:` is a case-insensitive substring match but accent-sensitive, so
+// only the longest plain word goes (the client still checks every word).
+function serverEffectWord(state) {
+  const textOnly = ['Trainer', 'Energy'];
+  if (!state.supertypes.length || !state.supertypes.every((value) => textOnly.includes(value))) {
+    return '';
+  }
+  // Tested as typed: folding would turn "pokémon" into a "pokemon" TCGdex never matches.
+  const plain = lower(state.cardText)
+    .split(/\s+/)
+    .filter((word) => /^[a-z0-9]+$/.test(word));
+  return plain.reduce((longest, word) => (word.length > longest.length ? word : longest), '');
+}
 
 /**
  * The subset of the filters TCGdex can apply on `/cards` (verified live,
@@ -419,7 +500,7 @@ export function buildTcgdexFilterParams(filters = {}) {
     if (rarities.has('Holo Rare')) rarities.add('Rare');
     params.rarity = join([...rarities]);
   }
-  if (state.retreatCosts.length === 1 && state.retreatCosts[0] !== '5') {
+  if (state.retreatCosts.length === 1 && state.retreatCosts[0] !== RETREAT_FIVE_OR_MORE) {
     params.retreat = state.retreatCosts[0];
   }
   // The proxy accepts one value per key, so the range goes out as its lower
@@ -430,6 +511,8 @@ export function buildTcgdexFilterParams(filters = {}) {
   if (state.mechanics.length && state.mechanics.every((value) => SERVER_SUFFIX[value])) {
     params.suffix = join(state.mechanics.map((value) => SERVER_SUFFIX[value]));
   }
+  const effectWord = serverEffectWord(state);
+  if (effectWord) params.effect = `like:${effectWord}`;
   return params;
 }
 
@@ -449,6 +532,13 @@ export function deriveSetOptions(cards = []) {
     .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || a.label.localeCompare(b.label))
     .map(({ value, label }) => ({ value, label }));
 }
+
+const energyIconOptions = (types) =>
+  types.map((value) => ({
+    value,
+    label: capitalize(value),
+    icon: `/src/assets/energy/tokens/${value}.png`,
+  }));
 
 /**
  * The drawer sections, as data. `kind` picks the control: pills, energy
@@ -489,11 +579,7 @@ export const BUILDER_FILTER_GROUPS = [
     label: 'Pokémon type',
     kind: 'icons',
     span: 2,
-    options: FILTER_ENERGY_TYPES.map((value) => ({
-      value,
-      label: capitalize(value),
-      icon: `/src/assets/energy/tokens/${value}.png`,
-    })),
+    options: energyIconOptions(FILTER_ENERGY_TYPES),
   },
   { key: 'stages', label: 'Stage', kind: 'pills', options: STAGE_OPTIONS },
   { key: 'mechanics', label: 'Special', kind: 'pills', options: MECHANIC_OPTIONS },
@@ -522,7 +608,7 @@ export const BUILDER_FILTER_GROUPS = [
     kind: 'pips',
     options: FILTER_RETREAT_COSTS.map((value) => ({
       value,
-      label: value === '5' ? '5+' : value,
+      label: value === RETREAT_FIVE_OR_MORE ? '5+' : value,
     })),
   },
   {
@@ -530,11 +616,7 @@ export const BUILDER_FILTER_GROUPS = [
     label: 'Weakness',
     kind: 'icons',
     span: 2,
-    options: FILTER_ENERGY_TYPES.filter((value) => value !== 'colorless').map((value) => ({
-      value,
-      label: capitalize(value),
-      icon: `/src/assets/energy/tokens/${value}.png`,
-    })),
+    options: energyIconOptions(FILTER_ENERGY_TYPES.filter((value) => value !== 'colorless')),
   },
   {
     key: 'rarities',
@@ -590,7 +672,7 @@ export function describeActiveFilters(filters = {}, context = {}) {
       }
       continue;
     }
-    for (const value of state[group.key] || []) {
+    for (const value of Array.isArray(state[group.key]) ? state[group.key] : []) {
       const prefix = GROUP_CHIP_PREFIX[group.key] || '';
       chips.push({
         group: group.key,

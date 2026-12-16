@@ -7,9 +7,11 @@
  */
 
 import { hasCondition } from './special-conditions.mjs';
+import { cardPrintedText } from './trainer-card-text.mjs';
+import { isTeraCard } from './card-classify.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase().replace(/[\u2018\u2019]/g, "'");
-const textOf = (card) => lower(card?.text ?? card?.effect ?? card?.cardText ?? '');
+const textOf = (card) => lower(cardPrintedText(card));
 const typesOf = (card) => (Array.isArray(card?.types) ? card.types : []).map(lower);
 const hasType = (card, type) =>
   typesOf(card).some((t) => t === type || (type === 'darkness' && t === 'dark'));
@@ -81,6 +83,11 @@ export function stadiumOnEvolveTriggers(stadiumCard, { evolvedCard, hostTop } = 
       ? [{ kind: 'heal', amount: 20, source }]
       : [];
   }
+  // Area Zero Underdepths (customhb-1142): "Whenever a player Terastilizes 1 of their Pokémon, each
+  // player draws a card."
+  if (/whenever a player terast[ai]lizes 1 of their pok[eé]mon, each player draws a card/.test(t)) {
+    return isTeraCard(evolvedCard) ? [{ kind: 'draw', count: 1, eachPlayer: true, source }] : [];
+  }
   // Anchored on "to evolve": Old Cemetery, Gapejaw Bog, Spikemuth etc. also print "put 2 damage
   // counters" but trigger on attach / Bench / switch, not evolution.
   const evolveCounters = /to evolve[^.]*?put (\d+) damage counters/.exec(t);
@@ -95,22 +102,22 @@ const SEARCH_ENERGY_TYPES = {
 
 /**
  * "If a player evolves a {G} Pokémon, that player may search their deck for a Basic {G} Energy
- * card and attach it to that Pokémon" (Forest of Vitality, customhb-117). Returns the lowercase
+ * card and attach it to that Pokémon" (Forest of Vitality, customhb-030). Returns the lowercase
  * Energy type the evolving player may fetch, or null when the Stadium has no such text or the
- * evolved Pokémon is not of the named type.
+ * Pokémon that evolved was not of the named type before it evolved.
  *
  * @param {object} stadiumCard
- * @param {{ hostTop?: object }} ctx
+ * @param {{ evolvedFrom?: object }} ctx `evolvedFrom`: the card that was on top before the evolve
  * @returns {string|null}
  */
-export function stadiumEvolveSearchEnergy(stadiumCard, { hostTop } = {}) {
+export function stadiumEvolveSearchEnergy(stadiumCard, { evolvedFrom } = {}) {
   const m = /evolves an? \{(\w)\} pok[ée]mon[^.]*?search their deck for a basic \{(\w)\} energy card and attach it/.exec(
     textOf(stadiumCard)
   );
-  if (!m || !hostTop) return null;
+  if (!m || !evolvedFrom) return null;
   const pokemonType = SEARCH_ENERGY_TYPES[m[1]];
   const energyType = SEARCH_ENERGY_TYPES[m[2]];
-  return pokemonType && energyType && hasType(hostTop, pokemonType) ? energyType : null;
+  return pokemonType && energyType && hasType(evolvedFrom, pokemonType) ? energyType : null;
 }
 
 /**

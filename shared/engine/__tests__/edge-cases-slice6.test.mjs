@@ -38,6 +38,8 @@ test('Edge Case 6: Client disconnects mid-choice; choice remains pending and get
     supertype: 'Trainer',
     text: 'Discard 2 cards from your hand. If you do, search your deck for a Pokémon.',
   });
+  // Design 075 slice 14: the search needs a deck to find in.
+  room.state.players.p1.zones.deck.push(createCard({ instanceId: 12, name: 'Deck Card', supertype: 'Pokémon' }));
   room.state.players.p1.zones.hand.push(
     ultraBall,
     createCard({ instanceId: 10, name: 'Card A' }),

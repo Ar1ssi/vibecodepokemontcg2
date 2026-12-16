@@ -17,6 +17,8 @@
  */
 
 import { hasCardMarker } from './card-markers.mjs';
+import { printingIds } from './paradox-tags.mjs';
+import { isCustomCardId } from '../../custom-sets/custom-set-schema.mjs';
 
 const lower = (value) => String(value ?? '').toLowerCase();
 
@@ -54,8 +56,41 @@ export function isUltraBeastCard(card = {}) {
 // The printed suffix needs a separator ("Cetitan ex", "M Venusaur-EX") — a bare
 // `endsWith('ex')` also matched plain names like "Toxapex", mis-classifying them
 // as rule-box ex (App. 8). Same separator rule for GX for symmetry.
+// A custom-set (homebrew) card is any whose printing id is a custom id ("customhb-470").
+export const isHomebrewCard = (card) => printingIds(card).some(isCustomCardId);
+
+// Homebrew rule (not printed Pokémon TCG): a VSTAR Power and a GX attack draw on one shared
+// once-per-game allowance, so using either locks the player out of the other. `kind` is the
+// `used` is the player's once-per-game flags (homebrew spends set both). Returns the refusal or null.
+export function homebrewGameAllowanceBlock(card, used) {
+  if (!isHomebrewCard(card) || !(used?.vstarUsed || used?.gxUsed)) return null;
+  return 'A GX attack or VSTAR Power was already used this game (homebrew GX and VSTAR share one use).';
+}
+
+// Homebrew VMAX is built as an ex: it counts as ex and takes 2 Prizes, not VMAX's 3.
+export function isHomebrewVmaxCard(card = {}) {
+  return isVmaxCard(card) && isHomebrewCard(card);
+}
+
+// Homebrew VSTAR is built the same way: an ex-sized Pokémon with 2 Prizes (its VSTAR Power rules stay).
+export function isHomebrewVstarCard(card = {}) {
+  return isVstarCard(card) && isHomebrewCard(card);
+}
+
+// Homebrew GX is built as an ex too: it counts as ex (and stays GX, 2 Prizes).
+export function isHomebrewGxCard(card = {}) {
+  return isGxCard(card) && isHomebrewCard(card);
+}
+
+// Homebrew V is ex-sized too: effects that read "Pokémon ex" on a homebrew Trainer (AZ's Tranquility,
+// Great Potion) reach it through this, since V stays a V for every other rule (2 Prizes, no ex).
+export function isHomebrewVCard(card = {}) {
+  return isVCard(card) && isHomebrewCard(card);
+}
+
 export function isExCard(card = {}) {
   if (hasSubtype(card, 'ex')) return true;
+  if (isHomebrewVmaxCard(card) || isHomebrewVstarCard(card) || isHomebrewGxCard(card)) return true;
   return /(?:^|[\s-])ex$/i.test(nameOf(card));
 }
 
@@ -80,11 +115,15 @@ export function isVUnionCard(card = {}) {
 
 export function isVmaxCard(card = {}) {
   if (hasSubtype(card, 'vmax')) return true;
+  // Homebrew VMAX (customhb "VMAXHB" stage, evolution.mjs).
+  if (collapse(card?.stage) === 'vmaxhb') return true;
   return /(?:^|\s)vmax$/i.test(nameOf(card));
 }
 
 export function isVstarCard(card = {}) {
   if (hasSubtype(card, 'vstar')) return true;
+  // Homebrew VSTAR (customhb "VSTARHB" stage, evolution.mjs).
+  if (collapse(card?.stage) === 'vstarhb') return true;
   return /(?:^|\s)vstar$/i.test(nameOf(card));
 }
 
@@ -203,12 +242,35 @@ export function isBasicEnergy(card = {}) {
 }
 
 // ── rule box (single definition) ───────────────────────────────────────────
-// App. 8: a Rule Box Pokémon is any of ex / GX / V / VMAX / VSTAR / Tera /
-// Mega / Radiant / Prism Star / ACE SPEC / TAG TEAM / V-UNION / LEGEND.
+// App. 8 and compendium 1508: "the term Rule Box does not apply to anything prior to Black &
+// White" — so not EX-era Pokémon-ex and not HGSS LEGEND — while Pokémon BREAK has one.
+// Covered: ex / EX / GX / V / VMAX / VSTAR / Tera / Mega / Radiant / Prism Star / ACE SPEC /
+// TAG TEAM / V-UNION / BREAK, and any later rule card.
+
+// TCGdex set ids of the pre-Black & White series (WotC, e-Card, EX, POP, DP, Platinum, HGSS,
+// their promos and trainer kits).
+const PRE_BW_SET_ID =
+  /^(?:base\d*|basep|gym\d|neo\d|si\d|lc|ecard\d|ex\d+|pop\d|np|dp\d*|dpp|pl\d|hgss\d|hgssp|col\d|ru\d|bp|wp|tk-ex-[a-z]+|tk-dp-[a-z]+|tk-hs-[a-z]+)-/i;
+// The same printings by set name, for cards that carry no TCGdex id (corpus rows).
+const EX_ERA_SET_NAME =
+  /^(?:ex )?(?:ruby & sapphire|sandstorm|dragon|team magma vs team aqua|hidden legends|firered & leafgreen|team rocket returns|deoxys|emerald|unseen forces|delta species|legend maker|holon phantoms|crystal guardians|dragon frontiers|power keepers|pop series \d)$/i;
+
+/** True when the card is a printing from before Black & White (compendium 1508). */
+export function isPreBlackWhitePrinting(card = {}) {
+  if (PRE_BW_SET_ID.test(String(card?.id ?? ''))) return true;
+  return EX_ERA_SET_NAME.test(String(card?.set?.name ?? card?.set ?? '').trim());
+}
+
+export function isBreakCard(card = {}) {
+  if (hasSubtype(card, 'break') || collapse(card?.stage) === 'break') return true;
+  return /\sbreak$/i.test(nameOf(card));
+}
+
 export function isRuleBoxPokemon(card = {}) {
   if (!card) return false;
   return (
-    isExCard(card) ||
+    (isExCard(card) && !isPreBlackWhitePrinting(card)) ||
+    isBreakCard(card) ||
     isGxCard(card) ||
     isVCard(card) ||
     isVmaxCard(card) ||
@@ -219,18 +281,20 @@ export function isRuleBoxPokemon(card = {}) {
     isPrismStarCard(card) ||
     isAceSpecCard(card) ||
     isTagTeamCard(card) ||
-    isVUnionCard(card) ||
-    isLegendCard(card)
+    isVUnionCard(card)
   );
 }
 
 // ── prizes ─────────────────────────────────────────────────────────────────
-// 3: VMAX / TAG TEAM / V-UNION / modern Mega Evolution Pokémon ex.  2: ex /
+// 3: VMAX (not homebrew VMAX: that is an ex) / TAG TEAM / V-UNION / modern Mega Evolution Pokémon ex.  2: ex /
 // GX / V / VSTAR / legacy Mega (Gen 6 "M …-EX") / homebrew Mega / LEGEND / Double Rare.
 // 1: everything else. (App. 1, 10, 14, 16, 19, 26.)
 export function prizesForKO(card = {}) {
+  // "the opponent can't take any Prize cards for it" (Lillie's Poké Doll): the KO is
+  // worth nothing, and an attacker-side extra-Prize clause cannot exceed that (336).
+  if (card?.noPrizeOnKo) return 0;
   if (
-    isVmaxCard(card) ||
+    (isVmaxCard(card) && !isHomebrewVmaxCard(card)) ||
     isTagTeamCard(card) ||
     isVUnionCard(card) ||
     (isModernMegaCard(card) && !isHomebrewMegaCard(card))

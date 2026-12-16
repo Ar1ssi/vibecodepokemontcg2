@@ -29,6 +29,22 @@ const REWRITES = [
   // "Switch out your opponent's Active Pokémon with 1 of their Benched Pokémon" is the gust
   // "Switch your opponent's Active Pokémon with 1 of their Benched Pokémon".
   [/\bswitch out (your opponent's active pok[ée]mon with)\b/gi, 'switch $1'],
+  // customhb Monferno Vine Swing: "switch this Pokémon with your Benched Pokémon" is the printed
+  // "switch this Pokémon with 1 of your Benched Pokémon" (one Benched Pokémon is chosen).
+  [/\b(switch this pok[ée]mon with) your benched pok[ée]mon\b/gi, '$1 1 of your Benched Pokémon'],
+  // Dusk Mane Necrozma-GX Meteor Tempest (customhb): "Put 2 Energy attached to this Pokémon into the
+  // Lost Zone" is the printed "… in the Lost Zone".
+  [/\binto the lost zone\b/gi, 'in the Lost Zone'],
+  // Mega Zeraora ex Plasma Fists (customhb): "their Active Pokémon is {L} type. This effect is removed
+  // if they move that Pokémon out of the Active Spot." is the "treated as a {L} type" marker; moving
+  // the Pokémon out of the Active Spot already clears an attack's marker (clearMovementMarkers).
+  [
+    /\b((?:their|your opponent's) active pok[ée]mon is) (\{[a-z]\} type)\.(?: this effect is removed if they move that pok[ée]mon out of the active spot\.)?/gi,
+    '$1 treated as a $2.',
+  ],
+  // Arceus Power Blast (customhb-1167, from xyp-XY197): "a Special Energy attached to this card" is
+  // the Pokémon the energy is attached to.
+  [/\b(energy(?: cards?)? attached to) this card\b/gi, '$1 this Pokémon'],
   // "Then switch this Pokémon …" → "Then, switch this Pokémon …". Only before "switch": older
   // printings read "Then discard …" without the comma, and their parsers match it that way.
   [/(^|[.)] )then (?=switch )/gi, '$1Then, '],
@@ -39,6 +55,8 @@ const REWRITES = [
   [/\bactive (?:slot|position)\b/gi, 'Active Spot'],
   // Hand-typed misspellings in the homebrew set (customhb): "cant", "tires to attak", "hads".
   [/\bcant\b/gi, "can't"],
+  // Shieldon Rock Tomb (customcheck-004): "Your opponent's Acitve Pokémon".
+  [/\bacitve\b/gi, 'Active'],
   [/\btires to attak\b/gi, 'tries to attack'],
   [/\bfor each hads\b/gi, 'for each heads'],
   // Alolan Golem Electromagnetic Catapult: "This Pokémon does 70 damage to the Defending Pokémon
@@ -135,16 +153,43 @@ const REWRITES = [
     "$1 can't $2 during your opponent's next turn",
   ],
   [/\b(this pok[ée]mon) can't attack next turn\b/gi, "$1 can't attack during your next turn"],
+  // Shieldon Rock Tomb (customcheck-004): "… can't retreat until the start of your next turn" holds
+  // through your opponent's next turn, the printed "during your opponent's next turn".
+  // Chandelure Enclosing Darkness (customhb-1278) writes "till" for "until".
+  [
+    /\b((?:your opponent's active pok[ée]mon|the defending pok[ée]mon|they)) can't (attack|retreat) (?:until|till) the start of your next turn\b/gi,
+    "$1 can't $2 during your opponent's next turn",
+  ],
+  // Alolan Ninetales-GX Moonblast (customhb): "Your opponent's Active Pokémon does 30 less damage
+  // during their next turn." is the printed "During your opponent's next turn, your opponent's
+  // Active Pokémon's attacks do 30 less damage."
+  [
+    /\b(?:your opponent's active pok[ée]mon|the defending pok[ée]mon) does (\d+) less damage during their next turn\b/gi,
+    "during your opponent's next turn, your opponent's Active Pokémon's attacks do $1 less damage",
+  ],
+  // Tropius Fresh Harvest (customhb): "search the top 5 cards of your deck" is the printed "look at
+  // the top 5 cards of your deck"; no printed card searches a deck's top cards.
+  [/\bsearch the top (\d+) cards of your deck\b/gi, 'look at the top $1 cards of your deck'],
   [/\b(\d+)hp\b/gi, '$1 HP'],
   [/\bpokemon\b/g, 'pokémon'],
   [/\bPokemon\b/g, 'Pokémon'],
 ];
 
+// The rewrites are a pure function of the text, and the engine asks for the same few card texts on
+// every read (attack-text, special-energy-parse): remembered, bounded so a corpus audit cannot grow it.
+const CANONICAL_CACHE_LIMIT = 4096;
+const canonicalCache = new Map();
+
 /** The text with every known synonym rewritten to the printed spelling. Idempotent. */
 export function canonicalEffectWording(text) {
+  const key = String(text ?? '');
+  const cached = canonicalCache.get(key);
+  if (cached !== undefined) return cached;
   // TCGdex prints typographic apostrophes ("opponent’s"); the rewrites are written with straight
   // ones, so without this none that names "your opponent's" read TCGdex text (SM-LOT audit).
-  let out = String(text ?? '').replace(/[\u2018\u2019]/g, "'");
+  let out = key.replace(/[\u2018\u2019]/g, "'");
   for (const [pattern, replacement] of REWRITES) out = out.replace(pattern, replacement);
+  if (canonicalCache.size >= CANONICAL_CACHE_LIMIT) canonicalCache.clear();
+  canonicalCache.set(key, out);
   return out;
 }

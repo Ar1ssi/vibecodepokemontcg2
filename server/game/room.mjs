@@ -12,7 +12,9 @@ import { createRng } from '../../shared/engine/rng.mjs';
 import { DECK_FORMAT_TCG } from '../../shared/engine/formats.mjs';
 import { deckFormatMismatch } from '../../shared/engine/setup.mjs';
 import { deckPeekFor, viewFor, viewForSolo } from '../../shared/engine/view.mjs';
-import { applyCommand, attackExtrasFor, costDiscountsFor } from '../../shared/engine/reduce.mjs';
+import { actionVerdictsFor, applyCommand, attackExtrasFor, costDiscountsFor } from '../../shared/engine/reduce.mjs';
+import { benchLimitFor } from '../../shared/engine/rules/ability-combat.mjs';
+import { framedReader } from '../../shared/engine/zone-roles.mjs';
 import { PROTOCOL_VERSION } from '../../shared/engine/commands.mjs';
 import { NO_JOURNAL } from '../log/journal.mjs';
 import {
@@ -25,6 +27,8 @@ import {
 import {
   clockSnapshot,
   createClock,
+  creditCardPlay,
+  isCardPlay,
   flaggedRunner,
   syncClock,
 } from '../../shared/engine/homebrew-clock.mjs';
@@ -41,13 +45,36 @@ export const TURN_ORDER_CHOICE_TIMEOUT_MS = 25000;
 
 const SOLO_SEATS = ['p1', 'p2'];
 
-// The injected readers `viewFor` projects the owner's attack extras and cost discounts with.
-const VIEW_READERS = { attackExtrasFor, costDiscountsFor };
+// The injected readers `viewFor` projects the owner's attack extras and cost discounts with. The
+// ones that read roles run under the role frame (design 094); the Bench limit and the zones the
+// view sends stay physical.
+export const VIEW_READERS = {
+  attackExtrasFor: framedReader(attackExtrasFor),
+  costDiscountsFor: framedReader(costDiscountsFor),
+  benchLimitFor,
+  actionVerdictsFor: framedReader(actionVerdictsFor),
+};
 
 const BAD_SEAT = 'bad_seat';
 
-function isSoloSeat(seat) {
-  return SOLO_SEATS.includes(seat);
+const BAD_CLIENT_SEQ_REASON = 'clientSeq must be a non-negative integer';
+
+/** A fresh seat's player record; `deckList` is what a reload of the seat's deck starts from. */
+function newSeatRecord(playerId, username, deckList = []) {
+  return {
+    playerId,
+    username,
+    deckList,
+    deckFormat: DECK_FORMAT_TCG,
+    zones: createPlayerZones(),
+    flags: {},
+    oncePerGame: { vstarUsed: false, gxUsed: false },
+  };
+}
+
+/** A clientSeq is a client counter: a safe non-negative integer, else it is not one. */
+function isValidClientSeq(value) {
+  return Number.isSafeInteger(value) && value >= 0;
 }
 
 export class GameRoom {
@@ -143,7 +170,7 @@ export class GameRoom {
    * @param {object[]} [deckList]
    */
   addPlayer(socketId, playerId, username = '', deckList = []) {
-    if (!socketId || !playerId) return false;
+    if (!socketId || !playerId || typeof username !== 'string') return false;
     // A solo room's seats belong to its one socket (addSoloPlayer).
     if (this.solo) return false;
     this.touchActivity();
@@ -182,22 +209,24 @@ export class GameRoom {
   /** Creates the seat's player record on first join, else refreshes its username. */
   #seatPlayer(playerId, username, deckList) {
     if (!this.state.players[playerId]) {
-      this.state.players[playerId] = {
+      this.#addSeatRecord(
         playerId,
-        username: username || playerId,
-        deckList: Array.isArray(deckList) ? [...deckList] : [],
-        deckFormat: DECK_FORMAT_TCG,
-        zones: createPlayerZones(),
-        flags: {},
-        oncePerGame: { vstarUsed: false, gxUsed: false },
-      };
-      // If turn player wasn't initialized, set to first joined player
-      if (!this.state.turn.player) {
-        this.state.turn.player = playerId;
-      }
+        username || playerId,
+        Array.isArray(deckList) ? [...deckList] : []
+      );
       this.journal.rebase(this.state, this.rng, `seated:${playerId}`);
-    } else if (username) {
+    } else if (username && this.state.players[playerId].username !== username) {
       this.state.players[playerId].username = username;
+      // In place, so the journal's last-seen state object would not notice the change.
+      this.journal.rebase(this.state, this.rng, `renamed:${playerId}`);
+    }
+  }
+
+  #addSeatRecord(playerId, username, deckList) {
+    this.state.players[playerId] = newSeatRecord(playerId, username, deckList);
+    // If turn player wasn't initialized, set to first joined player
+    if (!this.state.turn.player) {
+      this.state.turn.player = playerId;
     }
   }
 
@@ -251,7 +280,22 @@ export class GameRoom {
     if (!this.solo) return this.socketToPlayer.get(socketId) || null;
     if (!this.socketToPlayer.has(socketId)) return null;
     const seat = payload?.seat;
-    return isSoloSeat(seat) && this.soloSeats.has(seat) ? seat : null;
+    return this.soloSeats.has(seat) ? seat : null;
+  }
+
+  /**
+   * The seat a socket-addressed call acts for, or why it may not. A solo socket naming no
+   * valid seat is refused `bad_seat`; any other unseated socket gets `{ seat: null,
+   * refused: null }`, which handleCommand answers as spectator or unauthorized.
+   *
+   * @param {string} socketId
+   * @param {{ seat?: string }} [payload]
+   * @returns {{ seat: 'p1'|'p2'|null, refused: 'bad_seat'|null }}
+   */
+  resolveSeat(socketId, payload = {}) {
+    const seat = this.seatFor(socketId, payload);
+    if (seat) return { seat, refused: null };
+    return { seat: null, refused: this.socketToPlayer.has(socketId) ? BAD_SEAT : null };
   }
 
   /**
@@ -262,7 +306,7 @@ export class GameRoom {
    * @returns {boolean} false outside a solo room, for another socket, or a seat not 'p1'|'p2'
    */
   setSoloNearSeat(socketId, seat) {
-    if (!this.solo || !this.socketToPlayer.has(socketId) || !isSoloSeat(seat)) return false;
+    if (!this.solo || !this.socketToPlayer.has(socketId) || !this.soloSeats.has(seat)) return false;
     this.soloNearSeat = seat;
     return true;
   }
@@ -294,7 +338,7 @@ export class GameRoom {
   getClientSeqForSocket(socketId) {
     if (this.solo) {
       if (!this.socketToPlayer.has(socketId)) return 0;
-      return Math.max(...SOLO_SEATS.map((seat) => this.getClientSeq(seat)));
+      return Math.max(...[...this.soloSeats].map((seat) => this.getClientSeq(seat)));
     }
     const playerId = this.socketToPlayer.get(socketId);
     return playerId ? this.getClientSeq(playerId) : 0;
@@ -378,7 +422,7 @@ export class GameRoom {
     const playerId = this.socketToPlayer.get(socketId);
     if (!playerId) return;
     this.socketToPlayer.delete(socketId);
-    const seats = this.solo ? SOLO_SEATS : [playerId];
+    const seats = this.solo ? this.soloSeats : [playerId];
     for (const seat of seats) {
       if (this.playerToSocket.get(seat) !== socketId) continue;
       this.playerToSocket.delete(seat);
@@ -409,29 +453,23 @@ export class GameRoom {
     // Audit A-9: dedupe keys on clientSeq, so a socket command without one would skip
     // dedupe entirely. Every real client stamps one (cmd-emitter.js); server-internal
     // calls (setup, loadDeck, shadow) go through handleCommand directly.
-    if (!Number.isInteger(cmd?.clientSeq) || cmd.clientSeq < 0) {
-      this.journal.refused({ cmd, error: 'bad_command', reason: 'clientSeq must be a non-negative integer' });
-      return {
-        success: false,
-        error: 'bad_command',
-        reason: 'clientSeq must be a non-negative integer',
-        clientSeq: cmd?.clientSeq,
-      };
-    }
-    // Design 090: only the room's own clock may time a player out.
+    if (!isValidClientSeq(cmd?.clientSeq)) return this.#refuseBadClientSeq(cmd);
+    // Design 090 (homebrew clock): only the room's own clock may time a player out.
     if (cmd.type === 'timeOut') {
       this.journal.refused({ cmd, error: 'bad_command', reason: 'timeOut is server-only' });
       return { success: false, error: 'bad_command', reason: 'timeOut is server-only', clientSeq: cmd.clientSeq };
     }
-    if (!this.solo) return this.handleCommand(socketId, cmd);
-    const seat = this.seatFor(socketId, cmd);
-    if (!seat) return this.handleCommand(socketId, cmd, this.#badSeatOr(socketId));
-    return this.handleCommand(socketId, cmd, seat);
+    return this.handleCommand(socketId, cmd, this.resolveSeat(socketId, cmd));
   }
 
-  // A stranger's command in a solo room keeps its spectator/unauthorized refusal.
-  #badSeatOr(socketId) {
-    return this.socketToPlayer.has(socketId) ? BAD_SEAT : null;
+  #refuseBadClientSeq(cmd) {
+    this.journal.refused({ cmd, error: 'bad_command', reason: BAD_CLIENT_SEQ_REASON });
+    return {
+      success: false,
+      error: 'bad_command',
+      reason: BAD_CLIENT_SEQ_REASON,
+      clientSeq: cmd?.clientSeq,
+    };
   }
 
   /**
@@ -440,11 +478,11 @@ export class GameRoom {
    *
    * @param {string} socketId
    * @param {object} [cmd]
-   * @param {string|null} [actingSeat] the seat already resolved by seatFor (solo rooms);
-   *   omitted, the socket's own seat acts — server-internal commands (setup, loadDeck)
+   * @param {{ seat: string|null, refused: 'bad_seat'|null }|null} [acting] the decision from
+   *   resolveSeat; omitted, the socket's own seat acts — server-internal commands (setup)
    */
-  handleCommand(socketId, cmd = {}, actingSeat = undefined) {
-    if (actingSeat === BAD_SEAT) {
+  handleCommand(socketId, cmd = {}, acting = null) {
+    if (acting?.refused) {
       this.journal.refused({ cmd, error: BAD_SEAT });
       return {
         ok: false,
@@ -455,8 +493,7 @@ export class GameRoom {
       };
     }
     this.touchActivity();
-    const playerId =
-      actingSeat === undefined ? this.socketToPlayer.get(socketId) : actingSeat;
+    const playerId = acting ? acting.seat : this.socketToPlayer.get(socketId);
 
     if (!playerId) {
       if (this.spectatorSockets.has(socketId)) {
@@ -479,7 +516,7 @@ export class GameRoom {
     }
 
     // Edge Case 17: Protocol version negotiation
-    if (cmd.protocolVersion && cmd.protocolVersion !== PROTOCOL_VERSION) {
+    if (cmd.protocolVersion != null && cmd.protocolVersion !== PROTOCOL_VERSION) {
       this.journal.refused({ cmd, playerId, error: 'version_mismatch' });
       return {
         success: false,
@@ -548,7 +585,12 @@ export class GameRoom {
     if (typeof cmd.clientSeq === 'number') {
       this.clientSeqByPlayer.set(playerId, cmd.clientSeq);
     }
-    this.#syncClock();
+    // Credit after the sync so a play that is the game's first command still finds an armed clock.
+    this.#syncClock(() => {
+      if (isCardPlay(commandWithPlayer, stateBefore)) {
+        creditCardPlay(this.clock, playerId, cmd.payload.instanceId, stateBefore.turn?.number);
+      }
+    });
 
     // Assemble redacted views for all connected sockets
     const broadcasts = [];
@@ -616,9 +658,9 @@ export class GameRoom {
    * @returns {{ ok: true, cards: object[], deckCount: number } | { ok: false, reason: string }}
    */
   peekDeck(socketId, request = {}) {
-    const playerId = this.seatFor(socketId, request);
+    const { seat: playerId, refused } = this.resolveSeat(socketId, request);
     if (!playerId) {
-      if (this.#badSeatOr(socketId) === BAD_SEAT) return { ok: false, reason: BAD_SEAT };
+      if (refused) return { ok: false, reason: refused };
       return { ok: false, reason: 'Only a seated player can look at a deck.' };
     }
     this.touchActivity();
@@ -745,10 +787,8 @@ export class GameRoom {
     if (this.turnOrder.phase !== 'awaiting-call') {
       return { ok: false, reason: 'already_resolved' };
     }
-    const playerId = this.seatFor(socketId, { seat });
-    if (!playerId && this.#badSeatOr(socketId) === BAD_SEAT) {
-      return { ok: false, reason: BAD_SEAT };
-    }
+    const { seat: playerId, refused } = this.resolveSeat(socketId, { seat });
+    if (refused) return { ok: false, reason: refused };
     if (!playerId || playerId !== this.turnOrder.callerPlayerId) {
       return { ok: false, reason: 'not_caller' };
     }
@@ -851,10 +891,8 @@ export class GameRoom {
   submitTurnOrderChoice(socketId, { choiceId = null, goFirst = null, seat = null } = {}) {
     const refusal = this.#choiceRefusal();
     if (refusal) return refusal;
-    const playerId = this.seatFor(socketId, { seat });
-    if (!playerId && this.#badSeatOr(socketId) === BAD_SEAT) {
-      return { ok: false, reason: BAD_SEAT };
-    }
+    const { seat: playerId, refused } = this.resolveSeat(socketId, { seat });
+    if (refused) return { ok: false, reason: refused };
     if (!playerId || playerId !== this.turnOrder.winnerPlayerId) {
       return { ok: false, reason: 'not_winner' };
     }
@@ -1039,18 +1077,7 @@ export class GameRoom {
     });
 
     for (const entry of kept) {
-      this.state.players[entry.playerId] = {
-        playerId: entry.playerId,
-        username: entry.username,
-        deckList: [],
-        deckFormat: DECK_FORMAT_TCG,
-        zones: createPlayerZones(),
-        flags: {},
-        oncePerGame: { vstarUsed: false, gxUsed: false },
-      };
-      if (!this.state.turn.player) {
-        this.state.turn.player = entry.playerId;
-      }
+      this.#addSeatRecord(entry.playerId, entry.username, []);
       if (entry.deckList.length > 0) {
         const result = applyCommand(
           this.state,
@@ -1098,16 +1125,10 @@ export class GameRoom {
    * @returns {object}
    */
   resolveChoice(socketId, payload = {}, clientSeq = null) {
-    const seq =
-      typeof clientSeq === 'number'
-        ? clientSeq
-        : typeof payload?.clientSeq === 'number'
-          ? payload.clientSeq
-          : null;
+    const seq = clientSeq ?? payload?.clientSeq ?? null;
     const cmd = { type: 'resolveChoice', payload, clientSeq: seq };
-    if (!this.solo) return this.handleCommand(socketId, cmd);
-    const seat = this.seatFor(socketId, payload);
-    return this.handleCommand(socketId, cmd, seat ?? this.#badSeatOr(socketId));
+    if (seq !== null && !isValidClientSeq(seq)) return this.#refuseBadClientSeq(cmd);
+    return this.handleCommand(socketId, cmd, this.resolveSeat(socketId, payload));
   }
 
   /**
@@ -1142,7 +1163,7 @@ export class GameRoom {
   flagTimeOut() {
     const loser = flaggedRunner(this.clock, this.now());
     if (!loser) return null;
-    const result = this.handleCommand(null, { type: 'timeOut' }, loser);
+    const result = this.handleCommand(null, { type: 'timeOut' }, { seat: loser, refused: null });
     if (result.success) {
       this.clock.flagged = loser;
       this.#syncClock();
@@ -1150,9 +1171,10 @@ export class GameRoom {
     return result;
   }
 
-  #syncClock() {
+  #syncClock(afterSync) {
     if (this.solo) return;
     syncClock(this.clock, this.state, this.now());
+    afterSync?.();
     if (this.clock.armed) this.#notifyClock();
   }
 

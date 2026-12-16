@@ -126,6 +126,19 @@ function zoneBox(zone, frame) {
   return { left, bottom: up(zone.bottom, true), width, height: up(zone.height, false) };
 }
 
+/**
+ * The Trainer board's left edge (flat px) that leaves even gaps between the Active card's right edge
+ * and the deck's top card's left edge (both centred in their zones), or `fallbackX` when the board is
+ * wider than the space between them.
+ */
+export function boardXBetween(active, deck, boardW, fallbackX) {
+  const activeRight = active.x + active.w / 2 + (active.h * PLAY_CARD_ASPECT) / 2;
+  const deckCardW = containCard(deck, PILE_CARD_ASPECT).w;
+  const deckLeft = deck.x + (deck.w - deckCardW) / 2;
+  const gap = (deckLeft - activeRight - boardW) / 2;
+  return gap >= 0 ? activeRight + gap : fallbackX;
+}
+
 /** Playfield box → flat rect (x from the pivot, y up from the pivot). */
 const toFlat = (box, W) => ({ x: box.left - W / 2, y: box.bottom, w: box.width, h: box.height });
 
@@ -211,6 +224,33 @@ function stadiumRect(zone, { half, viewport, scale, profile }) {
   };
 }
 
+/** Clear table px the off-mat Lost Zone keeps from the mat, the table's edge and the seam. */
+const LOST_ZONE_BAND_MARGIN_PX = 10;
+/** Room each pile leaves at the seam for its count label (pile card heights): both labels sit there. */
+const LOST_ZONE_LABEL_ROOM = 0.2;
+
+/**
+ * The Lost Zone off the mat, in the table band right of an aspect profile's mat box, against the
+ * seam (where the Lost Zone panel sits): a pile the size of the discard's card, centred across the
+ * band. The deck box resting in the same band moves down off it (deck-box-math restPose `clear`).
+ * Null when the profile has no mat box or the band can't hold the pile with its margins.
+ */
+function offMatLostZone(mat, discard, W, depth) {
+  if (!mat) return null;
+  const card = containCard(discard, PILE_CARD_ASPECT);
+  const inner = mat.offsetX + mat.width - W / 2;
+  const band = W / 2 - inner;
+  if (!(band >= card.w + 2 * LOST_ZONE_BAND_MARGIN_PX)) return null;
+  const seamGap = LOST_ZONE_BAND_MARGIN_PX + LOST_ZONE_LABEL_ROOM * card.h;
+  return { x: inner + (band - card.w) / 2, y: depth - seamGap - card.h, w: card.w, h: card.h };
+}
+
+/**
+ * The opponent's off-mat Lost Zone: the same band on the viewer's right (the left band holds their
+ * deck box), just across the seam.
+ */
+const oppOffMatLostZone = (rect, depth) => ({ ...rect, y: 2 * depth - (rect.y + rect.h) });
+
 /** 180° rotation about the seam centre `(0, depth)`, kept as a positive-size rect. */
 function mirrorRect(rect, depth) {
   return { x: -(rect.x + rect.w), y: 2 * depth - (rect.y + rect.h), w: rect.w, h: rect.h };
@@ -224,6 +264,7 @@ function mirrorSide(side, depth) {
     deck: mirrorRect(side.deck, depth),
     discard: mirrorRect(side.discard, depth),
     lostZone: mirrorRect(side.lostZone, depth),
+    ...(side.lostZoneSlot ? { lostZoneSlot: mirrorRect(side.lostZoneSlot, depth) } : {}),
     board: mirrorRect(side.board, depth),
     hand: {
       baselineY: 2 * depth - side.hand.baselineY,
@@ -239,6 +280,11 @@ function mirrorSide(side, depth) {
  * Zone rects for both seats in flat table px. Rects are `{ x, y, w, h }` with
  * `(x, y)` the corner nearest the origin's (-x, -y) side: left edge and the
  * edge nearest the near table edge.
+ *
+ * The Lost Zone leaves the mat for the table band on the viewer's right, both seats' piles against
+ * the seam, when an aspect profile's mat box leaves room there (offMatLostZone); otherwise it keeps
+ * its profile zone. Off the mat, each seat also carries `lostZoneSlot` (and `cardBox.lostZoneSlot`):
+ * the mat's own slot, now empty, which the Stadium scenery still keeps clear.
  *
  * Card boxes (the card image inside each zone):
  * - active: `#active div { height: 100% }` + `.play-container img { height: 100%;
@@ -281,12 +327,15 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
   const prizes = prizeSlots(prizesRect);
   const deck = rectOf(zones.deck);
   const discard = rectOf(zones.discard);
-  const lostZone = rectOf(zones.lostZone);
+  const offMat = offMatLostZone(frame.mat, discard, W, D);
+  const lostZoneSlot = rectOf(zones.lostZone);
+  const lostZone = offMat ?? lostZoneSlot;
   const boardBox = rectOf(zones.board);
+  const boardW = boardBox.w + 2 * BOARD_PADDING_PX;
   const board = {
-    x: boardBox.x,
+    x: zones.board.centerBetweenActiveAndDeck ? boardXBetween(active, deck, boardW, boardBox.x) : boardBox.x,
     y: boardBox.y,
-    w: boardBox.w + 2 * BOARD_PADDING_PX,
+    w: boardW,
     h: boardBox.h + 2 * BOARD_PADDING_PX,
   };
   const cropPx = half.h * HAND_CROP_FRAC;
@@ -299,6 +348,8 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
     deck,
     discard,
     lostZone,
+    // The mat's own Lost Zone slot, left empty while the pile sits off the mat.
+    ...(offMat ? { lostZoneSlot } : {}),
     board,
     hand: { baselineY: -2 * cropPx, edgeY: -cropPx, width: W },
     cardBox: {
@@ -309,18 +360,104 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
       deck: containCard(deck, PILE_CARD_ASPECT),
       discard: containCard(discard, PILE_CARD_ASPECT),
       lostZone: containCard(lostZone, PILE_CARD_ASPECT),
+      ...(offMat ? { lostZoneSlot: containCard(lostZoneSlot, PILE_CARD_ASPECT) } : {}),
       hand: { w: handCardH * PLAY_CARD_ASPECT, h: handCardH },
     },
     benchPitch: geometry.pitch,
   };
 
+  const opp = mirrorSide(self, D);
   return {
     half: { w: half.w, h: half.h },
     depth: D,
     self,
-    opp: mirrorSide(self, D),
+    opp: { ...opp, lostZone: offMat ? oppOffMatLostZone(lostZone, D) : opp.lostZone },
     stadium: stadiumRect(zones.stadium, { half, viewport: view, scale: matScale, profile: resolved }),
   };
+}
+
+/** Bench columns and rows once a side may bench more than five (Eternal Zone, Sky Field…). */
+export const BENCH_GRID_COLUMNS = 4;
+export const BENCH_GRID_ROWS = 2;
+/** Row gap, and the clearance kept from the zone the grid grows toward, as shares of the Bench's height. */
+const BENCH_GRID_ROW_GAP = 0.06;
+const BENCH_GRID_CLEARANCE = 0.04;
+/** The zones a growing Bench must stay clear of. */
+const BENCH_GRID_OBSTACLES = ['active', 'board', 'deck', 'discard', 'lostZone'];
+
+const unionOf = (rects) => {
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+};
+
+/**
+ * The 4×2 Bench grid of one side (design: Eternal Zone Bench). The five-slot Bench area grows toward
+ * the Active Spot into the free space there, stopping short of the nearest zone in its columns
+ * (the Active Spot, the Trainer board) and at most doubling, so two rows of cards stay legible.
+ * Pure: the zones are flat rects `{ x, y, w, h }` in any one frame (flatLayout px, or the zones
+ * overlay svg's units — scripts/gen-bench8-overlay.mjs draws the mat from this same function).
+ *
+ * @param {{ bench: object[], active: object, [zone: string]: object }} zones one side's zones;
+ *   `bench` is its five slots, `prizes` may be an array (it is ignored: it never sits over a Bench)
+ * @returns {{ area: object, slots: object[], card: { w: number, h: number }, gap: number, nearFirst: boolean }}
+ *   `slots` in fill order, the row nearer the Active Spot first; `card` the card box in a slot
+ */
+export function benchGridGeometry(zones) {
+  const bench = unionOf(zones.bench);
+  const colGap = zones.bench.length > 1 ? Math.max(0, zones.bench[1].x - (zones.bench[0].x + zones.bench[0].w)) : 0;
+  const activeMid = zones.active.y + zones.active.h / 2;
+  const nearFirst = activeMid < bench.y + bench.h / 2;
+  const overlapsColumns = (r) => r && r.x < bench.x + bench.w && r.x + r.w > bench.x;
+  const clearance = bench.h * BENCH_GRID_CLEARANCE;
+  let grow = bench.h;
+  for (const id of BENCH_GRID_OBSTACLES) {
+    const r = zones[id];
+    if (!overlapsColumns(r)) continue;
+    const room = nearFirst ? bench.y - (r.y + r.h) : r.y - (bench.y + bench.h);
+    if (room >= 0) grow = Math.min(grow, Math.max(0, room - clearance));
+  }
+  const area = nearFirst
+    ? { x: bench.x, y: bench.y - grow, w: bench.w, h: bench.h + grow }
+    : { x: bench.x, y: bench.y, w: bench.w, h: bench.h + grow };
+  const rowGap = bench.h * BENCH_GRID_ROW_GAP;
+  const cellW = (area.w - (BENCH_GRID_COLUMNS - 1) * colGap) / BENCH_GRID_COLUMNS;
+  const cellH = (area.h - (BENCH_GRID_ROWS - 1) * rowGap) / BENCH_GRID_ROWS;
+  const slots = [];
+  for (let row = 0; row < BENCH_GRID_ROWS; row += 1) {
+    const r = nearFirst ? row : BENCH_GRID_ROWS - 1 - row;
+    for (let col = 0; col < BENCH_GRID_COLUMNS; col += 1) {
+      slots.push({ x: area.x + col * (cellW + colGap), y: area.y + r * (cellH + rowGap), w: cellW, h: cellH });
+    }
+  }
+  const cardH = Math.min(cellH, cellW / PLAY_CARD_ASPECT);
+  return { area, slots, card: { w: cardH * PLAY_CARD_ASPECT, h: cardH }, gap: colGap, nearFirst };
+}
+
+/**
+ * `layout` with the Bench of each side whose `capacities[side]` is above five laid out as the 4×2
+ * grid of benchGridGeometry, that side's Bench cards scaled to a grid slot. Empty slots are Bench
+ * plane, so a card dropped on one goes onto the Bench (drop-router.mjs). Sides at five or fewer,
+ * or with no capacity, are untouched.
+ *
+ * @param {object} layout a flatLayout result
+ * @param {{ self?: number|null, opp?: number|null }} [capacities] Benched Pokémon each side may have
+ * @returns {object} the same layout, or a copy with the grid
+ */
+export function withBenchCapacity(layout, capacities = {}) {
+  if (!layout) return layout;
+  let out = layout;
+  for (const side of ['self', 'opp']) {
+    const capacity = Number(capacities[side]);
+    const seat = layout[side];
+    if (!(capacity > BENCH_COLUMNS) || !seat?.bench?.length) continue;
+    const grid = benchGridGeometry(seat);
+    out = {
+      ...out,
+      [side]: { ...seat, bench: grid.slots, benchPitch: grid.slots[1].x - grid.slots[0].x, cardBox: { ...seat.cardBox, bench: grid.card } },
+    };
+  }
+  return out;
 }
 
 /**

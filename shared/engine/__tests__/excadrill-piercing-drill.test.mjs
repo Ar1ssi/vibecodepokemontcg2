@@ -1,5 +1,5 @@
 // Excadrill ex Piercing Drill: the Bench hit may only go to a Benched Pokémon with damage counters.
-// Homebrew (customhb set.json HB 077): 60, "This attack also does 20 damage to 1 of your opponent's
+// Homebrew (customhb set.json HB 077): 50 (60 before the set regeneration da2d5701), "This attack also does 20 damage to 1 of your opponent's
 // Benched Pokémon that has any damage counters on it." Printed (corpus: Black Bolt 168): 60 and 60.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,7 +37,7 @@ function attack(text, bench) {
 const damageOf = (res, card) => res.state.players.p2.zones.bench.find((c) => c.instanceId === card.instanceId).damage || 0;
 
 test('HB 077 Piercing Drill text is the one under test', () => {
-  assert.equal(HOMEBREW.damage, 60);
+  assert.equal(HOMEBREW.damage, 50);
   assert.match(HOMEBREW.effect, /20 damage to 1 of your opponent's Benched Pokémon that has any damage counters on it/);
 });
 

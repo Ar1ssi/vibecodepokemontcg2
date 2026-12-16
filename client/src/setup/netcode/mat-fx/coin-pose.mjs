@@ -1,7 +1,7 @@
 // Pure timing + text for the full-screen coin-flip ceremony (coin-flip-ceremony.js).
 // Every in-game flip plays that ceremony; several flips from one effect play in
 // one overlay, one toss after another. DOM-free so the FX queue hold, the landing
-// chimes (fx-audio.mjs) and the ceremony itself all read the same schedule.
+// sounds and the ceremony itself all read the same schedule.
 
 /** Full turns per toss. Each toss lands on the next multiple, so the coin never spins back. */
 export const COIN_SPINS = 5;
@@ -82,6 +82,21 @@ export function coinCeremonyTimeline(count, options = {}) {
   const holdMs = Number.isFinite(options.holdMs) ? options.holdMs : HOLD_MS;
   const fadeMs = Number.isFinite(options.fadeMs) ? options.fadeMs : FADE_MS;
   return { tossMs: tossesMs[0], tossesMs, gapMs, holdMs, fadeMs, landsAt, totalMs: landsAt[flips - 1] + holdMs + fadeMs };
+}
+
+/**
+ * Where a ceremony sits when ceremonies run one after another: it starts once the previous one has
+ * ended (`chainFreeAt`, same clock as `now`), so the queue's hold covers that wait too.
+ * @param {{ totalMs: number, fadeMs: number }} timeline from coinCeremonyTimeline
+ * @returns {{ holdMs: number, endsAt: number }} the hold (ceremony read, overlay fading) and when the
+ *   ceremony ends
+ */
+export function chainedCeremonySlot(timeline, now, chainFreeAt) {
+  const startsAt = Math.max(now, Number.isFinite(chainFreeAt) ? chainFreeAt : now);
+  return {
+    holdMs: startsAt - now + timeline.totalMs - timeline.fadeMs,
+    endsAt: startsAt + timeline.totalMs,
+  };
 }
 
 /**

@@ -6,7 +6,10 @@
  * rows are split by the reader probes in scripts/lib/ability-passive-probe.mjs), and ratchets the
  * per-family class shares against scripts/ability-behaviour-baseline.json. Exits 1 when a family's
  * runs share falls or its dead / unconsumed / unparsed share rises, or when a family claimed in
- * EXECUTED_ABILITY_FAMILIES has under half its rows running or read (D136).
+ * EXECUTED_ABILITY_FAMILIES has under half its rows running or read (D136). Each Ability is also
+ * run on the evolved twin of the oracle board (scripts/lib/evolved-twin.mjs): a new `evolved:*`
+ * flag on a row fails the gate. The cards are spread over one worker per core (AUDIT_WORKERS
+ * overrides).
  *
  * Run: pnpm audit:abilities [--update-baseline] [--rows]
  *   --update-baseline  rewrite the baseline from this run (after a legit change), exit 0
@@ -15,10 +18,10 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { oracleCorpus } from './lib/oracle-harness.mjs';
+import { mapOnWorkers } from './lib/task-workers.mjs';
 import {
   BEHAVIOUR_CLASSES,
-  classifyRow,
+  abilityTasks,
   classCounts,
   totalCounts,
   checkBehaviourGate,
@@ -65,7 +68,7 @@ function printTable(counts) {
   line('TOTAL', totalCounts(counts));
 }
 
-function main() {
+async function main() {
   const update = process.argv.includes('--update-baseline');
   if (!fs.existsSync(CORPUS)) {
     console.error(
@@ -75,10 +78,15 @@ function main() {
   }
   const corpus = JSON.parse(fs.readFileSync(CORPUS, 'utf8'));
   const started = Date.now();
-  const rows = oracleCorpus(corpus, { kinds: ['ability'] }).map((row) => ({
-    ...row,
-    ...classifyRow(row),
-  }));
+  const perCard = await mapOnWorkers({
+    moduleUrl: new URL('./lib/ability-behaviour.mjs', import.meta.url).href,
+    exportName: 'classifyAbilityTask',
+    tasks: abilityTasks(corpus),
+  });
+  const rows = perCard
+    .flat()
+    .sort((a, b) => a.at - b.at)
+    .flatMap((entry) => entry.rows);
   const counts = classCounts(rows);
   console.log(
     `ability behaviour: ${rows.length} rows in ${((Date.now() - started) / 1000).toFixed(0)}s\n`
@@ -86,7 +94,7 @@ function main() {
   printTable(counts);
   if (process.argv.includes('--rows')) {
     const out = rows.map(
-      ({ card, set, number, name, family, behaviour, unexecutable, reads, flags, tags, errors }) => ({
+      ({ card, set, number, name, family, behaviour, unexecutable, reads, flags, twin, tags, errors }) => ({
         card,
         set,
         number,
@@ -96,6 +104,7 @@ function main() {
         unexecutable,
         reads,
         flags,
+        twin,
         tags,
         errors,
       })
@@ -132,7 +141,7 @@ function main() {
   }
   const gate = checkBehaviourGate(counts, baseline);
   const claims = checkExecutedClaims(counts, EXECUTED_ABILITY_FAMILIES);
-  // Named per-row findings (clause / typography / evolved-stack), see rowFlags.
+  // Named per-row findings (clause / typography / evolved-stack / evolved-twin), see rowFlags.
   const flagGate = checkFlagGate(rows, flagged);
   const flagTotals = {};
   for (const entry of Object.values(flaggedOf(rows)))
@@ -153,4 +162,4 @@ flagged rows by kind: ${JSON.stringify(flagTotals)}`);
   if (failures.length) process.exit(1);
 }
 
-main();
+await main();

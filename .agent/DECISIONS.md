@@ -6,8 +6,34 @@
 # Pruned, folded or shortened lines, verbatim: .agent/archive/DECISIONS-pruned-2026-11-13.md, DECISIONS-pruned-2026-10-15.md (grep the D-number).
 # Full pre-2026-09-24 wording of every line: .agent/archive/DECISIONS-full-2026-09-24.md (grep it).
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
-#   Next id = highest D number in this file and the archives + 1 (next: D259).
+#   Next id = highest D number in this file and the archives + 1 (next: D283).
 
+- D284 2026-12-15 [rules] Homebrew VSTAR is coded like VMAX: a `vstar` layout stamps stage VSTARHB, which goes onto any same-species Pokémon, counts as ex, takes 2 Prizes; printed VSTAR unchanged.
+- D283 2026-12-15 [rules] Homebrew (customhb) GX attacks and VSTAR Powers share one once-per-game use: either spends both flags and locks the other; printed cards stay independent (App. 9/19).
+- D282 2026-12-14 [deck-builder] Browse Sets filters read one record list per set (proxy `set-cards/<id>`, from TCGdex GraphQL), so they cover the whole tab; single records only as capped fallback (design 096).
+- D281 2026-12-14 [rules] A homebrew Pokémon V's V is its Rule Box, not its name: an Evolution naming the plain species goes onto it (evolvesFromPokemon, every evolve path); a printed V keeps it (compendium 798).
+- D280 2026-12-11 [mat-fx] With WebGL no attack beat draws flat GPU-canvas paths: units, kit methods and drawers emit element kinds; audit-flat-beats.test.mjs holds it (design 095). Canvas kits stay the fallback (D231).
+- D279 2026-12-11 [mat-fx] A bolt is struck, not faded: fractal path (macro kinks + 2 midpoint octaves, forks that fork), a stroke per re-roll through the contact frame, then afterglow (design 095 D3).
+- D278 2026-12-11 [mat-fx] Card-shaped glows (rim, rim twin, heat veil, rift card halo) and vignette rings are light and dims on the relit board while elements are live; 2D keeps them (design 095 D4).
+- D277 2026-12-11 [mat-fx] Effects light the board through one screen-space relight of the board copy (light/dim/occluder emits, albedo floor 0.18, hue-keeping roll-off per D249), not three.js lights (design 095).
+- D276 2026-12-09 [rules] Official errata are a TCGdex-id table (rules/errata.mjs), applied in createCard and in cardStats hydration. A copy attack records itself as lastAttack (rulings 656, 657, 1942) (design 075).
+- D275 2026-12-09 [rules] Stadium effects run on the server through pure `fooFor(stadium, …)` twins, which the client wrappers call (design 075 O8).
+- D274 2026-12-09 [rules] A play whose parsed steps can't change state is illegal (rules/play-effect.mjs `cardHasEffect`; Meta 906, T 924/925/939/1757; design 075 O7).
+- D273 2026-12-09 [rules] Ability locks apply in the order they took effect: `lockSince` is stamped at the command tail (rulings 1674, 1824; design 075 O6).
+- D272 2026-12-09 [rules] Turn end is a resumable `draft.turnEnd` sequence, advanced by continueTurnEnd at each command tail: Prizes, then promotion, end-of-turn Abilities, Checkup, next turn (design 075 O3).
+- D271 2026-12-09 [rules] An activated Ability's lasting effect lives on `player.abilityEffects`, read with no Ability-lock check (rulings 1569, 1801). Same shape as playLocks/benchTraps (design 075 O2).
+- D270 2026-12-10 [ui] Players see the turn number as a round (Turn 1 = both players' first turns; flow-pose roundOfTurn); the engine's turn.number still counts each player's turn, which its rules compare. (user)
+- D269 2026-12-10 [netcode] cardStats entries carry the card's name and id; the server skips one naming another card (a replaced deck's late batch filed an Energy as a Supporter). Protocol 2.4.0: old tabs reload.
+- D268 2026-12-09 [tooling] `pnpm audit:distorted` replays each corpus attack, Ability and Trainer on a swapped twin board (lib/distorted-twin.mjs); a different outcome fails. Not in CI (~20 min). Limits: 094 Deviations.
+- D267 2026-12-09 [rules] Distortion World rulings (user; 094 R1–R19): "onto your Bench" goes to the Active Spot, fails if full; conditions clear on a flip; Cloud Nine reads the physical Active Spot (R19, unconfirmed).
+- D266 2026-12-09 [rules] With several Actives the engine derives which one an effect means, asking only when the answer changes the outcome; an attack always asks its target; no cancel after a coin or hidden read.
+- D265 2026-12-09 [rules] Distortion World (094): rules run on a per-command frame that exchanges a swapped side's active/bench arrays; stored state, views and the wire stay physical (`state.zoneRoles`, zone-roles.mjs).
+- D264 2026-12-05 [rules] A Pokémon in play is read through pokemon-in-play.mjs: state off the root, what it is off its view; in test runs a printed field read off an evolved root throws (stack-guard.mjs, 093).
+- D263 2026-12-05 [tooling] audit:attacks/abilities/trainers replay each card on an evolved twin (decoy Basic under every Pokémon, lib/evolved-twin.mjs); a different outcome or a prompt naming the decoy fails. In CI.
+- D262 2026-12-03 [custom-sets] An attack cost may print a hybrid symbol "A|B" (two types, not Colorless) paid by one Energy of either; schema exports HYBRID_COST_SEPARATOR for cardback's guard (hybrid-cost.mjs).
+- D261 2026-11-27 [mat-fx] A VMAX's "Max …" attack plays its species type's Max Move, a "G-Max …" one its species' G-Max Move (design 092), before signatures; tier S, so queue, sound and family rules hold.
+- D260 2026-11-27 [mat-fx] Every Pokémon VMAX plays the Gigantamax entry (gmax-entry.mjs): a D259 canvas stage plus the card mesh's own swell (scene.drive); its crimson clouds bloom by luminance (stage-post `luma`).
+- D259 2026-11-23 [mat-fx] Mega/Tera entries are designs 035–037's canvas scenes again (user), through stage-post.js (bloom, roll-off, fringe), holding to the reveal; Tera skin stays tera-coat.mjs. (Supersedes D250)
 - D258 2026-11-20 [netcode] 090-homebrew-clock: the homebrew chess clock is room-level (never engine state, so replay/undo stay deterministic); 0:00 ends the game through a server-only `timeOut` command.
 - D257 2026-11-12 [logging] 088-unified-logging: an export is complete on purpose (both hands, deck order) and each one is announced in room chat; entries join on sv/cs, no correlation id; format NDJSON v1, read with tools/log.mjs.
 - D256 2026-11-12 [netcode] 088-unified-logging: GameRoom journals every applyCommand (rng cursor + state hash) and rebases on any in-place state change, so an export replays; a new mutation site must call journal.rebase.
@@ -16,7 +42,6 @@
 - D253 2026-11-13 [harness] CI (.github/workflows/ci.yml) runs `eslint --quiet .` and the unit suite on pushes to main and on PRs: lint errors are a gate, formatting warnings are not.
 - D252 2026-11-13 [mat-fx] A Stadium board is keyed by its Homebrew card's name (lower case, `-` joined), never its number: a set renumbering sent 22 Stadiums to no board or the wrong one (I282). (environmentKeyFor)
 - D251 2026-11-13 [server] server/access-policy.mjs: production admin UI only with its own ADMIN_PASSWORD; CORS only by ALLOWED_ORIGINS (WebSocket upgrades unchecked); the page loads the server's own Socket.IO client.
-- D250 2026-11-15 [mat-fx] Mega/Tera entries are FX-layer scenes on the scene clock (kinds `crystal`, `shell`) after TCG Live’s prefabs; the Tera skin is one coat shader (tera-coat.mjs). (Supersedes D122)
 - D249 2026-11-14 [mat-fx] FX composite is two draws: cover by alpha, then light screened after a hue-keeping roll-off (fx/tone.mjs); no effect may clip to white. Motions are spread by rule (motion-variety.mjs). (design 089)
 - D248 2026-11-14 [engine] `attackStarted` opens every attack before its first effect; the client plays the attack scene from it, then the slide, and holds choice prompts until the scene ends (choice-gate.mjs). (design 089)
 - D247 2026-11-13 [server] Deploys serve an esbuild bundle (one hashed script + sheet, immutable); unhashed files are `no-cache`; dev stays unbundled ESM. Deps: esbuild, compression. (Amends D4; design 088)
@@ -47,7 +72,7 @@
 - D208 2026-10-11 [rules-ui] Single-click on your own Active opens the TCG Live card focus; it ignores card/backdrop clicks for 500 ms after opening (a double-click's second click). Narrows D53. (Folds D209; design 067)
 - D207 2026-10-08 [mat-fx] Evolutions (non-Mega/Tera) and devolutions play TCG Live's Card_Evolution/Devolution prefabs as pure timelines on one canvas per card (tcgl-canvas.js). (Supersedes D153, D155; design 066)
 - D205 2026-10-08 [board-ui] Attack scenes play a main-series move chosen by type, species stats and tier; stats are vendored from Showdown's pokedex (MIT) by `pnpm vendor:species-stats`, never fetched. (design 063)
-- D203 2026-10-07 [render] Audio = sampled TCG Live cues (sfx-cues → sample-bank), synth fallback; samples committed; ffmpeg is a dev tool for `pnpm sfx:import` only, never a dependency. (Folds D204; supersedes D147)
+- D203 2026-10-07 [render] Audio = sampled TCG Live cues only (sfx-cues → sample-bank; the synth palette and its fallback were removed 2026-12-03 at the user's ask: no cue = silence); samples committed; ffmpeg is a dev tool for `pnpm sfx:import` only, never a dependency. (Folds D204; supersedes D147)
 - D202 2026-10-01 [rules] WotC wordings are rewritten to the modern wording the parsers read; untyped WotC Trainers get trainerType from their printed rules line at data entry — no new templates. (design 062)
 - D201 2026-10-01 [board-ui] Holo art window (`--art-*`) keys on `data-card-layout` (printed box per layout, Trainers apart); `data-card-era` only picks the foil pattern — one era spans boxes of different sizes.
 - D200 2026-09-30 [rules] Markers TCGdex lacks (Tera, Team Plasma, Strike styles, Baby, Prism Star, TAG TEAM; Ancient/Future per printing) come from generated tables, never by name (paradoxTagOf). (Folds D196; I220, 058)
@@ -79,7 +104,7 @@
 - D92 2026-09-21 [render] Coin material realism is one shared CSS system `css/coin/`; `resolveCoinEffect` derives finish from the catalog description; fixed light, never cursor. (S234)
 - D87 2026-09-20 [rules] Ancient Traits are identified only by the printed Δ/θ/Ω/α marker (or "Delta …" name) via `ancientTraitIn`, tagged once in `parseAbility`; own audit script. (Supersedes D69, D72.) (S224)
 - D84 2026-09-20 [deck-builder] Coin catalog normalized by committed `scripts/normalize-coin-catalog.mjs`; ids unique; the 202 Gen IX ids stay frozen (decks persist `coin.id`). (S219)
-- D76 2026-09-19 [rules] One classification contract, `card-classify.mjs` (`prizesForKO`: VMAX/TAG TEAM/V-UNION/modern Mega ex 3, M/Primal-EX 2); `isExCard`/`isGxCard` need a separator before the suffix. (Folds D73)
+- D76 2026-09-19 [rules] One classification contract, `card-classify.mjs` (`prizesForKO`: VMAX/TAG TEAM/V-UNION/modern Mega ex 3, M/Primal-EX 2); `isExCard`/`isGxCard` need a separator before the suffix. (Folds D73) `isRuleBoxPokemon` follows compendium 1508: no Rule Box before Black & White (EX-era ex, LEGEND), BREAK has one (075 O11, user 2026-12-09).
 - D71 2026-09-20 [rules] `handleKnockout` counts win WAYS per player; tiebreak only when both boards empty with equal ways; `isGameFrozen` (ended) vs `isGameConcluded` (ended or tiebreak). (Supersedes D62.) (S200)
 - D66 2026-09-19 [rules] Two name normalisers stay distinct: evolution's `cleanPokemonName` vs deck-validation's `officialCardName`; only LV-stripping is shared. (S197)
 - D61 2026-09-19 [rules] GX/VSTAR limits are per-player per-game `player.oncePerGame {vstarUsed,gxUsed}` (not `flags`, which `advanceTurn` rebuilds); GX = name ends "GX". (design 018)

@@ -423,7 +423,7 @@ test('parseAttackSteps: own-side coin sentences', () => {
     'The Defending Pokémon is now Poisoned. Flip a coin. If heads, search your deck for an Evolution card that evolves from Kakuna and put it onto Kakuna. (This counts as evolving Kakuna.) Shuffle your deck afterward.',
     { selfName: 'Kakuna' }
   );
-  assert.deepEqual(evolve.after, [{ type: 'searchEvolve', ontoSource: true, gate: 'heads' }]);
+  assert.deepEqual(evolve.after, [{ type: 'searchEvolve', target: 'self', gate: 'heads' }]);
   assert.equal(evolve.handlesSearch, true);
 });
 
@@ -503,7 +503,8 @@ test('attack: Strike and Fade shuffles the attacker into the deck on tails', () 
 test('attack: Dangerous Evolution evolves the attacker from the deck on heads', () => {
   const text =
     'Flip a coin. If heads, search your deck for an Evolution card that evolves from Kakuna and put it onto Kakuna. (This counts as evolving Kakuna.) Shuffle your deck afterward.';
-  const setup = ({ p1 }) => {
+  const setup = ({ p1, attacker }) => {
+    attacker.stage = 'Stage 1';
     p1.zones.deck.push(mon('Beedrill', { stage: 'Stage 2', evolvesFrom: 'Kakuna' }));
     // Another Kakuna on the Bench must not be offered: only the attacker evolves.
     p1.zones.bench.push(mon('Kakuna', { stage: 'Stage 1' }));
@@ -518,6 +519,20 @@ test('attack: Dangerous Evolution evolves the attacker from the deck on heads', 
   const tails = attackOn('tails', text, { name: 'Kakuna', setup });
   assert.equal(tails.res.state.pendingChoice, null);
   assert.ok(zone(tails.res, 'p1', 'deck').some((c) => c.name === 'Beedrill'));
+});
+
+test('attack: Frozen Awakening (Glaceon V evs-040, pkmncards corpus) evolves the attacker, not the hand', () => {
+  const text =
+    'Search your deck for a card that evolves from this Pokémon and put it onto this Pokémon to evolve it. Then, shuffle your deck.';
+  // Design 075 slice 10: one searchEvolve family; "this Pokémon" parses as target 'self'.
+  assert.deepEqual(parseAttackSteps(text, { selfName: 'Glaceon V' }).after, [{ type: 'searchEvolve', target: 'self' }]);
+  const setup = ({ p1 }) => p1.zones.deck.push(mon('Glaceon VMAX', { stage: 'VMAX', evolvesFrom: 'Glaceon V' }));
+  const b = board(text, { name: 'Glaceon V', setup, seed: 1 });
+  const res = attack(b);
+  const glaceon = res.state.pendingChoice.options.find((c) => c.name === 'Glaceon VMAX');
+  const res2 = choose(res, [glaceon.instanceId], b.rng);
+  assert.ok(zone(res2, 'p1', 'active').some((c) => c.name === 'Glaceon VMAX' && c.attachedTo === b.attacker.instanceId));
+  assert.equal(zone(res2, 'p1', 'hand').length, 0, 'no card goes to the hand');
 });
 
 // ── slice 4: Knock Outs and chosen Special Conditions ───────────────────────

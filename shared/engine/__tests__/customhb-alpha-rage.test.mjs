@@ -88,6 +88,36 @@ test("the chosen Pokémon's own Tool boosts the hit and the target's Weakness ap
   assert.equal(damageOf(state, 'Target'), (60 + 30) * 2);
 });
 
+test('the prompts name the chosen evolved Pokémon, not the Basic under it', () => {
+  const basic = mon('Striker Basic');
+  const striker = mon('Striker', {
+    stage: 'Stage 1',
+    attachedTo: basic.instanceId,
+    attacks: [
+      { name: 'Zap', cost: [], damage: '60', text: '' },
+      { name: 'Bolt', cost: [], damage: '90', text: '' },
+    ],
+  });
+  let result = applyCommand(
+    game({ p1: [giratina()], p2: [mon('Target')], p2Bench: [basic, striker] }),
+    { type: 'attack', playerId: 'p1', payload: { attackIndex: 0 } },
+    createRng(3)
+  );
+  const prompts = [];
+  for (let guard = 0; result.state.pendingChoice && guard < 3; guard++) {
+    const pc = result.state.pendingChoice;
+    prompts.push(pc.prompt);
+    const option = pc.options.find((o) => o.instanceId === basic.instanceId) || pc.options[0];
+    result = applyCommand(
+      result.state,
+      { type: 'resolveChoice', playerId: pc.player, payload: { choiceId: pc.choiceId, selection: [option.instanceId] } },
+      createRng(4)
+    );
+  }
+  assert.ok(prompts.some((prompt) => /Choose the attack Striker uses/.test(prompt)), prompts.join(' | '));
+  assert.ok(prompts.some((prompt) => /Choose the Pokémon Striker attacks/.test(prompt)), prompts.join(' | '));
+});
+
 test("the target's Tool reduces the hit (HB 338 Pot Helmet)", () => {
   const striker = mon('Striker', { attacks: [{ name: 'Zap', cost: [], damage: '90', text: '' }] });
   const target = mon('Target');
@@ -132,4 +162,15 @@ test('an attack the chosen Pokémon gets from its Tool can be used (HB 509 Techn
   const target = mon('Target');
   const state = alpha(game({ p1: [giratina()], p2: [target], p2Bench: [user, hbTool('509', user)] }), ['Plain', closeCombat.name, 'Target']);
   assert.equal(damageOf(state, 'Target'), parseInt(closeCombat.damage, 10));
+});
+
+// Antique Armor Fossil Protective Armor (corpus: out/pkmn-trainer-cards.json, Pitch Black 072).
+const PROTECTIVE_ARMOR =
+  "As long as this Pokémon is in the Active Spot, all of your Pokémon take 10 less damage from attacks from your opponent's Pokémon (after applying Weakness and Resistance).";
+
+test('a team Ability shield cuts a controlled hit on a Benched target once, not twice', () => {
+  const striker = mon('Striker', { attacks: [{ name: 'Zap', cost: [], damage: '90', text: '' }] });
+  const armor = mon('Armor', { abilities: [{ type: 'Ability', name: 'Protective Armor', text: PROTECTIVE_ARMOR }] });
+  const state = alpha(game({ p1: [giratina()], p2: [armor], p2Bench: [striker, mon('Target')] }), ['Striker', 'Target']);
+  assert.equal(damageOf(state, 'Target'), 80);
 });

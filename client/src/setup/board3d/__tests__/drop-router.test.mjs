@@ -151,3 +151,33 @@ test('a refused card still goes everywhere else, and a card already on the board
   assert.equal(route(plane('hand'), onBoard).kind, 'move');
   assert.equal(dropTargetFor(plane('board'), held('hand', { isTrainer: true, boardRefuses: false }), STATE).refused, undefined);
 });
+
+// Design 094 (Distortion World): on a swapped side the Bench row holds the Active Pokémon (fighters)
+// and the Active Spot the one Benched Pokémon (the reserve, here 50).
+const SWAPPED = { ...STATE, swapped: { self: true, opp: false }, reserve: { self: 50, opp: null } };
+
+test('swapped side: a fighter dropped on the Active Spot retreats, naming itself and the reserve', () => {
+  assert.deepEqual(route(card('active', 50), held('bench'), SWAPPED), {
+    kind: 'retreatFocus',
+    args: ['self', { ownActiveId: 10, benchInstanceId: 50 }],
+    gates: [],
+  });
+  assert.deepEqual(route(plane('active'), held('bench'), SWAPPED).args[1], { ownActiveId: 10, benchInstanceId: 50 });
+});
+
+test('swapped side: the reserve dropped on a fighter retreats that fighter; on the row it names only itself', () => {
+  assert.deepEqual(route(card('bench', 30), held('active'), SWAPPED), {
+    kind: 'retreatFocus',
+    args: ['self', { benchInstanceId: 10, ownActiveId: 30 }],
+    gates: [],
+  });
+  assert.deepEqual(route(plane('bench'), held('active'), SWAPPED).args[1], { benchInstanceId: 10 });
+});
+
+test('swapped side: an attached card, a hand card and the other side keep their normal routes', () => {
+  assert.equal(route(card('active', 50), held('bench', { attached: true }), SWAPPED).kind, 'move', 'an Energy moves');
+  assert.equal(route(plane('active'), held('hand'), SWAPPED).kind, 'move');
+  const oppSwapped = { ...STATE, swapped: { self: false, opp: true }, reserve: { self: null, opp: 60 } };
+  assert.deepEqual(route(card('bench', 30), held('active'), oppSwapped), { kind: 'retreat', args: ['self', true, 30], gates: [] });
+  assert.equal(route(plane('active'), held('bench'), oppSwapped).kind, 'move', 'a normal side moves Bench → Active');
+});

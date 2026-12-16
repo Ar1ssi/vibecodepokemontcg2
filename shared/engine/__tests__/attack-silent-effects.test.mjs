@@ -1707,7 +1707,16 @@ test('Arcanine ex Flame Swirl (Legend Maker 83): with 3 mixed {R} Energy the pla
       attachTo(s, host, ['Fire', 'Fire']);
       heatId = nextId++;
       s.players.p1.zones.active.push(
-        createCard({ instanceId: heatId, name: 'Heat {R} Energy', supertype: 'Energy', subtypes: ['Special'], energyType: 'Fire', attachedTo: host.instanceId }),
+        // Corpus row pkmn-special-energy-cards.json "Heat {R} Energy" (Darkness Ablaze 174): an attached
+        // Special Energy is typed by what its text provides (design 075 slice 17, compendium 668, 1776).
+        createCard({
+          instanceId: heatId,
+          name: 'Heat {R} Energy',
+          supertype: 'Energy',
+          subtypes: ['Special'],
+          text: 'As long as this card is attached to a Pokémon, it provides {R} Energy. The {R} Pokémon this card is attached to gets +20 HP.',
+          attachedTo: host.instanceId,
+        }),
         createCard({ instanceId: nextId++, name: 'React Energy', supertype: 'Energy', subtypes: ['Special'], attachedTo: host.instanceId })
       );
     },

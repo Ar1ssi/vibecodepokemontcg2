@@ -11,12 +11,12 @@ import {
 } from '../../state.js';
 import { determineUsername } from '../general/determine-username.js';
 import { getZone } from '../zones/get-zone.js';
-import { isBlockedByReplay } from '../../setup/general/replay-block.js';
 import { fullViewHost } from '../deck-constructor/hydrate-holo.js';
 import { findZoneCardIndex } from './zone-card-lookup.js';
 import { readCardInstanceId } from '../netcode/authoritative-dispatch.js';
+import { dispatchDiscardFossil } from '../netcode/manual-card-dispatch.js';
 import { closeCardPreview, openCardPreview } from './full-view.js';
-import { openDiscardPileViewer } from './discard-pile-viewer.js';
+import { openPileViewer } from './discard-pile-viewer.js';
 import { isViewingBoard, viewBoardTapRoute } from './view-board-toggle.mjs';
 import { openCarouselViewer } from './card-picker.js';
 import { attachedSlidesOf, openAttachedCardsCarousel } from './attached-carousel.js';
@@ -39,9 +39,21 @@ import { isStackViewOpen, openStackView } from '../rules/stack-view.mjs';
 import { liveZoneArray } from '../zones/live-zone-array.js';
 import {
   attack,
+  attackWith,
   retreat,
+  retreatWith,
   stadiumEffect,
 } from '../../actions/chat-buttons/chat-buttons.js';
+import {
+  getAuthoritativeSideVerdicts,
+  getCardRegistry,
+  hasAuthoritativeView,
+  inPlayRootOf,
+  isZoneSwapped,
+} from '../netcode/apply-view.js';
+import { activeFocusCard, fighterFocusCard } from './in-play-focus-card.mjs';
+import { getActivePokemonCard } from '/shared/engine/zones/active-pokemon.mjs';
+import { fightersThatCanAttack, roleZoneOf } from '../netcode/zone-roles-view.mjs';
 import { uiCue } from '../netcode/mat-fx/ui-cue.mjs';
 import { resolvePreviewCard } from './preview-card.mjs';
 import { visualRectOf } from '../board3d/board-rects.js';
@@ -77,27 +89,21 @@ export const identifyCardElement = (target) => {
 
 export const identifyCard = (event) => identifyCardElement(event.target);
 
-export const coverClick = (event) => {
-  if (event.target.id === 'discardCover') {
-    event.stopPropagation();
-    const user = event.target.user === 'self' ? 'self' : 'opp';
-    // I57: no legacy count gate — under server authority that array is empty. The viewer
-    // reads the live pile itself and returns when there is nothing to show.
-    openDiscardPileViewer(user);
-    return;
-  }
+/** The face-up pile each cover opens in the carousel. */
+const COVER_PILES = Object.freeze({ discardCover: 'discard', lostZoneCover: 'lostZone' });
+/** Zones whose cards a click browses in their pile's carousel. */
+const PILE_ZONES = new Set(Object.values(COVER_PILES));
 
+export const coverClick = (event) => {
   // Deck cover click no longer opens the deck viewer — players can no
   // longer inspect their deck contents by clicking it. Right-click actions
   // (view top/bottom, shuffle, draw) still work via the card context menu.
-  if (event.target.id === 'deckCover') {
-    return;
-  }
-
-  const selectedZone = getZone(event.target.user, event.target.id);
-  if (selectedZone.elementCover) {
-    selectedZone.element.style.display = 'block';
-  }
+  if (!Object.hasOwn(COVER_PILES, event.target.id)) return;
+  event.stopPropagation();
+  const user = event.target.user === 'self' ? 'self' : 'opp';
+  // I57: no legacy count gate — under server authority that array is empty. The viewer
+  // reads the live pile itself and returns when there is nothing to show.
+  openPileViewer(COVER_PILES[event.target.id], user);
 };
 
 /**
@@ -191,18 +197,12 @@ export const openCardContextMenu = (event) => {
       const [userCondition, containerCondition] = conditions;
       return (
         userCondition &&
-        !isBlockedByReplay('contextMenu', buttonId) &&
         containerCondition === mouseClick.zoneId
       );
     });
     button.style.display = shouldDisplay ? 'block' : 'none';
   }
-  document.getElementById('moveButton').style.display = !isBlockedByReplay(
-    'contextMenu',
-    'moveButton'
-  )
-    ? 'block'
-    : 'none';
+  document.getElementById('moveButton').style.display = 'block';
 
   const atLeastOneButtonVisible = Array.from(cardContextMenu.children).some(
     (button) => button.style.display !== 'none'
@@ -233,14 +233,17 @@ export const openCardContextMenu = (event) => {
 
 // The card's Buff / Debuff split for the focus HUD and the stack view (design 074). Timed attack
 // effects only count while the Pokémon is Active; the other player's Active is where a
-// presence-scoped effect's source sits.
-const statusesOf = (card, zone, user) =>
-  statusEffectsFor(card, {
+// presence-scoped effect's source sits. Under a role-swap Stadium (design 094) "Active" is the role:
+// a swapped side's Active Pokémon are on its Bench row.
+const statusesOf = (card, zone, user) => {
+  const other = user === 'self' ? 'opp' : 'self';
+  return statusEffectsFor(card, {
     turnNumber: rulesState.turnNumber,
     zoneCards: liveZoneArray(user, zone),
-    sourceZoneCards: liveZoneArray(user === 'self' ? 'opp' : 'self', 'active'),
-    active: zone === 'active',
+    sourceZoneCards: liveZoneArray(other, isZoneSwapped(other) ? 'bench' : 'active'),
+    active: roleZoneOf(zone, isZoneSwapped(user)) === 'active',
   });
+};
 
 // The stack view's carousel, left to right: the Pokémon, its evolution line (highest stage first),
 // then its Tools, then its Energy — the carousel order read the other way round.
@@ -252,58 +255,93 @@ const openStackFor = (card, zone, user) =>
 // The TCG Live AttackOverlay for one of your Pokémon (designs 067, 074). The HUD's Stack button
 // closes it and opens the stack view. On the Bench it lists no attacks and Retreat does nothing
 // (AttackOverlay.HideAttacksForBenchedPokemon); an attack or retreat closes the focus at once,
-// because it fires at the slot the card would otherwise be flying back to.
+// because it fires at the slot the card would otherwise be flying back to. On a side a role-swap
+// Stadium swaps (design 094) the roles decide: every Pokémon on the Bench row attacks and retreats,
+// naming itself, and the one in the Active Spot attacks only where its attack says it may from the
+// Bench (the inspector shows that attack only when the server allows it).
 const openPokemonFocus = (card, zone, retreatUser = systemState.initiator) => {
-  const active = zone === 'active';
+  const { rootId, swapped } = inPlayRootOf(card?.instanceId);
+  const roleZone = roleZoneOf(zone, swapped);
+  const named = swapped && rootId != null;
+  const sendAttack = (attacker, index) =>
+    named ? attackWith(attacker, index, { attackerInstanceId: rootId }) : attack(attacker, true, index);
+  const sendRetreat = () => (named ? retreatWith(retreatUser, { ownActiveId: rootId }) : retreat(retreatUser));
   return openCardFocus({
     card,
     zone,
     statuses: statusesOf(card, zone, 'self'),
-    onAttack: active
-      ? (index) => {
-          closeCardFocus({ immediate: true });
-          const attacker = overlayAttacker({
-            owner: retreatUser,
-            turnPlayer: rulesState.turnPlayer,
-            isTwoPlayer: systemState.isTwoPlayer,
-            solo: systemState.solo,
-          });
-          if (!attacker) {
-            appendMessage(retreatUser, "⛔ It's not your turn.", 'announcement', false);
-            return;
+    onAttack:
+      roleZone === 'active' || named
+        ? (index) => {
+            closeCardFocus({ immediate: true });
+            const attacker = overlayAttacker({
+              owner: retreatUser,
+              turnPlayer: rulesState.turnPlayer,
+              isTwoPlayer: systemState.isTwoPlayer,
+              solo: systemState.solo,
+            });
+            if (!attacker) {
+              appendMessage(retreatUser, "⛔ It's not your turn.", 'announcement', false);
+              return;
+            }
+            sendAttack(attacker, index);
           }
-          attack(attacker, true, index);
-        }
-      : null,
-    onRetreat: active
-      ? () => {
-          closeCardFocus({ immediate: true });
-          retreat(retreatUser);
-        }
-      : null,
+        : null,
+    onRetreat:
+      roleZone === 'active'
+        ? () => {
+            closeCardFocus({ immediate: true });
+            sendRetreat();
+          }
+        : null,
+    onFossilDiscard: () => {
+      closeCardFocus({ immediate: true });
+      dispatchDiscardFossil(card?.instanceId, retreatUser === 'opp' ? 'opp' : 'self');
+    },
     onOpenStack: () => openStackFor(card, zone, 'self'),
   });
 };
 
+// The Pokémon the sidebox Attack button speaks for: the Active Pokémon, or on a side a role-swap
+// Stadium swaps (design 094) a fighter on the Bench row, one the server lets attack first. Legacy
+// zone cards carry their image; under server views the card comes from the renderer's registry.
+const attackFocusFor = (user) => {
+  if (!hasAuthoritativeView()) {
+    const active = getActivePokemonCard(getZone(user, 'active'));
+    return { card: active?.image ? active : null, zone: 'active' };
+  }
+  const registry = getCardRegistry();
+  if (!isZoneSwapped(user)) return { card: activeFocusCard(liveZoneArray(user, 'active'), registry), zone: 'active' };
+  const ready = fightersThatCanAttack(getAuthoritativeSideVerdicts(user));
+  return { card: fighterFocusCard(liveZoneArray(user, 'bench'), ready, registry), zone: 'bench' };
+};
+
 /**
- * Open the AttackOverlay for your Active Pokémon (the sidebox Attack button, design 074 A3).
- * Returns false when it could not open, so the caller can keep its old path.
+ * The sidebox Attack button in rules mode (design 074 A3): open the AttackOverlay a tap on the
+ * attacking Pokémon opens, rather than attacking directly. Returns false when there is no Pokémon
+ * to open it for, so the caller keeps its direct attack.
  *
- * @param {object} card the Active Pokémon (a legacy zone card or a preview card)
- * @param {string} [retreatUser] who retreats from its Retreat button (the sidebox's side)
+ * @param {'self'|'opp'} user the side whose Attack button was pressed
+ * @param {string} [retreatUser] who retreats from its Retreat button
+ * @returns {boolean}
  */
-export const openActiveAttackOverlay = (card, retreatUser = systemState.initiator) =>
-  isCardFocusOpen() || openPokemonFocus(card, 'active', retreatUser);
+export const openAttackOverlayFor = (user, retreatUser = systemState.initiator) => {
+  if (isCardFocusOpen()) return true;
+  const { card, zone } = attackFocusFor(user);
+  return Boolean(card) && openPokemonFocus(card, zone, retreatUser);
+};
 
 // PlayerCardOwner.OnCardClicked for an in-play Pokémon (design 074 A1): your Active, or a Benched
 // Pokémon of yours with something usable, opens the overlay; any other in-play Pokémon the stack
-// view. Returns whether the tap was handled.
+// view. Returns whether the tap was handled. Under a role-swap Stadium (design 094) the route
+// follows the role: a Bench-row fighter is Active.
 const routeInPlayTap = (card, zoneId, cardUser) => {
+  const roleZone = roleZoneOf(zoneId, inPlayRootOf(card?.instanceId).swapped);
   const route = tapRoute({
-    zoneId,
+    zoneId: roleZone,
     cardUser,
     card,
-    hasUsableAction: zoneId === 'bench' && cardUser === 'self' && benchHasUsableAction(card),
+    hasUsableAction: roleZone === 'bench' && cardUser === 'self' && benchHasUsableAction(card, zoneId),
   });
   if (route === 'overlay') return isCardFocusOpen() || openPokemonFocus(card, zoneId);
   if (route === 'stack') return isStackViewOpen() || openStackFor(card, zoneId, cardUser);
@@ -315,7 +353,7 @@ const inspectWhileViewing = (event) => {
   identifyCard(event);
   const route = viewBoardTapRoute({ zoneId: mouseClick.zoneId });
   if (route === 'pile') {
-    openDiscardPileViewer(mouseClick.cardUser, mouseClick.cardIndex, mouseClick.cardInstanceId);
+    openPileViewer(mouseClick.zoneId, mouseClick.cardUser, mouseClick.cardIndex, mouseClick.cardInstanceId);
     return;
   }
   const card = resolvePreviewCard(mouseClick.card, event.target);
@@ -357,10 +395,11 @@ export const imageClick = (event) => {
     return;
   }
 
-  if (mouseClick.zoneId === 'discard') {
+  if (PILE_ZONES.has(mouseClick.zoneId)) {
     // I57: `cardIndex` is a legacy zone index and is meaningless for a server-drawn card,
     // so the clicked card is identified by the renderer's instanceId stamp when it has one.
-    openDiscardPileViewer(
+    openPileViewer(
+      mouseClick.zoneId,
       mouseClick.cardUser,
       mouseClick.cardIndex,
       mouseClick.cardInstanceId

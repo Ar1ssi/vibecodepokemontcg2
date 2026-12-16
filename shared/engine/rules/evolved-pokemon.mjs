@@ -1,120 +1,19 @@
-// The server models an evolution as the Evolution card attached under the Basic (reduce.mjs
-// attachCard), so the root card keeps the Basic's printed stats. Rules that read what the
-// Pokémon *is* (HP, attacks, Weakness, Retreat Cost, ex prizes) must read the top of the stack.
-// Damage, Special Conditions and instanceId stay on the root. Pure and DOM-free.
+// Evolution rules that need the cards a player owns or the stack a Pokémon stands on: Rare Candy
+// targets, which Basics can evolve, what a Trainer may target. How a stack is stored and read
+// (roots, the top card, the view) is pokemon-in-play.mjs. Pure and DOM-free.
 
 import { isPokemon } from '../cards.mjs';
-import { normalizeStage, pokemonNamesMatch, STAGE1_EVOLVES_FROM, cleanPokemonName } from './evolution.mjs';
+import { isRoot, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
+import {
+  normalizeStage,
+  pokemonNamesMatch,
+  STAGE1_EVOLVES_FROM,
+  cleanPokemonName,
+  evolutionNamesOf,
+  persistsConditionsOnEvolve,
+} from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
-
-const STAGE_RANK = { Basic: 0, 'Stage 1': 1, 'Stage 2': 2, MEGAHB: 3, TERAHB: 3, BREAK: 3 };
-
-const PRINTED_FIELDS = [
-  'name',
-  'hp',
-  'attacks',
-  'weakness',
-  'resistance',
-  'types',
-  'retreatCost',
-  'stage',
-  'subtypes',
-  'abilities',
-  'rarity',
-];
-
-function stageRank(card) {
-  return STAGE_RANK[normalizeStage(card?.stage) || 'Basic'] ?? 0;
-}
-
-// A root without an instanceId has no stack: `attachedTo === undefined` would match every
-// unattached card in the zone.
-function stackEvolutions(zoneCards, root) {
-  if (root?.instanceId == null) return [];
-  return (zoneCards || []).filter(
-    (c) => c.attachedTo === root.instanceId && isPokemon(c)
-  );
-}
-
-/**
- * The Pokémon cards a "use attacks from previous Evolutions" effect may draw from:
- * the Basic (root) plus every evolution card below the current top, in stage order.
- * Returns [] for an unevolved Pokémon.
- * @param {object[]} zoneCards Cards in the zone holding the root (active or bench)
- * @param {object} root The in-play Pokémon (a card with no attachedTo)
- * @returns {object[]}
- */
-export function priorEvolutionCards(zoneCards, root) {
-  const top = topPokemonCard(zoneCards, root);
-  if (!top || top === root) return [];
-  const attached = stackEvolutions(zoneCards, root);
-  return [root, ...attached.filter((c) => c !== top)];
-}
-
-/**
- * @param {object[]} zoneCards Cards in the zone holding the root (active or bench)
- * @param {object} root The in-play Pokémon (a card with no attachedTo)
- * @returns {object} The highest-stage Pokémon card in the stack; the root when unevolved
- */
-export function topPokemonCard(zoneCards, root) {
-  if (!root) return root;
-  return stackEvolutions(zoneCards, root).reduce(
-    (top, card) => (stageRank(card) >= stageRank(top) ? card : top),
-    root
-  );
-}
-
-// The highest-stage card below the top, i.e. the Pokémon a BREAK card
-// evolved from (root when the stack has no other evolution).
-function previousTopPokemonCard(zoneCards, root, top) {
-  return stackEvolutions(zoneCards, root)
-    .filter((card) => card !== top)
-    .reduce((best, card) => (stageRank(card) >= stageRank(best) ? card : best), root);
-}
-
-// Union of two printed entry lists (attacks / abilities), with the top card's
-// own entry replacing the base's on a name collision.
-function mergeNamedEntries(baseEntries, topEntries) {
-  const merged = Array.isArray(baseEntries) ? [...baseEntries] : [];
-  for (const entry of Array.isArray(topEntries) ? topEntries : []) {
-    const name = String(entry?.name ?? '').toLowerCase();
-    const idx = merged.findIndex(
-      (existing) => String(existing?.name ?? '').toLowerCase() === name
-    );
-    if (idx >= 0) merged[idx] = entry;
-    else merged.push(entry);
-  }
-  return merged;
-}
-
-const isEmptyField = (value) =>
-  value === undefined ||
-  value === null ||
-  (Array.isArray(value) && value.length === 0);
-
-/**
- * Read-only view of an in-play Pokémon: the root's state with the top card's printed stats.
- * A BREAK Evolution keeps the previous Evolution's attacks, Ability, Weakness,
- * Resistance and Retreat Cost (its own entries win on collision).
- * Never write through it; write damage and conditions to the root.
- */
-export function evolvedView(zoneCards, root) {
-  const top = topPokemonCard(zoneCards, root);
-  if (!top || top === root) return root;
-  const view = { ...root };
-  for (const field of PRINTED_FIELDS) {
-    if (top[field] !== undefined && top[field] !== null) view[field] = top[field];
-  }
-  if (normalizeStage(top.stage) === 'BREAK') {
-    const base = previousTopPokemonCard(zoneCards, root, top);
-    view.attacks = mergeNamedEntries(base?.attacks, top.attacks);
-    view.abilities = mergeNamedEntries(base?.abilities, top.abilities);
-    for (const field of ['weakness', 'resistance', 'retreatCost']) {
-      if (isEmptyField(top[field])) view[field] = base?.[field];
-    }
-  }
-  return view;
-}
+import { clearConditionsOnEvolve } from './special-conditions.mjs';
 
 function isToolKind(card) {
   const subtypes = Array.isArray(card?.subtypes) ? card.subtypes.join(' ') : card?.subtypes || '';
@@ -123,9 +22,10 @@ function isToolKind(card) {
 
 /**
  * Whether Rare Candy may put this Stage 2 onto this Basic. A Stage 2 names only its Stage 1
- * (evolvesFrom), so the Basic comes from, in order: the `evolvesFromBase` the client resolved
- * at deck load, a known Stage 1 card of that name, the static Stage 1 table. Only when none
- * of them can trace the line (no evolvesFrom data) is it allowed.
+ * (evolvesFrom), so the Basic comes from, in order: a known Stage 1 card of that name (the
+ * player's own cards, so a homebrew line wins), the `evolvesFromBase` the client resolved at deck
+ * load (from the printed card of that name), the static Stage 1 table. Only when none of them can
+ * trace the line (no evolvesFrom data) is it allowed.
  * @param {object} stage2
  * @param {object} basic
  * @param {object[]} knownCards Cards whose evolvesFrom can name the Stage 1's Basic
@@ -134,12 +34,32 @@ export function stage2EvolvesFromBasic(stage2, basic, knownCards = []) {
   if (!formsAllowEvolution(stage2, basic, { rareCandy: true })) return false;
   const stage1Name = stage2?.evolvesFrom;
   if (!stage1Name) return true;
-  if (stage2.evolvesFromBase) return pokemonNamesMatch(stage2.evolvesFromBase, basic?.name);
+  const basicNames = evolutionNamesOf(basic);
+  const namesBasic = (from) => basicNames.some((name) => pokemonNamesMatch(from, name));
   const stage1s = knownCards.filter((c) => c?.name === stage1Name && c.evolvesFrom);
-  if (stage1s.length > 0) return stage1s.some((stage1) => stage1.evolvesFrom === basic?.name);
+  if (stage1s.length > 0) return stage1s.some((stage1) => basicNames.includes(stage1.evolvesFrom));
+  if (stage2.evolvesFromBase) return namesBasic(stage2.evolvesFromBase);
   const tabled = STAGE1_EVOLVES_FROM.get(String(stage1Name).toLowerCase()) ||
     STAGE1_EVOLVES_FROM.get(cleanPokemonName(stage1Name));
-  return tabled ? pokemonNamesMatch(tabled, basic?.name) : true;
+  return tabled ? namesBasic(tabled) : true;
+}
+
+/**
+ * The unevolved Basic Pokémon in play that a Stage 2 may skip onto (Rare Candy, Cynthia's Ambition):
+ * not one put into play this turn (`turnNumber` null skips that gate).
+ * @param {object} player Server-state player
+ * @param {number|null} [turnNumber]
+ * @returns {object[]}
+ */
+export function evolvableBasics(player, turnNumber = null) {
+  const inPlay = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])];
+  return inPlay.filter(
+    (c) =>
+      isRoot(c) &&
+      topPokemonCard(inPlay, c) === c &&
+      (normalizeStage(c.stage) || 'Basic') === 'Basic' &&
+      (turnNumber == null || c.enteredPlayTurn == null || c.enteredPlayTurn !== turnNumber)
+  );
 }
 
 /**
@@ -149,14 +69,7 @@ export function stage2EvolvesFromBasic(stage2, basic, knownCards = []) {
  * @returns {{stage2: object, basics: object[]}[]} Only entries with at least one Basic
  */
 export function rareCandyOptions(player, knownCards = [], turnNumber = null) {
-  const inPlay = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])];
-  const basics = inPlay.filter(
-    (c) =>
-      !c.attachedTo &&
-      topPokemonCard(inPlay, c) === c &&
-      (normalizeStage(c.stage) || 'Basic') === 'Basic' &&
-      (turnNumber == null || c.enteredPlayTurn == null || c.enteredPlayTurn !== turnNumber)
-  );
+  const basics = evolvableBasics(player, turnNumber);
   return (player?.zones?.hand || [])
     .filter((c) => isPokemon(c) && normalizeStage(c.stage) === 'Stage 2')
     .map((stage2) => ({
@@ -175,16 +88,56 @@ export function ownedCards(player) {
 }
 
 /**
+ * Marks each Basic Pokémon of the player that can evolve (Bravery Charm: "… and can evolve"): a card
+ * of theirs names it in evolvesFrom / evolvesFromBase, or the static Stage 1 table does. The cards the
+ * game knows of are the only evidence there is: a Basic whose Evolutions are all outside the deck
+ * and the table reads as unable to evolve. Rerun when card stats land (cardStatsCommand).
+ * @param {object} player Server-state player
+ */
+export function stampCanEvolve(player) {
+  const pokemon = ownedCards(player).filter(isPokemon);
+  const tabled = [...STAGE1_EVOLVES_FROM.values()];
+  for (const card of pokemon) {
+    if ((normalizeStage(card.stage) || 'Basic') !== 'Basic') continue;
+    const names = evolutionNamesOf(card);
+    const namesCard = (from) => Boolean(from) && names.some((name) => pokemonNamesMatch(from, name));
+    const evolves =
+      tabled.some(namesCard) ||
+      pokemon.some((other) => other !== card && [other.evolvesFromBase, other.evolvesFrom].some(namesCard));
+    if (evolves) card.canEvolve = true;
+    else delete card.canEvolve;
+  }
+}
+
+/**
  * Counts that decide whether a targeted Trainer has anything to act on
  * (trainer-play-conditions.mjs), from a server-state player.
  */
 export function trainerTargetCounts(player, knownCards = [], turnNumber = null) {
   const inPlay = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])];
-  const roots = inPlay.filter((c) => !c.attachedTo);
+  const roots = unattachedIn(inPlay);
   return {
     rareCandyOptionCount: rareCandyOptions(player, knownCards, turnNumber).length,
     toolTargetCount: roots.filter(
       (root) => !inPlay.some((c) => c.attachedTo === root.instanceId && isToolKind(c))
     ).length,
   };
+}
+
+/**
+ * Evolving resets the Pokémon (design 075 slice 10; compendium 317): Special Conditions are
+ * removed — except under Sea of Nothingness, whose stadium keeps them — and the attack and
+ * retreat locks end, exactly as moving the card between Active and Bench would
+ * ("can't attack during your next turn" / "can't retreat" are effects on the Pokémon, ended
+ * normally by evolving). Called from the hand-evolution attach path and from searchEvolve.
+ * @param {object} host The in-play Pokémon root the new Evolution landed on
+ * @param {{ stadium?: object }} opts The Stadium card (or {card}) in play, if any
+ */
+export function resetOnEvolve(host, { stadium } = {}) {
+  if (!host) return;
+  // A statusLock Pokémon (Dead End GX) keeps its conditions through the evolution.
+  if (!persistsConditionsOnEvolve(stadium?.card || stadium)) clearConditionsOnEvolve(host);
+  delete host.cannotAttackUntilTurn;
+  delete host.cannotAttackAttackName;
+  delete host.cannotRetreatUntilTurn;
 }

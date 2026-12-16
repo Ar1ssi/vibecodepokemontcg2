@@ -41,8 +41,15 @@ export const ENVIRONMENT_KEYS = Object.freeze([
   'grand-tree',
   'neutralization-zone',
   'fairy-garden',
+  'distortion-world',
 ]);
 const ENVIRONMENT_KEY_SET = new Set(ENVIRONMENT_KEYS);
+/**
+ * Design 094: boards keyed on the Stadium's name alone, from any set. Distortion World is the user's
+ * unreleased Homebrew card (their scan): it reaches the client from no fixed set (an upload, the e2e
+ * fixture), and no printed Stadium shares its name.
+ */
+export const NAME_ONLY_KEYS = Object.freeze(['distortion-world']);
 /** Dev check on the real board: `?stadiumEnv=` or `localStorage[ENVIRONMENT_OVERRIDE_KEY]` forces one on. */
 export const ENVIRONMENT_OVERRIDE_KEY = 'ptcg-stadium-env';
 
@@ -60,6 +67,7 @@ const SCENE_MARGINS = {
   'community-center': { side: 0.17, near: 0.2, far: 0.34 },
   'crystal-cave': { side: 0.17, near: 0.2, far: 0.34 },
   'dimension-valley': { side: 0.17, near: 0.2, far: 0.34 },
+  'distortion-world': { side: 0.17, near: 0.2, far: 0.34 },
   'fairy-garden': { side: 0.17, near: 0.2, far: 0.34 },
   'forest-of-vitality': { side: 0.17, near: 0.2, far: 0.34 },
   levincia: { side: 0.17, near: 0.2, far: 0.34 },
@@ -158,7 +166,7 @@ const PRIZE_SLOTS = 6;
 
 const CARD_ASPECT = CARD_UNITS.h / CARD_UNITS.w;
 
-const isRect = (rect) => rect && [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) && rect.w > 0 && rect.h > 0;
+export const isRect = (rect) => rect && [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) && rect.w > 0 && rect.h > 0;
 
 const centreOf = (rect) => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
 
@@ -168,7 +176,7 @@ const cardRect = (centre, widthPx) => {
   return { x: centre.x - widthPx / 2, y: centre.y - h / 2, w: widthPx, h };
 };
 
-const union = (rects) => {
+export const union = (rects) => {
   const x = Math.min(...rects.map((r) => r.x));
   const y = Math.min(...rects.map((r) => r.y));
   return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
@@ -213,14 +221,16 @@ const isHomebrew = (card) =>
 
 /**
  * The environment key for the Stadium in play: the board named after it, when the card is a
- * Homebrew one (by id `customhb-…` or by set). Null for any other Stadium, a Homebrew Stadium
- * without a board, or none.
+ * Homebrew one (by id `customhb-…` or by set) or its board is keyed on the name alone
+ * (NAME_ONLY_KEYS). Null for any other Stadium, a Homebrew Stadium without a board, or none.
  * @param {{ id?: string, set?: string, name?: string }|null|undefined} card
  * @returns {string|null}
  */
 export function environmentKeyFor(card) {
-  if (!card || !isHomebrew(card)) return null;
+  if (!card) return null;
   const key = boardKeyOfName(card.name);
+  if (NAME_ONLY_KEYS.includes(key)) return key;
+  if (!isHomebrew(card)) return null;
   return ENVIRONMENT_KEY_SET.has(key) ? key : null;
 }
 
@@ -246,13 +256,21 @@ export function environmentOverride(storage, search = '') {
  * `slotFor`, pile-poses.mjs): `slabs` (Active, each Bench slot, the Prize block, deck, discard,
  * Lost Zone, Stadium) and `flats` (the Trainer-board rows, where a card can land anywhere along
  * the row).
+ *
+ * A Lost Zone pile off the mat (board-layout.mjs `offMatLostZone`) is not a slab: every board
+ * builds its frame (core, side bands, strips) from the slabs, and a pile in the table band would
+ * stretch that frame to the table's edge. The slab stays on the mat's own, now empty, slot
+ * (`lostZoneSlot`), so each board is laid out as it was with the pile there. `offMat` lists the
+ * piles themselves, which lie on the scenery like the deck box resting in the same band.
  * @param {ReturnType<typeof import('./board-layout.mjs').flatLayout>|null} layout
- * @returns {{ slabs: { x: number, y: number, w: number, h: number }[], flats: { x: number, y: number, w: number, h: number }[] }}
+ * @returns {{ slabs: { x: number, y: number, w: number, h: number }[], flats: { x: number, y: number, w: number, h: number }[],
+ *   offMat: { x: number, y: number, w: number, h: number }[] }}
  */
 export function environmentFootprints(layout) {
-  if (!layout?.self || !layout?.opp) return { slabs: [], flats: [] };
+  if (!layout?.self || !layout?.opp) return { slabs: [], flats: [], offMat: [] };
   const slabs = [];
   const flats = [];
+  const offMat = [];
   for (const side of SIDES) {
     const seat = layout[side];
     slabs.push(...activeRectsOf(layout, side), ...benchRectsOf(layout, side));
@@ -264,12 +282,19 @@ export function environmentFootprints(layout) {
     if (prizes.length) slabs.push(union(prizes));
     for (const zone of PILE_ZONES) {
       const pose = pilePose(side, zone, layout);
-      if (pose) slabs.push(cardRect(pose, pose.widthPx));
+      if (!pose) continue;
+      const slot = zone === 'lostZone' ? seat.lostZoneSlot : null;
+      if (!isRect(slot)) {
+        slabs.push(cardRect(pose, pose.widthPx));
+        continue;
+      }
+      offMat.push(cardRect(pose, pose.widthPx));
+      slabs.push(cardRect(centreOf(slot), seat.cardBox.lostZoneSlot.w));
     }
     if (isRect(seat.board)) flats.push(seat.board);
   }
   if (isRect(layout.stadium)) slabs.push(cardRect(centreOf(layout.stadium), layout.stadium.w));
-  return { slabs: slabs.filter(isRect), flats };
+  return { slabs: slabs.filter(isRect), flats, offMat: offMat.filter(isRect) };
 }
 
 /**
@@ -288,7 +313,8 @@ export function sceneBounds(layout, key) {
   return { x: bounds.x - side, y: bounds.y - near, w: bounds.w + 2 * side, h: bounds.h * (1 + margins.near + margins.far) };
 }
 
-const distanceToRect = (x, y, rect) => {
+/** px from (x, y) to the rect (0 inside it). */
+export const distanceToRect = (x, y, rect) => {
   const dx = Math.max(rect.x - x, 0, x - (rect.x + rect.w));
   const dy = Math.max(rect.y - y, 0, y - (rect.y + rect.h));
   return Math.hypot(dx, dy);

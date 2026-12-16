@@ -26,9 +26,11 @@ import {
   isTeraCard,
   isRuleBoxPokemon,
 } from './card-classify.mjs';
-import { stadiumBlocksToolEffects } from './stadium-effects.mjs';
+import { stadiumBlocksToolEffects, isEvolutionCard } from './stadium-effects.mjs';
 import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { prizesTakenFor } from '../formats.mjs';
+import { SYMBOL_TO_TYPE } from './energy-symbols.mjs';
+import { isAttachedToHost } from './energy-attachment.mjs';
 import {
   holderView,
   parseToolCondition,
@@ -36,25 +38,17 @@ import {
   toolHpBonusFor,
   toolRetreatDeltaFor,
 } from './tool-conditions.mjs';
+import { isAttached, isRoot } from '../pokemon-in-play.mjs';
+import { hasCondition } from './special-conditions.mjs';
 
 const lower = (v) =>
   String(v ?? '')
     .toLowerCase()
     .replace(/[‘’]/g, "'");
 
-export const TYPE_LETTER = {
-  g: 'grass',
-  r: 'fire',
-  w: 'water',
-  l: 'lightning',
-  p: 'psychic',
-  f: 'fighting',
-  d: 'darkness',
-  m: 'metal',
-  y: 'fairy',
-  n: 'dragon',
-  c: 'colorless',
-};
+const toolText = (card) => cardAbilityText(card);
+
+export const TYPE_LETTER = SYMBOL_TO_TYPE;
 
 export {
   isExCard,
@@ -64,6 +58,7 @@ export {
   isTeraCard,
   isPokemonToolCard,
   attachedTools,
+  isEvolutionCard,
 };
 
 export function attackerTypes(attacker) {
@@ -75,24 +70,6 @@ export function cardHasAbility(card = {}) {
   if (card.ability && (card.ability.name || card.ability.text)) return true;
   if (card.abilityName || card.abilityText) return true;
   if (Array.isArray(card.abilities) && card.abilities.length > 0) return true;
-  return false;
-}
-
-export function isEvolutionCard(card = {}) {
-  if (!card) return false;
-  const stage = String(card.stage || '').toLowerCase();
-  if (stage === 'stage 1' || stage === 'stage 2' || stage === 'evolution')
-    return true;
-  const subs = (card.subtypes || []).map((s) => String(s).toLowerCase());
-  if (
-    subs.includes('stage 1') ||
-    subs.includes('stage 2') ||
-    subs.includes('evolution') ||
-    subs.includes('vmax') ||
-    subs.includes('vstar')
-  ) {
-    return true;
-  }
   return false;
 }
 
@@ -123,13 +100,7 @@ export function isStage2Card(card = {}) {
 
 export function attachedCards(pokemon, zoneCards = []) {
   if (!pokemon) return [];
-  return (zoneCards || []).filter((c) => {
-    if (c === pokemon) return false;
-    if (pokemon.instanceId != null && c.attachedTo === pokemon.instanceId)
-      return true;
-    if (pokemon.image && c.image?.relative === pokemon.image) return true;
-    return false;
-  });
+  return (zoneCards || []).filter((c) => isAttachedToHost(c, pokemon));
 }
 
 function toolBlocked(blockTools, stadium = null) {
@@ -209,13 +180,41 @@ export function preventionForCard(card, attacker, ctx = {}) {
     if (!isBasicCard(attacker))
       return { preventAll: false, reduce: 0, reduceHp: 0 };
   }
+  // customhb Necrozma GX Light's End: "… by attacks from Colorless Pokémon" stops only that type.
+  const needs = attackerTypeRequirement(t);
+  if (needs.length && !needs.some((need) => attackerTypes(attacker).includes(need))) {
+    return { preventAll: false, reduce: 0, reduceHp: 0 };
+  }
   return base;
 }
 
-export function reductionForCard(card, defender, attacker, { skipSymbolFilter = false, ...ctx } = {}) {
+const TYPE_WORDS = new Set(Object.values(TYPE_LETTER));
+
+// "by attacks from (your opponent's) {C} / Colorless / Fire or Water Pokémon" → ['colorless'] …
+function attackerTypeRequirement(text) {
+  const typed = /by attacks from (?:your opponent's )?((?:(?:\{[a-z]\}|[a-z]+)(?:,?\s+(?:or|and)\s+|,\s*|\s+))+?)pok[eé]mon/i.exec(
+    String(text || '')
+  );
+  if (!typed) return [];
+  const words = [...typed[1].matchAll(/\{([a-z])\}|([a-z]+)/gi)].map(([, letter, word]) =>
+    letter ? TYPE_LETTER[letter.toLowerCase()] : word.toLowerCase()
+  );
+  const types = words.filter((word) => TYPE_WORDS.has(word));
+  // Every word before "Pokémon" must be a type or a joiner, so "from Basic Pokémon" stays untyped.
+  return types.length && words.every((word) => TYPE_WORDS.has(word) || word === 'or' || word === 'and') ? types : [];
+}
+
+export function reductionForCard(card, defender, attacker, ctx = {}) {
   if (!card) return 0;
   const t = cardAbilityText(card);
-  const red = parseDamageReduction(card).reduce;
+  let red = parseDamageReduction(card).reduce;
+  if (!red) {
+    // Eviolite (design 075 slice 13, ruling 995): a Tool's "damage ... is reduced
+    // by N" is printed in HP and read by the prevention parser. Only Tools — an
+    // Ability with the same wording is read once by abilityDamagePrevention.
+    const isTool = /tool/i.test(`${card?.type || ''} ${(card?.subtypes || []).join(' ')}`);
+    if (isTool) red = parseDamagePrevention(card).reduceHp || 0;
+  }
   if (!red) return 0;
   if (!toolConditionMet(parseToolCondition(card), { ...ctx, defender, attacker })) {
     return 0;
@@ -240,17 +239,6 @@ export function reductionForCard(card, defender, attacker, { skipSymbolFilter = 
   if (!attackerMatchesPrintedRuleBox(t, attacker)) {
     return 0;
   }
-  if (!skipSymbolFilter && /\{g\}|\{r\}|\{w\}|\{l\}/i.test(t)) {
-    const letters = [...t.matchAll(/\{([a-z])\}/gi)]
-      .map((m) => TYPE_LETTER[m[1].toLowerCase()])
-      .filter(Boolean);
-    if (
-      letters.length &&
-      !letters.some((ty) => attackerTypes(attacker).includes(ty))
-    )
-      return 0;
-  }
-
   // Defender requirements (e.g. "The Fighting Pokémon this card is attached to takes 30 less damage")
   if (/the fighting pokémon|the \{f\} pokémon/i.test(t)) {
     if (!attackerTypes(defender).includes('fighting')) return 0;
@@ -304,19 +292,15 @@ function bonusForTool(
     isRuleBoxPokemon(attacker)
   )
     return 0;
-  const attackerPoisoned = (attacker?.conditions || []).includes('Poisoned');
-  if (
-    /this pokémon is poisoned|pokémon this card is attached to is poisoned/i.test(
-      t
-    ) &&
-    !attackerPoisoned
-  )
-    return 0;
+  // Game state stores Poison as `poisoned: true` (special-conditions.mjs), not a `conditions` list.
+  const attackerPoisoned = hasCondition(attacker, 'Poisoned') || (attacker?.conditions || []).includes('Poisoned');
+  // Binding Mochi: "Attacks used by the Poisoned Pokémon this card is attached to" — the holder.
+  const holderMustBePoisoned =
+    /this pokémon is poisoned|pokémon this card is attached to is poisoned|poisoned pok[eé]mon this card is attached to/i.test(t);
+  if (holderMustBePoisoned && !attackerPoisoned) return 0;
   if (
     /poisoned pokémon|poisoned pokemon/i.test(t) &&
-    !/this pokémon is poisoned|pokémon this card is attached to is poisoned/i.test(
-      t
-    ) &&
+    !holderMustBePoisoned &&
     !defenderPoisoned
   ) {
     return 0;
@@ -334,11 +318,37 @@ function bonusForTool(
   // "…for each Prize card you have taken" (Beastite): × taken Prizes, from the
   // attacker's remaining Prizes; unknown remaining fails to 0 (audit S&M F5).
   if (parsedBonus.perPrizeTaken) {
-    const remaining = ctx?.flags?.prizesRemaining;
-    const taken = Number.isFinite(remaining) ? prizesTakenFor(remaining, ctx?.flags?.deckFormat) : 0;
+    // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+    const taken = Number.isFinite(ctx?.flags?.prizesTaken)
+      ? ctx.flags.prizesTaken
+      : Number.isFinite(ctx?.flags?.prizesRemaining)
+        ? prizesTakenFor(ctx.flags.prizesRemaining, ctx?.flags?.deckFormat)
+        : 0;
     bonus *= taken;
   }
   return bonus;
+}
+
+// ── Tool triggers that never fired (design 075 slice 13) ──────────────────
+
+/**
+ * "Between turns" Tool effects, run at Pokémon Checkup: Lum Berry cures all Special
+ * Conditions then discards (compendium 738); Sitrus Berry heals 30 once the holder has
+ * 3+ damage counters, then discards (1170).
+ * @returns {Array<{kind:'cureAll'|'heal', amount?:number, minCounters?:number, tool:object}>}
+ */
+export function toolBetweenTurnsEffects(holder, zoneCards) {
+  const out = [];
+  for (const tool of attachedTools(holder, zoneCards)) {
+    const t = lower(toolText(tool));
+    if (/recovers? from all (?:of them|special conditions)/.test(t) && /discard this card/.test(t)) {
+      out.push({ kind: 'cureAll', tool });
+      continue;
+    }
+    const m = /has (?:3|three) or more damage counters on it, heal (\d+) damage from it and discard this card/.exec(t);
+    if (m) out.push({ kind: 'heal', amount: parseInt(m[1], 10) || 0, minCounters: 3, tool });
+  }
+  return out;
 }
 
 /** Defender-side prevention from Pokémon + attached Tools. */
@@ -390,7 +400,7 @@ export function applyToolDamageReduction(
 
     // 2. Team-wide bench/in-play passive ability reductions (e.g. Radiant Gardevoir)
     for (const card of inPlayCards) {
-      if (card === defender || card.attachedTo) continue;
+      if (card === defender || isAttached(card)) continue;
       const t = cardAbilityText(card);
       if (/your pokémon take|your pokemon take/i.test(t)) {
         const red = reductionForCard(card, defender, attacker, {
@@ -454,6 +464,7 @@ export function combinedToolAttackBonus(
     defenderPoisoned = false,
     attackerTrailingPrizes = false,
     attackerPrizesRemaining,
+    attackerPrizesTaken,
     attackerDeckFormat,
     stadium = null,
   } = {}
@@ -470,6 +481,7 @@ export function combinedToolAttackBonus(
       defenderPoisoned,
       trailingPrizes: attackerTrailingPrizes,
       prizesRemaining: attackerPrizesRemaining,
+      prizesTaken: attackerPrizesTaken,
       deckFormat: attackerDeckFormat,
     },
   };
@@ -516,7 +528,15 @@ export function combinedToolRetreatCost(
   baseRetreat,
   pokemon,
   zoneCards,
-  { blockTools = false, stadium = null, benchCards = null, sideCards = null, opponentSideCards = null, turnNumber = null } = {}
+  {
+    blockTools = false,
+    stadium = null,
+    benchCards = null,
+    sideCards = null,
+    opponentSideCards = null,
+    turnNumber = null,
+    isActive = true,
+  } = {}
 ) {
   let cost = baseRetreat || 0;
   const holder = holderView(pokemon, zoneCards);
@@ -528,6 +548,8 @@ export function combinedToolRetreatCost(
     opponentSideCards,
     // Wimpod Wimp Out (sm3-16): "During your first turn, this Pokémon has no Retreat Cost."
     turnNumber,
+    // "As long as this Pokémon is in the Active Spot" (Magnemite Sparkling Induction).
+    isActive,
   });
   cost = applyRetreatCostModifier(cost, mod?.delta || 0);
   if (toolBlocked(blockTools, stadium)) return cost;
@@ -593,6 +615,28 @@ export function toolRetreatEnergyToHand(pokemon, zoneCards, { blockTools = false
 }
 
 /**
+ * Design 075 slice 19: the Pokémon's own text or a Tool says it "has no Retreat Cost" (Field
+ * Runner with a Stadium in play, Rescue Board at 30 HP or less). That is a set cost: no
+ * later increase — a Stadium, Gravity Gemstone, a marker — raises it (compendium 122, 1971).
+ */
+export function hasNoRetreatCost(
+  pokemon,
+  zoneCards,
+  { blockTools = false, stadium = null, benchCards = null, sideCards = null, opponentSideCards = null } = {}
+) {
+  const holder = holderView(pokemon, zoneCards);
+  const own = parseRetreatCostModifier(holder, { zoneCards, stadium, benchCards, sideCards, opponentSideCards });
+  if (own?.delta === -Infinity) return true;
+  if (toolBlocked(blockTools, stadium)) return false;
+  return attachedTools(pokemon, zoneCards).some((tool) => {
+    if (toolRetreatDeltaFor(tool, { holder, zoneCards }) === -Infinity) return true;
+    if (!/remaining hp is 30 or less/i.test(cardAbilityText(tool))) return false;
+    const hp = holder?.hp || 0;
+    return hp > 0 && hp - (pokemon?.damage || 0) <= 30;
+  });
+}
+
+/**
  * If a Tool or Ability prevents this KO, return adjusted total damage.
  * Supports both counter units (legacy tests) and HP units (inHp: true).
  */
@@ -624,15 +668,18 @@ export function evaluateToolKoPrevention(
   }
 
   const candidates = [];
-  const selfKo = parseKoPrevention(defender);
-  if (selfKo.fullHpOnly || selfKo.surviveHp != null) {
-    candidates.push({ source: defender, ko: selfKo, isTool: false });
+  // A survive effect prints the HP the Pokémon is left with ("its remaining HP becomes 10").
+  // The Ability is the evolved top card's (Ribombee on Cutiefly), not the root's.
+  const holder = holderView(defender, zoneCards);
+  const selfKo = parseKoPrevention(holder);
+  if (selfKo.surviveHp != null) {
+    candidates.push({ source: holder, ko: selfKo, isTool: false });
   }
 
   if (!isBlocked) {
     for (const tool of attachedTools(defender, zoneCards)) {
       const ko = parseKoPrevention(tool);
-      if (ko.fullHpOnly || ko.surviveHp != null) {
+      if (ko.surviveHp != null) {
         candidates.push({ source: tool, ko, isTool: true });
       }
     }
@@ -645,7 +692,6 @@ export function evaluateToolKoPrevention(
   // A tails flip still happened, so it is reported even when nothing prevented the KO.
   let lastCoinFace = null;
   for (const { source, ko, isTool } of candidates) {
-    if (!ko.fullHpOnly && ko.surviveHp == null) continue;
     if (ko.fullHpOnly && dmgCurrent > 0) continue;
     if (ko.onlyPokemonInPlay && !onlyPokemonInPlay) continue;
     if (dmgTotal < hpThreshold) continue;
@@ -656,7 +702,7 @@ export function evaluateToolKoPrevention(
       if (coinFace !== 'heads') continue;
     }
 
-    const surviveHp = ko.surviveHp ?? 10;
+    const { surviveHp } = ko;
     const hp = baseHp || 0;
     const maxDamageHp = Math.max(0, hp - surviveHp);
     const maxDamageCounters = Math.max(
@@ -696,6 +742,7 @@ export function toolPrizeCountAdjust(
     skipSpecialEnergy = false,
     holder = null,
     flags = {},
+    koByOpponentAttack = true,
   } = {}
 ) {
   let count = baseCount;
@@ -714,8 +761,9 @@ export function toolPrizeCountAdjust(
     if (skipSpecialEnergy && isSpecialEnergyCard(card)) continue;
     if (!toolConditionMet(parseToolCondition(card), ctx)) continue;
     // Attacker-side clauses (Beast Bringer) change the holder owner's own Knock Outs.
-    const { delta, side } = parsePrizeModify(card);
+    const { delta, side, requiresOpponentAttackKo } = parsePrizeModify(card);
     if (side !== 'victim') continue;
+    if (requiresOpponentAttackKo && !koByOpponentAttack) continue;
     count = Math.max(0, count + delta);
   }
   return count;
@@ -852,7 +900,7 @@ export function attachedToolOnKoEffects(
     ...(victimPlayer.zones?.bench || []),
   ];
   const effects = [];
-  for (const holder of zone.filter((c) => !c.attachedTo)) {
+  for (const holder of zone.filter(isRoot)) {
     const isVictim = holder.instanceId === victim.instanceId;
     for (const tool of attachedTools(holder, zone)) {
       const parsed = parseToolOnDamageEffect(tool);

@@ -103,6 +103,29 @@ test('Fairy Drop (Fates Collide) needs {Y} Energy attached', () => {
   assert.equal(findIn(res.state, fairy.instanceId).damage, 30);
 });
 
+// Log ptcg-log_public_1_20261213 (n=103): Fairy Drop on Zacian ex with Legacy Energy + Basic Metal
+// Energy was skipped. Legacy Energy text is customhb-396's `effect` (client/src/assets/custom-sets/customhb/set.json).
+test('Fairy Drop counts an attached Energy that provides every type, like Legacy Energy', () => {
+  const text = 'Heal 50 damage from 1 of your Pokémon that has any {Y} Energy attached to it.';
+  const legacy = () =>
+    createCard({
+      instanceId: nextId++,
+      name: 'Legacy Energy',
+      type: 'Energy',
+      energyType: 'Special',
+      text: 'As long as this card is attached to a Pokémon, it provides every type of Energy but provides only 1 Energy at a time.',
+    });
+  const zacian = mon('Zacian ex', 'Metal', { damage: 150 });
+  const state = board({ p1: { active: [zacian, ...attach(zacian, legacy(), energy('Metal'))] } });
+  const res = play(state, trainer('Fairy Drop', 'Item', text));
+  assert.equal(res.error ?? null, null, res.reason);
+  assert.equal(findIn(res.state, zacian.instanceId).damage, 100);
+
+  const metalOnly = mon('Metal only', 'Metal', { damage: 150 });
+  const none = play(board({ p1: { active: [metalOnly, ...attach(metalOnly, energy('Metal'))] } }), trainer('Fairy Drop', 'Item', text));
+  assert.equal(findIn(none.state, metalOnly.instanceId).damage, 150);
+});
+
 test('Last Chance Potion (Celestial Storm) needs 30 HP or less remaining', () => {
   const text = 'Heal 120 damage from 1 of your Pokémon that has 30 HP or less remaining.';
   const healthy = mon('Healthy', 'Fire', { damage: 20 });
@@ -417,4 +440,45 @@ test('Welder as printed (up to 2 {R}, draw 3) also draws only after an attach', 
   assert.equal(none.state.players.p1.zones.hand.length, 1);
   const two = play(board({ p1: { hand: [fire(), fire()] } }), trainer('Welder', 'Supporter', printed));
   assert.equal(two.state.players.p1.zones.hand.length, 3, 'two attached, 3 drawn');
+});
+
+// ── Enhanced Hammer (Twilight Masquerade 224, out/pkmn-trainer-cards.json) ─────────────────
+// The Pokémon is picked on the mat (every option an in-play Pokémon); the Special Energy is
+// asked for only when that Pokémon holds different ones.
+
+const HAMMER = "Discard a Special Energy from 1 of your opponent's Pokémon.";
+
+test('Enhanced Hammer picks the opponent Pokémon first, then discards its Special Energy', () => {
+  const a = mon('Alpha', 'Fire');
+  const b = mon('Beta', 'Water');
+  const dte = special('Double Turbo Energy');
+  const gift = special('Gift Energy');
+  const state = board({ p2: { active: [a, ...attach(a, dte)], bench: [b, ...attach(b, gift)] } });
+  const res = play(state, trainer('Enhanced Hammer', 'Item', HAMMER), {
+    answer: (choice) => [choice.options.find((o) => o.name === 'Beta').instanceId],
+  });
+  assert.deepEqual(optionNames(res.prompts[0]).sort(), ['Alpha', 'Beta']);
+  assert.equal(res.prompts.length, 1, 'one Special Energy on Beta: no Energy prompt');
+  const p2 = res.state.players.p2.zones;
+  assert.ok(p2.discard.some((c) => c.name === 'Gift Energy'));
+  assert.ok(Object.values(p2).flat().some((c) => c.name === 'Double Turbo Energy'), 'Alpha keeps its Energy');
+});
+
+test('Enhanced Hammer asks which Special Energy only when the Pokémon holds different ones', () => {
+  const a = mon('Alpha', 'Fire');
+  const dte = special('Double Turbo Energy');
+  const gift = special('Gift Energy');
+  const state = board({ p2: { active: [a, ...attach(a, dte, gift)] } });
+  const res = play(state, trainer('Enhanced Hammer', 'Item', HAMMER), {
+    answer: (choice) => [choice.options.find((o) => o.name === 'Gift Energy' || o.name === 'Alpha').instanceId],
+  });
+  assert.deepEqual(optionNames(res.prompts[0]).sort(), ['Double Turbo Energy', 'Gift Energy']);
+  assert.ok(res.state.players.p2.zones.discard.some((c) => c.name === 'Gift Energy'));
+});
+
+test('Welder as printed also attaches Nitro Fire Energy (Special Energy providing {R}), not Special Water', () => {
+  const printed = 'Attach up to 2 {R} Energy cards from your hand to 1 of your Pokémon. If you do, draw 3 cards.';
+  const nitro = createCard({ instanceId: nextId++, name: 'Nitro Fire Energy', type: 'Energy', supertype: 'Energy', subtypes: ['Special'], energyType: 'Normal' });
+  const res = play(board({ p1: { hand: [nitro, water()] } }), trainer('Welder', 'Supporter', printed));
+  assert.deepEqual(optionNames(res.prompts[0]), ['Nitro Fire Energy']);
 });

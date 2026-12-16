@@ -259,3 +259,80 @@ test("Peonia's hand candidates carry a stackKey per printing; in-play and Prize 
   const inPlay = buildMatPickerRequest(choice(), registryOf([record(1, 'active'), record(2, 'bench')])).candidates;
   assert.ok(inPlay.every((x) => !('stackKey' in x)));
 });
+
+// Lost Vacuum (Lost Zone cards) / Faba (Lost Thunder 173): "Choose a Pokémon Tool [or Special
+// Energy card] attached to … Pokémon, or any Stadium in play". The Pokémon and the Stadium are
+// clicked where they sit; the card on a Pokémon is then picked in the carousel.
+const LOST_VACUUM = {
+  prompt: 'Lost Vacuum: Choose a Pokémon with a Pokémon Tool, or the Stadium, to put it in the Lost Zone',
+  options: [{ instanceId: 1, name: 'Pikachu' }, { instanceId: 41, name: 'Gravity Mountain' }],
+  min: 1,
+  max: 1,
+  cancellable: false,
+  resumeToken: { stepIndex: 1, steps: [{ type: 'lostZoneCost', count: 1 }, { type: 'toolOrStadiumToLostZone' }] },
+};
+const toolRecord = (instanceId, zone = 'active') => ({ ...record(instanceId, zone, 'Choice Belt'), card: { name: 'Choice Belt', attachedTo: 1 } });
+
+test('a Lost Vacuum / Faba pick maps the Pokémon and the Stadium to mat candidates', () => {
+  const registry = registryOf([record(1, 'bench', 'Pikachu'), record(41, 'stadium', 'Gravity Mountain')]);
+  const req = buildMatPickerRequest(LOST_VACUUM, registry);
+
+  assert.ok(req, 'the Pokémon and the Stadium are click targets');
+  assert.equal(req.title, LOST_VACUUM.prompt);
+  assert.deepEqual(req.candidates.map((c) => c.instanceId), [1, 41]);
+  assert.equal(req.candidates[0].image, registry.get(1).element);
+  assert.ok(!req.candidates[0].exact, 'a Pokémon is hit anywhere on its stack, Energy tokens included');
+  assert.equal(req.candidates[1].exact, true, 'the Stadium is hit on its own card');
+  assert.equal(req.cancellable, false);
+  assert.equal(req.max, 1);
+});
+
+test('the follow-up pick among the cards on one Pokémon keeps the carousel', () => {
+  const cardsOnPokemon = { ...LOST_VACUUM, options: [{ instanceId: 40 }, { instanceId: 42 }] };
+  assert.equal(buildMatPickerRequest(cardsOnPokemon, registryOf([toolRecord(40), toolRecord(42)])), null);
+});
+
+test('a Pokémon or Stadium pick is a mat pick only for the Lost Vacuum step', () => {
+  const registry = () => registryOf([record(1, 'active'), record(41, 'stadium')]);
+  const { resumeToken, ...bare } = LOST_VACUUM;
+  assert.ok(resumeToken);
+  assert.equal(buildMatPickerRequest(bare, registry()), null, 'no step: the Stadium is not a mat target');
+  assert.equal(
+    buildMatPickerRequest({ ...LOST_VACUUM, resumeToken: { stepIndex: 0, steps: [{ type: 'lostZoneCost', count: 1 }] } }, registry()),
+    null,
+    'the hand cost of the same card keeps the carousel'
+  );
+  assert.equal(
+    buildMatPickerRequest(LOST_VACUUM, registryOf([record(1, 'active'), record(41, 'hand')])),
+    null,
+    'a hand card mixed in disqualifies the pick'
+  );
+  assert.equal(buildMatPickerRequest(LOST_VACUUM, registryOf([record(1, 'active'), { instanceId: 41, zone: 'stadium' }])), null, 'a missing element');
+});
+
+test("design 094: a zoneFocus choice (the attack's target among the opponent's fighters) is a cancellable mat pick", async () => {
+  const { createPendingChoice } = await import('../../../../../shared/engine/effects/pending-choice.mjs');
+  // As zone-focus.mjs openFocusChoice builds it: the candidates are the opponent's Active Pokémon,
+  // which under Distortion World sit on their Bench row.
+  const zoneFocus = createPendingChoice({
+    player: 'p1',
+    source: 'zoneFocus',
+    prompt: 'Choose the Pokémon to attack',
+    options: [
+      { instanceId: 21, name: 'Pikachu' },
+      { instanceId: 22, name: 'Budew' },
+    ],
+    min: 0,
+    max: 1,
+    cancellable: true,
+    stateVersion: 7,
+    resumeToken: { effectType: 'zoneFocus', side: 'opponent', command: { type: 'attack', playerId: 'p1', payload: { attackIndex: 0 } } },
+  });
+  const registry = registryOf([record(21, 'bench', 'Pikachu'), record(22, 'bench', 'Budew'), record(30, 'active', 'Swinub')]);
+  const req = buildMatPickerRequest(zoneFocus, registry);
+  assert.equal(req.title, 'Choose the Pokémon to attack');
+  assert.equal(req.cancellable, true, 'min 0: Cancel declines and the attack never happens');
+  assert.equal(req.min, 0);
+  assert.equal(req.max, 1);
+  assert.deepEqual(req.candidates.map((c) => c.instanceId), [21, 22]);
+});

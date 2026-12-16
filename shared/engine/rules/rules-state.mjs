@@ -7,6 +7,7 @@
     import { pokemonFormKey } from './pokemon-forms.mjs';
     import { legacyTrainerType } from './legacy-trainer-type.mjs';
     import { createCachedFetchJson } from '../../tcgdex/tcgdex-cache.mjs';
+    import { isCustomSetId } from '../../custom-sets/custom-set-schema.mjs';
     import { isReverseHoloId, tcgdexApiUrl, tcgdexLookupId } from '../../tcgdex/tcgdex-url.mjs';
     import {
       buildSetCardIdCandidates,
@@ -40,8 +41,8 @@
       pendingEffects: { self: [], opp: [] },
       // per-player per-turn facts
       flags: {
-        self: { energyAttached: false, attackerAttacked: false, evolved: {}, supporterPlayed: false, lastSupporterName: '', abilitiesUsed: {}, turnAttackBonus: null },
-        opp: { energyAttached: false, attackerAttacked: false, evolved: {}, supporterPlayed: false, lastSupporterName: '', abilitiesUsed: {}, turnAttackBonus: null },
+        self: { energyAttached: false, attackerAttacked: false, retreatedThisTurn: false, evolved: {}, supporterPlayed: false, lastSupporterName: '', abilitiesUsed: {}, turnAttackBonus: null },
+        opp: { energyAttached: false, attackerAttacked: false, retreatedThisTurn: false, evolved: {}, supporterPlayed: false, lastSupporterName: '', abilitiesUsed: {}, turnAttackBonus: null },
       },
       // Survives resetTurnFlags: a second endTurn on the same turn used to
       // clear drewThisTurn and let hookTurnStartDraw deal another card.
@@ -271,6 +272,27 @@
       } finally {
         detailInFlight.delete(id);
       }
+    }
+
+    /**
+     * Forgets this page's copies of the cards of custom sets the server reloaded (design 075 live sets), so the
+     * card details and the next game read the new text. Cards already on a board keep what they were given.
+     * @param {string[]} setIds the changed custom set ids
+     * @returns {number} how many cached cards were forgotten
+     */
+    export function forgetCustomCardData(setIds) {
+      const changed = new Set((Array.isArray(setIds) ? setIds : []).filter(isCustomSetId));
+      if (!changed.size) return 0;
+      const inChangedSet = (id) => changed.has(String(id).split('-')[0]);
+      let forgotten = 0;
+      for (const cache of [cardDetailCache, cardDataCache]) {
+        for (const id of [...cache.keys()]) {
+          if (!inChangedSet(id)) continue;
+          cache.delete(id);
+          forgotten += 1;
+        }
+      }
+      return forgotten;
     }
 
     // Deterministic id resolution for the legacy sets we have a code→set-id
@@ -648,7 +670,7 @@
     }
     
     function resetTurnFlags(player) {
-      rulesState.flags[player] = { energyAttached: false, attackerAttacked: false, evolved: {}, supporterPlayed: false, lastSupporterName: '', abilitiesUsed: {}, turnAttackBonus: null, stadiumUsed: false, stadiumPlayed: false, drewThisTurn: false };
+      rulesState.flags[player] = { energyAttached: false, attackerAttacked: false, retreatedThisTurn: false, evolved: {}, supporterPlayed: false, lastSupporterName: '', abilitiesUsed: {}, turnAttackBonus: null, stadiumUsed: false, stadiumPlayed: false, drewThisTurn: false };
     }
 
     // Mark that the start-of-turn draw already happened for this player this
@@ -829,9 +851,6 @@
       const f = rulesState.flags[player];
       if (f) f.evolved[cardName] = true;
     }
-    export function markPrizeTaken(player) {
-      // prize-taking after a KO doesn't change phase; just tracked
-    }
     
     // ── action gating ────────────────────────────────────────────────────
     // Every free-form sim action flows through here when rules are enabled.
@@ -875,10 +894,7 @@
           if (S.phase === 'attack') {
             return { allowed: false, reason: 'You already attacked — end your turn.' };
           }
-          // energy attach: once per turn
-          if (targetZoneId === 'active' || targetZoneId === 'bench') {
-            // more specific checks happen at attach time via canAttachEnergy
-          }
+          // energy attach once per turn is checked at attach time by canAttachEnergy
           return { allowed: true };
         }
     
@@ -955,8 +971,6 @@
           return { allowed: true };
       }
     }
-    
-    function flow() { return false; }
     
     // Gate for MANUAL (button/keybind/drag) deck & hand<->deck actions.
     // Parsed card-effect flows (setup draws, Iono, stadium effects, etc.) call

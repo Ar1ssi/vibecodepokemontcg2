@@ -26,7 +26,9 @@ import {
   isUltraBeastCard,
 } from './card-classify.mjs';
 import { normalizeStage } from './evolution.mjs';
-import { evolvedView } from './evolved-pokemon.mjs';
+import { isAttachedToHost } from './energy-attachment.mjs';
+import { SYMBOL_TO_TYPE } from './energy-symbols.mjs';
+import { evolvedView } from '../pokemon-in-play.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import {
   parseHpBonus,
@@ -44,19 +46,7 @@ const textOf = (card) =>
       card?.ability?.text ?? card?.abilityText ?? card?.text ?? card?.effect ?? ''
   );
 
-const TYPE_WORDS = {
-  g: 'grass',
-  r: 'fire',
-  w: 'water',
-  l: 'lightning',
-  p: 'psychic',
-  f: 'fighting',
-  d: 'darkness',
-  m: 'metal',
-  n: 'dragon',
-  y: 'fairy',
-  c: 'colorless',
-};
+const TYPE_WORDS = SYMBOL_TO_TYPE;
 
 function hasAbility(card) {
   if (!card) return false;
@@ -133,12 +123,7 @@ function remainingHp(card) {
 
 function holderHasEnergy(holder, zoneCards) {
   if (!holder) return false;
-  return (zoneCards || []).some(
-    (c) =>
-      isEnergy(c) &&
-      (c.attachedTo === holder.instanceId ||
-        (holder.image && c.image?.relative === holder.image))
-  );
+  return (zoneCards || []).some((c) => isEnergy(c) && isAttachedToHost(c, holder));
 }
 
 // The holder phrase: "The <X> this card is attached to", where X is a stage,
@@ -241,6 +226,8 @@ export function parseToolCondition(card) {
   const retreatExactly = t.match(/retreat cost of exactly\s+(\d+)/);
   if (retreatExactly) out.holderRetreatExactly = Number(retreatExactly[1]);
   if (/\bhas full hp\b/.test(t)) out.holderFullHp = true;
+  // Bravery Charm (custom set): "If the Basic Pokémon this card is attached to … and can evolve, …".
+  if (/this card is attached to [^,.]*? and can evolve\b/.test(t)) out.holderCanEvolve = true;
   // Adversity Policy: "has Weakness to your opponent's Active Pokémon's type".
   if (/has weakness to your opponent'?s active pok[eé]mon'?s type/.test(t)) {
     out.holderWeakToAttacker = true;
@@ -299,7 +286,8 @@ export function parseToolCondition(card) {
     /your opponent'?s active ([^.]*?)(?: is knocked out|\.|$)/
   );
   if (defenderClause) {
-    const segment = defenderClause[1];
+    // "…has any {F} Energy attached" (Orthworm Earth Eater) names an Energy, not the defender's type.
+    const segment = defenderClause[1].replace(/\bhas (?:any|an?) (?:\{[a-z]\} )?energy(?: cards?)? attached\b/g, '');
     const types = [...segment.matchAll(/\{([a-z])\}/g)]
       .map((m) => TYPE_WORDS[m[1]])
       .filter(Boolean);
@@ -375,6 +363,7 @@ export function toolConditionMet(cond, ctx = {}) {
     return false;
   }
   if (cond.holderFullHp && (holder?.damage || 0) > 0) return false;
+  if (cond.holderCanEvolve && !holder?.canEvolve) return false;
   if (cond.holderWeakToAttacker) {
     const weakTo = (holder?.weaknesses || []).map((w) => lower(w?.type ?? w));
     if (!attacker || !(attacker.types || []).some((ty) => weakTo.includes(lower(ty)))) return false;

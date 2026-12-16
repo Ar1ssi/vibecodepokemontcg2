@@ -7,18 +7,22 @@
 
 import { rulesState, getStadium } from './rules-state.mjs';
 import { attachedTools, applyHpBonus } from './ability-executors.mjs';
+import { parseStadiumPrizeReveal } from './stadium-prizes.mjs';
 import { toolHpBonusFor } from './tool-conditions.mjs';
 import { abilityHpBonus } from './ability-combat.mjs';
-import { pokemonNamesMatch, normalizeStage } from './evolution.mjs';
+import { evolvesOnto, normalizeStage, STAGE_RANK, persistsConditionsOnEvolve } from './evolution.mjs';
 import { formsAllowEvolution } from './pokemon-forms.mjs';
-import { priorEvolutionCards, topPokemonCard } from './evolved-pokemon.mjs';
+import { evolvedView, isAttached, priorEvolutionCards, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isPokemon } from '../cards.mjs';
 import { getAttachedSpecialEnergies, parseSpecialEnergyEffects } from './special-energy-parse.mjs';
 import { isAncientTraitAbility } from './abilities.mjs';
-import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard } from './card-classify.mjs';
+import { isRuleBoxPokemon, isTeraCard, isExCard, isGxCard, isVCard, isVmaxCard, isVstarCard, isUltraBeastCard, isBasicEnergy, isMegaCard, isHomebrewMegaCard } from './card-classify.mjs';
 import { isDeltaSpecies, resolveAttachedEnergyType } from './energy-effects.mjs';
 import { getSpecialEnergyHpBonus, stadiumBlanksSpecialEnergy } from './special-energy-parse.mjs';
 import { matchesSearch } from './search-match.mjs';
+import { cardPrintedText } from './trainer-card-text.mjs';
+import { SYMBOL_TO_TYPE, typeForSymbol } from './energy-symbols.mjs';
+import { isAttachedToHost } from './energy-attachment.mjs';
 import { symbolizeTypeWordsOnly } from './attack-text.mjs';
 //
 // Layers:
@@ -50,8 +54,7 @@ const subtypesOf = (card) =>
   (Array.isArray(card?.subtypes) ? card.subtypes : []).map(lower);
 
 // TCGdex spells Energy symbols as type words ("Basic Grass Pokémon", "Colorless more").
-const textOf = (card) =>
-  lower(symbolizeTypeWordsOnly(card?.text ?? card?.effect ?? card?.cardText ?? ''));
+const textOf = (card) => lower(symbolizeTypeWordsOnly(cardPrintedText(card)));
 
 /**
  * Battle Style (Single Strike) is printed as a name prefix ("Single Strike
@@ -67,10 +70,10 @@ export function isSingleStrikeCard(card) {
 /** Whether a card is an Evolution Pokémon (has a non-Basic stage). */
 export function isEvolutionCard(card) {
   if (!card) return false;
-  const stage = lower(card.stage || '');
-  if (stage) return stage !== 'basic';
-  return subtypesOf(card).some((s) =>
-    /^(stage 1|stage 2|stage1|stage2|vmax|vstar|break|evolution)$/.test(s)
+  const stage = normalizeStage(card.stage);
+  if (stage) return stage !== 'Basic';
+  return [card.stage, ...subtypesOf(card)].some((s) =>
+    /^(stage 1|stage 2|stage1|stage2|vmax|vstar|break|evolution)$/.test(lower(s))
   );
 }
 
@@ -125,11 +128,7 @@ export function stadiumBlocksHealing(stadiumOverride = null) {
 
 /** Sea of Nothingness: Special Conditions survive evolving/devolving. */
 export function isStadiumStatusPersistsOnEvolve(card) {
-  const t = textOf(card);
-  return (
-    /special conditions are not removed/.test(t) &&
-    /evolve|devolve/.test(t)
-  );
+  return persistsConditionsOnEvolve(card);
 }
 
 // ── Special Energy rewrites (continuous) ───────────────────────────────────
@@ -187,7 +186,8 @@ export function parseStadiumAttackGrant(card) {
   const t = textOf(card);
   if (!/can use attacks on this card instead of its own/.test(t)) return null;
   let filter = 'all';
-  if (/has \{delta species\}/.test(t)) filter = 'delta-species';
+  // TCGdex prints the mark as {Delta Species}; the pkmncards row as δ.
+  if (/has (?:\{delta species\}|δ)/.test(t)) filter = 'delta-species';
   else if (/dark or rocket's in its name/.test(t)) filter = 'dark-or-rockets';
   return { filter };
 }
@@ -279,7 +279,8 @@ export function stadiumExtraAttacks(
     stadiumInheritedAttacks(stadiumCard, { zoneCards, root, isActive }),
     energyInheritedAttacks({ zoneCards, root })
   );
-  const granted = stadiumGrantedAttacks(stadiumCard, root);
+  // Who qualifies (δ Species, Dark or Rocket's) is the card on top of the stack.
+  const granted = stadiumGrantedAttacks(stadiumCard, evolvedView(zoneCards, root));
   return mergeAttacks(inherited, granted);
 }
 
@@ -314,9 +315,8 @@ export function mergeAttacks(printed = [], extra = []) {
   return merged;
 }
 
-const STACK_STAGE_RANK = { Basic: 0, 'Stage 1': 1, 'Stage 2': 2, MEGAHB: 3, TERAHB: 3, BREAK: 3 };
 const stackStageRank = (card) =>
-  STACK_STAGE_RANK[normalizeStage(card?.stage) || 'Basic'] ?? 0;
+  STAGE_RANK[normalizeStage(card?.stage) || 'Basic'] ?? 0;
 
 /**
  * The cards in one Pokémon's evolution stack, tolerant of the two client render
@@ -331,7 +331,7 @@ function stackMembersFor(zoneCards, card) {
   if (!card) return [];
   let root = card;
   const seen = new Set();
-  while (root?.attachedTo != null && !seen.has(root.attachedTo)) {
+  while (isAttached(root) && !seen.has(root.attachedTo)) {
     seen.add(root.attachedTo);
     const parent = list.find((c) => c.instanceId === root.attachedTo);
     if (!parent) break;
@@ -497,6 +497,7 @@ export function hasRecognizedPassiveStadiumEffect(card) {
   return (
     parseStadiumDamagePrevention(card) !== null ||
     parseStadiumDamageReduction(card) > 0 ||
+    parseStadiumPerEnergyReduction(card) !== null ||
     isStadiumRetreatPrevention(card) ||
     isStadiumHandProtect(card) ||
     parseStadiumCostModifier(card) > 0 ||
@@ -520,9 +521,11 @@ export function hasRecognizedPassiveStadiumEffect(card) {
     isStadiumNoWeakness(card) ||
     isStadiumWeaknessTimesTwo(card) ||
     isStadiumResistanceIgnore(card) ||
+    isStadiumNoResistance(card) ||
     parseStadiumTypeDamageReduction(card) > 0 ||
     isStadiumBetweenTurnsDamage(card) ||
     isStadiumLostCity(card) ||
+    parseStadiumPrizeReveal(card) !== null ||
     isStadiumBlocksHealing(card) ||
     isStadiumStatusPersistsOnEvolve(card) ||
     isStadiumSpecialEnergyColorless(card) ||
@@ -630,10 +633,6 @@ const HEAL_TYPE_WORDS = [
   'grass', 'fire', 'water', 'lightning', 'psychic', 'fighting',
   'darkness', 'metal', 'dragon', 'fairy', 'colorless',
 ];
-const HEAL_TYPE_SYMBOLS = {
-  g: 'grass', r: 'fire', w: 'water', l: 'lightning', p: 'psychic', f: 'fighting',
-  d: 'darkness', m: 'metal', n: 'dragon', y: 'fairy', c: 'colorless',
-};
 
 /** Pokémon types named in a heal clause, e.g. "water pokémon and lightning pokémon". */
 export function parseStadiumHealTypes(clause) {
@@ -642,7 +641,7 @@ export function parseStadiumHealTypes(clause) {
   const add = (type) => {
     if (type && !types.includes(type)) types.push(type);
   };
-  for (const m of body.matchAll(/\{([a-z])\}/g)) add(HEAL_TYPE_SYMBOLS[m[1]]);
+  for (const m of body.matchAll(/\{([a-z])\}/g)) add(SYMBOL_TO_TYPE[m[1]]);
   const words = body.replace(/\{[a-z]\}/g, ' ');
   for (const word of HEAL_TYPE_WORDS) {
     if (new RegExp(`\\b${word}\\b`).test(words)) add(word);
@@ -791,7 +790,7 @@ export function parseStadiumOncePerTurn(card) {
       new RegExp(`\\b${w}\\b`).test(clause)
     );
     for (const m of clause.matchAll(/\{([a-z])\}/g)) {
-      const type = HEAL_TYPE_SYMBOLS[m[1]];
+      const type = SYMBOL_TO_TYPE[m[1]];
       if (type && !types.includes(type)) types.push(type);
     }
     if (types.length) {
@@ -804,7 +803,7 @@ export function parseStadiumOncePerTurn(card) {
   if (!base.cost) {
     const bareEnergy = t.match(/discard (?:an? )?(basic )?(?:{([a-z])} )?energy card(?! (?:from|attached))/);
     if (bareEnergy) {
-      const type = bareEnergy[2] ? HEAL_TYPE_SYMBOLS[bareEnergy[2]] : null;
+      const type = bareEnergy[2] ? SYMBOL_TO_TYPE[bareEnergy[2]] : null;
       base.cost = {
         type: 'discard-energy',
         n: 1,
@@ -855,6 +854,11 @@ export function parseStadiumOncePerTurn(card) {
       !/heal \d+ damage/.test(t));
   if (UNMODELED_GATE) return null;
 
+  // Mount Coronet (customhb-1216): "that player may put 1 of their Prize cards into their hand, then put
+  // 1 card from their hand as a Prize card" — the face-up Prize cards are swapped for a hand card.
+  if (/put 1 of (?:their|your|his or her) prize cards into (?:their|your|his or her) hand, then put 1 card from (?:their|your|his or her) hand as a prize card/.test(t)) {
+    return { ...base, kind: 'prize-swap', n: 1 };
+  }
   // PokéStop: mill the top N cards; the Item cards among them go to hand.
   const millItems = t.match(
     /discard (\d+) cards? from the top of (?:their|your|his or her) deck/
@@ -896,7 +900,7 @@ export function parseStadiumOncePerTurn(card) {
     const clause = t.match(/discard pile for ([^.]+)/)?.[1] || '';
     const types = [];
     for (const m of clause.matchAll(/\{([a-z])\}/g)) {
-      const type = HEAL_TYPE_SYMBOLS[m[1]];
+      const type = SYMBOL_TO_TYPE[m[1]];
       if (type && !types.includes(type)) types.push(type);
     }
     return {
@@ -919,14 +923,22 @@ export function parseStadiumOncePerTurn(card) {
   const typedMove = t.match(
     /move (?:1|an?) energy card from 1 of (?:your|their|his or her) \{([a-z])\} pok[eé]mon to another of (?:your|their|his or her) \{([a-z])\} pok[eé]mon/
   );
-  if (typedMove && HEAL_TYPE_SYMBOLS[typedMove[1]] && HEAL_TYPE_SYMBOLS[typedMove[2]]) {
+  if (typedMove && SYMBOL_TO_TYPE[typedMove[1]] && SYMBOL_TO_TYPE[typedMove[2]]) {
     return {
       ...base,
       kind: 'move-energy-typed',
       n: 1,
-      fromType: HEAL_TYPE_SYMBOLS[typedMove[1]],
-      toType: HEAL_TYPE_SYMBOLS[typedMove[2]],
+      fromType: SYMBOL_TO_TYPE[typedMove[1]],
+      toType: SYMBOL_TO_TYPE[typedMove[2]],
     };
+  }
+  // Claude's Dimension Valley (customhb-195): "they may move one of their Pokémon and all cards
+  // attached to the Lost Zone. If they do so, they draw as many cards as were put into the Lost Zone."
+  if (
+    /move (?:1|one) of (?:their|your|his or her) pok[eé]mon and all (?:cards )?attached (?:cards )?to the lost zone/.test(t) &&
+    /draw as many cards as were put into the lost zone/.test(t)
+  ) {
+    return { ...base, kind: 'lost-zone-move-draw', n: 1 };
   }
   // Stark Mountain: move a {R}/{F} Energy between your own Pokémon.
   if (
@@ -1032,13 +1044,13 @@ export function parseStadiumOncePerTurn(card) {
     /draws? cards? until (?:they|you|he or she|that player) (?:has|have) (\d+) cards? in (?:their|your|his or her) hand/
   );
   if (drawUntilCount) {
-    return { ...base, kind: 'draw-until-count', n: parseInt(drawUntilCount[1], 10) || 5 };
+    return { ...base, kind: 'draw-until-count', n: parseInt(drawUntilCount[1], 10) };
   }
   const shuffleDraw = t.match(
     /shuffle (?:their|your|his or her) hand into (?:their|your|his or her) deck and draw (\d+) cards?/
   );
   if (shuffleDraw) {
-    return { ...base, kind: 'shuffle-draw', n: parseInt(shuffleDraw[1], 10) || 5 };
+    return { ...base, kind: 'shuffle-draw', n: parseInt(shuffleDraw[1], 10) };
   }
 
   if (/put a card from their hand on top of their deck/.test(t)) {
@@ -1115,12 +1127,31 @@ export function parseStadiumOncePerTurn(card) {
       evolvesFrom: evolvesFromBench[2],
     };
   }
+  // Ange Floette (customhb-1186): "search their deck for an Energy card and attach it to 1 of their
+  // Mega Evolution Pokémon ex in play. If they do, they may switch that Pokémon to the Active Spot."
+  // Its "Evolution" is not an evolve: it must beat the search-evolve reading below.
+  const megaEnergy = t.match(
+    /search (?:their|his or her|your) deck for an? (basic )?energy card and attach it to 1 of (?:their|his or her|your) mega evolution pok[eé]mon ex in play/
+  );
+  if (megaEnergy) {
+    return {
+      ...base,
+      kind: 'energy-to-mega',
+      n: 1,
+      ...(megaEnergy[1] ? { basicOnly: true } : {}),
+      switchIn: /may switch that pok[eé]mon to the active spot/.test(t),
+    };
+  }
   if (/search/.test(t) && /evolv/.test(t)) {
+    // Darkest Day (customhb): "search their deck for a Pokémon VMAX that evolves from one of …";
+    // Grand Tree (SCR 136): "… for a Stage 1 Pokémon that evolves from …" (not a MEGA or VMAX).
+    const printedKind = t.match(/search (?:their|his or her|your) deck for an? (pok[eé]mon (?:vmax|vstar)|stage 1 pok[eé]mon) that evolves? from/);
     return {
       ...base,
       kind: 'search-evolve',
       n: 1,
       chainStage2: /stage 2/.test(t),
+      ...(printedKind ? { searchWhat: printedKind[1] } : {}),
     };
   }
   if (/search.*basic.*pok[ée]mon.*bench/.test(t)) {
@@ -1132,12 +1163,14 @@ export function parseStadiumOncePerTurn(card) {
     };
   }
   // Printings quote the name with straight or curly quotes (Fossil Quarry: “Antique”).
-  const fusion = t.match(/search.*up to (\d+) item cards that have ["“]([^"”]+)["”]/);
+  // The count is "up to N Item cards" or "an Item card" (customhb Fossil Quarry, set.json record
+  // customhb-855: "an Item card that has “Antique” in their name and put it onto their Bench").
+  const fusion = t.match(/search.*for (?:up to (\d+) item cards that have|an item card that has) ["“]([^"”]+)["”]/);
   if (fusion) {
     return {
       ...base,
       kind: 'search-hand',
-      n: parseInt(fusion[1], 10) || 2,
+      n: fusion[1] === undefined ? 1 : parseInt(fusion[1], 10) || 2,
       searchFilter: fusion[2],
       searchWhat: 'item',
       // Fossil Quarry puts the "Antique" Items directly onto the Bench.
@@ -1166,7 +1199,7 @@ export function parseStadiumOncePerTurn(card) {
   if (recoverEnergy) {
     // TCGdex prints the type as a word ("2 Metal Energy cards"), pkmncards as {M}.
     const type = recoverEnergy[3]
-      ? HEAL_TYPE_SYMBOLS[recoverEnergy[3]]
+      ? SYMBOL_TO_TYPE[recoverEnergy[3]]
       : recoverEnergy[4] || null;
     return {
       ...base,
@@ -1184,7 +1217,7 @@ export function parseStadiumOncePerTurn(card) {
     /draws? cards? until (?:they|you) have as many cards in (?:their|your) hand as (?:they|you) have \{([a-z])\} pok[eé]mon in play/
   );
   if (untilHandSize) {
-    const type = HEAL_TYPE_SYMBOLS[untilHandSize[1]];
+    const type = SYMBOL_TO_TYPE[untilHandSize[1]];
     return {
       ...base,
       kind: 'draw-until-type',
@@ -1274,9 +1307,7 @@ export function stadiumOnceConditionMet(condition, playerFlags = {}) {
 /** Whether a deck card evolves from a Pokémon currently in play (Grand Tree). */
 export function matchesStadiumEvolveSearch(deckCard, inPlayPokemon = []) {
   if (!deckCard || !inPlayPokemon.length) return false;
-  const from = lower(deckCard.evolvesFrom);
-  if (!from) return false;
-  return inPlayPokemon.some((host) => pokemonNamesMatch(host?.name, from) && formsAllowEvolution(deckCard, host));
+  return inPlayPokemon.some((host) => evolvesOnto(deckCard, host) && formsAllowEvolution(deckCard, host));
 }
 
 /** Deck/hand search filter for stadium once-per-turn effects. */
@@ -1295,19 +1326,23 @@ export function matchesStadiumSearch(card, { searchWhat, searchFilter } = {}) {
 // module's existing importers.
 export { isTeraCard };
 
-/** Bench limit for a player (5 default; 8 when Area Zero + any Tera in play). */
-export function getEffectiveBenchLimit(hasTeraInPlay) {
-  if (!rulesState.enabled) return 5;
-  const stadium = getStadium()?.card;
-  const limit = parseStadiumBenchLimit(stadium);
+/** Pure bench limit from one Stadium card (5 default; 8 when Area Zero + any Tera in play). */
+export function getEffectiveBenchLimitFor(stadiumCard, hasTeraInPlay) {
+  const limit = parseStadiumBenchLimit(stadiumCard);
   if (!limit) return 5;
   // Area Zero's raised limit is gated on a Tera Pokémon being in play; Sky
   // Field's is unconditional. Limits below 5 (Collapsed Stadium, Giant Stump,
   // Narrow Gym) always tighten.
-  if (limit > 5 && /tera pok[eé]mon/.test(textOf(stadium))) {
+  if (limit > 5 && /tera pok[eé]mon/.test(textOf(stadiumCard))) {
     return hasTeraInPlay ? limit : 5;
   }
   return limit;
+}
+
+/** Bench limit for a player (5 default; 8 when Area Zero + any Tera in play). */
+export function getEffectiveBenchLimit(hasTeraInPlay) {
+  if (!rulesState.enabled) return 5;
+  return getEffectiveBenchLimitFor(getStadium()?.card, hasTeraInPlay);
 }
 
 export function playerHasTeraInPlay(pokemonInPlay = []) {
@@ -1325,18 +1360,29 @@ export function playerHasTeraInPlay(pokemonInPlay = []) {
  */
 export function parseStadiumDamagePreventionDetail(card) {
   const t = textOf(card);
-  if (!t || !/prevent/.test(t) || !/damage/.test(t)) return null;
+  if (!t || !/damage/.test(t)) return null;
+  const cantBeDamaged = /can'?t be damaged by attacks/.test(t);
+  if (!cantBeDamaged && !/prevent/.test(t)) return null;
   let zone = 'any';
   if (/benched pokémon|on the bench|from the bench/.test(t)) zone = 'bench';
   else if (/active pokémon|your active|the active/.test(t)) zone = 'active';
   const ruleBoxOnly =
-    /don't have a rule box|without a rule box|non-rule box/.test(t);
-  let amount = Infinity;
-  if (!/all damage|all\s+damage/.test(t)) {
-    const m = t.match(/(\d+)\s*(?:damage|poison|special)/);
-    amount = m ? parseInt(m[1], 10) : Infinity;
-  }
-  return { amount, zone, ruleBoxOnly };
+    /don[’']t have a rule box|without a rule box|non-rule box/.test(t);
+  // Neutralization Zone: the damage source is an opponent's Pokémon ex or V.
+  const attackerExV =
+    /by attacks from the opponent[’']s pok[eé]mon ex and pok[eé]mon v/.test(t);
+  // Only a printed prevention clause counts: "heal 60 damage … prevent all effects of that card"
+  // (Life Forest, Black Market) is about the Stadium card, not damage.
+  const counted = t.match(/prevent (all|\d+) damage/);
+  const amount = counted
+    ? counted[1] === 'all'
+      ? Infinity
+      : parseInt(counted[1], 10)
+    : /prevent all effects of [^.]*?including damage/.test(t) || cantBeDamaged
+      ? Infinity
+      : null;
+  if (amount === null) return null;
+  return { amount, zone, ruleBoxOnly, attackerExV };
 }
 
 /** Back-compat shim: amount only (Infinity = all). */
@@ -1358,6 +1404,37 @@ export function stadiumPreventionApplies(
   return true;
 }
 
+// Darkest Day (customhb): "Pokémon VMAX take 10 less damage for each Energy attached to them."
+const PER_ENERGY_REDUCTION_RE =
+  /(?:^|[.)]\s+)([^.()]*?pok[eé]mon[^.()]*?) takes? (\d+) less damage for each energy attached to (?:them|it)/;
+
+const PER_ENERGY_SUBJECTS = {
+  vmax: isVmaxCard,
+  vstar: isVstarCard,
+  v: isVCard,
+  ex: isExCard,
+  gx: isGxCard,
+};
+
+/**
+ * "<subject> take N less damage for each Energy attached to them": { amount, matches } where
+ * `matches` tests the defender against the printed subject, or null when the card has no such
+ * clause or its subject is not one this reads ("Pokémon VMAX", a typed or staged Pokémon).
+ */
+export function parseStadiumPerEnergyReduction(card) {
+  const m = textOf(card).match(PER_ENERGY_REDUCTION_RE);
+  if (!m) return null;
+  const rule = m[1].trim().match(/^pok[eé]mon (vmax|vstar|v|ex|gx)$/);
+  const matches = rule ? PER_ENERGY_SUBJECTS[rule[1]] : stadiumSubjectPredicate(m[1]);
+  return matches ? { amount: parseInt(m[2], 10), matches } : null;
+}
+
+function attachedEnergyCount(pokemon, zoneCards) {
+  return (Array.isArray(zoneCards) ? zoneCards : []).filter(
+    (c) => isAttachedToHost(c, pokemon) && /energy/i.test(String(c?.supertype || c?.category || c?.type || ''))
+  ).length;
+}
+
 /**
  * Continuous damage reduction: "take N less damage from attacks"
  * Returns the amount reduced, or 0 if not a reduction effect.
@@ -1365,6 +1442,8 @@ export function stadiumPreventionApplies(
 export function parseStadiumDamageReduction(card) {
   const t = textOf(card);
   if (!t || !/take\s+\d+\s+less damage/.test(t)) return 0;
+  // The per-Energy wording is a different effect (parseStadiumPerEnergyReduction).
+  if (PER_ENERGY_REDUCTION_RE.test(t)) return 0;
   const m = t.match(/take\s+(\d+)\s+less damage/);
   return m ? parseInt(m[1], 10) : 0;
 }
@@ -1374,35 +1453,35 @@ export function stadiumFilterMatches(card, stadiumCard) {
   const t = textOf(stadiumCard);
   const name = lower(card?.name || '');
   if (!name) return false;
+  // Stage filters (design 075 slice 12: Training Center "Stage 1 and Stage 2").
+  if (/stage 1/.test(t) || /stage 2/.test(t)) {
+    const stage = lower(card?.stage || '').replace(/[^a-z0-9]/g, '');
+    const wants1 = /stage 1/.test(t);
+    const wants2 = /stage 2/.test(t);
+    const is1 = stage === 'stage1' || stage === 'vmax' || stage === 'vstar';
+    const is2 = stage === 'stage2';
+    if ((wants1 && !is1) && (wants2 && !is2)) return false;
+    if (wants1 && !wants2 && !is1) return false;
+    if (wants2 && !wants1 && !is2) return false;
+  }
+  // Path to the Peak (corpus Astral Radiance 213): only Pokémon with a Rule Box (design 075 slice 16).
+  if (/pokémon with a rule box/.test(t) && !isRuleBoxPokemon(card)) return false;
   if (/steven's pokémon/.test(t) && !name.includes('steven')) return false;
   if (/hop's pokémon/.test(t) && !name.includes('hop')) return false;
   if (/n's pokémon/.test(t) && !/\bn's\b/.test(name) && !name.startsWith('n '))
     return false;
   const cardTypes = (card?.types || []).map(lower);
-  const typeMap = {
-    c: 'colorless',
-    r: 'fire',
-    w: 'water',
-    l: 'lightning',
-    f: 'fighting',
-    m: 'metal',
-    p: 'psychic',
-    d: 'darkness',
-    g: 'grass',
-    y: 'fairy',
-    n: 'dragon',
-  };
   // "non-{C} Pokémon" excludes that type instead of requiring it (Sky Field).
   for (const m of t.matchAll(/non-\{([a-z])\}/g)) {
-    if (cardTypes.includes(typeMap[m[1]])) return false;
+    if (cardTypes.includes(typeForSymbol(m[1]))) return false;
   }
   if (/(?<!non-)\{c\} pokémon/.test(t)) {
     if (cardTypes.length && !cardTypes.includes('colorless')) return false;
   }
-  const typeMatches = [...t.matchAll(/(?<!non-)\{([rwlfmpdgyn])\}/gi)];
+  const typeMatches = [...t.matchAll(/(?<!non-)\{([wlfmpdgynr])\}/gi)];
   if (typeMatches.length) {
     const wanted = typeMatches
-      .map((m) => typeMap[m[1].toLowerCase()])
+      .map((m) => typeForSymbol(m[1]))
       .filter(Boolean);
     const types = (card?.types || []).map(lower);
     // A multi-type card (Moonlight Stadium's {P}/{D}) matches if the Pokémon
@@ -1411,7 +1490,8 @@ export function stadiumFilterMatches(card, stadiumCard) {
       return false;
     }
   }
-  if (/stage 2 pokémon/.test(t)) {
+  // "Stage 1 and Stage 2" wordings are handled by the combined stage filter above.
+  if (/stage 2 pokémon/.test(t) && !/stage 1/.test(t)) {
     const stage = lower(card?.stage || '').replace(/[^a-z0-9]/g, '');
     if (stage && stage !== 'stage2') return false;
   }
@@ -1424,11 +1504,7 @@ export function stadiumFilterMatches(card, stadiumCard) {
     if (stage && stage === 'basic') return false;
   }
   if (/each psyduck/.test(t) && !name.includes('psyduck')) return false;
-  if (
-    /tera pokémon/.test(t) &&
-    !(card?.subtypes || []).map(lower).includes('tera')
-  )
-    return false;
+  if (/tera pokémon/.test(t) && !isTeraCard(card)) return false;
   return true;
 }
 
@@ -1437,7 +1513,11 @@ export function stadiumFilterMatches(card, stadiumCard) {
 /** The energy type a card provides/represents, lowercased ('' if unknown). */
 function energyTypeOf(card) {
   if (!card) return '';
-  return lower(card.energyType || (Array.isArray(card.types) ? card.types[0] : ''));
+  const printed = lower(card.energyType || (Array.isArray(card.types) ? card.types[0] : ''));
+  if (printed && printed !== 'normal') return printed;
+  // Custom-set Basic Energy carries no type, or TCGdex's "Normal", only its name ("Basic Psychic
+  // Energy"): the shared resolver reads the name (Altar of the Moone, match log 2026-11-27).
+  return lower(resolveAttachedEnergyType(card));
 }
 
 /** True when `pokemon` has an attached Energy card whose type/name matches. */
@@ -1445,7 +1525,7 @@ function hasAttachedEnergy(pokemon, zoneCards, { type = null, namePart = null } 
   if (!pokemon) return false;
   const wanted = type ? lower(type) : null;
   for (const c of Array.isArray(zoneCards) ? zoneCards : []) {
-    if (c?.attachedTo !== pokemon.instanceId) continue;
+    if (!isAttachedToHost(c, pokemon)) continue;
     const supertype = lower(c?.supertype || c?.type || '');
     if (!supertype.includes('energy') && !/\benergy\b/i.test(String(c?.name || '')))
       continue;
@@ -1513,6 +1593,11 @@ export function isStadiumResistanceIgnore(card) {
   );
 }
 
+/** Magnetic Storm: no Pokémon in play has Resistance (the damage step reads it in stadium-triggers.mjs). */
+export function isStadiumNoResistance(card) {
+  return /each pok[eé]mon in play has no resistance/.test(textOf(card));
+}
+
 /** Whether a Stadium makes `attacker`'s attack damage ignore Resistance. */
 export function stadiumIgnoresResistance(stadiumCard, attacker) {
   if (!isStadiumResistanceIgnore(stadiumCard)) return false;
@@ -1551,6 +1636,13 @@ export function isStadiumRetreatPrevention(card) {
   return /your opponent/.test(t) && /can'?t retreat|cannot retreat/.test(t);
 }
 
+/** The amount printed before `word`: "{C}{C} less" is 2, "1 less" is 1; null when none is printed. */
+function printedAmountBefore(t, word) {
+  const m = t.match(new RegExp(`((?:\\{[a-z]\\})+|\\d+)\\s+${word}\\b`));
+  if (!m) return null;
+  return /^\d/.test(m[1]) ? parseInt(m[1], 10) : m[1].length / 3;
+}
+
 /**
  * Cost modifier (continuous): "the energy cost of attacks by your Active
  * Pokémon is reduced by 1" / "attacks cost 1 less Energy" — the stadium
@@ -1562,10 +1654,11 @@ export function isStadiumRetreatPrevention(card) {
  */
 export function parseStadiumCostModifier(card) {
   const t = textOf(card);
-  if (!t || !/cost/.test(t)) return 0;
+  // "Retreat Cost … is {C} less" (Beach Court) is a retreat modifier, not an attack discount.
+  if (!t || !/cost/.test(t) || !/\battacks?\b/.test(t)) return 0;
   if (!/(less|reduc|lower)/.test(t)) return 0;
-  const m = t.match(/(?:by|less)\s*(\d+)/) || t.match(/(\d+)\s+less/);
-  return m ? parseInt(m[1], 10) || 1 : 1;
+  const reducedBy = t.match(/\bby\s*(\d+)/);
+  return printedAmountBefore(t, 'less') ?? (reducedBy ? parseInt(reducedBy[1], 10) : 0);
 }
 
 /**
@@ -1621,8 +1714,8 @@ export function parseStadiumHpModifier(card) {
     const m = t.match(
       /(\d+)\s*less\s*hp|decreases? by\s*(\d+)|reduced by\s*(\d+)|lowered by\s*(\d+)/
     );
-    const n = m ? parseInt(m[1] || m[2] || m[3] || m[4], 10) : 10;
-    return -(n || 10);
+    // "maximum HP less than 70" (Mt. Moon) prints no amount: not an HP modifier.
+    return m ? -parseInt(m[1] || m[2] || m[3] || m[4], 10) : 0;
   }
   const m = t.match(
     /\+\s*(\d+)\s*(?:hp|more hp)|hp\s*(?:increases?|goes? up|raises?)\s*by\s*(\d+)|(\d+)\s*more hp/
@@ -1721,7 +1814,8 @@ export function effectiveHp(
   pokemon = null,
   zoneCards = null,
   stadiumOverride = null,
-  sideCards = null
+  sideCards = null,
+  prizeCtx = null
 ) {
   const base = baseHp || 0;
   if (!base) return 0;
@@ -1748,6 +1842,8 @@ export function effectiveHp(
     total += abilityHpBonus(pokemon, {
       sideCards: abilityCards,
       inPlayCards: abilityCards,
+      // Stakataka Wall of Stone reads the opponent's remaining Prize cards.
+      ...(prizeCtx || {}),
     });
   }
   return Math.max(1, total);
@@ -1768,21 +1864,8 @@ export function parseStadiumEvolutionSpeed(card) {
   const t = textOf(card);
   const out = { relaxTurnGate: false, costReduce: 0, typeFilter: null };
   if (!t || !/evolv/.test(t)) return out;
-  const typeMatch = t.match(/\{([wlfmpdgyn])\}/i);
-  if (typeMatch) {
-    const typeMap = {
-      w: 'water',
-      l: 'lightning',
-      f: 'fighting',
-      m: 'metal',
-      p: 'psychic',
-      d: 'darkness',
-      g: 'grass',
-      y: 'fairy',
-      n: 'dragon',
-    };
-    out.typeFilter = typeMap[typeMatch[1].toLowerCase()] || null;
-  }
+  const typeMatch = t.match(/\{([wlfmpdgynr])\}/i);
+  if (typeMatch) out.typeFilter = typeForSymbol(typeMatch[1]);
   if (
     /as if (?:it|they) (?:had been|were) (?:in play|already)/.test(t) ||
     /since the start of the (?:game|battle|previous turn)/.test(t) ||
@@ -1828,25 +1911,108 @@ export function stadiumAllowsSameTurnEvolution(stadiumCard, { playerId, pokemon,
   return true;
 }
 
-export function getStadiumEvolutionSpeed(targetPlayer, pokemon = null) {
+// Ange Floette (customhb-1186, the published cardback set's record): "Each player can Mega Evolve
+// their Pokémon on the same turn that Pokémon evolved. If a player Mega Evolves their Pokémon
+// while this Stadium is in play, that player's turn does not end."
+const SAME_TURN_MEGA_RE =
+  /can mega evolve (?:their|your|his or her) pok[eé]mon (?:on|during) the same turn (?:that|the) pok[eé]mon evolved/;
+const MEGA_KEEPS_TURN_RE =
+  /mega evolves? (?:their|your|his or her) pok[eé]mon while this stadium is in play, (?:that player|they|you)['’]?s? turn does not end/;
+
+const isMegaEvolutionCard = (card) => isMegaCard(card) || isHomebrewMegaCard(card);
+
+/**
+ * Whether the Stadium lets a Pokémon that already evolved this turn Mega Evolve on that turn.
+ * Only a Mega Evolution card qualifies, and only onto a Pokémon that evolved this turn: a Basic
+ * played this turn has not evolved, so it stays gated.
+ * @param {object|null} stadiumCard
+ * @param {{ evolution?: object, evolvedThisTurn?: boolean }} opts
+ * @returns {boolean}
+ */
+export function stadiumAllowsSameTurnMegaEvolution(stadiumCard, { evolution, evolvedThisTurn } = {}) {
+  const card = stadiumCard?.card || stadiumCard;
+  if (!card || !evolvedThisTurn || !isMegaEvolutionCard(evolution)) return false;
+  return SAME_TURN_MEGA_RE.test(textOf(card));
+}
+
+/** Whether the Stadium prints the same-turn Mega Evolution permission at all (Ange Floette). */
+export function stadiumPrintsSameTurnMegaEvolution(stadiumCard) {
+  const card = stadiumCard?.card || stadiumCard;
+  return Boolean(card) && SAME_TURN_MEGA_RE.test(textOf(card));
+}
+
+/**
+ * Whether the Pokémon evolved this turn and is still evolved: a root that evolved, left play and was
+ * put back this turn keeps its stale `lastEvolvedTurn` but has no Evolution card on it.
+ * @param {object[]} zoneCards Cards in the zone holding the root
+ * @param {object} root The in-play Pokémon (a card with no attachedTo)
+ * @param {number|undefined} turnNumber
+ * @returns {boolean}
+ */
+export function evolvedThisTurn(zoneCards, root, turnNumber) {
+  if (!root || turnNumber == null || root.lastEvolvedTurn !== turnNumber) return false;
+  return topPokemonCard(zoneCards, root) !== root;
+}
+
+// Area Zero Underdepths (customhb-1142, the published cardback set's record): "Each player can
+// Terastilize their Pokémon on the same turn that Pokémon evolved. Whenever a player Terastilizes 1 of
+// their Pokémon, each player draws a card."
+const SAME_TURN_TERA_RE =
+  /can terast[ai]lize (?:their|your|his or her) pok[eé]mon (?:on|during) the same turn (?:that|the) pok[eé]mon evolved/;
+
+/**
+ * Whether the Stadium lets a Pokémon that already evolved this turn Terastilize (evolve into a Tera
+ * card) on that turn. Only a Tera card qualifies, and only onto a Pokémon that evolved this turn: a
+ * Basic played this turn has not evolved, so it stays gated.
+ * @param {object|null} stadiumCard
+ * @param {{ evolution?: object, evolvedThisTurn?: boolean }} opts
+ * @returns {boolean}
+ */
+export function stadiumAllowsSameTurnTeraEvolution(stadiumCard, { evolution, evolvedThisTurn } = {}) {
+  const card = stadiumCard?.card || stadiumCard;
+  if (!card || !evolvedThisTurn || !evolution || !isTeraCard(evolution)) return false;
+  return SAME_TURN_TERA_RE.test(textOf(card));
+}
+
+/** Whether the Stadium prints the same-turn Terastilize permission at all (Area Zero Underdepths). */
+export function stadiumPrintsSameTurnTeraEvolution(stadiumCard) {
+  const card = stadiumCard?.card || stadiumCard;
+  return Boolean(card) && SAME_TURN_TERA_RE.test(textOf(card));
+}
+
+/** Whether the Stadium waives the Mega Evolution turn end (Ange Floette). */
+export function stadiumKeepsTurnOnMegaEvolve(stadiumCard) {
+  const card = stadiumCard?.card || stadiumCard;
+  return Boolean(card) && MEGA_KEEPS_TURN_RE.test(textOf(card));
+}
+
+export function getStadiumEvolutionSpeedFor(stadiumCard, targetPlayer, pokemon = null) {
   const neutral = { relaxTurnGate: false, costReduce: 0, typeFilter: null };
-  if (!rulesState.enabled) return neutral;
-  const stadium = getStadium();
-  if (!stadium?.card) return neutral;
-  const parsed = parseStadiumEvolutionSpeed(stadium.card);
+  const card = stadiumCardOf(stadiumCard);
+  if (!card) return neutral;
+  const parsed = parseStadiumEvolutionSpeed(card);
   if (!parsed.relaxTurnGate && parsed.costReduce === 0) return neutral;
   if (pokemon && parsed.typeFilter) {
     const types = (pokemon?.types || []).map(lower);
     if (types.length && !types.includes(parsed.typeFilter)) return neutral;
   }
-  const scope = stadiumTargetScope(stadium.card);
+  const scope = stadiumTargetScope(card);
+  const user = stadiumOwnerOf(stadiumCard);
   if (scope === 'opponent') {
-    return targetPlayer !== stadium.user ? parsed : neutral;
+    return targetPlayer !== user ? parsed : neutral;
   }
   if (scope === 'owner') {
-    return targetPlayer === stadium.user ? parsed : neutral;
+    return targetPlayer === user ? parsed : neutral;
   }
   return parsed;
+}
+
+export function getStadiumEvolutionSpeed(targetPlayer, pokemon = null) {
+  const neutral = { relaxTurnGate: false, costReduce: 0, typeFilter: null };
+  if (!rulesState.enabled) return neutral;
+  const stadium = getStadium();
+  if (!stadium?.card) return neutral;
+  return getStadiumEvolutionSpeedFor(stadium, targetPlayer, pokemon);
 }
 
 /**
@@ -1858,34 +2024,22 @@ export function parseStadiumRetreatModifier(card) {
   if (!t || !/retreat cost|retreat/.test(t)) return 0;
   if (/no retreat cost|retreat cost of 0|retreat for free|retreat cost .* is 0/.test(t))
     return -Infinity;
-  // "pays {C} more to retreat" (Broken Ground Gym, The Rocket's Training Gym,
-  // Team Aqua Hideout) raises the cost.
-  if (/\{c\}\s+more to retreat|pays? \{c\} more to retreat|more to retreat/.test(t)) {
-    return 1;
-  }
-  // Mount Lanakila (sm3-118): "The Retreat Cost of each Basic Pokémon in play … is {C} more."
-  const more = t.match(/retreat cost[^.]* is ((?:\{c\})+)\s+more/);
-  if (more) return more[1].length / 3;
+  // "pays {C} more to retreat" (Broken Ground Gym, The Rocket's Training Gym, Team Aqua Hideout)
+  // and "Retreat Cost … is {C}{C} more" (Galar Mine) raise the cost by the printed amount.
+  const more = printedAmountBefore(t, 'more');
+  if (more !== null) return more;
+  if (/more to retreat/.test(t)) return 1;
   if (/(less|reduc|lower)/.test(t)) {
-    // Altar of the Moone: "is {C}{C} less".
-    const symbols = t.match(/((?:\{c\})+)\s+less/);
-    if (symbols) return -(symbols[1].length / 3);
-    const m = t.match(/(?:by|less)\s*(\d+)|(\d+)\s+less/);
-    return -(m ? parseInt(m[1] || m[2], 10) || 1 : 1);
+    const reducedBy = t.match(/\bby\s*(\d+)/);
+    const less = printedAmountBefore(t, 'less') ?? (reducedBy ? parseInt(reducedBy[1], 10) : 0);
+    return -less;
   }
   return 0;
 }
 
 /** Effective retreat cost for a Pokémon with the current stadium in play. */
-export function getStadiumRetreatCost(
-  baseRetreat,
-  pokemon,
-  targetPlayer,
-  stadiumOverride = null,
-  zoneCards = null
-) {
-  const stadium = stadiumOverride || (rulesState.enabled ? getStadium() : null);
-  const card = stadium?.card || stadium;
+export function getStadiumRetreatCostFor(stadiumCard, baseRetreat, pokemon, targetPlayer, zoneCards = null) {
+  const card = stadiumCardOf(stadiumCard);
   if (!card) return baseRetreat;
   const delta = parseStadiumRetreatModifier(card);
   if (delta === 0) return baseRetreat;
@@ -1897,11 +2051,23 @@ export function getStadiumRetreatCost(
     if (!types.some((type) => hasAttachedEnergy(pokemon, zoneCards || [], { type }))) return baseRetreat;
   } else if (!stadiumFilterMatches(pokemon, card)) return baseRetreat;
   const scope = stadiumTargetScope(card);
-  const stadiumUser = stadium?.user ?? stadium?.playedBy;
+  const stadiumUser = stadiumOwnerOf(stadiumCard);
   if (scope === 'opponent' && targetPlayer === stadiumUser) return baseRetreat;
   if (scope === 'owner' && targetPlayer !== stadiumUser) return baseRetreat;
   if (delta === -Infinity) return 0;
   return Math.max(0, baseRetreat + delta);
+}
+
+export function getStadiumRetreatCost(
+  baseRetreat,
+  pokemon,
+  targetPlayer,
+  stadiumOverride = null,
+  zoneCards = null
+) {
+  const stadium = stadiumOverride || (rulesState.enabled ? getStadium() : null);
+  if (!stadium) return baseRetreat;
+  return getStadiumRetreatCostFor(stadium, baseRetreat, pokemon, targetPlayer, zoneCards);
 }
 
 /** Bench play damage (Risky Ruins): damage counters placed when benching Basics. */
@@ -1913,6 +2079,29 @@ export function parseStadiumBenchDamageOnPlay(card) {
   return m ? parseInt(m[1], 10) : null;
 }
 
+/** Sky Pillar: no attack effect - damage included - lands on Benched Pokemon. */
+export function stadiumPreventsBenchEffectsFor(stadiumCard) {
+  return /prevent all effects of (?:the )?opponent'?s attacks, including damage, done to benched/.test(
+    textOf(stadiumCard)
+  );
+}
+
+/** Battle Cage: effect-placed damage counters on Benched Pokemon are prevented. */
+export function stadiumBlocksBenchCountersFor(stadiumCard) {
+  return /prevent all damage counters from being placed on benched pok[eé]mon/.test(
+    textOf(stadiumCard)
+  );
+}
+
+/** Neutralization Zone: an ex/V attacker deals no damage to a non-Rule-Box defender. */
+export function stadiumPreventsActiveDamageFor(stadiumCard, { attacker, defender } = {}) {
+  const d = parseStadiumDamagePreventionDetail(stadiumCard);
+  if (!d || !d.attackerExV) return false;
+  if (!attacker || !isRuleBoxPokemon(attacker)) return false;
+  if (defender && isRuleBoxPokemon(defender)) return false;
+  return true;
+}
+
 /** Attack damage bonus from stadium (Postwick-style). */
 export function parseStadiumAttackDamageBonus(card) {
   const t = textOf(card);
@@ -1921,17 +2110,32 @@ export function parseStadiumAttackDamageBonus(card) {
   return m ? parseInt(m[1], 10) : 0;
 }
 
+export function stadiumOwnerOf(stadiumCard) {
+  return stadiumCard?.user ?? stadiumCard?.playedBy ?? stadiumCard?.ownerId;
+}
+
+export function stadiumCardOf(stadiumCard) {
+  return stadiumCard?.card || stadiumCard || null;
+}
+
+export function getStadiumAttackDamageBonusFor(stadiumCard, attacker, targetPlayer) {
+  const card = stadiumCardOf(stadiumCard);
+  if (!card || !attacker) return 0;
+  const bonus = parseStadiumAttackDamageBonus(card);
+  if (bonus <= 0) return 0;
+  if (!stadiumFilterMatches(attacker, card)) return 0;
+  const scope = stadiumTargetScope(card);
+  const user = stadiumOwnerOf(stadiumCard);
+  if (scope === 'opponent' && targetPlayer === user) return 0;
+  if (scope === 'owner' && targetPlayer !== user) return 0;
+  return bonus;
+}
+
 export function getStadiumAttackDamageBonus(attacker, targetPlayer) {
   if (!rulesState.enabled || !attacker) return 0;
   const stadium = getStadium();
   if (!stadium?.card) return 0;
-  const bonus = parseStadiumAttackDamageBonus(stadium.card);
-  if (bonus <= 0) return 0;
-  if (!stadiumFilterMatches(attacker, stadium.card)) return 0;
-  const scope = stadiumTargetScope(stadium.card);
-  if (scope === 'opponent' && targetPlayer === stadium.user) return 0;
-  if (scope === 'owner' && targetPlayer !== stadium.user) return 0;
-  return bonus;
+  return getStadiumAttackDamageBonusFor(stadium, attacker, targetPlayer);
 }
 
 /** Festival Grounds-style: Energy-attached Pokémon can't gain Special Conditions. */
@@ -2010,32 +2214,46 @@ export function stadiumBenchDamageApplies(pokemon, stadiumCard) {
 /** Festival Grounds: block new Special Conditions on Energy-attached Pokémon. */
 export function stadiumBlocksStatusApplication(pokemon, zoneCards = []) {
   if (!rulesState.enabled) return false;
-  const stadium = getStadium()?.card;
+  return stadiumBlocksStatusApplicationFor(getStadium()?.card, pokemon, zoneCards);
+}
+
+/**
+ * Pure twin (design 075 slice 12): Festival Grounds-style gates. zoneCards is the
+ * holder's zone (active or bench list); isAttachedToHost reads the attachment on
+ * both the server (attachedTo) and the client (image pointer).
+ */
+export function stadiumBlocksStatusApplicationFor(stadiumCard, pokemon, zoneCards = []) {
+  const stadium = stadiumCardOf(stadiumCard);
   if (!stadium || !isStadiumStatusImmunity(stadium)) return false;
-  const t = textOf(stadium);
   // Festival Grounds: only Energy-attached Pokémon are protected. Blanket
   // immunity cards are filtered by their printed type/name.
-  if (/energy attached/.test(t)) {
-    if (!pokemon?.image) return false;
-    const attached = (zoneCards || []).filter(
-      (c) => c.type === 'Energy' && c.image?.relative === pokemon.image
+  if (/energy attached/.test(textOf(stadium))) {
+    if (!pokemon) return false;
+    return (zoneCards || []).some(
+      (c) =>
+        (c.type === 'Energy' || /energy/i.test(String(c.supertype || ''))) &&
+        isAttachedToHost(c, pokemon)
     );
-    return attached.length > 0;
   }
   return stadiumFilterMatches(pokemon, stadium);
 }
 
+export function getStadiumDamageReductionFor(stadiumCard, defender, targetPlayer) {
+  const card = stadiumCardOf(stadiumCard);
+  if (!card || !defender) return 0;
+  const amount = parseStadiumDamageReduction(card);
+  if (amount <= 0) return 0;
+  if (!stadiumFilterMatches(defender, card)) return 0;
+  const scope = stadiumTargetScope(card);
+  const user = stadiumOwnerOf(stadiumCard);
+  if (scope === 'opponent' && targetPlayer === user) return 0;
+  if (scope === 'owner' && targetPlayer !== user) return 0;
+  return amount;
+}
+
 export function getStadiumDamageReduction(defender, targetPlayer) {
   if (!rulesState.enabled || !defender) return 0;
-  const stadium = getStadium();
-  if (!stadium?.card) return 0;
-  const amount = parseStadiumDamageReduction(stadium.card);
-  if (amount <= 0) return 0;
-  if (!stadiumFilterMatches(defender, stadium.card)) return 0;
-  const scope = stadiumTargetScope(stadium.card);
-  if (scope === 'opponent' && targetPlayer === stadium.user) return 0;
-  if (scope === 'owner' && targetPlayer !== stadium.user) return 0;
-  return amount;
+  return getStadiumDamageReductionFor(getStadium(), defender, targetPlayer);
 }
 
 // ── Server-pure continuous Stadium modifiers (caller passes the Stadium card) ──
@@ -2112,7 +2330,15 @@ const BOTH_SIDES_RE = /\s*\(both yours and your opponent'?s\)/;
  * opponent's Pokémon (after applying Weakness and Resistance)" (Full Metal Lab, Granite Cave,
  * Circhester Bath). Damage to `defender` is reduced by N; 0 when it does not apply.
  */
-export function stadiumAttackDamageReductionFor(stadiumCard, defender, { attacker = null, attackerZoneCards = [] } = {}) {
+export function stadiumAttackDamageReductionFor(
+  stadiumCard,
+  defender,
+  { attacker = null, attackerZoneCards = [], defenderZoneCards = [] } = {}
+) {
+  const perEnergy = parseStadiumPerEnergyReduction(stadiumCard);
+  if (perEnergy && defender && perEnergy.matches(defender)) {
+    return perEnergy.amount * attachedEnergyCount(defender, defenderZoneCards);
+  }
   const amount = parseStadiumDamageReduction(stadiumCard);
   if (amount <= 0 || !defender) return 0;
   const t = textOf(stadiumCard);
@@ -2134,15 +2360,46 @@ function isLegacyPokemonEx(card) {
   return /[\s-]EX$/.test(String(card.name || ''));
 }
 
+// Martial Arts Dojo (customhb 959): "The attacks of non-Ultra Beast Pokémon that have any Basic {F}
+// Energy attached to them (both yours and your opponent's) do 10 more damage to the opponent's
+// Active Pokémon (before applying Weakness and Resistance). If the attacking player has more Prize
+// cards remaining than their opponent, those attacks do 40 more damage instead."
+const ENERGY_GATED_ATTACK_BONUS =
+  /^the attacks of (non-ultra beast )?pok[eé]mon that have any (basic )?\{([a-z])\} energy attached to them \(both yours and your opponent'?s\) do (\d+) more damage to the opponent'?s active pok[eé]mon(?: \(before applying weakness and resistance\))?\.(?: if the attacking player has more prize cards remaining than their opponent, those attacks do (\d+) more damage instead\.)?$/;
+
+function energyGatedAttackBonus(match, attacker, attackerZoneCards, defenderIsActive, attackerTrailingPrizes) {
+  const [, nonUltraBeast, basicOnly, symbol, base, trailing] = match;
+  if (!defenderIsActive || (nonUltraBeast && isUltraBeastCard(attacker))) return 0;
+  const wanted = SUBJECT_TYPE_WORDS[symbol];
+  const hasEnergy = (attackerZoneCards || []).some(
+    (c) =>
+      isAttachedToHost(c, attacker) &&
+      /energy/i.test(String(c.supertype || c.category || c.type || '')) &&
+      (!basicOnly || isBasicEnergy(c)) &&
+      lower(resolveAttachedEnergyType(c)) === wanted
+  );
+  if (!hasEnergy) return 0;
+  return Number(trailing && attackerTrailingPrizes ? trailing : base);
+}
+
 /**
  * "The attacks of each {F} Pokémon in play (both yours and your opponent's) do 20 more damage to
  * the Defending Pokémon-EX" / "… to the opponent's Active Pokémon (before applying Weakness and
  * Resistance)" (Fighting Stadium, Postwick, Practice Studio). The bonus before W/R, or 0.
  */
-export function stadiumAttackDamageBonusFor(stadiumCard, attacker, defender, { defenderIsActive = true } = {}) {
+export function stadiumAttackDamageBonusFor(
+  stadiumCard,
+  attacker,
+  defender,
+  { defenderIsActive = true, attackerZoneCards = [], attackerTrailingPrizes = false } = {}
+) {
   const bonus = parseStadiumAttackDamageBonus(stadiumCard);
   if (bonus <= 0 || !attacker) return 0;
   const t = textOf(stadiumCard);
+  const energyGated = t.match(ENERGY_GATED_ATTACK_BONUS);
+  if (energyGated) {
+    return energyGatedAttackBonus(energyGated, attacker, attackerZoneCards, defenderIsActive, attackerTrailingPrizes);
+  }
   const m = t.match(/(?:^|\.\s+)([^.]*?)\s*\(both yours and your opponent'?s\)\s+do\s+\d+\s+more damage to (?:the )?([^(.]*)/);
   if (!m) return 0;
   const matches = stadiumSubjectPredicate(m[1]);
@@ -2166,9 +2423,12 @@ export function stadiumAttackDamageBonusFor(stadiumCard, attacker, defender, { d
 export function stadiumPreventsAttackDamage(stadiumCard, { defender, attacker = null, zoneId = 'active', ownAttack = false } = {}) {
   const t = textOf(stadiumCard);
   if (!t || !defender || !stadiumAffectsBothPlayers(stadiumCard)) return false;
-  const m = t.match(
-    /prevent all (?:damage|effects of (?:the opponent'?s )?attacks, including damage,) done to ([^.]*?)(?:\s+by attacks([^.]*))?\./
-  );
+  const m =
+    t.match(
+      /prevent all (?:damage|effects of (?:the opponent'?s )?attacks, including damage,) done to ([^.]*?)(?:\s+by attacks([^.]*))?\./
+    ) ||
+    // Jamming Tower (homebrew): "Benched Pokémon (both yours and your opponent's) can't be damaged by attacks."
+    t.match(/(?:^|\.\s+)([^.]*?)\s+can'?t be damaged by attacks()\./);
   if (!m) return false;
   const subjectText = m[1].replace(BOTH_SIDES_RE, '').trim();
   const matches = stadiumSubjectPredicate(subjectText);
@@ -2264,21 +2524,35 @@ export function parseStadiumCheckupPoisonBonus(card) {
   return m ? parseInt(m[1], 10) : 0;
 }
 
-export function getStadiumCheckupPoisonBonus(pokemon, targetPlayer) {
-  if (!rulesState.enabled || !pokemon) return 0;
-  const stadium = getStadium();
-  if (!stadium?.card) return 0;
-  const bonus = parseStadiumCheckupPoisonBonus(stadium.card);
+/**
+ * Pure twin of getStadiumCheckupPoisonBonus (design 075 slice 6): the extra
+ * poison counters `stadium` adds to `pokemon`'s Pokémon Checkup for
+ * `targetPlayer`. `stadium` is the state's stadium ({ card, user } or a card).
+ * Virbank City Gym (PLS 126): plain Poison places 3 counters → 30 (rulings
+ * 1192, 1044).
+ */
+export function stadiumCheckupPoisonExtraFor(stadium, pokemon, targetPlayer) {
+  const stadiumCard = stadium?.card || stadium;
+  if (!stadiumCard || !pokemon) return 0;
+  const bonus = parseStadiumCheckupPoisonBonus(stadiumCard);
   if (bonus <= 0) return 0;
-  const t = textOf(stadium.card);
+  const t = textOf(stadiumCard);
   if (/non-\{d\}/.test(t)) {
     const types = (pokemon?.types || []).map(lower);
     if (types.includes('darkness')) return 0;
   }
-  const scope = stadiumTargetScope(stadium.card);
-  if (scope === 'opponent' && targetPlayer === stadium.user) return 0;
-  if (scope === 'owner' && targetPlayer !== stadium.user) return 0;
+  const scope = stadiumTargetScope(stadiumCard);
+  const user = stadium?.user ?? null;
+  if (scope === 'opponent' && targetPlayer === user) return 0;
+  if (scope === 'owner' && targetPlayer !== user) return 0;
   return bonus;
+}
+
+export function getStadiumCheckupPoisonBonus(pokemon, targetPlayer) {
+  if (!rulesState.enabled || !pokemon) return 0;
+  const stadium = getStadium();
+  if (!stadium?.card) return 0;
+  return stadiumCheckupPoisonExtraFor(stadium, pokemon, targetPlayer);
 }
 
 // ── Between-turns damage counters (continuous) ─────────────────────────────
@@ -2346,9 +2620,9 @@ export function stadiumBetweenTurnsDamageFor(pokemon, card, { affected = false }
 /** Nighttime Mine: attacks cost {C} more for filtered Pokémon. */
 export function parseStadiumAttackCostIncrease(card) {
   const t = textOf(card);
-  if (!/cost/.test(t) || !/more/.test(t)) return 0;
-  const m = t.match(/\{c\}\s+more|cost\s+\{c\}\s+more|(\d+)\s+more/);
-  return m ? parseInt(m[1], 10) || 1 : 1;
+  // "The Retreat Cost of each Basic Pokémon … is {C} more" (Mount Lanakila) is a retreat modifier.
+  if (!/cost/.test(t) || !/\battacks?\b/.test(t)) return 0;
+  return printedAmountBefore(t, 'more') ?? 0;
 }
 
 export function getStadiumAttackCostIncrease(attacker, targetPlayer) {
@@ -2393,6 +2667,9 @@ function collectPassiveStadiumResults(card) {
   const reduction = parseStadiumDamageReduction(card);
   if (reduction > 0)
     results.push({ action: 'damage-reduction', amount: reduction });
+  const perEnergyReduction = parseStadiumPerEnergyReduction(card);
+  if (perEnergyReduction)
+    results.push({ action: 'damage-reduction-per-energy', amount: perEnergyReduction.amount });
   if (isStadiumRetreatPrevention(card)) {
     results.push({ action: 'retreat-prevention', target: 'opponent' });
   }
@@ -2441,6 +2718,7 @@ function collectPassiveStadiumResults(card) {
     results.push({ action: 'weakness-times-two' });
   if (isStadiumResistanceIgnore(card))
     results.push({ action: 'ignore-resistance' });
+  if (isStadiumNoResistance(card)) results.push({ action: 'no-resistance' });
   const typeDamageReduction = parseStadiumTypeDamageReduction(card);
   if (typeDamageReduction > 0)
     results.push({ action: 'type-damage-reduction', amount: typeDamageReduction });
@@ -2551,8 +2829,8 @@ export function applyStadiumEffect(card) {
       if (drawN) results.push({ action: 'draw', n: drawN });
       return {
         family,
-        executed: true,
-        message: `◈ ${description} → Draw ${drawN ?? 1} card(s).`,
+        executed: Boolean(drawN),
+        message: drawN ? `◈ ${description} → Draw ${drawN} card(s).` : `◈ ${description}`,
         results,
       };
     }

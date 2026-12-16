@@ -13,6 +13,7 @@
 import { kindsOf } from './attack-conditions.mjs';
 import { escapeRegExp, symbolizeTypeWords } from './attack-text.mjs';
 import { prizesTakenFor } from '../formats.mjs';
+import { hybridsPaidByType } from './hybrid-cost.mjs';
 
 const LETTER_TYPES = {
   g: 'grass',
@@ -42,10 +43,16 @@ export function normalizeUnit(unit, selfName = '') {
   let out = lower(symbolizeTypeWords(String(unit ?? '')))
     .replace(/[’‘]/g, "'")
     .replace(/pokemon/g, 'pokémon')
+    .replace(/[“”]/g, '"')
+    // Shieldon Shield Bash: "damage counter on itself" is "on this Pokémon".
+    .replace(/\b(on|attached to) itself\b/g, '$1 this pokémon')
+    // Porygon2 Garbage Attack: the Lost Zone of both players, counted once (see lostZoneCount).
+    .replace(/ in the lost zone \(both yours and your opponent's\)/, " in both players' lost zones")
     // Empoleon / Grumpig: "Pokémon in play (both yours and your opponent's), excluding Grumpig".
     .replace(/ \(both yours and your opponent's\)/, '')
-    // Jumpluff Lost March: "except {*} (Prism Star) Pokémon" — keep it past the "(" split below.
-    .replace(/\{\*\} \(prism star\) pokémon/g, 'prism star pokémon')
+    // Jumpluff Lost March: "except {*} (Prism Star) Pokémon" (TCGdex sm12-147: "◇ (Prism Star)")
+    // — keep it past the "(" split below.
+    .replace(/(?:\{\*\}|◇) \(prism star\) pokémon/g, 'prism star pokémon')
     .split(/\.\s|\.$|;|\(/)[0]
     .replace(/\s+/g, ' ')
     .trim();
@@ -91,6 +98,9 @@ function pokemonMatcher(phrase) {
     .replace(/\bpokémon-ex\b/, 'pokémon-ex')
     .trim();
   if (text === 'pokémon') return () => true;
+  // Relicanth Fossil Beatdown (customhb-890): 'Pokémon that has "Antique" in its name'.
+  const inName = /^pokémon (?:that (?:has|have)|with) ["“”]([^"“”]+)["“”] in (?:its|their) name$/.exec(text);
+  if (inName) return (entry) => lower(entry.name).includes(inName[1]);
   // An owner family ("Ranger's Pokémon", "Team Rocket's Pokémon"): the card's name starts with the owner.
   const owner = /^([a-z][a-z .'-]*?)'s pokémon$/.exec(text);
   if (owner) return (entry) => lower(entry.name).replace(/[’‘]/g, "'").startsWith(`${owner[1]}'s `);
@@ -109,6 +119,7 @@ function pokemonMatcher(phrase) {
 /** A printed discard-pile card description → predicate over a ctx discard entry, or null. */
 function discardMatcher(phrase) {
   const text = lower(phrase).trim();
+  if (/^cards?$/.test(text)) return () => true;
   const named = /^supporter cards? that has "(.+?)" in its name$/.exec(text);
   if (named) return (c) => c.trainerKind === 'supporter' && lower(c.name).includes(named[1]);
   if (/^supporter cards?$/.test(text)) return (c) => c.trainerKind === 'supporter';
@@ -128,6 +139,8 @@ function discardMatcher(phrase) {
     return (c) => c.category === 'pokemon' && list(c.pokemonTypes).some((t) => sameType(t, LETTER_TYPES[typedMon[1]]));
   }
   if (/^pokémon$/.test(text)) return (c) => c.category === 'pokemon';
+  // customhb Absol ex Absolute Disaster: "for each card in your opponent's discard pile".
+  if (/^cards?$/.test(text)) return () => true;
   const card = /^(.+?) cards?$/.exec(text);
   const names = namesOf(card ? card[1] : text);
   return names ? (c) => names.some((n) => nameIs(c.name, n)) : null;
@@ -151,6 +164,21 @@ function discardCount(unit, ctx) {
     (c) => matches(c) && (!attack || list(c.attackNames).some((a) => lower(a) === attack))
   ).length;
   return { count, label: `${m[1]} in ${m[2] ? "opponent's " : ''}discard pile` };
+}
+
+// Porygon2 Garbage Attack (swsh11-141): "each Pokémon Tool card in the Lost Zone (both yours and
+// your opponent's)" — normalizeUnit turns the parenthesis into "both players' lost zones". A bare
+// "the Lost Zone" is the attacker's own (Arceus Purge: "for each card in the Lost Zone").
+// "Your Pokémon in the Lost Zone" (Lost March) stays with inPlayCount's Prism Star reading.
+function lostZoneCount(unit, ctx) {
+  const m = /^(.+?) in (?:(the|your|your opponent's) lost zone|(both players' lost zones))$/.exec(unit);
+  if (!m || /^(?:of )?your /.test(m[1])) return null;
+  const matches = discardMatcher(m[1]);
+  const own = ctx.ownLostZoneCards;
+  const opp = ctx.opponentLostZoneCards;
+  if (!matches || !Array.isArray(own) || !Array.isArray(opp)) return null;
+  const pile = m[3] ? [...own, ...opp] : m[2] === "your opponent's" ? opp : own;
+  return { count: pile.filter(matches).length, label: `${m[1]} in the Lost Zone` };
 }
 
 // ── in play ───────────────────────────────────────────────────────────────────
@@ -188,6 +216,10 @@ function inPlayCount(unit, ctx) {
       label: 'your Pokémon in the Lost Zone',
     };
   }
+  // Hisuian Samurott V Slice and Dice (customhb-1198): "for each Pokémon on your opponent's Bench".
+  if ((m = /^(.+?) on your opponent's bench$/.exec(unit))) {
+    return count(opp.filter((e) => e.bench), m[1], `${m[1]} on the opponent's Bench`);
+  }
   if ((m = /^your opponent's benched (.+)$/.exec(unit))) return count(opp.filter((e) => e.bench), m[1], `opponent's Benched ${m[1]}`);
   if ((m = /^your opponent's (.+?)(?: in play)?$/.exec(unit))) return count(opp, m[1], `opponent's ${m[1]}`);
   if ((m = /^your benched (.+)$/.exec(unit))) return count(own.filter((e) => e.bench), m[1], `benched ${m[1]}`);
@@ -196,7 +228,7 @@ function inPlayCount(unit, ctx) {
     return { count: own.filter((e) => e.delta).length, label: 'δ Pokémon in play' };
   }
   if ((m = /^(.+?) you have in play$/.exec(unit))) return count(own, m[1], `${m[1]} in play`);
-  if ((m = /^(.+?) on your bench$/.exec(unit))) return count(own.filter((e) => e.bench), m[1], `${m[1]} on your Bench`);
+  if ((m = /^(.+?)(?: you have)? on your bench$/.exec(unit))) return count(own.filter((e) => e.bench), m[1], `${m[1]} on your Bench`);
   if (/^trainer cards? your opponent has in play$/.test(unit) && typeof ctx.opponentTrainersInPlay === 'number') {
     return { count: ctx.opponentTrainersInPlay, label: "opponent's Trainer cards in play" };
   }
@@ -215,6 +247,15 @@ function attachedCount(unit, ctx) {
     const types = new Set(cards.filter((c) => c.energy && c.basicEnergy).map((c) => lower(c.energyType)));
     return { count: types.size, label: 'types of basic Energy attached' };
   }
+  // Haxorus Tri Charge (customhb-044): "40 times the number of unique Energy cards attached" —
+  // copies of one card (Basic {F} twice) count once; a special Energy counts apart from its basic.
+  if ((m = /^unique (?:\{([a-z])\} )?energy cards? attached to this pokémon$/.exec(unit))) {
+    const type = LETTER_TYPES[m[1]];
+    const names = cards
+      .filter((c) => c.energy && (!type || sameType(c.energyType, type)))
+      .map((c) => lower(c.name).replace(/^basic /, '').trim());
+    return { count: new Set(names).size, label: 'unique Energy cards attached' };
+  }
   if (/^technical machine cards? attached to this pokémon$/.test(unit)) {
     return { count: cards.filter((c) => /technical machine/i.test(c.name)).length, label: 'Technical Machines attached' };
   }
@@ -222,6 +263,34 @@ function attachedCount(unit, ctx) {
     const basic = cards.filter((c) => c.energy && c.basicEnergy).length;
     const spent = m[1] ? list(ctx.attackCost).length : 0;
     return { count: Math.max(0, basic - spent), label: 'basic Energy attached' };
+  }
+  // Single Strike Urshifu Wicked Blow: "for each additional {D} Energy attached" counts the type
+  // beyond the attack's own cost symbols of that type. Melmetal VMAX G-Max Juggernaut (PGO)
+  // prints "extra {M} Energy … (in addition to this attack's cost)" — same count.
+  if (
+    (m = /^(?:additional|extra) (?:\{([a-z])\} )?energy(?: cards?)? attached to this pokémon$/.exec(unit)) &&
+    Array.isArray(ctx.attackerEnergyUnits)
+  ) {
+    const type = LETTER_TYPES[m[1]];
+    const attached = ctx.attackerEnergyUnits.filter(
+      (u) => !type || lower(u).split('|').some((part) => sameType(part, type))
+    ).length;
+    const cost = list(ctx.attackCost).map((symbol) =>
+      lower(symbol)
+        .replace(/[{}]/g, '')
+        .split('|')
+        .map((part) => LETTER_TYPES[part.trim()] || part.trim())
+    );
+    let paid = cost.length;
+    if (type) {
+      // A hybrid symbol ("Fire|Water") spends the counted type only when no other Energy can pay it.
+      const pool = ctx.attackerEnergyUnits.map((u) => (lower(u) === 'wildcard' ? '*' : lower(u).split('|')));
+      const coloured = cost.filter((symbol) => !(symbol.length === 1 && symbol[0] === 'colorless'));
+      paid =
+        cost.filter((symbol) => symbol.length === 1 && sameType(symbol[0], type)).length +
+        hybridsPaidByType(type, pool, coloured, sameType);
+    }
+    return { count: Math.max(0, attached - paid), label: `extra ${type ? `${type} ` : ''}Energy attached` };
   }
   if ((m = /^(?:\{([a-z])\} )?energy attached to this pokémon$/.exec(unit)) && Array.isArray(ctx.attackerEnergyUnits)) {
     const type = LETTER_TYPES[m[1]];
@@ -286,6 +355,12 @@ function energyAcrossCount(unit, ctx) {
 
 // ── damage counters and conditions ───────────────────────────────────────────
 
+// Carracosta Shell Smash (customcheck-014): this Pokémon's earlier uses of the attack (reduce/attack.mjs).
+function usesCount(unit, ctx) {
+  if (!/^times? you have used this attack$/.test(unit) || !Number.isFinite(ctx.earlierUses)) return null;
+  return { count: ctx.earlierUses, label: 'earlier uses of this attack' };
+}
+
 function counterCount(unit, ctx) {
   const counters = (damage) => Math.max(0, Math.floor((Number(damage) || 0) / 10));
   let m;
@@ -325,13 +400,27 @@ function counterCount(unit, ctx) {
   // Dusknoir Hard Feelings: the opponent started with their format's Prizes (Standard 6, B&B 4).
   if (/^prize cards? your opponent has taken$/.test(unit) && typeof ctx.opponentPrizes === 'number') {
     return {
-      count: prizesTakenFor(ctx.opponentPrizes, ctx.opponentDeckFormat),
+      // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
+      count: Number.isFinite(ctx.opponentPrizesTaken)
+        ? ctx.opponentPrizesTaken
+        : prizesTakenFor(ctx.opponentPrizes, ctx.opponentDeckFormat),
       label: 'Prize cards your opponent has taken',
     };
   }
   // Mega Mawile ex Gobble Down (customhb): "for each Prize card you have taken".
   if (/^prize cards? you have taken$/.test(unit) && typeof ctx.ownPrizes === 'number') {
     return { count: prizesTakenFor(ctx.ownPrizes, ctx.ownDeckFormat), label: 'Prize cards you have taken' };
+  }
+  // Kartana-GX Cut Down (sm4-70, customhb-1034): "for each 10 more maximum HP your opponent's
+  // Active Pokémon has than this Pokémon" — whole steps of N by which the Defending Pokémon's HP
+  // exceeds the attacker's (never negative).
+  if ((m = /^(\d+) more maximum hp your opponent's active pokémon has than this pokémon$/.exec(unit))) {
+    const step = Number(m[1]);
+    if (!(step > 0) || !Number.isFinite(ctx.attackerHp) || !Number.isFinite(ctx.defenderMaxHp)) return null;
+    return {
+      count: Math.max(0, Math.floor((ctx.defenderMaxHp - ctx.attackerHp) / step)),
+      label: `${step} more maximum HP than this Pokémon`,
+    };
   }
   // Azelf LV.X Deep Balance.
   if (/^energy attached to all of your opponent's pokémon$/.test(unit) && typeof ctx.opponentAllEnergyCount === 'number') {
@@ -353,7 +442,7 @@ function paidCount(unit, ctx) {
   if (/^(?:\{[a-z]\} )?energy(?: cards?)? attached in this way$/.test(unit) && typeof ctx.attachedForDamage === 'number') {
     return { count: ctx.attachedForDamage, label: 'Energy attached in this way' };
   }
-  if (/^cards? you discarded$/.test(unit) && typeof ctx.handDiscarded === 'number') {
+  if (/^cards? you discarded(?: in this way)?$/.test(unit) && typeof ctx.handDiscarded === 'number') {
     return { count: ctx.handDiscarded, label: 'cards you discarded' };
   }
   return null;
@@ -376,6 +465,20 @@ function handCount(unit, ctx) {
   return null;
 }
 
+// Banette ex Poltergeist (customhb-177, set.json record): "for each Trainer card your opponent played
+// during their last turn" — the opponent's flags keep that turn's count until their next turn starts.
+function lastTurnPlaysCount(unit, ctx) {
+  // Hydreigon Dragon Counter (customhb-1221, set.json record): "for each Prize card your opponent
+  // took during their last turn".
+  if (/^prize cards? your opponent took during their last turn$/.test(unit)) {
+    if (typeof ctx.opponentPrizesTakenLastTurn !== 'number') return null;
+    return { count: ctx.opponentPrizesTakenLastTurn, label: 'Prize cards the opponent took last turn' };
+  }
+  if (!/^trainer cards? your opponent played during their last turn$/.test(unit)) return null;
+  if (typeof ctx.opponentTrainersPlayedLastTurn !== 'number') return null;
+  return { count: ctx.opponentTrainersPlayedLastTurn, label: 'Trainer cards the opponent played last turn' };
+}
+
 /**
  * @param {string} unit Unit phrase, normalized by `normalizeUnit`
  * @param {object} ctx Server-built attack ctx
@@ -388,15 +491,24 @@ export function countUnit(unit, ctx = {}) {
     paidCount(text, ctx) ??
     handCount(text, ctx) ??
     discardCount(text, ctx) ??
+    lostZoneCount(text, ctx) ??
     attachedCount(text, ctx) ??
     energyAcrossCount(text, ctx) ??
     counterCount(text, ctx) ??
+    usesCount(text, ctx) ??
+    lastTurnPlaysCount(text, ctx) ??
     inPlayCount(text, ctx)
   );
 }
 
-/** "You can't add (do) more than 60 damage in this way." → 60, else null. */
+/**
+ * "You can't add (do) more than 60 damage in this way." → 60, else null. customhb Absol ex Absolute
+ * Disaster words the whole-damage cap "This attack's damage can't be higher than 150."
+ */
 export function scalingCap(text) {
-  const m = /you can't (?:add|do) more than (\d+) damage in this way/.exec(lower(text));
+  const t = lower(text).replace(/[’‘]/g, "'");
+  const m =
+    /you can't (?:add|do) more than (\d+) damage in this way/.exec(t) ??
+    /this attack's damage can't be higher than (\d+)/.exec(t);
   return m ? Number(m[1]) : null;
 }

@@ -4,15 +4,17 @@ import { loadDeckData } from '../deck-constructor/import.js';
 import {
   getLastRenderedVersion,
   getCardRegistry,
+  getAuthoritativeSideVerdicts,
   hasAuthoritativeView,
   isChoiceWaitingOnEffects,
+  isZoneSwapped,
 } from '../netcode/apply-view.js';
 import { rulesState, ensureCardData } from '/shared/engine/rules/rules-state.mjs';
 import { hashBoardSnapshot } from '/shared/engine/zones/zone-hash.mjs';
 import { getCardDamage, getCardSpecialCondition } from '/shared/engine/zones/card-state.mjs';
 import { resolveAttachedEnergyType } from '/shared/engine/rules/energy-effects.mjs';
 import { isBoardPokemon } from '/shared/engine/zones/active-pokemon.mjs';
-import { evolvedView } from '/shared/engine/rules/evolved-pokemon.mjs';
+import { evolvedView } from '/shared/engine/pokemon-in-play.mjs';
 import { isEnergy } from '/shared/engine/cards.mjs';
 import { enumerateOptions } from './e2e-options.mjs';
 import { cardRectOf } from './e2e-card-rect.mjs';
@@ -76,6 +78,8 @@ function zoneSnapshot(user, zoneId) {
 function serializePokemonCard(card, attachedCards = []) {
   if (!card) return null;
   return {
+    // The in-play root's server id: an attack option on a swapped side names its attacker by it.
+    instanceId: card.instanceId ?? null,
     name: card.name || '',
     hp: card.hp ?? null,
     damage: getCardDamage(card),
@@ -115,7 +119,7 @@ function serializeHandCard(card, index) {
 function boardPokemon(user, zoneId) {
   const cards = liveZoneArray(user, zoneId);
   // The server keeps an Evolution card attached under the Basic; read the Pokémon as its top
-  // card, the way the server does (evolved-pokemon.mjs), so offered attacks match its rules.
+  // card, the way the server does (pokemon-in-play.mjs), so offered attacks match its rules.
   return hasAuthoritativeView()
     ? cards.filter((card) => card.attachedTo == null).map((root) => evolvedView(cards, root))
     : cards.filter(isBoardPokemon);
@@ -135,7 +139,7 @@ function attachedCardsFor(user, zoneId, card) {
   return cards.filter((other) => other.image && other.image.relative === card.image);
 }
 
-// Design 004 slice 4: the third overlay kind (§ risk gate) — trainer-execution.js's
+// Design 004 slice 4: the third overlay kind (§ risk gate) — mat-picker.js's
 // openMatPick highlights in-play Pokémon on the mat itself instead of opening a modal,
 // styling their live `card.image` DOM node with a yellow outline and resolving on a
 // document-level click on that node (see openMatPick, client/src/setup/rules/
@@ -188,6 +192,8 @@ function serializePlayerObservation(user) {
     hand: liveZoneArray(user, 'hand').map((card, index) => serializeHandCard(card, index)),
     active: serializePokemonCard(active, attachedCardsFor(user, 'active', active)),
     bench,
+    // Design 094: Distortion World swaps this side — its Bench row holds its Active Pokémon.
+    zoneSwapped: isZoneSwapped(user),
     prizeCount: liveZoneArray(user, 'prizes').length,
     deckCount: liveZoneCount(user, 'deck'),
     discardCount: liveZoneArray(user, 'discard').length,
@@ -234,7 +240,7 @@ export function installE2eApi() {
     stepLog: [],
     // Design 002/003 slice 3.12 flip-gate harness: count of 'cmdRejected' events this
     // client has received, and the most recent 'rules-game-ended' detail (server's
-    // authoritative gameEnded under the flag; local evaluateWinCondition off the flag).
+    // authoritative gameEnded).
     cmdRejectedCount: 0,
     lastCmdRejected: null,
     cmdLog: [],
@@ -272,14 +278,18 @@ export function installE2eApi() {
         },
         stadiumName: liveZoneArray('self', 'stadium')[0]?.name || null,
         deckList: user === 'self' ? systemState.ownDeckCards || [] : [],
+        zoneSwapped: isZoneSwapped(user),
+        verdicts: getAuthoritativeSideVerdicts(user),
+        deckCount: liveZoneArray(user, 'deck').length,
+        discard: liveZoneArray(user, 'discard'),
       });
     },
     // Design 004 slice 3: drives a single option (as returned by options()) through the
     // real client action path — never throws, always resolves to { ok, error }. Every
     // branch below reuses the exact call the live UI makes for that move (see design 004
     // § slice 3): playBasic/attach/evolve/playTrainer all go through moveCardBundle with
-    // action 'move' — despite the name, every UI call site (drag.js, click-events.js,
-    // trainer-execution.js) passes the literal string 'move' regardless of whether the
+    // action 'move' — despite the name, every UI call site (drag.js, click-events.js)
+    // passes the literal string 'move' regardless of whether the
     // move is a plain play, an attach, or an evolution; move-card.js itself classifies
     // attach vs. evolve from whether `targetIndex` resolves to an existing card in the
     // destination zone, not from the action string. Playing a Trainer is hand → 'board'
@@ -335,11 +345,24 @@ export function installE2eApi() {
           );
           return { ok: ok !== false };
         }
+        if (kind === 'attack' && option.attackerInstanceId != null) {
+          // Design 094: on a swapped side the option names which Active Pokémon attacks.
+          const { attackWith } = await import('../../actions/chat-buttons/chat-buttons.js');
+          const ok = await attackWith(user, option.attackIndex, { attackerInstanceId: option.attackerInstanceId });
+          return { ok: ok !== false };
+        }
         if (kind === 'attack') {
           const { attack: attackAction } = await import(
             '../../actions/chat-buttons/chat-buttons.js'
           );
           const ok = await attackAction(user, true, option.attackIndex);
+          return { ok: ok !== false };
+        }
+        if (kind === 'retreat' && option.ownActiveId != null) {
+          const { retreatWith } = await import('../../actions/chat-buttons/chat-buttons.js');
+          const focus = { ownActiveId: option.ownActiveId };
+          if (option.benchInstanceId != null) focus.benchInstanceId = option.benchInstanceId;
+          const ok = await retreatWith(user, focus);
           return { ok: ok !== false };
         }
         if (kind === 'retreat') {
@@ -393,9 +416,6 @@ export function installE2eApi() {
           candidates: matCandidates.map((c, index) => ({ index, name: c.name })),
         };
       }
-      if (document.getElementById('rulesCoinEffectOverlay')) {
-        return { type: 'coinEffect', open: true };
-      }
       if (document.getElementById('rulesCoinCallOverlay')) {
         return { type: 'coinCall', open: true };
       }
@@ -403,7 +423,7 @@ export function installE2eApi() {
       return isChoiceWaitingOnEffects() ? { open: false, awaitingEffects: true } : { open: false };
     },
     // Design 004 slice 4: resolves whichever modal picker() reported. `face` answers
-    // coinEffect/coinCall (see callCoin); `indices` answers cardPicker/matPick — matPick
+    // coinCall (see callCoin); `indices` answers cardPicker/matPick — matPick
     // only ever resolves its first index since openMatPick takes one click and closes.
     pick(indices = [], face = 'heads') {
       const netcodeChoice = netcodeChoiceOptions();
@@ -423,9 +443,6 @@ export function installE2eApi() {
         if (!target) return false;
         target.img.click();
         return true;
-      }
-      if (document.getElementById('rulesCoinEffectOverlay')) {
-        return this.callCoin(face);
       }
       if (document.getElementById('rulesCoinCallOverlay')) {
         return this.callCoin(face);
@@ -618,14 +635,9 @@ export function installE2eApi() {
         overlay: !!document.getElementById('rulesCoinCallOverlay'),
       };
     },
-    // Design 004 slice 4: extended to the mid-effect coin-flip overlay
-    // (`#rulesCoinEffectOverlay`, e.g. Team Rocket's Mars — see openCoinFlipOverlay in
-    // trainer-execution.js), which uses `data-face` buttons rather than the turn-order
-    // call overlay's `data-coin-call` — the two overlays never coexist.
     callCoin(face = 'heads') {
       const btn = document.querySelector(
-        `#rulesCoinCallOverlay button[data-coin-call="${face}"], ` +
-          `#rulesCoinEffectOverlay button[data-face="${face}"]`
+        `#rulesCoinCallOverlay button[data-coin-call="${face}"]`
       );
       if (btn) btn.click();
       return !!btn;

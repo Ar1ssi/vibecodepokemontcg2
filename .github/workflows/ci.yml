@@ -34,3 +34,26 @@ jobs:
           node --test
           "shared/**/*.test.mjs" "client/**/*.test.mjs" "server/**/*.test.mjs"
           "bot/**/*.test.mjs" "scripts/**/*.test.mjs"
+
+  behaviour-gates:
+    # Every corpus attack, Ability and Trainer played through the engine, on the oracle board and
+    # on its evolved twin, against the committed baselines: a card that stops working, or a rule
+    # that starts reading the Basic under an evolved Pokémon, fails here.
+    name: Behaviour gate (${{ matrix.audit }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        audit: [attacks, abilities, trainers]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run audit:${{ matrix.audit }}

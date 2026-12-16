@@ -14,6 +14,7 @@ import {
   abilityClauseText,
   checkFlagGate,
   flaggedOf,
+  abilityTwinFindings,
 } from './ability-behaviour.mjs';
 
 const SWITCH =
@@ -45,6 +46,7 @@ test('abilityPlan reads the step plan useAbility runs', () => {
   assert.deepEqual(abilityPlan(SWITCH, 'Dragonite'), {
     activated: true,
     unexecutable: [],
+    stepTypes: ['switchAbility'],
   });
   assert.deepEqual(abilityPlan(PASSIVE, 'Scizor ex'), {
     activated: false,
@@ -57,13 +59,13 @@ test('abilityPlan reads the step plan useAbility runs', () => {
   const plan = abilityPlan(UNEXECUTED, 'Testmon');
   assert.equal(plan.activated, true);
   assert.ok(plan.unexecutable.includes('resetInPlayAbility'));
-  assert.deepEqual(abilityPlan(NINJASK, 'Ninjask'), { activated: true, unexecutable: [] });
+  assert.deepEqual(abilityPlan(NINJASK, 'Ninjask'), { activated: true, unexecutable: [], stepTypes: ['atkDiscardOwnHand', 'atkMill'] });
 });
 
 test('abilityPlan: the when-played trigger is not an unexecutable step beside a real effect', () => {
   const meowth =
     'When you play this Pokémon from your hand onto your Bench during your turn, you may use this Ability. Search your deck for a Supporter card, reveal it, and put it into your hand. Then, shuffle your deck.';
-  assert.deepEqual(abilityPlan(meowth, 'Meowth ex'), { activated: true, unexecutable: [] });
+  assert.deepEqual(abilityPlan(meowth, 'Meowth ex'), { activated: true, unexecutable: [], stepTypes: ['searchAbility'] });
 });
 
 test('abilityPlan: a trigger the server will not activate is passive even when its steps run', () => {
@@ -223,6 +225,16 @@ test('an activated ability whose follow-up clause changed nothing is partial, by
   assert.ok(!both.flags.some((f) => f.startsWith('clause:')));
 });
 
+// Zamazenta VSTAR Shield Star (pkmn-pokemon-cards.json, Crown Zenith 099): no step plan and no
+// passive read; its timed effect on player.abilityEffects is what the oracle board shows.
+test('a planless Ability with a lasting effect on the oracle board runs; without one it is unconsumed', () => {
+  const SHIELD_STAR =
+    "During your turn, you may use this Ability. During your opponent's next turn, all of your Pokémon take 100 less damage from attacks from your opponent's Pokémon (after applying Weakness and Resistance). (This includes Pokémon that come into play during this turn or during your opponent's next turn.) (You can't use more than 1 VSTAR Power in a game.)";
+  const shieldStar = (tags) => ({ ...row(SHIELD_STAR, tags), card: 'Zamazenta VSTAR', name: 'Shield Star' });
+  assert.equal(classifyRow(shieldStar(['ability-used', 'own:ability-effect'])).behaviour, 'runs');
+  assert.equal(classifyRow(shieldStar(['ability-used'])).behaviour, 'unconsumed');
+});
+
 test('a skipped-only run is not cross-checked (the board could not meet the ability)', () => {
   const skipped = classifyRow(row(WHIRLPOOL, ['ability-used', 'skipped:no_target']));
   assert.ok(!skipped.flags.some((f) => f.startsWith('clause:')));
@@ -246,4 +258,27 @@ test('flag gate fails a new flag by name and reports a vanished one', () => {
   assert.deepEqual(failures, ['Samurott Torrential Whirlpool: new clause:gust']);
   assert.deepEqual(improvements, ['Samurott Torrential Whirlpool: typography:curly:parse gone']);
   assert.deepEqual(checkFlagGate([r(['typography:curly:parse'])], baseline), { failures: [], improvements: [] });
+});
+
+// Zapdos, 30th Celebration 133 (out/pkmn-pokemon-cards.json): the oracle board has no Moltres.
+test('abilityTwinFindings: an Ability the board cannot use is the one finding twin:unplayed', () => {
+  const findings = abilityTwinFindings({
+    card: 'Zapdos',
+    name: 'Flash-Pop Flapping',
+    abilityType: 'Ability',
+    text: 'Once during your turn, if you have Moltres and Articuno in play, you may use this Ability. Attach a Basic {L} Energy card from your hand to this Pokémon.',
+  });
+  assert.deepEqual(findings.map((f) => f.flag), ['twin:unplayed']);
+  assert.match(findings[0].detail, /moltres and articuno/i);
+});
+
+// Kirlia-style on-evolve wording: used the turn the Pokémon came in, so the probe stamps that turn.
+test('abilityTwinFindings: an on-evolve Ability is used on both boards, not left unplayed', () => {
+  const findings = abilityTwinFindings({
+    card: 'Holder',
+    name: 'Arrival',
+    abilityType: 'Ability',
+    text: 'When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may draw 2 cards.',
+  });
+  assert.deepEqual(findings, []);
 });

@@ -4,7 +4,7 @@
 // reconcileStadium) with the same pure helpers, so the scene and the DOM board agree.
 
 import { isPokemon } from '../../../../shared/engine/cards.mjs';
-import { topPokemonCard } from '../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../shared/engine/pokemon-in-play.mjs';
 import { listConditions } from '../../../../shared/engine/rules/special-conditions.mjs';
 import { computeHandStacks } from '../../../../shared/engine/zones/hand-stack.mjs';
 import {
@@ -82,7 +82,11 @@ export const EMPTY_MODEL = deepFreeze({
   piles: { self: emptySidePiles(), opp: emptySidePiles() },
   stadium: null,
   handStacks: { self: [], opp: [] },
+  zoneRoles: { self: false, opp: false },
 });
+
+/** Design 094: whether a role-swap Stadium swaps a seat's zones (`view.zoneRoles[playerId]`). */
+const seatSwapped = (view, player) => Boolean(player?.playerId && view?.zoneRoles?.[player.playerId]);
 
 /** @type {UiState} */
 export const EMPTY_UI_STATE = Object.freeze({
@@ -451,6 +455,8 @@ export function boardModelFrom(
         self: handStacksFor(placements, 'self', cardsById),
         opp: handStacksFor(placements, 'opp', cardsById),
       },
+      // Design 094: the mat stays physical; the scene's zone-role cue reads which seats are swapped.
+      zoneRoles: { self: seatSwapped(view, near), opp: seatSwapped(view, far) },
     };
   } catch (error) {
     if (!(error instanceof InvalidView)) throw error;

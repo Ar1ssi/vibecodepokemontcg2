@@ -13,7 +13,7 @@
  */
 
 import { getCardRegistry, hasAuthoritativeView } from '../netcode/apply-view.js';
-import { topPokemonCard } from '../../../../shared/engine/rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../../../../shared/engine/pokemon-in-play.mjs';
 import { getActivePokemonCard } from '../../../../shared/engine/zones/active-pokemon.mjs';
 
 const isPokemon = (card) => (card?.type2 || card?.type) === 'Pokémon';
@@ -57,6 +57,21 @@ export function liveActiveCard(zoneCards, deps) {
   const root = cards.find((card) => card?.attachedTo == null && isPokemon(card)) || null;
   if (!root) return null;
   return liveCardFor(topPokemonCard(cards, root), deps);
+}
+
+/**
+ * The visible card of one in-play Pokémon, by its root's instance id: the top of its stack, through
+ * the registry. A swapped side's fighters (design 094) glow on this card. null when absent.
+ *
+ * @param {object[]} zoneCards
+ * @param {number} rootId
+ * @param {{authoritative?: boolean, registry?: Map}} [deps]
+ * @returns {object|null}
+ */
+export function livePokemonCard(zoneCards, rootId, deps) {
+  const cards = Array.isArray(zoneCards) ? zoneCards : [];
+  const root = cards.find((card) => card?.instanceId === rootId && card.attachedTo == null) || null;
+  return root ? liveCardFor(topPokemonCard(cards, root), deps) : null;
 }
 
 /**

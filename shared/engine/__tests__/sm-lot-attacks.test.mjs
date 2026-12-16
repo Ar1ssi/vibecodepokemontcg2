@@ -520,6 +520,14 @@ test('Ariados Spider Trap (sm7-6): the switched-in Active is the one left Asleep
   assert.deepEqual(listConditions(res.players.p2.zones.bench.find((c) => c.name === 'Defender')), []);
 });
 
+test('Mega Delphox ex Trick Portal (customhb 434): the Pokémon switched in is Burned and Confused', () => {
+  const text = "Switch in 1 of your opponent's Benched Pokémon to the Active Spot. If you do, your opponent's new Active Pokémon is now Burned and Confused.";
+  const res = attack(board('Mega Delphox ex', text, { setup: benches }), (pc) => [pc.options[0].instanceId ?? pc.options[0].id]).state;
+  assert.equal(activeName(res, 'p2'), 'TheirBench');
+  assert.deepEqual(conditionsOf(res, 'p2').sort(), ['Burned', 'Confused']);
+  assert.deepEqual(listConditions(res.players.p2.zones.bench.find((c) => c.name === 'Defender')), []);
+});
+
 test('Plusle Draw for Everybody (sm7-53) draws one card per Benched Pokémon on both sides', () => {
   const text = 'Shuffle your hand into your deck. Then, draw a card for each Benched Pokémon (both yours and your opponent’s).';
   const res = attack(board('Plusle', text, { setup: (s) => benches(s) || s.players.p2.zones.bench.push(mon('Another')) })).state;
@@ -736,6 +744,26 @@ test('Tapu Lele Magical Swap (sm5-94) moves counters between the opponent’s Po
   );
   assert.equal(res.state.players.p2.zones.active.find((c) => !c.attachedTo).damage, 10);
   assert.equal(res.state.players.p2.zones.bench[0].damage, 20);
+});
+
+test('Tapu Lele Magical Swap (sm5-94) names the evolved Pokémon the counter leaves', () => {
+  const prompts = [];
+  attack(
+    board('Tapu Lele', 'Move any number of damage counters on your opponent’s Pokémon to their other Pokémon in any way you like.', {
+      setup: (s, { defender }) => {
+        defender.damage = 10;
+        s.players.p2.zones.active.push(mon('Evolved Defender', { stage: 'Stage 1', attachedTo: defender.instanceId }));
+        s.players.p2.zones.bench.push(mon('Bench'));
+      },
+    }),
+    (pc) => {
+      prompts.push(pc.prompt);
+      const done = pc.options.find((o) => o.name === 'Done');
+      if (done && prompts.length > 2) return [done.instanceId];
+      return [(pc.options.find((o) => o.name === (/to which/.test(pc.prompt) ? 'Bench' : 'Defender')) || pc.options[0]).instanceId];
+    }
+  );
+  assert.ok(prompts.some((prompt) => /from Evolved Defender to which/.test(prompt)), prompts.join(' | '));
 });
 
 test('Cinccino Amazing Plea (sm4-86): the opponent’s answer decides cards or 80 damage', () => {

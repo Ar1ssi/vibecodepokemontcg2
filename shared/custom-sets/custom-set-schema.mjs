@@ -13,8 +13,9 @@ export const CUSTOM_SETS_IMAGE_ROOT = '/src/assets/custom-sets';
 // since several helpers split a card id at its dash.
 export const CUSTOM_SET_ID_RE = /^custom[a-z0-9]{2,5}$/;
 export const CUSTOM_SET_CODE_RE = /^[A-Z0-9]{2,5}$/;
-export const CUSTOM_CARD_ID_RE = /^(custom[a-z0-9]{2,5})-([0-9]{3})$/;
-const LOCAL_ID_RE = /^[0-9]{3}$/;
+// Card numbers are three digits up to 999 ("001"), then four without a leading zero ("1000").
+export const CUSTOM_CARD_ID_RE = /^(custom[a-z0-9]{2,5})-([0-9]{3}|[1-9][0-9]{3})$/;
+const LOCAL_ID_RE = /^(?:[0-9]{3}|[1-9][0-9]{3})$/;
 
 export const ENERGY_TYPES = Object.freeze([
   'Grass',
@@ -29,8 +30,12 @@ export const ENERGY_TYPES = Object.freeze([
   'Dragon',
   'Colorless',
 ]);
-// MEGAHB / TERAHB: the homebrew MEGA and Tera stages (evolve from their named Pokémon of any stage; evolution.mjs).
-export const POKEMON_STAGES = Object.freeze(['Basic', 'Stage1', 'Stage2', 'MEGAHB', 'TERAHB']);
+// A hybrid attack cost symbol joins two types, "Fire|Water": one symbol, drawn as a circle cut on the 45° diagonal
+// (the first type top-left, the second bottom-right), paid by one Energy of either type. Two different types, neither
+// Colorless; attack costs only. cardback's publish guard looks for this name to know the simulator takes hybrids.
+export const HYBRID_COST_SEPARATOR = '|';
+// MEGAHB / TERAHB / VMAXHB / VSTARHB: the homebrew MEGA, Tera, VMAX and VSTAR stages (evolve from their named Pokémon of any stage; evolution.mjs).
+export const POKEMON_STAGES = Object.freeze(['Basic', 'Stage1', 'Stage2', 'MEGAHB', 'TERAHB', 'VMAXHB', 'VSTARHB']);
 // cardback's editor stage for MEGA; its export writes the TCGdex slot below the Mega instead (Stage1/Stage2).
 const EDITOR_MEGA_STAGE = 3;
 const EDITOR_TERA_STAGE = 4;
@@ -48,10 +53,10 @@ const MAX_NAME = 60;
 const MAX_ATTACKS = 4;
 const MAX_ABILITIES = 2;
 const MAX_COST = 5;
-export const MAX_CARDS = 999;
-// A set.json is a few hundred KB at most; anything bigger is a mistake, not a set (the server skips it, the bucket
-// index refuses it).
-export const MAX_SET_JSON_BYTES = 4 << 20;
+export const MAX_CARDS = 5000;
+// A set.json is about 1.8 KB a card, so ~9 MB at MAX_CARDS; anything bigger is a mistake, not a set (the server skips
+// it, the bucket index refuses it).
+export const MAX_SET_JSON_BYTES = 16 << 20;
 // Socket.IO broadcast when the server reloads changed set folders: `{ version, sets: [setId] }`.
 export const CUSTOM_SETS_CHANGED_EVENT = 'customSetsChanged';
 
@@ -87,6 +92,26 @@ function checkTypes(list, where, errors) {
   }
 }
 
+// An attack's cost: Energy types, or hybrid symbols of two (HYBRID_COST_SEPARATOR).
+function checkCost(list, where, errors) {
+  if (!Array.isArray(list)) {
+    errors.push(`${where}: expected a list of Energy types`);
+    return;
+  }
+  for (const symbol of list) {
+    if (typeof symbol !== 'string' || !symbol.includes(HYBRID_COST_SEPARATOR)) {
+      if (!ENERGY_TYPES.includes(symbol)) errors.push(`${where}: unknown Energy type ${JSON.stringify(symbol)}`);
+      continue;
+    }
+    const parts = symbol.split(HYBRID_COST_SEPARATOR);
+    const ok =
+      parts.length === 2 &&
+      parts.every((part) => ENERGY_TYPES.includes(part) && part !== 'Colorless') &&
+      parts[0] !== parts[1];
+    if (!ok) errors.push(`${where}: a hybrid symbol is two different Energy types but Colorless, like "Fire|Water" (got ${JSON.stringify(symbol)})`);
+  }
+}
+
 function checkSide(side, where, errors) {
   if (!side || typeof side !== 'object' || Array.isArray(side) || !ENERGY_TYPES.includes(side.type) || typeof side.value !== 'string') {
     errors.push(`${where}: expected {type: <Energy type>, value: "×2" | "-30" | …}`);
@@ -107,7 +132,7 @@ function checkAttacks(attacks, where, errors) {
       return;
     }
     if (!isText(attack.name)) errors.push(`${at}.name: required, at most ${MAX_NAME} characters`);
-    checkTypes(attack.cost ?? [], `${at}.cost`, errors);
+    checkCost(attack.cost ?? [], `${at}.cost`, errors);
     if (Array.isArray(attack.cost) && attack.cost.length > MAX_COST) errors.push(`${at}.cost: at most ${MAX_COST}`);
     if (attack.effect !== undefined && typeof attack.effect !== 'string') errors.push(`${at}.effect: expected text`);
     const damage = attack.damage;
@@ -180,7 +205,7 @@ function checkCard(card, setId, where, errors, seenLocalIds) {
     return;
   }
   if (typeof card.localId !== 'string' || !LOCAL_ID_RE.test(card.localId)) {
-    errors.push(`${where}.localId: three digits, like "001"`);
+    errors.push(`${where}.localId: three digits, like "001", or four from "1000"`);
     return;
   }
   if (seenLocalIds.has(card.localId)) errors.push(`${where}.localId: ${card.localId} is used twice`);
@@ -243,9 +268,21 @@ export function isEditorTeraCard(card) {
   return card?.category === 'Pokemon' && Number(card.custom?.edits?.stage) === EDITOR_TERA_STAGE;
 }
 
+/** A Pokémon cardback built on the "vmax" layout plays at the VMAXHB stage (the export writes Stage1 for it). */
+export function isEditorVmaxCard(card) {
+  return card?.category === 'Pokemon' && card.custom?.layout === 'vmax';
+}
+
+/** A Pokémon cardback built on the "vstar" layout plays at the VSTARHB stage, like the "vmax" layout above. */
+export function isEditorVstarCard(card) {
+  return card?.category === 'Pokemon' && card.custom?.layout === 'vstar';
+}
+
 function editorStageOf(card) {
   if (isEditorMegaCard(card)) return 'MEGAHB';
   if (isEditorTeraCard(card)) return 'TERAHB';
+  if (isEditorVmaxCard(card)) return 'VMAXHB';
+  if (isEditorVstarCard(card)) return 'VSTARHB';
   return null;
 }
 

@@ -7,6 +7,7 @@ import { applyCommand, attackExtrasFor, costDiscountsFor } from '../shared/engin
 import { createRng } from '../shared/engine/rng.mjs';
 import { hashState } from '../shared/engine/state.mjs';
 import { viewFor } from '../shared/engine/view.mjs';
+import { framedReader } from '../shared/engine/zone-roles.mjs';
 import {
   diffView,
   formatEntry,
@@ -26,7 +27,8 @@ const ENGINE = {
   createRng,
   hashState,
   viewFor,
-  viewReaders: { attackExtrasFor, costDiscountsFor },
+  // Read under the role frame, as the room reads them (design 094).
+  viewReaders: { attackExtrasFor: framedReader(attackExtrasFor), costDiscountsFor: framedReader(costDiscountsFor) },
 };
 
 const USAGE = `usage: node tools/log.mjs <command> [options] <file-or-dir>

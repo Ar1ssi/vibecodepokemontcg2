@@ -4,25 +4,28 @@
  * entry.
  */
 
-import { discardCardToPlayerZone } from '../state.mjs';
+import { discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
 import { isEnergy, getRetreatCostCount } from '../cards.mjs';
+import { flipCoin } from '../rng.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
-import { combinedToolRetreatCost, toolRetreatEnergyToHand } from '../rules/tool-combat.mjs';
+import { combinedToolRetreatCost, toolRetreatEnergyToHand, hasNoRetreatCost } from '../rules/tool-combat.mjs';
 import { teamNoRetreatCostForActive } from '../rules/ability-executors.mjs';
 import { stadiumRetreatCoin } from '../rules/stadium-triggers.mjs';
 import { applyStadiumSwitchTriggers } from '../effects/stadium-trigger-apply.mjs';
-import { abilityNoRetreatCost, abilityRetreatCost, opponentRetreatConditions } from '../rules/ability-combat.mjs';
+import { abilityNoRetreatCost, abilityRetreatCost, opponentRetreatConditions, stadiumFor } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
-import { clearAttackMarkers } from '../rules/attack-markers.mjs';
+import { clearMovementMarkers } from '../rules/attack-markers.mjs';
 import {
   hasSpecialEnergyFreeRetreat, getSpecialEnergyRetreatReduction,
 } from '../rules/special-energy-parse.mjs';
 import { getStadiumRetreatCost, isStadiumToolNegation } from '../rules/stadium-effects.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
-import { addCondition, clearConditions } from '../rules/special-conditions.mjs';
+import { resolveSpecialEnergyDiscard } from '../effects/special-energy.mjs';
+import { addConditionInPlay, clearConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, energyProvisionContext, markerCount, abilitySideContext, conditionsUpdatedEvent,
 } from './shared.mjs';
+import { activeOf, isRoot } from '../pokemon-in-play.mjs';
 
 // Effective retreat cost including printed base stats, top evolution, attached Tools, Bench abilities, and Stadium modifiers.
 // `zoneId` 'bench' prices a Benched Pokémon: its own zone's Tools/Energy, and none of the
@@ -33,8 +36,10 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
   // Vespiquen Mach Wind (design 033): the Retreat Cost is 0 during the next turn.
   if (activeAttackMarkers(state, playerId, card).some((m) => m.kind === 'freeRetreat')) return 0;
   const player = state.players?.[playerId];
+  // Latios GX Jetstream GX: "For the rest of this game, your Pokémon have no Retreat Cost."
+  if (player?.restOfGame?.some((e) => e.kind === 'noRetreatCost')) return 0;
   const activeZone = player?.zones?.[zoneId] || [];
-  const stadium = state.stadium;
+  const stadium = stadiumFor(state, playerId);
   const baseRetreat = getRetreatCostCount(inPlayView(state, card));
 
   // Team-wide "no Retreat Cost" ability on a Benched Pokémon (e.g. Latias ex
@@ -44,7 +49,14 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
   const benchViews = (player?.zones?.bench || []).map((b) =>
     inPlayView(state, b)
   );
-  if (isActive && teamNoRetreatCostForActive(inPlayView(state, card), benchViews, activeZone)) return 0;
+  if (
+    isActive &&
+    teamNoRetreatCostForActive(inPlayView(state, card), benchViews, activeZone, {
+      lostZoneCount: (player?.zones?.lostZone || []).length,
+    })
+  ) {
+    return 0;
+  }
   // Magnetic Metal / Hiding Darkness / Holon WP Energy (audit SE6): "has no Retreat Cost".
   if (hasSpecialEnergyFreeRetreat(inPlayView(state, card), activeZone, state.stadium)) return 0;
   // Giratina Dimension Breach, Wimpod Punk Out (customhb).
@@ -60,20 +72,23 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
     ...(opponentPlayer?.zones?.active || []),
     ...(opponentPlayer?.zones?.bench || []),
   ];
-  let cost = combinedToolRetreatCost(baseRetreat, card, activeZone, {
+  const toolContext = {
     blockTools,
     stadium,
     benchCards: player?.zones?.bench || [],
     sideCards,
     opponentSideCards,
     turnNumber: state.turn?.number ?? null,
-  });
+    isActive,
+  };
+  // A set "no Retreat Cost" is never raised by a later increase (design 075 slice 19).
+  if (hasNoRetreatCost(card, activeZone, toolContext)) return 0;
+  let cost = combinedToolRetreatCost(baseRetreat, card, activeZone, toolContext);
 
   // 2. In-play ability retreat modifiers: the own-bench "your Active's Retreat
   // Cost is N less" wording and the opponent-side increases (A10). The position
   // lists let "as long as this Pokémon is on your Bench / your Active Pokémon"
   // holders be read (Dodrio Retreat Aid, Dark Muk Sticky Goo).
-  const opponent = opponentPlayer;
   cost += abilityRetreatCost(inPlayView(state, card), {
     ...abilitySideContext(state, playerId),
     zone: zoneId,
@@ -81,7 +96,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
   });
 
   // 3. Stadium retreat modifier (e.g. Beach Court)
-  cost = getStadiumRetreatCost(cost, card, playerId, stadium, activeZone);
+  cost = getStadiumRetreatCost(cost, inPlayView(state, card), playerId, stadium, activeZone);
 
   // 4. "Its Retreat Cost is {C} more" attack markers (Mawile, Grimer).
   cost += markerCount(activeAttackMarkers(state, playerId, card), 'retreatDelta', 'amount');
@@ -96,7 +111,7 @@ export function computeEffectiveRetreatCost(state, card, playerId, { zoneId = 'a
 // one to switch in (server mat picker, D19). Legality has already guaranteed at
 // least one valid bench target.
 export function continueRetreat(draft, { playerId, benchInstanceId, discardEnergyIds, events }) {
-  const benchRoots = (draft.players[playerId]?.zones?.bench || []).filter((c) => !c.attachedTo);
+  const benchRoots = (draft.players[playerId]?.zones?.bench || []).filter(isRoot);
   if (benchInstanceId == null && benchRoots.length > 1) {
     draft.pendingChoice = createPendingChoice({
       player: playerId,
@@ -115,7 +130,7 @@ export function continueRetreat(draft, { playerId, benchInstanceId, discardEnerg
 
 function retreatEnergyUnits(draft, playerId) {
   const player = draft.players[playerId];
-  const active = player?.zones?.active?.find((c) => !c.attachedTo);
+  const active = activeOf(player);
   if (!active) return { active: null, costN: 0, units: [] };
   const context = {
     stadiumCard: draft.stadium?.card || draft.stadium || null,
@@ -170,68 +185,86 @@ export function isExactRetreatPayment(draft, playerId, pickedIds) {
 }
 
 /**
+ * What a Pokémon loses on becoming Benched: Special Conditions, "can't attack / can't retreat"
+ * effects and movement markers. Retreat, and a role-swap Stadium flipping roles (design 094 R7).
+ * @param {object} card the Pokémon's root
+ */
+export function benchCleanup(card) {
+  if (!card) return;
+  clearConditions(card);
+  delete card.cannotAttackUntilTurn;
+  delete card.cannotAttackAttackName;
+  delete card.cannotRetreatUntilTurn;
+  clearMovementMarkers(card);
+}
+
+/**
  * Applies an already-legal retreat: pays the Energy cost and swaps the Active with the
  * chosen Benched Pokémon. Pure; legality (turn, conditions, cost, bench non-empty) is
  * validated by the command gate before this runs. Shared by the direct `retreat` command
  * and the `retreat` PendingChoice resume path, so a player with 2+ Benched Pokémon can
  * click the one to switch in (design 017 / D19).
  */
+/**
+ * Design 075 slice 19: a Retreat pays exactly — a selection that covers the cost with a card
+ * to spare is refused (compendium 837, 2127); one Double Colorless may pay a cost of 1.
+ * @param {number} cost The effective Retreat Cost
+ * @param {number[]} unitsPerCard How many Energy each selected card provides
+ * @returns {string|null}
+ */
+export function retreatPaymentBlockReason(cost, unitsPerCard = []) {
+  if (unitsPerCard.length === 0) return null;
+  const total = unitsPerCard.reduce((sum, units) => sum + units, 0);
+  if (total <= cost) return null;
+  const spare = unitsPerCard.some((units) => total - units >= cost);
+  return spare ? `Discard only what the Retreat Cost needs (costs ${cost}).` : null;
+}
+
+/**
+ * Discards one Energy paid for Retreat. A Special Energy's own discard rule still applies
+ * (Recycle Energy goes to the hand, design 075 slice 17, compendium 690).
+ */
+function discardRetreatEnergy(draft, { player, playerId, active, card, toHand, events }) {
+  const redirect = toHand ? 'hand' : resolveSpecialEnergyDiscard(draft, {
+    energy: card,
+    host: active,
+    hostTop: inPlayView(draft, active),
+    hostPlayerId: playerId,
+    hostZoneId: 'active',
+  });
+  const zone = player.zones.active;
+  zone.splice(zone.indexOf(card), 1);
+  card.attachedTo = null;
+  let to = 'hand';
+  if (redirect === 'hand') player.zones.hand.push(card);
+  else to = discardCardToPlayerZone(player, card);
+  events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'active', to, playerId });
+}
+
 export function applyRetreatSwap(
   draft,
   { playerId, benchInstanceId = null, discardEnergyIds = [], events }
 ) {
   const player = draft.players[playerId];
-  const active = player?.zones?.active?.find((c) => !c.attachedTo);
+  const active = activeOf(player);
   if (!player || !active) return;
   const costN = computeEffectiveRetreatCost(draft, active, playerId);
-  const stadiumCard = draft.stadium?.card || draft.stadium || null;
+  const shownStadium = stadiumFor(draft, playerId);
+  const stadiumCard = shownStadium?.card || shownStadium || null;
   const toHand = toolRetreatEnergyToHand(active, player.zones.active, {
     blockTools: isStadiumToolNegation(stadiumCard),
     stadium: stadiumCard,
   });
-  const payEnergy = (card) => {
-    card.attachedTo = null;
-    if (!toHand) return discardCardToPlayerZone(player, card);
-    player.zones.hand.push(card);
-    return 'hand';
-  };
-
   // Discard energy cost
   if (Array.isArray(discardEnergyIds) && discardEnergyIds.length > 0) {
     for (const id of discardEnergyIds) {
-      const idx = player.zones.active.findIndex((c) => c.instanceId === id);
-      if (idx >= 0) {
-        const [discarded] = player.zones.active.splice(idx, 1);
-        const to = payEnergy(discarded);
-        events.push({
-          type: 'cardMoved',
-          instanceId: id,
-          from: 'active',
-          to,
-          playerId,
-        });
-      }
+      const card = player.zones.active.find((c) => c.instanceId === id);
+      if (card) discardRetreatEnergy(draft, { player, playerId, active, card, toHand, events });
     }
   } else if (costN > 0) {
-    let discardedCount = 0;
-    for (
-      let i = player.zones.active.length - 1;
-      i >= 0 && discardedCount < costN;
-      i--
-    ) {
-      const card = player.zones.active[i];
-      if (card.attachedTo === active.instanceId && isEnergy(card)) {
-        player.zones.active.splice(i, 1);
-        const to = payEnergy(card);
-        discardedCount++;
-        events.push({
-          type: 'cardMoved',
-          instanceId: card.instanceId,
-          from: 'active',
-          to,
-          playerId,
-        });
-      }
+    const attachedEnergy = player.zones.active.filter((c) => c.attachedTo === active.instanceId && isEnergy(c));
+    for (const card of attachedEnergy.reverse().slice(0, costN)) {
+      discardRetreatEnergy(draft, { player, playerId, active, card, toHand, events });
     }
   }
 
@@ -242,32 +275,14 @@ export function applyRetreatSwap(
       (c) => c.instanceId === benchInstanceId
     );
   } else {
-    benchPokemon = player.zones.bench.find((c) => !c.attachedTo);
+    benchPokemon = player.zones.bench.find(isRoot);
   }
 
   if (active && benchPokemon) {
     // Move active + attachments to bench
-    for (let i = player.zones.active.length - 1; i >= 0; i--) {
-      const c = player.zones.active[i];
-      if (
-        c.instanceId === active.instanceId ||
-        c.attachedTo === active.instanceId
-      ) {
-        player.zones.active.splice(i, 1);
-        player.zones.bench.push(c);
-      }
-    }
+    moveStackBetweenZones(player.zones.active, player.zones.bench, active.instanceId);
     // Move benchPokemon + attachments to active
-    for (let i = player.zones.bench.length - 1; i >= 0; i--) {
-      const c = player.zones.bench[i];
-      if (
-        c.instanceId === benchPokemon.instanceId ||
-        c.attachedTo === benchPokemon.instanceId
-      ) {
-        player.zones.bench.splice(i, 1);
-        player.zones.active.push(c);
-      }
-    }
+    moveStackBetweenZones(player.zones.bench, player.zones.active, benchPokemon.instanceId);
 
     // Stadium on-switch triggers (Spikemuth: damage the Pokémon moving to the
     // Bench) run before the outgoing Pokémon's conditions are cleared.
@@ -281,15 +296,12 @@ export function applyRetreatSwap(
       events,
     });
 
-    clearConditions(active);
-    delete active.cannotAttackUntilTurn;
-    delete active.cannotAttackAttackName;
-    delete active.cannotRetreatUntilTurn;
-    clearAttackMarkers(active);
+    benchCleanup(active);
     benchPokemon.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
 
     if (!player.flags) player.flags = {};
     player.flags.retreatedThisTurn = true;
+    player.flags.retreatsThisTurn = (player.flags.retreatsThisTurn || 0) + 1;
 
     events.push({
       type: 'cardRetreated',
@@ -298,7 +310,7 @@ export function applyRetreatSwap(
       playerId,
     });
     for (const { condition } of opponentRetreatConditions(abilitySideContext(draft, playerId))) {
-      if (addCondition(benchPokemon, condition)) events.push(conditionsUpdatedEvent(benchPokemon, condition));
+      if (addConditionInPlay(draft, benchPokemon, condition)) events.push(conditionsUpdatedEvent(benchPokemon, condition));
     }
   }
 }
@@ -310,8 +322,8 @@ export function retreatCommand({ draft, playerId, payload, events, activeRng }) 
   // unable to retreat this turn and no Energy is discarded.
   const mirage = stadiumRetreatCoin(draft.stadium?.card || draft.stadium);
   if (mirage) {
-    const activeMon = (player?.zones?.active || []).find((c) => !c.attachedTo);
-    const face = activeRng.next() < 0.5 ? 'heads' : 'tails';
+    const activeMon = activeOf(player);
+    const face = flipCoin(activeRng);
     events.push({ type: 'coinFlipped', playerId, face, source: mirage.source });
     if (face === 'tails') {
       if (activeMon) activeMon.cannotRetreatUntilTurn = draft.turn.number;

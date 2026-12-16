@@ -10,7 +10,7 @@
 //   1. Never pass or attack with an empty bench if a Basic can be benched.
 //      (Satisfied by the order itself: playBasic-to-bench always outranks
 //      attack/pass, so this tier is never skipped over while such an option
-//      exists — no special-casing needed. Covered by a regression test below.)
+//      exists — no special-casing needed. Covered by heuristic-scorer.test.mjs.)
 //   2. Among attack options pick highest expected damage; among attach options
 //      prefer the active Pokémon's unmet attack cost.
 //   3. A Trainer that stayed in hand after being played resolved to nothing this
@@ -19,6 +19,8 @@
 //      `observation.triedThisTurn` (see optionKey) and they are skipped until the
 //      turn ends. Trainers rank above `attach` because draw/search Supporters are
 //      what find the Energy an attach would otherwise be guessing at.
+
+import { pickRandom } from './pick-random.mjs';
 
 /**
  * Stable identity for an option across a single turn, used by the runner to mark a
@@ -33,12 +35,6 @@ export function optionKey(option, observation) {
   return `playTrainer:${hand[option.handIndex]?.name || option.handIndex}`;
 }
 
-function pickRandom(list, rng) {
-  if (list.length === 1) return list[0];
-  const index = Math.floor(rng() * list.length) % list.length;
-  return list[index];
-}
-
 // "20", "30+", "10x", "" (no fixed damage / effect-only attack) → a comparable
 // number. An attack with no parseable leading digits (pure-effect attacks like
 // "Flip a coin...") is not preferred over one with real expected damage.
@@ -47,14 +43,16 @@ function parseDamage(attack) {
   return match ? Number(match[0]) : 0;
 }
 
-function bestAttackIndex(active, attackOptions) {
-  const attacksByIndex = new Map((active?.attacks || []).map((a) => [a.index, a]));
-  let best = -Infinity;
-  for (const option of attackOptions) {
-    const dmg = parseDamage(attacksByIndex.get(option.attackIndex));
-    if (dmg > best) best = dmg;
-  }
-  return best;
+// The Pokémon an attack option attacks with: the one it names (design 094 — on a side Distortion
+// World swaps, any fighter on the Bench row), else the Active Pokémon.
+function attackerOf(self, option) {
+  if (option.attackerInstanceId == null) return self?.active || null;
+  return [self?.active, ...(self?.bench || [])].find((card) => card?.instanceId === option.attackerInstanceId) || null;
+}
+
+function optionDamage(self, option) {
+  const attack = (attackerOf(self, option)?.attacks || []).find((a) => a.index === option.attackIndex);
+  return parseDamage(attack);
 }
 
 // Whether `active` still needs more Energy to pay for at least one of its
@@ -93,10 +91,16 @@ export function createHeuristicScorer({ rng = Math.random } = {}) {
 
       const attaches = byKind('attach');
       if (attaches.length) {
-        const active = observation?.self?.active;
-        const preferred = activeHasUnmetCost(active)
-          ? attaches.filter((option) => option.targetZone === 'active')
-          : [];
+        const self = observation?.self;
+        // Prefer an Active Pokémon that still cannot pay for an attack. On a swapped side
+        // (design 094) the Active Pokémon are the fighters on the Bench row.
+        const preferred = self?.zoneSwapped
+          ? attaches.filter((option) =>
+              activeHasUnmetCost((self.bench || []).find((card) => card?.instanceId === option.targetInstanceId))
+            )
+          : activeHasUnmetCost(self?.active)
+            ? attaches.filter((option) => option.targetZone === 'active')
+            : [];
         return pickRandom(preferred.length ? preferred : attaches, rng);
       }
 
@@ -105,12 +109,9 @@ export function createHeuristicScorer({ rng = Math.random } = {}) {
 
       const attacks = byKind('attack');
       if (attacks.length) {
-        const active = observation?.self?.active;
-        const best = bestAttackIndex(active, attacks);
-        const attacksByIndex = new Map((active?.attacks || []).map((a) => [a.index, a]));
-        const bestOptions = attacks.filter(
-          (option) => parseDamage(attacksByIndex.get(option.attackIndex)) === best
-        );
+        const self = observation?.self;
+        const best = Math.max(...attacks.map((option) => optionDamage(self, option)));
+        const bestOptions = attacks.filter((option) => optionDamage(self, option) === best);
         return pickRandom(bestOptions, rng);
       }
 

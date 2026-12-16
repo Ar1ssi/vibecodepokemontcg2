@@ -5,10 +5,15 @@ import { getMatLayout } from '../../sizing/mat-layouts.mjs';
 import {
   benchSlotRect,
   boardWidthFrac,
+  boardXBetween,
   flatLayout,
   halfFromViewport,
   slotIndexAt,
+  withBenchCapacity,
+  benchGridGeometry,
 } from '../board-layout.mjs';
+import { pilePose } from '../pile-poses.mjs';
+import { restClearancePx, restLengthPx, restPose } from '../../netcode/mat-fx/deck-box-math.mjs';
 
 const close = (actual, expected, message, tolerance = 0.5) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} vs ${expected}`);
@@ -51,8 +56,10 @@ test('sim zone rects equal the CSS vars in px', () => {
   closeRect(self.discard, { x: 579.84, y: 158.76, w: 130.464, h: 117.936 }, 'discard');
   // --lost-zone-*: left 1%W, bottom 84%D, width 7%W, height 15%D.
   closeRect(self.lostZone, { x: -710.304, y: 381.024, w: 101.472, h: 68.04 }, 'lostZone');
-  // .self-board: left 66%W, bottom 61%D, 24%W × 30%D plus #board's 5px padding each side.
-  closeRect(self.board, { x: 231.936, y: 276.696, w: 357.904, h: 146.08 }, 'board');
+  // .self-board: bottom 61%D, 24%W × 30%D plus #board's 5px padding each side; x not the CSS
+  // left (66%W) but centred between the Active card's right edge (52.110) and the deck card's left
+  // edge (579.84 + (130.464 - 90.938) / 2 = 599.603): gaps of 94.795 each side.
+  closeRect(self.board, { x: 146.905, y: 276.696, w: 357.904, h: 146.08 }, 'board');
   // #stadium (parent page): bottom 43.28vh = 467.424 - 86.4 strip; left 26% of 1920 = 499.2;
   // height 13.44vh = 145.152; width height * 0.718 (--card-aspect).
   closeRect(layout.stadium, { x: -225.6, y: 381.024, w: 104.219, h: 145.152 }, 'stadium');
@@ -66,6 +73,25 @@ test('sim zone rects equal the CSS vars in px', () => {
     'active card'
   );
   closeRect({ x: 0, y: 0, ...self.cardBox.pile }, { x: 0, y: 0, w: 90.938, h: 127.008 }, 'pile card');
+});
+
+test('boardXBetween: even gaps to the Active card and the deck card, else the fallback', () => {
+  const active = { x: -50, y: 0, w: 100, h: 100 }; // card 71.8 wide, right edge 35.9
+  const deck = { x: 200, y: 0, w: 71.6, h: 100 }; // card 71.6 wide, left edge 200
+  close(boardXBetween(active, deck, 100, 999), 35.9 + (200 - 35.9 - 100) / 2, 'centred');
+  assert.equal(boardXBetween(active, deck, 200, 999), 999, 'too wide to fit: the fallback');
+});
+
+test('no-mat board (edge-to-edge): the Trainer board has even space to the Active card and the deck', () => {
+  for (const half of [HALF, { w: 1000, h: 700 }, { w: 1900, h: 500 }]) {
+    const { self } = flatLayout(getMatLayout('edge-to-edge'), half);
+    const activeRight = self.active.x + self.active.w / 2 + self.cardBox.active.w / 2;
+    const deckLeft = self.deck.x + (self.deck.w - self.cardBox.deck.w) / 2;
+    const left = self.board.x - activeRight;
+    const right = deckLeft - (self.board.x + self.board.w);
+    assert.ok(left > 0, `space left of the board at ${half.w}x${half.h}`);
+    close(left, right, `even gaps at ${half.w}x${half.h}`, 1e-6);
+  }
 });
 
 test('sim bench slots follow the 5-column grid at --bench-gap', () => {
@@ -157,4 +183,115 @@ test('stadium vh resolve against an explicit viewport', () => {
   // 43.28vh of 1200 = 519.36, minus the 86.4 hand strip; height 13.44vh = 161.28.
   close(layout.stadium.y, 432.96, 'stadium y');
   close(layout.stadium.h, 161.28, 'stadium h');
+});
+
+// Eternal Zone / Sky Field: more than five Benched Pokémon lay out as 2 rows of 4 in the same area.
+test('withBenchCapacity (sim, no free room): a side above five gets a 4x2 grid inside its Bench area', () => {
+  const base = flatLayout(getMatLayout('sim'), HALF);
+  const grid = withBenchCapacity(base, { self: 8, opp: 5 });
+  assert.equal(grid.opp, base.opp, 'a five-slot side is untouched');
+  assert.equal(grid.self.bench.length, 8);
+  const area = (rects) => ({
+    x0: Math.min(...rects.map((r) => r.x)),
+    x1: Math.max(...rects.map((r) => r.x + r.w)),
+    y0: Math.min(...rects.map((r) => r.y)),
+    y1: Math.max(...rects.map((r) => r.y + r.h)),
+  });
+  const before = area(base.self.bench);
+  const after = area(grid.self.bench);
+  for (const key of ['x0', 'x1', 'y0', 'y1']) assert.ok(Math.abs(before[key] - after[key]) < 1e-6, key);
+  // Two rows of four, the row nearer the Active Spot first.
+  const rows = [...new Set(grid.self.bench.map((r) => r.y))];
+  assert.equal(rows.length, 2);
+  const activeCentre = base.self.active.y + base.self.active.h / 2;
+  const [first, second] = [grid.self.bench[0].y, grid.self.bench[4].y];
+  assert.ok(Math.abs(first - activeCentre) < Math.abs(second - activeCentre), 'first row is nearer the Active');
+  // Cards shrink to a cell; slot 9+ still continues the last row.
+  assert.ok(grid.self.cardBox.bench.h <= grid.self.bench[0].h + 1e-6);
+  assert.ok(grid.self.cardBox.bench.w <= grid.self.bench[0].w + 1e-6);
+  assert.ok(grid.self.cardBox.bench.h < base.self.cardBox.bench.h);
+  assert.equal(grid.self.cardBox.active, base.self.cardBox.active);
+});
+
+test('withBenchCapacity: no capacities, or five, leaves the layout as it is', () => {
+  const base = flatLayout(getMatLayout('sim'), HALF);
+  assert.equal(withBenchCapacity(base), base);
+  assert.equal(withBenchCapacity(base, { self: 5, opp: null }), base);
+  assert.equal(withBenchCapacity(null), null);
+});
+
+// The no-mat board (edge-to-edge): free room toward the Active Spot, up to the Trainer board.
+test('benchGridGeometry grows the Bench toward the Active Spot, short of the zones in its columns', () => {
+  const base = flatLayout(getMatLayout('edge-to-edge'), HALF);
+  const seat = base.self;
+  const grid = benchGridGeometry(seat);
+  const bench = {
+    y0: Math.min(...seat.bench.map((r) => r.y)),
+    y1: Math.max(...seat.bench.map((r) => r.y + r.h)),
+  };
+  const nearActive = grid.nearFirst ? grid.area.y : grid.area.y + grid.area.h;
+  assert.ok(grid.area.h > bench.y1 - bench.y0, 'the grid grew');
+  assert.ok(grid.area.h <= 2 * (bench.y1 - bench.y0) + 1e-6, 'at most doubled');
+  for (const id of ['active', 'board']) {
+    const r = seat[id];
+    const overlaps = r.x < grid.area.x + grid.area.w && r.x + r.w > grid.area.x;
+    if (!overlaps) continue;
+    const clear = grid.nearFirst ? nearActive >= r.y + r.h : nearActive <= r.y;
+    assert.ok(clear, `${id} stays clear of the grid`);
+  }
+  // Bigger cards than splitting the five-slot area in two.
+  assert.ok(grid.card.h > ((bench.y1 - bench.y0) / 2) * 1.2);
+  const flipped = withBenchCapacity(base, { self: 8, opp: 8 });
+  assert.equal(flipped.opp.bench.length, 8);
+});
+
+// The Lost Zone leaves the mat for the table band on the viewer's right, against the seam (where
+// the Lost Zone panel sits), when an aspect profile leaves room: both seats, clear of the mat and the
+// table edge; the deck box resting in the same band moves off it (deck-box-math restPose `clear`).
+test('flatLayout puts the Lost Zone off the mat in the right band at the seam, clear of the deck box', () => {
+  for (const viewport of [VIEWPORT, { w: 1280, h: 720 }, { w: 1366, h: 768 }]) {
+    for (const id of ['one-player', 'two-player', 'edge-to-edge']) {
+      const profile = getMatLayout(id);
+      const half = halfFromViewport(viewport);
+      const layout = flatLayout(profile, half);
+      const W = half.w;
+      const matW = Math.min(W, layout.depth * profile.aspectRatio);
+      const lz = layout.self.lostZone;
+      const at = `${id} @ ${viewport.w}`;
+      assert.ok(lz.x >= matW / 2 + 10, `${at}: right of the mat`);
+      assert.ok(lz.x + lz.w <= W / 2 - 10, `${at}: on the table`);
+      // Against the seam, with room there for its count label and the opponent's.
+      close(lz.y + lz.h, layout.depth - 10 - 0.2 * lz.h, `${at}: against the seam`);
+      const { cardBox } = layout.self;
+      close(cardBox.lostZone.w, cardBox.discard.w, `${at}: discard-sized w`);
+      close(cardBox.lostZone.h, cardBox.discard.h, `${at}: discard-sized h`);
+      // The opponent's stays on the viewer's right too, level with theirs across the seam.
+      closeRect(layout.opp.lostZone, { ...lz, y: 2 * layout.depth - (lz.y + lz.h) }, `${at}: opponent`);
+      assert.equal(slotIndexAt(layout, 'self', 'lostZone', { x: lz.x + lz.w / 2, y: lz.y + lz.h / 2 }), 0);
+
+      const rest = restPose({
+        deck: pilePose('self', 'deck', layout),
+        art: { x0: -matW / 2, x1: matW / 2 },
+        table: { x0: -W / 2, x1: W / 2 },
+        clear: lz,
+      });
+      assert.ok(rest, `${at}: the deck box rests in the band`);
+      const boxHalfY = restLengthPx(rest.scale) / 2;
+      assert.ok(rest.y + boxHalfY <= lz.y - restClearancePx(rest.scale) + 1e-6, `${at}: the deck box rests below it`);
+      assert.ok(rest.y - boxHalfY >= 0, `${at}: the deck box stays on its half`);
+    }
+  }
+});
+
+test('flatLayout keeps the Lost Zone on the mat when the profile leaves no band', () => {
+  for (const id of ['sim', 'edge-to-edge-two-player']) {
+    const layout = flatLayout(getMatLayout(id), HALF);
+    const lz = layout.self.lostZone;
+    assert.ok(lz.x < 0, `${id}: the profile's top-left zone`);
+    closeRect(layout.opp.lostZone, { x: -(lz.x + lz.w), y: 2 * layout.depth - (lz.y + lz.h), w: lz.w, h: lz.h }, `${id}: mirrored`);
+  }
+  // A one-player mat filling the whole width leaves no band either.
+  const narrow = { w: 600, h: 540 };
+  const layout = flatLayout(getMatLayout('one-player'), narrow);
+  assert.ok(layout.self.lostZone.x < 0, 'on the mat');
 });

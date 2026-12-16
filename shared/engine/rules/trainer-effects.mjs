@@ -31,7 +31,7 @@
 //   { type: 'eachPlayerDiscardBenchUntil', count: N, opponentFirst?: true }
 //   { type: 'recursion', what: 'Pokemon|Energy', from: 'discard' }
 //   { type: 'heal', target: 'Mega Evolution ex' }
-//   { type: 'healAmount', amount: N, target: 'Active Pokémon'|'1 of your Pokémon', cure?: true }
+//   { type: 'healAmount', amount: N, target: 'Active Pokémon'|'1 of your Pokémon', cure?: true, side?: 'opponent' }
 //   { type: 'attachFromDiscard', energy: 'Basic {P} Energy'|'Basic Energy', target: '1 of your Benched …' }
 //   { type: 'ionoShuffle' }
 //   { type: 'evolveStage2', source: 'hand', skipStage: 1 }
@@ -39,7 +39,7 @@
 //   { type: 'devolve', target: '1 of your evolved {P} Pokémon' }
 //   { type: 'discardTools', count: N }
 //   { type: 'discardFromOpponent', target: '…' }
-//   { type: 'switchOpponentOut' }
+//   { type: 'switchOpponentOut', ownerPicksOutgoing?: true }   (true: Escape Rope's "each player switches")
 //   { type: 'variableDraw', source: 'ancientInPlay'|'opponentBench'|'opponentHandPokemon'|'opponentMegaExInPlay', per: 'card' }
 //   { type: 'countShuffleDrawPlus' }
 //   { type: 'shuffleFromDiscard', what: 'Basic Energy'|'Pokémon'|..., count: N, choices?: [...] }
@@ -55,6 +55,8 @@
 //   { type: 'revealOpponentDeckBench', count: N }
 //   { type: 'attachMultipleFromDiscard', count: N, energy: '…', target: '…' }
 //   { type: 'opponentPrizeHandSwap' }
+//   { type: 'revealOpponentRandomPerNamed', nameContains: 'Rotom' }   (Drone Rotom: 1 random opponent hand card per such Pokémon in play)
+//   { type: 'swapActiveTools' }   (Silver Mirror: the Active Pokémon swap their Pokémon Tools)
 //   { type: 'revealOpponentHandDiscard', what: 'Item', count: N }
 //   { type: 'opponentHandBottom', what: 'card'|'Energy', optionalOpponentDraw?: true }
 //   { type: 'opponentDiscardUntil', count: N }
@@ -64,7 +66,8 @@
 //   { type: 'damageCounters', count: N, target: '…' }
 //   { type: 'millSelf', count: N }
 //   { type: 'passive', detail?: '…' }
-//   { type: 'searchEvolve', noAbilities?: true, printedEvolveTiming?: true }
+//   { type: 'searchEvolve', target?: 'self'|'chooseOne'|'eachBenched'|'chooseUpTo', count?, typeFilter?, flipCount?, basicOnly?, chainStage2?, noAbilities?: true, printedEvolveTiming?: true } (design 075 slice 10)
+//   { type: 'searchStage2Evolve' }
 //   { type: 'prizeBargain', drawCount: N }
 //   { type: 'searchAttachEach', count: N, energy: '…', target: '…', poisonActive?: true }
 // parseTrainerEffect also returns `playCondition` (see parsePlayCondition; e.g. 'opponentPrizes<=N',
@@ -75,8 +78,12 @@ import { symbolizeTypeWords } from './attack-text.mjs';
 import { parseFossilPlay, parseNamedFossilSearch } from './fossil.mjs';
 import { parseTurnDamageBonus } from './turn-damage-bonus.mjs';
 import { rewriteLegacyTrainerWording } from './legacy-trainer-wording.mjs';
+import { cardPrintedText } from './trainer-card-text.mjs';
+import { SYMBOL_TO_TYPE, titleTypeForSymbol } from './energy-symbols.mjs';
 
 const POKEMON_TYPE_WORDS = Object.keys(WORD_POKEMON_TYPES).join('|');
+// Grass, Fire, Water, Lightning, Psychic, Fighting, Darkness, Metal, Fairy.
+const BASIC_ENERGY_TYPE_COUNT = 9;
 
 // "Search your deck for a Water Pokémon" / "up to 2 Basic Psychic Pokémon" name
 // the type in words. Without this, the generic Pokémon fallback drops the
@@ -149,9 +156,14 @@ const LEADING_TRAINER_COSTS = [
   [/^discard 1 energy card attached to (?:1 of )?your (?:own )?pokémon in order to/, () => ({ type: 'discardOwnAttachedEnergy', cost: true })],
 ];
 
+// customhb prints the same cost as "You must discard a card from your hand in order to play this
+// card." (Evolution Incense, customhb-1307): the leading "you must " is the only difference.
+const MUST_PREFIX_RE = /^you must (?=discard )/;
+
 function leadingTrainerCost(lower) {
+  const text = lower.replace(MUST_PREFIX_RE, '');
   for (const [pattern, build] of LEADING_TRAINER_COSTS) {
-    const m = lower.match(pattern);
+    const m = text.match(pattern);
     if (m) return build(m);
   }
   return null;
@@ -180,10 +192,10 @@ function passiveDetail(lower) {
   if (lower.includes('can evolve into')) return 'Evolution timing modifier — applies automatically.';
   if (lower.includes("don't recover") || lower.includes('do not recover')) return 'Special Condition modifier — applies automatically.';
   if (lower.includes('retreat cost')) return 'Retreat Cost modifier — applies automatically.';
-  if (lower.includes("can't retreat") || lower.includes('can’t retreat')) return 'Retreat restriction — Poisoned Pokémon cannot retreat.';
+  if (lower.includes("can't retreat")) return 'Retreat restriction — Poisoned Pokémon cannot retreat.';
   if (lower.includes('fewer prize card')) return 'Fewer Prize cards on KO — applies when the Pokémon is Knocked Out.';
   if (lower.includes('would be knocked out') && lower.includes('is not knocked out')) return 'KO prevention — applies when the condition is met.';
-  if (lower.includes('can use the attack on this card')) return 'Grants an attack — applies while attached.';
+  if (lower.includes('can use the attack on this card') || lower.includes('can use the gx attack on this card')) return 'Grants an attack — applies while attached.';
   if (lower.includes('costs 1 energy less') || lower.includes('cost 1 energy less')) return 'Attack cost reduction — applies automatically.';
   if (lower.includes('damage counters on the attacking pokémon')) {
     return 'Reactive tool damage — when the attached Pokémon is damaged or Knocked Out, put damage counters on the Attacking Pokémon (applied automatically by tool-combat).';
@@ -243,7 +255,6 @@ const PASSIVE_KEYWORDS = [
   "don't recover",
   'do not recover',
   "can't retreat",
-  'can’t retreat',
   'fewer prize card',
   'would be knocked out',
   'can use the attack on this card',
@@ -297,18 +308,21 @@ function parseEnergyType(lower) {
 // Legacy discard-pile wording ("Search your discard pile for X …") names the
 // target loosely; map it to the closest search filter.
 // Energy-type word → symbol, for "a Fire Energy card" / "basic Water Energy" kinds.
-const TYPE_WORD_SYMBOLS = {
-  colorless: 'C', grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P',
-  fighting: 'F', darkness: 'D', metal: 'M', dragon: 'N', fairy: 'Y',
-};
+const TYPE_WORD_SYMBOLS = Object.fromEntries(
+  Object.entries(SYMBOL_TO_TYPE).map(([letter, type]) => [type, letter.toUpperCase()])
+);
+
+// Printed after "Pokémon": modern ex stays lowercase, the V family is capitalized.
+const RULE_BOX_WORDS = { ex: 'ex', v: 'V', vmax: 'VMAX', vstar: 'VSTAR' };
 
 function titleCaseKind(phrase) {
   return phrase
     .split(' ')
     .map((word) => {
-      if (/^\{[a-z]\}$/.test(word)) return SYMBOL_TYPE_WORDS[word[1]] || word.toUpperCase();
+      if (/^\{[a-z]\}$/.test(word)) return titleTypeForSymbol(word[1]) || word.toUpperCase();
       if (word === 'pokémon-gx') return 'Pokémon-GX';
       if (word === 'pokémon-ex') return 'Pokémon-EX';
+      if (RULE_BOX_WORDS[word]) return RULE_BOX_WORDS[word];
       return word.replace(/^[a-z]/, (ch) => ch.toUpperCase());
     })
     .join(' ');
@@ -362,7 +376,9 @@ function knownKindWhat(phrase) {
     if (sym) return `Basic {${sym}} Energy`;
     return energy[1] ? 'Basic Energy' : 'Energy';
   }
-  if (/pokémon(?:-gx|-ex)?$/.test(p)) return titleCaseKind(p);
+  // "up to 2 Pokémon ex" (Cyrano), "up to 3 Pokémon V" (Adventurer's Discovery): the rule-box
+  // kind is part of the kind; dropping it searched for any Pokémon.
+  if (/pokémon(?:-gx|-ex| ex| v| vmax| vstar)?$/.test(p)) return titleCaseKind(p);
   return null;
 }
 
@@ -384,11 +400,12 @@ function cardKindWhat(phrase) {
   return titleCaseKind(p);
 }
 
-// "Item cards that have the word “Ball” in their name", "a Pokémon with Team Aqua in its name",
+// "Item cards that have the word “Ball” in their name", "a Pokémon with the word "Rotom" in the name",
+// "a Pokémon with Team Aqua in its name", "a Pokémon that has "Hisuian" in its name" (Hisuian Heavy Ball, customhb-1209),
 // "cards named Looker": the kind before the clause plus the name needle. The text arrives
 // lowercased, so the needle is title-cased back; the executor compares case-insensitively.
 const NAME_CLAUSE_RE =
-  /^((?:different )?(?:cards?|pokémon|trainer cards?|item cards?|evolution cards?|pokémon tool cards?)) (?:that have|with) (?:the word )?["“]?([^"”]+?)["”]? in (?:its|their) names?/;
+  /^((?:different )?(?:cards?|pokémon|trainer cards?|item cards?|evolution cards?|pokémon tool cards?)) (?:that (?:have|has)|with) (?:the word )?["“]?([^"”]+?)["”]? in (?:its|their|the) names?/;
 const NAMED_CARDS_RE = /^cards? named ([a-z0-9' .-]+?)(?=,|\.| and| that)/;
 
 function nameClause(phrase) {
@@ -472,21 +489,6 @@ function discardSearchCount(lower) {
   return m ? Number(m[1]) : 1;
 }
 
-// Energy-symbol → type word for the Pokémon half of "any combination" discard
-// clauses (matchesSearch filters typed Pokémon by word form, not by symbol).
-const SYMBOL_TYPE_WORDS = {
-  c: 'Colorless',
-  g: 'Grass',
-  r: 'Fire',
-  w: 'Water',
-  l: 'Lightning',
-  p: 'Psychic',
-  f: 'Fighting',
-  d: 'Darkness',
-  m: 'Metal',
-  n: 'Dragon',
-  y: 'Fairy',
-};
 
 // Look-at-deck cards that bench a card ("…onto your Bench", I132). Grimsley's
 // Move picks a {D} Pokémon; the fossil Items name the Pokémon in their own text
@@ -501,8 +503,8 @@ function benchLookPick(lower) {
     return `${name} (bench)`;
   }
   const typed = lower.match(/\{([a-z])\} pok[eé]mon you find there/);
-  if (typed && SYMBOL_TYPE_WORDS[typed[1]]) {
-    return `${SYMBOL_TYPE_WORDS[typed[1]]} Pokémon (bench)`;
+  if (typed && titleTypeForSymbol(typed[1])) {
+    return `${titleTypeForSymbol(typed[1])} Pokémon (bench)`;
   }
   return 'Pokémon (bench)';
 }
@@ -531,8 +533,12 @@ function combinationDiscardWhat(clause) {
         : part.includes('basic')
           ? 'Basic '
           : '';
-      const word = sym ? SYMBOL_TYPE_WORDS[sym[1]] : null;
-      return word ? `${stage}${word} Pokémon` : `${stage}Pokémon`;
+      const word = sym ? titleTypeForSymbol(sym[1]) : null;
+      // Lana's Aid: "Pokémon that don't have a Rule Box" keeps its filter (search-match reads it).
+      const noRuleBox = /(?:don't|do not|doesn't|does not) have a rule box|without a rule box/.test(part)
+        ? " that don't have a Rule Box"
+        : '';
+      return word ? `${stage}${word} Pokémon${noRuleBox}` : `${stage}Pokémon${noRuleBox}`;
     }
     if (part.includes('supporter')) return 'Supporter';
     if (part.includes('trainer')) return 'Trainer';
@@ -554,10 +560,6 @@ function matchesSwitchOpponentIn(lower) {
   );
 }
 
-const POKEMON_TYPE_BY_SYMBOL = {
-  g: 'grass', r: 'fire', w: 'water', l: 'lightning', p: 'psychic', f: 'fighting',
-  d: 'darkness', m: 'metal', y: 'fairy', n: 'dragon', c: 'colorless',
-};
 
 // The Pokémon a "Heal N damage from …" Trainer may pick, kept with its printed zone and type so
 // rootMatchesTarget filters it: "your Active {N} Pokémon" (Dragon Elixir, Surging Sparks),
@@ -586,7 +588,7 @@ function healTargetConditions(lower) {
   const minEnergy = target.match(/that has at least (\d+) energy attached/);
   if (minEnergy) conditions.minEnergy = Number(minEnergy[1]);
   const energyType = target.match(/that has any \{([a-z])\} energy attached/);
-  if (energyType) conditions.energyType = POKEMON_TYPE_BY_SYMBOL[energyType[1]];
+  if (energyType) conditions.energyType = SYMBOL_TO_TYPE[energyType[1]];
   const maxHp = target.match(/that has (\d+) hp or less remaining/);
   if (maxHp) conditions.maxRemainingHp = Number(maxHp[1]);
   return conditions;
@@ -776,6 +778,11 @@ function parseSpecialKindSearch(lower, destination, reveal) {
     const what = differentTypes[2] === 'energy' ? 'Basic Energy' : 'Basic Pokémon';
     return { what, count: Number(differentTypes[1]), upTo: true, distinctTypes: true, ...base };
   }
+  // Energy Search Pro (SSP 176): "any number of Basic Energy cards of different types" — one per
+  // type, so the count is the number of Basic Energy types (ruling 2063).
+  if (/search your deck for any number of basic energy cards of different types/.test(lower)) {
+    return { what: 'Basic Energy', count: BASIC_ENERGY_TYPE_COUNT, upTo: true, distinctTypes: true, ...base };
+  }
   return null;
 }
 
@@ -845,7 +852,12 @@ function parseSearchDeckKind(lower) {
   let count = 1;
   let destination = 'hand';
   const reveal = /\breveal\b/.test(lower);
-  if (/shuffle your deck,? (?:then|and) put (?:those cards|that card) on top of (?:it|your deck)/.test(lower)) {
+  if (
+    /shuffle your deck,? (?:then|and) put (?:those cards|that card) on top of (?:it|your deck)/.test(lower) ||
+    // customhb Stakataka GX Assembly Line GX: "Search your deck for 5 cards and put them on top of your deck
+    // in any way you like. Shuffle your deck afterwards." — the rest is shuffled, the picks sit on top.
+    /search your deck for [^.]*?\band put (?:it|them|those cards|that card) on top of your deck/.test(lower)
+  ) {
     // Mallow, Ciphermaniac's Codebreaking, Reserved Ticket: the picks go back on top after the shuffle.
     destination = 'deckTop';
   } else if (
@@ -865,6 +877,9 @@ function parseSearchDeckKind(lower) {
   } else if (/search your deck for [^.]*\band discard (?:it|them)\b/.test(lower)) {
     // Brilliant Blender, Professor Burnet, Battle Compressor Team Flare Gear
     destination = 'discard';
+  } else if (/search your deck for [^.]*\band put (?:it|them) in the lost zone\b/.test(lower)) {
+    // Mew See Off (hgss4-97): "Search your deck for 1 Pokémon and put it in the Lost Zone."
+    destination = 'lostZone';
   }
 
   // Techno Radar (design 058): "Search your deck for up to 2 Future Pokémon".
@@ -1018,9 +1033,16 @@ function parseSearchDeckKind(lower) {
     );
     if (genericEnergy) {
       const gSym = genericEnergy[2];
+      // Lusamine (customhb): "attach them to your Ultra Beast Pokémon in any way you like" picks a
+      // Pokémon per Energy, from the named group only.
+      const attachClause =
+        destination === 'attach' ? lower.match(/attach (?:them|it) to (your [^,.]*?pok[ée]mon)( in any way you like)?(?=[,.]|$)/) : null;
       return {
+        ...(attachClause?.[1] && attachClause[1] !== 'your pokémon' ? { attachTarget: attachClause[1] } : {}),
+        ...(attachClause?.[2] ? { attachEach: true } : {}),
+        // "a {L} Energy card" is any Energy card of that type; only a printed "Basic" narrows it.
         what: gSym
-          ? `Basic ${gSym.toUpperCase()} Energy`
+          ? `${/\bbasic\b/.test(lower) ? 'Basic ' : ''}${gSym.toUpperCase()} Energy`
           : /\bbasic\b/.test(lower)
             ? 'Basic Energy'
             : 'Energy',
@@ -1473,6 +1495,8 @@ function parsePlayCondition(lower) {
   // Switch Raft (sm7.5-62): "Switch your Active {W} Pokémon with 1 of your Benched Pokémon."
   const switchActiveType = lower.match(/^switch your active \{([a-z])\} pokémon with 1 of your benched pokémon/);
   if (switchActiveType) return `activeType=${switchActiveType[1].toUpperCase()}`;
+  // Switch Cart (Astral Radiance 154): "Switch your Active Basic Pokémon with 1 of your Benched Pokémon."
+  if (/^switch your active basic pokémon with 1 of your benched pokémon/.test(lower)) return 'activeStage=Basic';
   // Cyrus Prism Star: "only if your Active Pokémon is a {W} or {M} Pokémon."
   const ownActiveTypes = lower.match(
     /only if your active pokémon is a (?:\{([a-z])\} or )?\{([a-z])\} pokémon/
@@ -1524,12 +1548,15 @@ function parsePlayCondition(lower) {
  * Coin-conditional endings ("If tails, your turn ends immediately") are not this.
  */
 export function trainerEndsTurn(card) {
-  const text = String(card?.text || card?.effect || card?.cardText || '').trim();
+  const text = cardPrintedText(card).trim();
   return /(?:^|[.!)]\s+)your turn ends\.$/i.test(text);
 }
 
-// "You can use this card during your first turn or on a Pokémon that was put into play this turn." (Wally)
-const PRINTED_FIRST_TURN_OR_PLAYED_RE = /you can use this card during your first turn or on a pokémon that was put into play this turn/;
+// "You can use this card during your first turn or on a Pokémon that was put into play this turn."
+// (Wally, Boost Shake, Dusk Stone) and Salvatore's "on a Pokémon you put down when you were setting
+// up to play or on a Pokémon that was put into play this turn": the card's own evolution timing.
+const PRINTED_EVOLVE_TIMING_RE =
+  /you can use this card (?:during your first turn|on a pokémon you put down when you were setting up to play) or on a pokémon that was put into play this turn/;
 
 // The printed limits on the Pokémon a returnPokemonToHand Trainer may pick: Acerola / Cheren's Care
 // "that has any damage counters on it", Cheren's Care "{C} Pokémon", Penny "Basic Pokémon",
@@ -1545,8 +1572,42 @@ function returnPokemonLimits(lower) {
   return limits;
 }
 
+// Chairman Rose (customhb-1174, set.json record from cardback): an Energy hand-discard cost, a named
+// Stadium searched into play, then a named Pokémon searched onto the Bench with one shuffle at the end.
+const STADIUM_THEN_BENCH_SEARCH_RE =
+  /^you can use this card only if you discard (\d+) energy cards? from your hand\.\s*search your deck for an? stadium(?: card)? named "([^"]+)" and put it into play\.\s*search your deck for an? ([^.]+?) and put it onto your bench\.\s*then, shuffle your deck\.?$/;
+
+function parseStadiumThenBenchSearch(lower) {
+  const m = lower.match(STADIUM_THEN_BENCH_SEARCH_RE);
+  if (!m) return null;
+  return [
+    { type: 'discardCost', count: Number(m[1]), energyOnly: true },
+    { type: 'searchStadiumIntoPlay', nameFilter: titleCaseKind(m[2].trim()) },
+    { type: 'searchDeck', what: 'Pokémon', count: 1, destination: 'bench', nameFilter: titleCaseKind(m[3].trim()) },
+  ];
+}
+
+// Max Revive (customcheck-001, set.json record from cardback): an optional hand-discard cost, then any
+// Pokémon in the discard pile that was Knocked Out (not a Basic only) goes onto the Bench. The closing
+// "can't be put into your hand or your deck from your discard pile" bar is read off the card by
+// discard-recovery.mjs, so it adds no step. `destination: 'bench'` lets the play check refuse a full Bench.
+const KNOCKED_OUT_REVIVE_RE =
+  /^(?:you (?:may|can) (?:only )?(?:play|use) this card (?:only )?if you discard (\d+) (?:other )?cards? from your hand\.\s*)?put (?:1|a|an) pok[ée]mon (?:in|from) your discard pile that was knocked out onto your bench\.?(?:\s*this card can't be put into your hand or (?:your )?deck from your discard pile\.?)?$/;
+
+function parseKnockedOutRevive(lower) {
+  const m = lower.trim().match(KNOCKED_OUT_REVIVE_RE);
+  if (!m) return null;
+  const steps = [{ type: 'reviveFromDiscard', what: 'Pokémon', side: 'own', knockedOut: true, destination: 'bench' }];
+  if (m[1]) steps.unshift({ type: 'discardCost', count: Number(m[1]) });
+  return steps;
+}
+
 export function parseTrainerEffect(text = '') {
   const lower = rewriteLegacyTrainerWording(normalizeText(text));
+  const stadiumThenBench = parseStadiumThenBenchSearch(lower);
+  if (stadiumThenBench) return { steps: stadiumThenBench, recognizable: true };
+  const knockedOutRevive = parseKnockedOutRevive(lower);
+  if (knockedOutRevive) return { steps: knockedOutRevive, recognizable: true };
   // Fossil Items: the "play as a Basic Pokémon" clause is the whole effect; legacy wordings
   // ("Play Skull Fossil as if it were a Colorless Basic Pokémon … Poké-BODY") would otherwise
   // fall into the passive or search branches.
@@ -1557,6 +1618,13 @@ export function parseTrainerEffect(text = '') {
   // Rotom Dex—Poké Finder Mode (sm3-122): nothing is taken; the cards go back or are shuffled in.
   const lookBack = lower.match(/^look at the top (\d+) cards of your deck and put them back in any order or shuffle them into your deck\.?$/);
   if (lookBack) return { steps: [{ type: 'rearrangeTop', count: Number(lookBack[1]), orShuffle: true }], recognizable: true };
+  // customhb Psychic's Third Eye (set.json record customhb-1168, from cardback): "Draw a card for
+  // each card you put in the Lost Zone." — every card in this player's Lost Zone (the user's ruling).
+  const perLostZone = lower.match(/^draw (\d+|an?) cards? for each card you put in the lost zone\.?$/);
+  if (perLostZone) {
+    const count = /^\d+$/.test(perLostZone[1]) ? Number(perLostZone[1]) : 1;
+    return { steps: [{ type: 'draw', count, perLostZone: true }], recognizable: true };
+  }
   const fossilSearch = parseNamedFossilSearch(lower);
   if (fossilSearch) return { steps: [fossilSearch], recognizable: true };
   const playCondition = parsePlayCondition(lower);
@@ -1566,7 +1634,9 @@ export function parseTrainerEffect(text = '') {
   // The other copies played together go to the discard pile with this one (Cross Switcher).
   const copies = playCondition?.match(/^copiesInHand>=(\d+)$/);
   if (copies && result.recognizable) result.steps.unshift({ type: 'playCopies', count: Number(copies[1]) - 1 });
-  if (/if you go first, you may (?:use|play) this card during your first turn/.test(lower) || PRINTED_FIRST_TURN_OR_PLAYED_RE.test(lower)) {
+  // Wally's "during your first turn" is evolution timing only: it does not lift the rule that
+  // the player going first can't play a Supporter (compendium 1498).
+  if (/if you go first, you may (?:use|play) this card during your first turn/.test(lower)) {
     result.turnOnePermission = true;
   }
   // A leading "Draw N cards." is its own effect whatever branch reads the rest (Daisy's Help,
@@ -1584,23 +1654,42 @@ export function parseTrainerEffect(text = '') {
   if (perType) {
     result.steps = result.steps.map((s) => (s.type === 'draw' ? { ...s, count: Number(perType[1]), perOwnType: perType[2] } : s));
   }
+  if (result.recognizable && Array.isArray(result.steps)) {
+    markSameNameSearch(result.steps, lower);
+    markDependentLastStep(result.steps, lower);
+  }
   return playCondition ? { ...result, playCondition } : result;
 }
 
-// Printed energy symbol → type word for typed discard costs.
-const SYMBOL_ENERGY_WORDS = {
-  g: 'grass',
-  r: 'fire',
-  w: 'water',
-  l: 'lightning',
-  p: 'psychic',
-  f: 'fighting',
-  d: 'darkness',
-  m: 'metal',
-  n: 'dragon',
-  y: 'fairy',
-  c: 'colorless',
-};
+// Repeat Ball (corpus Primal Clash 136): "a Pokémon with the same name as 1 of your Pokémon in play".
+function markSameNameSearch(steps, lower) {
+  if (!/with the same name as 1 of your pokémon in play/.test(lower)) return;
+  for (const step of steps) {
+    if (step.type === 'searchDeck') step.sameNameInPlay = true;
+  }
+}
+
+const TRAILING_SHUFFLE_RE = /^(?:then, )?shuffle your deck(?: afterward)?\.?$/;
+const DEPENDENT_CLAUSE_RE = /^if you (?:do\b|[^.,]*\bin this way\b)/;
+const PAID_STEP_TYPES = new Set(['discardCost', 'optionalDiscardCost', 'playCopies']);
+
+// Design 075 slice 14: the last effect step of a card whose last sentence opens with
+// "If you do" / "If you … in this way" depends on the step before it (Ultra Ball's search
+// on its discard, Single Strike Style Mustard's draw on its search). Only the final
+// sentence is read, so a mid-text clause never marks a later, independent step.
+function markDependentLastStep(steps, lower) {
+  const sentences = lower
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/(?<=\.)\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence && !TRAILING_SHUFFLE_RE.test(sentence));
+  if (!DEPENDENT_CLAUSE_RE.test(sentences.at(-1) || '')) return;
+  const last = steps.at(-1);
+  if (steps.length < 2 || !last || PAID_STEP_TYPES.has(last.type)) return;
+  // A branch that already recorded the dependency (requiresAttach, requiresHandCost, …) keeps its own marker.
+  if (Object.keys(last).some((key) => key.startsWith('requires'))) return;
+  last.requiresPrevious = true;
+}
 
 // Costs printed in the first sentence are not part of every branch's parse, so
 // lift them out in one wrapper:
@@ -1617,7 +1706,7 @@ function appendLeadingHandDiscardCost(steps, lower) {
   if (/\bmay\b/.test(first.slice(0, discardAt))) return;
   const typed = first.match(/discard (\d+) \{([a-z])\} energy cards? from your hand/);
   if (typed) {
-    const type = SYMBOL_ENERGY_WORDS[typed[2]];
+    const type = SYMBOL_TO_TYPE[typed[2]];
     steps.unshift({
       type: 'discardCost',
       count: Number(typed[1]),
@@ -1631,13 +1720,13 @@ function appendLeadingHandDiscardCost(steps, lower) {
   if (plain) steps.unshift({ type: 'discardCost', count: Number(plain[1]) });
 }
 
-// Primary switches some branches parse past (Switch Raft parses only its heal;
+// Primary switches some branches parse past (Switch Raft and Switch Cart parse only their heal;
 // Mallow & Lana already emits switchOwn). A "Choose 1:" card must NOT get this:
 // its switch is an alternative mode, not a follow-up (Tate & Liza).
 function appendMissingOwnSwitch(steps, lower) {
   if (steps.some((s) => s.type === 'switchOwn')) return;
   if (/\bchoose 1\b/.test(lower)) return;
-  if (!/switch your active (?:\{[a-z]\} )?pokémon with 1 of your benched pokémon/.test(lower)) return;
+  if (!/switch your active (?:\{[a-z]\} |basic )?pokémon with 1 of your benched pokémon/.test(lower)) return;
   steps.unshift({ type: 'switchOwn' });
 }
 
@@ -1735,7 +1824,7 @@ function parseOptionalCostBonus(tail) {
   if (benchCut) return [{ type: 'eachPlayerDiscardBenchUntil', count: Number(benchCut[1]), opponentFirst: true }];
   // Misty & Lorelei (CEC 199): a spent GX attack does not stop that type's GX attacks this turn.
   const gxReuse = tail.match(/^during this turn, your \{([a-z])\} pokémon can use their gx attacks even if you have used your gx attack\.?$/);
-  const gxReuseType = gxReuse && SYMBOL_ENERGY_WORDS[gxReuse[1]];
+  const gxReuseType = gxReuse && SYMBOL_TO_TYPE[gxReuse[1]];
   if (gxReuseType) return [{ type: 'gxReuseTurn', pokemonType: gxReuseType }];
   return [];
 }
@@ -1758,6 +1847,8 @@ function applyGoingSecondCount(steps, lower) {
 }
 
 function parseTrainerSteps(lower) {
+  const timed = parseTimedTrainerEffect(lower);
+  if (timed) return timed;
   const chosen = parseChooseModes(lower);
   if (chosen) return chosen;
   const optional = splitOptionalHandCost(lower);
@@ -1771,6 +1862,40 @@ function parseTrainerSteps(lower) {
     if (optional) applyOptionalHandCost(result.steps, optional);
   }
   return result;
+}
+
+// Attackers a "by your opponent's Pokémon …" shield may name: the `attackerFilter` an attack marker reads.
+const SHIELD_ATTACKERS = { 'pokémon ex': { any: ['ex'] } };
+
+// Supporters whose whole effect is a window on a later turn, after the "You can use this card only if …"
+// sentence (Acerola's Mischief, Roxie's Performance, Briar). Null when the text is anything else.
+function parseTimedTrainerEffect(lower) {
+  const text = lower.replace(/\s+/g, ' ').trim().replace(/^you can use this card only if [^.]*\.\s*/, '');
+  const shield = text.match(
+    /^choose 1 of your pokémon in play\. during your opponent's next turn, prevent all damage from and effects of attacks done to that pokémon by your opponent's (pokémon ex)\.$/
+  );
+  if (shield) {
+    return { steps: [{ type: 'shieldOwnPokemon', attackerFilter: SHIELD_ATTACKERS[shield[1]] }], recognizable: true };
+  }
+  if (/^during your opponent's next turn, their poisoned pokémon can't retreat\.(?: \(this includes newly poisoned pokémon\.\))?$/.test(text)) {
+    return { steps: [{ type: 'poisonedCannotRetreat' }], recognizable: true };
+  }
+  if (
+    /^during this turn, if your opponent's active pokémon is knocked out by damage from an attack used by your tera pokémon, take 1 more prize card\.$/.test(
+      text
+    )
+  ) {
+    return { steps: [{ type: 'turnKoPrizeBonus' }], recognizable: true };
+  }
+  // Team Galactic Grunts (customhb-1169, from dp2-115).
+  if (
+    /^for the rest of this turn, any pokémon that are knocked out are moved to the lost zone along with all cards attached to them\.$/.test(
+      text
+    )
+  ) {
+    return { steps: [{ type: 'turnKoLostZone' }], recognizable: true };
+  }
+  return null;
 }
 
 // Peony, Larry's Skill: the whole hand is discarded before the search resolves.
@@ -1857,10 +1982,35 @@ function parseWotcTrainerSteps(lower) {
   // (pkmncards prints "2 {R} Energy cards", TCGdex "2 Fire Energy cards".)
   const blaine = text.match(/^during this turn, instead of attaching your free energy card, you may instead attach (\d+) (?:\{([a-z])\}|([a-z]+)) energy cards to 1 of your pokémon with ([a-z.' ]+?) in its name\./);
   if (blaine) {
-    const energyType = blaine[2] ? SYMBOL_ENERGY_WORDS[blaine[2]] : blaine[3];
+    const energyType = blaine[2] ? SYMBOL_TO_TYPE[blaine[2]] : blaine[3];
     return [{ type: 'energyAttachPlan', count: Number(blaine[1]), energyType, nameTag: blaine[4] }];
   }
   return null;
+}
+
+// Fantina (swsh11-157), Jasmine's Gaze, Iron Defender: "During your opponent's next turn, all of your
+// [{M}] Pokémon take N less damage from attacks [from your opponent's Pokémon ex] (after applying
+// Weakness and Resistance)." Read by reduce/shared.mjs teamDamageReductionMarkers.
+const TEAM_DAMAGE_REDUCTION =
+  /(?:^|\.\s+)during your opponent's next turn, all of your (?:\{([a-z])\} )?pokémon take (\d+) less damage from attacks(?: from your opponent's (pokémon ex|pokémon-ex|pokémon v|pokémon vmax|pokémon-gx|pokémon))?/;
+const TEAM_REDUCTION_ATTACKER_KINDS = {
+  'pokémon ex': 'ex',
+  'pokémon-ex': 'EX',
+  'pokémon v': 'v',
+  'pokémon vmax': 'vmax',
+  'pokémon-gx': 'gx',
+};
+
+function parseTeamDamageReduction(lower) {
+  const m = TEAM_DAMAGE_REDUCTION.exec(lower);
+  if (!m) return null;
+  const attackerKind = TEAM_REDUCTION_ATTACKER_KINDS[m[3]];
+  return {
+    type: 'teamDamageReduction',
+    amount: Number(m[2]),
+    ...(m[1] ? { pokemonType: m[1] } : {}),
+    ...(attackerKind ? { attackerKind } : {}),
+  };
 }
 
 function parseTrainerStepsInner(lower) {
@@ -1868,6 +2018,9 @@ function parseTrainerStepsInner(lower) {
 
   const wotc = parseWotcTrainerSteps(lower);
   if (wotc) return { steps: wotc, recognizable: true };
+
+  const teamReduction = parseTeamDamageReduction(lower);
+  if (teamReduction) return { steps: [teamReduction], recognizable: true };
 
   // Pokémon Communication (Team Up 152, Black & White Trainer Kit 24, HeartGold & SoulSilver 98)
   // and Pokémon Trader (via legacy-trainer-wording): the Pokémon from hand goes into the deck
@@ -1899,13 +2052,20 @@ function parseTrainerStepsInner(lower) {
     return { steps, recognizable: true };
   }
 
+  // Cynthia's Ambition (customhb) — choose a Basic, search the deck for a Stage 2 that evolves from it
+  // and put it on, skipping Stage 1. Before Rare Candy's "skipping the Stage 1": that one reads the hand.
+  if (/choose 1 of your basic pokémon in play\. search your deck for a stage 2 card that evolves from that pokémon/.test(lower)) {
+    steps.push({ type: 'searchStage2Evolve' });
+    return { steps, recognizable: true };
+  }
+
   // Salvatore — search for an Evolution that evolves from 1 of your Pokémon and evolve it
   if (lower.includes('evolves from 1 of your pokémon') && lower.includes('put it onto that pokémon')) {
     steps.push({
       type: 'searchEvolve',
       ...(lower.includes('no abilities') ? { noAbilities: true } : {}),
       // Wally, Boost Shake, Dusk Stone: printed permission to evolve on the first turn and on a Pokémon played this turn.
-      ...(PRINTED_FIRST_TURN_OR_PLAYED_RE.test(lower) ? { printedEvolveTiming: true } : {}),
+      ...(PRINTED_EVOLVE_TIMING_RE.test(lower) ? { printedEvolveTiming: true } : {}),
       ...(lower.includes('a pokémon-gx that evolves') ? { what: 'Pokémon-GX' } : {}),
     });
     return { steps, recognizable: true };
@@ -2097,6 +2257,22 @@ function parseTrainerStepsInner(lower) {
     return { steps, recognizable: true };
   }
 
+  // Drone Rotom (customhb-972): "Your opponent reveals a random card from their hand for each
+  // Pokémon in play that has Rotom in its name."
+  const randomRevealPer = lower
+    .trim()
+    .match(/^your opponent reveals a random card from their hand for each pokémon in play that has (?:the word )?["“]?([^"”.]+?)["”]? in (?:its|their) names?\.?$/);
+  if (randomRevealPer) {
+    steps.push({ type: 'revealOpponentRandomPerNamed', nameContains: titleCaseKind(randomRevealPer[1].trim()) });
+    return { steps, recognizable: true };
+  }
+
+  // Silver Mirror (customhb-1182): the two Active Pokémon swap their Pokémon Tools.
+  if (/^switch your active pokémon's pokémon tool with your opponent's active pokémon's pokémon tool\.?$/.test(lower.trim())) {
+    steps.push({ type: 'swapActiveTools' });
+    return { steps, recognizable: true };
+  }
+
   // Bellelba & Brycen-Man (Cosmic Eclipse 186): "Discard 3 cards from the top of each player's deck."
   const millEach = lower.trim().match(/^discard (\d+) cards? from the top of each player's deck\.?$/);
   if (millEach) {
@@ -2158,8 +2334,19 @@ function parseTrainerStepsInner(lower) {
       return { steps, recognizable: true };
     }
 
+    // Tool Box: "reveal any number of Pokémon Tool cards you find there" — only that kind is
+    // offered, and every one of them may be taken (not just the first).
+    const anyNumberKind = lower.includes('discard any number of them')
+      ? null
+      : knownKindWhat(lower.match(/reveal any number of (.+?) cards? you find there/)?.[1]);
+    // Bill's Analysis (customhb-1111): "reveal up to 2 Trainer cards you find there" — that kind
+    // only, and as many as printed.
+    const upToMatch = anyNumberKind || lower.includes('onto your bench') ? null : lower.match(/reveal up to (\d+) (.+?) cards? you find there/);
+    const upToKind = upToMatch && knownKindWhat(upToMatch[2]);
     let pick = 'any';
-    if (lower.includes('discard any number of them')) pick = 'discard';
+    if (anyNumberKind) pick = anyNumberKind;
+    else if (upToKind) pick = upToKind;
+    else if (lower.includes('discard any number of them')) pick = 'discard';
     // Energy Loto (Guardians Rising): "You may reveal an Energy card you find there".
     else if (/reveal an energy card you find there/.test(lower)) pick = 'Energy';
     else if (lower.includes('supporter card')) pick = 'Supporter';
@@ -2188,6 +2375,8 @@ function parseTrainerStepsInner(lower) {
       ...(lower.includes('put them on the bottom of your deck') ? { restToBottom: true } : {}),
       ...(takeN ? { takeUpTo: Number(takeN[2]) } : {}),
       ...(takeN && !takeN[1] ? { takeExact: true } : {}),
+      ...(anyNumberKind ? { takeUpTo: m ? Number(m[1]) : 7 } : {}),
+      ...(upToKind ? { takeUpTo: Number(upToMatch[1]) } : {}),
       ...(restTo ? { restTo } : {}),
       ...(declineDiscardDraw ? { restTo: 'discard', drawIfNoneTaken: 1 } : {}),
     });
@@ -2205,11 +2394,18 @@ function parseTrainerStepsInner(lower) {
     else if (lower.includes('onto your bench')) pick = benchLookPick(lower);
     else if (lower.includes('pokémon')) pick = 'Pokémon';
     else if (lower.includes('attach a basic energy')) pick = 'Basic Energy (attach)';
+    // Underground Expedition: "put 2 of them into your hand. Put the other cards back on the
+    // bottom of your deck in any order." — an exact take, and the rest stay on the bottom.
+    const takeN = lower.match(/put (up to )?(\d+) of them into your hand/);
+    const restBottom = /put the other cards back on the bottom of your deck in any order/.test(lower);
     steps.push({
       type: 'lookAtBottom',
       count: m ? Number(m[1]) : 7,
       pick,
       destination: lower.includes('onto your bench') ? 'bench' : 'hand',
+      ...(takeN ? { takeUpTo: Number(takeN[2]) } : {}),
+      ...(takeN && !takeN[1] ? { takeExact: true } : {}),
+      ...(restBottom ? { restTo: 'bottomOrdered' } : {}),
     });
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };
@@ -2233,6 +2429,8 @@ function parseTrainerStepsInner(lower) {
         ...(lower.includes("opponent's benched basic pokémon") ? { filter: 'Basic' } : {}),
         // Serena: "Switch 1 of your opponent's Benched Pokémon V with their Active Pokémon."
         ...(/opponent's benched pok[ée]mon v\b/.test(lower) ? { filter: 'V' } : {}),
+        // Mega Catcher: "Switch 1 of your opponent's Benched Mega Evolution Pokémon ex with …"
+        ...(/opponent's benched mega evolution pok[ée]mon ex\b/.test(lower) ? { filter: 'MegaEx' } : {}),
         ...(condition ? { thenCondition: condition[1][0].toUpperCase() + condition[1].slice(1) } : {}),
       });
       // Guzma: "If you do, switch your Active Pokémon with 1 of your Benched Pokémon."
@@ -2276,6 +2474,10 @@ function parseTrainerStepsInner(lower) {
     if (/if you do, you may move any amount of energy from the pokémon you moved to your bench to the new active pokémon/.test(lower)) {
       steps.push({ type: 'moveEnergyToNewActive' });
     }
+    // AZ's Tranquility (Chaos Rising): "If you moved a Pokémon ex to your Bench in this way, heal 80
+    // damage from that Pokémon." The heal runs only when the benched Pokémon is an ex.
+    const exHeal = lower.match(/if you moved a pok[ée]mon ex to your bench in this way, heal (\d+) damage from that pok[ée]mon/);
+    if (exHeal) steps.push({ type: 'healAmount', amount: Number(exHeal[1]), target: 'switchedOut', subtypes: ['ex'] });
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };
   }
@@ -2305,8 +2507,10 @@ function parseTrainerStepsInner(lower) {
       lower
     )
   ) {
-    if (lower.includes('your opponent switches first')) steps.push({ type: 'switchOpponentOut' }, { type: 'switchOwn' });
-    else steps.push({ type: 'switchOwn' }, { type: 'switchOpponentOut' });
+    // Under a role swap the opponent picks which of their Active Pokémon goes out (design 094 R11).
+    const opponentHalf = { type: 'switchOpponentOut', ownerPicksOutgoing: true };
+    if (lower.includes('your opponent switches first')) steps.push(opponentHalf, { type: 'switchOwn' });
+    else steps.push({ type: 'switchOwn' }, opponentHalf);
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };
   }
@@ -2322,6 +2526,21 @@ function parseTrainerStepsInner(lower) {
     steps.push({ type: 'recursion', what: discardSearchWhat(lower), from: 'discard' });
     appendDiscardCost(steps, lower);
     return { steps, recognizable: true };
+  }
+
+  // Flower Shop Lady (UD 74): "3 Pokémon and 3 basic Energy cards" — no "up to", so each kind
+  // takes as many as the discard pile holds, up to its count (ruling 1011). One pick per kind.
+  {
+    const twoKinds = lower.match(
+      /search your discard pile for (\d+) pokémon and (\d+) basic energy cards\. show them to your opponent and shuffle them into your deck/
+    );
+    if (twoKinds) {
+      steps.push(
+        { type: 'shuffleFromDiscard', what: 'Pokémon', count: Number(twoKinds[1]), exact: true },
+        { type: 'shuffleFromDiscard', what: 'Basic Energy', count: Number(twoKinds[2]), exact: true }
+      );
+      return { steps, recognizable: true };
+    }
   }
 
   // legacy discard → deck — "Search your discard pile for X … shuffle them
@@ -2349,14 +2568,15 @@ function parseTrainerStepsInner(lower) {
     // two-clause filter, which the plain branch below drops (it saw `what:
     // 'card'` and a single-card pick).
     const combo = lower.match(
-      /put (?:up to )?(\d+) in any combination of (.+?) cards? from your discard pile into your hand/
+      /put (up to )?(\d+) in any combination of (.+?) cards? from your discard pile into your hand/
     );
     if (combo) {
       steps.push({
         type: 'recursion',
-        what: combinationDiscardWhat(combo[2]),
-        count: Number(combo[1]),
+        what: combinationDiscardWhat(combo[3]),
+        count: Number(combo[2]),
         from: 'discard',
+        ...(combo[1] ? { upTo: true } : {}),
       });
       appendTrailingDraw(steps, lower);
       return { steps, recognizable: true };
@@ -2403,7 +2623,7 @@ function parseTrainerStepsInner(lower) {
     /^choose up to (\d+) of your (?:\{([a-z])\} )?pok[ée]mon and heal each of them for (\d+) hp/
   );
   if (healChosen) {
-    const type = healChosen[2] ? POKEMON_TYPE_BY_SYMBOL[healChosen[2]] : null;
+    const type = healChosen[2] ? SYMBOL_TO_TYPE[healChosen[2]] : null;
     steps.push({
       type: 'healAmount',
       amount: Number(healChosen[3]),
@@ -2424,6 +2644,8 @@ function parseTrainerStepsInner(lower) {
       cure: lower.includes('special condition'),
       ...healTargetConditions(lower),
     });
+    // Team Yell Towel (Shining Fates 063): "Heal 50 damage from both Active Pokémon."
+    if (/from both active pokémon/.test(lower)) steps.push({ ...steps.at(-1), side: 'opponent' });
     // "If you healed any damage in this way, discard an Energy from that Pokémon" (Super
     // Potion, Journey Together; Hyper Potion, Sword & Shield): paid only when damage was healed.
     const discard = lower.match(
@@ -2433,6 +2655,17 @@ function parseTrainerStepsInner(lower) {
       steps.push({ type: 'discardEnergyFromHealed', count: discard[1] === 'an' ? 1 : Number(discard[1]) });
     }
     appendTrailingDraw(steps, lower);
+    return { steps, recognizable: true };
+  }
+
+  // Cheryl (BST 173): every damaged Evolution Pokémon is healed, then each one healed
+  // discards all its Energy (ruling 1518).
+  if (/heal all damage from each of your evolution pokémon/.test(lower)) {
+    steps.push({
+      type: 'heal',
+      target: 'each of your Evolution Pokémon',
+      discardEnergyOfHealed: /discard all energy from the pokémon that were healed/.test(lower),
+    });
     return { steps, recognizable: true };
   }
 
@@ -2639,7 +2872,7 @@ function parseTrainerStepsInner(lower) {
     // Dangerous Drill: "You can play this card only if you discard a {D} Pokémon from your hand."
     const pokemonCost = lower.match(/only if you discard an? (?:\{([a-z])\} )?pokémon from your hand/);
     if (pokemonCost) {
-      const type = SYMBOL_ENERGY_WORDS[pokemonCost[1]];
+      const type = SYMBOL_TO_TYPE[pokemonCost[1]];
       steps.push({
         type: 'discardCost',
         count: 1,
@@ -2681,6 +2914,21 @@ function parseTrainerStepsInner(lower) {
       type: 'reviveFromDiscard',
       what: 'Basic Pokémon',
       side: lower.includes("opponent's discard pile") ? 'opponent' : 'own',
+    });
+    appendTrailingDraw(steps, lower);
+    return { steps, recognizable: true };
+  }
+  // Archie's Ace in the Hole / Maxie's Hidden Ball Trick (corpus Primal Clash 157/158):
+  // "Put a {W} Pokémon from your discard pile onto your Bench" — any Stage of that type.
+  const typedRevive = lower.match(/put an? \{([a-z])\} pok[ée]mon from your discard pile onto your bench/);
+  if (typedRevive && SYMBOL_TO_TYPE[typedRevive[1]]) {
+    const typeWord = SYMBOL_TO_TYPE[typedRevive[1]];
+    steps.push({
+      type: 'reviveFromDiscard',
+      what: `${typeWord[0].toUpperCase()}${typeWord.slice(1)} Pokémon`,
+      side: 'own',
+      pokemonType: SYMBOL_TO_TYPE[typedRevive[1]],
+      anyStage: true,
     });
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };
@@ -2739,8 +2987,10 @@ function parseTrainerStepsInner(lower) {
         target = types ? `1 of your Stage 2 ${types.replace(/\{([a-z])\}/g, (m) => m.toUpperCase())} Pokémon` : '1 of your Stage 2 Pokémon';
       }
       const symbol = at[2] || at[4];
-      const typeWord = symbol ? SYMBOL_ENERGY_WORDS[symbol] : at[5] || null;
-      const basic = Boolean(at[3] || typeWord);
+      const typeWord = symbol ? SYMBOL_TO_TYPE[symbol] : at[5] || null;
+      // Only a printed "Basic" (or an old type word) restricts to Basic Energy: "{R} Energy
+      // cards" (Welder) also takes Special Energy that provides {R}, like Nitro Fire Energy.
+      const basic = Boolean(at[3] || (typeWord && !symbol));
       // Gardenia's Vigor prints "Draw 2 cards. If you drew any cards in this
       // way, attach …": the draw leads and the attach follows it (review 5).
       const leadingDraw = lower.match(/^\s*draw\s+(\d+)\s+cards?/);
@@ -2752,7 +3002,7 @@ function parseTrainerStepsInner(lower) {
         target,
         handCount: count,
         handTarget: target.toLowerCase(),
-        handEnergy: typeWord ? { basic: true, types: [typeWord] } : basic ? { basic: true } : {},
+        handEnergy: typeWord ? { ...(basic ? { basic: true } : {}), types: [typeWord] } : basic ? { basic: true } : {},
         // "If you drew any cards in this way" (Gardenia's Vigor): the attach
         // only resolves when the leading draw actually drew (review finding 4).
         ...(leadingDraw ? { requiresDraw: true } : {}),
@@ -3421,10 +3671,10 @@ function parseTrainerStepsInner(lower) {
 
   // Energy Retrieval / Super Energy Retrieval — trade hand cards for basic Energy
   {
-    const m = lower.match(/trade\s+(\d+)\s+of the other cards in your hand for (?:up to )?(\d+) basic energy/);
+    const m = lower.match(/trade\s+(\d+)\s+of the other cards in your hand for (up to )?(\d+) basic energy/);
     if (m) {
       steps.push({ type: 'discardCost', count: Number(m[1]) });
-      steps.push({ type: 'recursion', what: 'Basic Energy', count: Number(m[2]), from: 'discard' });
+      steps.push({ type: 'recursion', what: 'Basic Energy', count: Number(m[3]), from: 'discard', ...(m[2] ? { upTo: true } : {}) });
       return { steps, recognizable: true };
     }
   }
@@ -3684,6 +3934,15 @@ function parseTrainerStepsInner(lower) {
     return { steps, recognizable: true };
   }
 
+  // Mars' Bargain (customhb-1176, from cardback): hand cards to the Lost Zone, the opponent's top cards follow.
+  const bargain = lower.match(
+    /^put up to (\d+) cards? from your hand (?:in|into) the lost zone\. for each card you put (?:in|into) the lost zone in this way, put the top card of your opponent's deck (?:in|into) the lost zone\.?$/
+  );
+  if (bargain) {
+    steps.push({ type: 'lostZoneHandPerOpponentTop', count: Number(bargain[1]) });
+    return { steps, recognizable: true };
+  }
+
   // Lost Remover — an opponent's Special Energy to the Lost Zone
   if (/put 1 special energy card attached to 1 of your opponent's pokémon in the lost zone/.test(lower)) {
     steps.push({ type: 'sendEnergyToLostZone', energy: 'Special Energy' });
@@ -3728,6 +3987,16 @@ function parseTrainerStepsInner(lower) {
   ) {
     steps.push({ type: 'evolutionAttacksTurn' });
     return { steps, recognizable: true };
+  }
+
+  // Lt. Surge's Strategy (HIF 60): "During this turn, you can play 3 Supporter cards
+  // (including this card)." Its play condition is read by trainerPlayCondition.
+  {
+    const supporters = lower.match(/during this turn, you can play (\d+) supporter cards \(including this card\)/);
+    if (supporters) {
+      steps.push({ type: 'supporterLimitTurn', count: Number(supporters[1]) });
+      return { steps, recognizable: true };
+    }
   }
 
   // Will — choose the first coin flip this turn
@@ -3789,6 +4058,7 @@ function lookRestText(step) {
   if (step.drawIfNoneTaken) return `otherwise discard it and draw ${step.drawIfNoneTaken}`;
   if (step.restTo === 'discard') return 'discard the rest';
   if (step.restTo === 'lostZone') return 'put the rest in the Lost Zone';
+  if (step.restTo === 'bottomOrdered') return 'put the rest back on the bottom of your deck in any order';
   if (step.restToBottom) return 'shuffle the rest onto the bottom of your deck';
   return 'shuffle the rest';
 }
@@ -3806,7 +4076,11 @@ export function describeStep(step) {
 function describeStepBody(step) {
   switch (step.type) {
     case 'optionalDiscardCost': return `You may discard ${step.count} other cards from your hand (optional cost).`;
-    case 'draw': return `Draw ${step.count} card${step.count > 1 ? 's' : ''}.`;
+    case 'draw':
+      if (step.perLostZone) {
+        return `Draw ${step.count} card${step.count > 1 ? 's' : ''} for each card in your Lost Zone.`;
+      }
+      return `Draw ${step.count} card${step.count > 1 ? 's' : ''}.`;
     case 'drawUntil': {
       const describe = (target) => {
         if (target && typeof target === 'object') {
@@ -3876,8 +4150,11 @@ function describeStepBody(step) {
       if (step.lookOnly) return `Look at the top ${step.count} card${step.count > 1 ? 's' : ''} of your deck.`;
       if (step.oneEach) return `Look at the top ${step.count} cards; take ${step.oneEach.map((w) => `a ${w}`).join(' and ')} to hand, shuffle the rest.`;
       return `Look at the top ${step.count} cards; take ${Number(step.takeUpTo) > 1 ? `${step.takeExact ? '' : 'up to '}${step.takeUpTo}` : 'a'} ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, ${lookRestText(step)}.`;
-    case 'lookAtBottom': return `Look at the bottom ${step.count} cards; take a ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, shuffle the rest.`;
-    case 'switchOpponent': return "Choose 1 of your opponent's Benched Pokémon to switch into the Active Spot.";
+    case 'lookAtBottom': return `Look at the bottom ${step.count} cards; take ${Number(step.takeUpTo) > 1 ? `${step.takeExact ? '' : 'up to '}${step.takeUpTo}` : 'a'} ${step.pick} to ${step.destination === 'bench' ? 'Bench' : 'hand'}, ${lookRestText(step)}.`;
+    case 'switchOpponent':
+      return step.filter === 'MegaEx'
+        ? "Choose 1 of your opponent's Benched Mega Evolution Pokémon ex to switch into the Active Spot."
+        : "Choose 1 of your opponent's Benched Pokémon to switch into the Active Spot.";
     case 'turnDamageBonusTrainer': return `During this turn, attacks do ${step.bonus.amount} more damage to the opponent's Active Pokémon.`;
     case 'switchOwn': return 'Switch your Active Pokémon with 1 of your Benched Pokémon.';
     case 'discardCost': return `Discard ${step.count} other card${step.count > 1 ? 's' : ''} from your hand (cost).`;
@@ -3962,6 +4239,8 @@ function describeStepBody(step) {
     case 'reshufflePrizes': return 'Count your Prize cards, shuffle them into your deck, then set that many new Prize cards from the top of your deck.';
     case 'revealOpponentDeckBench': return `Reveal the top ${step.count} cards of your opponent's deck; you may put any Basic Pokémon found onto their Bench, then they shuffle the rest.`;
     case 'opponentPrizeHandSwap': return "Turn 1 of your opponent's face-down Prize cards face up, reveal a random card from their hand, and optionally swap those cards (that Prize stays face up).";
+    case 'revealOpponentRandomPerNamed': return `Your opponent reveals a random card from their hand for each Pokémon in play that has ${step.nameContains} in its name.`;
+    case 'swapActiveTools': return "Switch your Active Pokémon's Pokémon Tool with your opponent's Active Pokémon's Pokémon Tool.";
     case 'revealOpponentHandDiscard':
       return `Your opponent reveals their hand; discard up to ${step.count} ${step.what} card${step.count > 1 ? 's' : ''} you find there.`;
     case 'opponentHandBottom':
@@ -4020,6 +4299,16 @@ function describeStepBody(step) {
       return "All Pokémon Powers stop working until the end of your opponent's next turn.";
     case 'benchAttackShield':
       return "Until the end of your opponent's next turn, prevent all damage from attacks done to your Benched Pokémon.";
+    case 'teamDamageReduction':
+      return "During your opponent's next turn, your " + (step.pokemonType ? '{' + step.pokemonType.toUpperCase() + '} ' : '') + 'Pokémon take ' + step.amount + ' less damage from attacks' + (step.attackerKind ? ' from your opponent\'s rule-box Pokémon' : '') + '.';
+    case 'shieldOwnPokemon':
+      return "Choose 1 of your Pokémon in play: during your opponent's next turn, prevent all damage from and effects of attacks done to it by your opponent's Pokémon ex.";
+    case 'poisonedCannotRetreat':
+      return "During your opponent's next turn, their Poisoned Pokémon can't retreat.";
+    case 'turnKoPrizeBonus':
+      return "This turn, if your opponent's Active Pokémon is Knocked Out by damage from an attack used by your Tera Pokémon, take 1 more Prize card.";
+    case 'turnKoLostZone':
+      return 'For the rest of this turn, any Pokémon that are Knocked Out are moved to the Lost Zone along with all cards attached to them.';
     case 'turnAttackRider':
       return `This turn, an attack from a Pokémon with ${step.nameTag} in its name that damages the Defending Pokémon leaves it ${step.condition}.`;
     case 'freeEvolve':
@@ -4086,6 +4375,8 @@ function describeStepBody(step) {
       return "Reveal a random card from your opponent's hand; discard it if it is a Supporter.";
     case 'lostZoneCost':
       return `Put ${step.count} card${step.count > 1 ? 's' : ''} from your hand in the Lost Zone.`;
+    case 'lostZoneHandPerOpponentTop':
+      return `Put up to ${step.count} cards from your hand in the Lost Zone. For each card, put the top card of your opponent's deck in the Lost Zone.`;
     case 'toolOrStadiumToLostZone':
       return step.side === 'opponent'
         ? `Choose a Pokémon Tool${
@@ -4112,6 +4403,7 @@ function describeStepBody(step) {
     case 'millSelf':
       return `Discard the top ${step.count} card${step.count > 1 ? 's' : ''} of your deck.`;
     case 'reviveFromDiscard':
+      if (step.knockedOut) return `Put 1 ${step.what} in your discard pile that was Knocked Out onto your Bench.`;
       return `Put a ${step.what} from ${step.side === 'opponent' ? "your opponent's" : 'your'} discard pile onto the Bench.`;
     case 'moveDamageCounters': {
       const fromLabel = step.from === 'ownActive' ? 'your Active Pokémon'
@@ -4140,6 +4432,7 @@ function describeStepBody(step) {
     case 'shuffleDiscardIntoDeck': return "Each player shuffles the cards in their discard pile into their deck.";
     case 'passive': return step.detail || 'Passive effect — stays in play.';
     case 'searchEvolve': return 'Search your deck for a card that evolves from 1 of your Pokémon and evolve it, then shuffle.';
+    case 'searchStage2Evolve': return 'Choose 1 of your Basic Pokémon in play; search your deck for a Stage 2 that evolves from it and put it on to evolve, skipping the Stage 1, then shuffle.';
     case 'prizeBargain': return `Your opponent chooses: each player takes a Prize card, or you draw ${step.drawCount} card${step.drawCount === 1 ? '' : 's'}.`;
     case 'searchAttachEach': return `Choose up to ${step.count} of your Pokémon; attach a ${step.energy} from your deck to each, then shuffle.`;
     default: return '';

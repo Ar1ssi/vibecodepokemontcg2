@@ -5,6 +5,10 @@
  */
 
 import { findCard, attachmentHostId } from '../state.mjs';
+import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
+import { buildBoardFacts, cardHasEffect } from '../rules/play-effect.mjs';
+import { resolveAbilitySteps } from '../effects/ability.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { expandEnergyEntries, canPayAttackCost } from '../rules/attack-engine.mjs';
 import { isGxAttack, isVstarPowerAttack } from '../rules/damage-parser.mjs';
@@ -14,16 +18,17 @@ import {
 } from '../rules/tool-attacks.mjs';
 import { isPokemonToolCard, attachedTools, isExCard, toolRetreatIgnoresConditions } from '../rules/tool-combat.mjs';
 import {
-  toolCapacity, parseUnlimitedHandEnergyAcceleration, costDiscountRead, applyCostDiscount,
+  toolCapacity, attachedToolCards, parseUnlimitedHandEnergyAcceleration, costDiscountRead, applyCostDiscount,
   isHandActivatedAbility,
   isDiscardActivatedAbility,
+  abilityNameLimitKeyFor,
 } from '../rules/ability-executors.mjs';
 import {
   abilityAttackCostDiscount, applyEnergyMultiplier, abilityActivationBlockReason,
   abilitySupporterLimit, abilitySetupActive, abilityPlayLocks, abilityEvolvePermission,
   abilityEvolveLock, abilityEvolutionCardLock, abilityRetreatLock, abilitySummonRestricted,
-  abilityFirstTurnAttack, extraAttackAvailable, abilityAttackHandMinimum, abilityAttackLockReason, abilityBenchLimit, abilityOpponentAttackCostIncrease,
-  sideContextFor,
+  abilityFirstTurnAttack, extraAttackAvailable, abilityAttackHandMinimum, abilityAttackLockReason, benchLimitOfSide, abilityOpponentAttackCostIncrease,
+  sideContextFor, abilityRetreatsPerTurn, abilityPutIntoPlayTypeLock, stadiumFor, isAbilitySuppressed,
 } from '../rules/ability-combat.mjs';
 import { handEnergyForDiscard, handCardsForLostZone } from '../effects/attack-steps.mjs';
 import { legacyAttachTargets } from '../effects/trainer-steps.mjs';
@@ -35,28 +40,58 @@ import {
 import {
   parseStadiumOncePerTurn, isStadiumCard, isStadiumRetreatPrevention, isStadiumToolNegation,
   isRepeatableStadiumAction, stadiumCostDiscountFor, getStadiumAttackCostIncreaseFor,
-  stadiumAbilityBlockedFor, stadiumAllowsSameTurnEvolution, stadiumAttackLockReason,
+  stadiumAllowsSameTurnEvolution, stadiumAllowsSameTurnMegaEvolution, stadiumAllowsSameTurnTeraEvolution, evolvedThisTurn, stadiumAttackLockReason,
 } from '../rules/stadium-effects.mjs';
 import {
-  isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy,
+  isRuleBoxPokemon, isTeamFlareHyperGearCard, isBasicEnergy, homebrewGameAllowanceBlock,
 } from '../rules/card-classify.mjs';
 import {
-  trainerPlayBlockReason, isToolOrMachineTrainer,
+  trainerPlayBlockReason, noEffectPlayReason, playConditionActiveReads, isToolOrMachineTrainer,
 } from '../rules/trainer-play-conditions.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
-import { trainerTargetCounts, ownedCards, topPokemonCard } from '../rules/evolved-pokemon.mjs';
-import { isNextStage, normalizeStage, pokemonNamesMatch } from '../rules/evolution.mjs';
+import { trainerTargetCounts, ownedCards } from '../rules/evolved-pokemon.mjs';
+import { activeOf, activesOf, isAttached, isCoveredInPlay, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { isSameNameHomebrewEvolution, normalizeStage, evolvesFromPokemon, evolutionStepBlockReason } from '../rules/evolution.mjs';
 import { isBabyEvolution } from '../rules/baby-rule.mjs';
 import { formMismatchReason, formsAllowEvolution } from '../rules/pokemon-forms.mjs';
-import { listConditions } from '../rules/special-conditions.mjs';
+import { hasCondition, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, energyProvisionContext, cardText, cardEffectiveHp, markerCount,
-  isGameFrozen, abilitySideContext, effectiveOncePerGameKind, tiebreakActive, rootsIn,
+  isGameFrozen, abilitySideContext, effectiveOncePerGameKind, tiebreakActive, 
 } from './shared.mjs';
 import { attackViewFor } from './attack.mjs';
-import { computeEffectiveRetreatCost } from './retreat.mjs';
+import { computeEffectiveRetreatCost, retreatPaymentBlockReason } from './retreat.mjs';
+import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
+import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
+import { normalizeAttackText } from '../rules/attack-text.mjs';
+import { titleTypeForSymbol } from '../rules/energy-symbols.mjs';
 import { energyAttachPlanMatch } from './attach.mjs';
 import { callEnergyStep, callEnergyBlockReason } from './ability.mjs';
+
+const USED_LAST_TURN_GATE = /if 1 of your pok[eé]mon used (.+?) during your last turn, this attack can['’]t be used/i;
+
+/**
+ * Design 075 slice 20: "If 1 of your Pokémon used <X> during your last turn, this attack can't
+ * be used" (Terrakion Cavern Tackle, Medicham V Yoga Loop; compendium 1115, 2094, 1610). Any of
+ * the player's Pokémon counts. "Your last turn" is turn N−2, or N−1 after an extra turn.
+ */
+function usedLastTurnBlockReason(state, player, attack) {
+  const gate = String(attack?.text || '').match(USED_LAST_TURN_GATE);
+  const last = player?.lastAttack;
+  if (!gate || !last) return null;
+  const turn = state.turn?.number || 1;
+  const wasLastTurn = last.turnNumber === turn - 1 || last.turnNumber === turn - 2;
+  if (!wasLastTurn || String(last.attack?.name || '').toLowerCase() !== gate[1].trim().toLowerCase()) return null;
+  return `${gate[1].trim()} was used during your last turn, so this attack can't be used.`;
+}
+
+// The steps an activated Ability runs — the same text read as executeAbility.
+function abilityStepsOf(card, abilityIndex) {
+  const ability = card.abilities?.[abilityIndex];
+  const text =
+    typeof ability === 'string' ? ability : ability?.text || card.abilityText || card.text || card.effect || '';
+  return resolveAbilitySteps(text, { selfName: card.name }).steps;
+}
 
 function attachLockReason(state, card, targetInstanceId) {
   const targetRef = findCard(state, targetInstanceId);
@@ -95,6 +130,19 @@ function playLockReason(player, kinds, turnNumber) {
     : "Your opponent's attack stops you playing that card during this turn.";
 }
 
+const ATTACHES_ENERGY_TEXT = /\battach(?:es)?\b[^.]*\benergy\b/i;
+
+/**
+ * Eternatus World Ender: "they can't attach any Energy … by using Abilities or Trainer cards". An
+ * `energyAttachEffect` play lock refuses a Trainer or Ability whose printed text attaches Energy.
+ */
+function energyAttachEffectLockReason(player, turnNumber, effectText) {
+  if (!ATTACHES_ENERGY_TEXT.test(String(effectText || ''))) return null;
+  return playLockReason(player, ['energyAttachEffect'], turnNumber)
+    ? "Your opponent's attack stops you attaching Energy with that card during this turn."
+    : null;
+}
+
 /** Chimecho Bell of Silence: a Pokémon card that prints an Ability is also 'pokemonWithAbility'. */
 function abilityPokemonKind(card) {
   if (!card || !isPokemon(card)) return [];
@@ -126,7 +174,7 @@ function attackAbilityLockReason(state, cardRef, player, abilityIndex) {
   // Goop Gas Attack base5-78 locks both players' Pokémon Powers and names itself.
   if (playerLock?.source) return `${playerLock.source} stops Pokémon Powers from working.`;
   if (playerLock) return "Your opponent's attack stops you using that Ability this turn.";
-  const root = cardRef.card.attachedTo != null ? findCard(state, cardRef.card.attachedTo)?.card : cardRef.card;
+  const root = isAttached(cardRef.card) ? findCard(state, cardRef.card.attachedTo)?.card : cardRef.card;
   const markers = root ? activeAttackMarkers(state, cardRef.playerId, root) : [];
   const cardLocked = markers.some((m) => m.kind === 'abilityLock' && (m.abilityKinds || []).includes(kind));
   return cardLocked ? "An attack stops this Pokémon using that Ability this turn." : null;
@@ -141,6 +189,7 @@ function attackAbilityLockReason(state, cardRef, player, abilityIndex) {
 const OPENING_SETUP_BLOCKED = new Set([
   'attack', 'retreat', 'pass', 'takeTurn', 'moveCard', 'attachCard', 'draw', 'playTrainer', 'useAbility',
   'takePrizes', 'takePrizesByIndex', 'stadium-effect', 'useVStarGX', 'playRandomCardFaceDown',
+  'discardFossil',
 ]);
 
 const startingActivesMissing = (state) =>
@@ -149,6 +198,10 @@ const startingActivesMissing = (state) =>
 
 export function onceAttackBlockReason(state, playerId, attack, attacker = null) {
   const player = state.players?.[playerId];
+  if ((isGxAttack(attack) || isVstarPowerAttack(attack)) && !gxReuseAllowed(state, player, attacker)) {
+    const shared = homebrewGameAllowanceBlock(attacker, player?.oncePerGame || player?.flags || {});
+    if (shared) return shared;
+  }
   if (isGxAttack(attack)) {
     const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
     if (state.players?.[opponentId]?.restOfGame?.some((e) => e.kind === 'gxLock')) {
@@ -193,7 +246,7 @@ function tmAttachBlockReason(state, tool, targetInstanceId) {
 // carries the stage/types; Special Conditions live on the root card.
 function opponentActiveTop(opponent) {
   const active = opponent?.zones?.active || [];
-  const root = active.find((c) => !c.attachedTo);
+  const root = activeOf(opponent);
   if (!root) return null;
   const top = topPokemonCard(active, root) || root;
   return top === root ? root : { ...top, specialCondition: root.specialCondition, poisoned: root.poisoned, burned: root.burned };
@@ -210,7 +263,7 @@ function handCardsCostReason(player, beforeSteps) {
   if (discard && (player?.zones?.hand || []).length < discard.count) {
     return `You need ${discard.count} card(s) in your hand to discard.`;
   }
-  const lostZone = beforeSteps.find((step) => step.type === 'atkLostZoneFromHand' && !step.optional);
+  const lostZone = beforeSteps.find((step) => step.type === 'atkLostZoneFromHand' && !step.optional && !step.anyNumber);
   if (lostZone && handCardsForLostZone(player, lostZone).length < (lostZone.count || 1)) {
     return `You need ${lostZone.what === 'pokemon' ? 'a Pokémon' : 'a card'} in your hand to put in the Lost Zone.`;
   }
@@ -230,6 +283,8 @@ function isZoneIndex(index, zone) {
  */
 export function validateReferences(state, command) {
   const { type, payload, playerId } = command;
+  const focusReason = type === 'attack' ? null : focusFieldReason(state, playerId, payload);
+  if (focusReason) return { valid: false, error: focusReason };
 
   switch (type) {
     case 'moveCard': {
@@ -261,7 +316,7 @@ export function validateReferences(state, command) {
         cardRef.playerId === playerId &&
         targetRef.playerId !== playerId &&
         isTeamFlareHyperGearCard(cardRef.card) &&
-        isExCard(targetRef.card);
+        isExCard(inPlayView(state, targetRef.card));
       if (
         cardRef.playerId !== playerId ||
         (targetRef.playerId !== playerId && !teamFlareToOpponent)
@@ -319,6 +374,8 @@ export function validateReferences(state, command) {
     }
 
     case 'attack': {
+      const focusReason = attackFocusReason(state, playerId, payload);
+      if (focusReason) return { valid: false, error: focusReason };
       const active = resolveAttacker(state, playerId, payload);
       if (!active) {
         return { valid: false, error: 'stale_view' };
@@ -333,15 +390,13 @@ export function validateReferences(state, command) {
     }
 
     case 'retreat': {
-      const active = state.players?.[playerId]?.zones?.active?.find(
-        (c) => !c.attachedTo
-      );
+      const active = activeOf(state.players?.[playerId]);
       if (!active) {
         return { valid: false, error: 'stale_view' };
       }
       if (payload?.benchInstanceId != null) {
         const benchCard = state.players?.[playerId]?.zones?.bench?.find(
-          (c) => c.instanceId === payload.benchInstanceId && !c.attachedTo
+          (c) => c.instanceId === payload.benchInstanceId && isRoot(c)
         );
         if (!benchCard) {
           return { valid: false, error: 'stale_view' };
@@ -363,7 +418,7 @@ export function validateReferences(state, command) {
 
     case 'promote': {
       const benchCard = state.players?.[playerId]?.zones?.bench?.find(
-        (c) => c.instanceId === payload?.instanceId && !c.attachedTo
+        (c) => c.instanceId === payload?.instanceId && isRoot(c)
       );
       if (!benchCard) {
         return { valid: false, error: 'stale_view' };
@@ -414,8 +469,18 @@ export function validateReferences(state, command) {
       return { valid: true };
     }
 
+    case 'discardFossil': {
+      const cardRef = findCard(state, payload?.instanceId);
+      if (!cardRef || cardRef.playerId !== playerId || !['active', 'bench'].includes(cardRef.zoneId)) {
+        return { valid: false, error: 'stale_view' };
+      }
+      return { valid: true };
+    }
+
     case 'useAbility': {
       const cardRef = findCard(state, payload?.instanceId);
+      // A card under an Evolution is not the Pokémon any more: its Ability is not in play.
+      if (cardRef && isCoveredInPlay(state, cardRef.card)) return { valid: false, error: 'stale_view' };
       // Luxray Swelling Flash / Charjabug Battery are activated from the hand.
       const legalZones = isHandActivatedAbility(cardRef?.card)
         ? ['hand']
@@ -508,20 +573,60 @@ export function validateReferences(state, command) {
 }
 
 // Alakazam ex Dimensional Hand: "This attack can be used even if this Pokémon is on the Bench."
-const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on the Bench/i;
+// (the cardback homebrew wording says "on your Bench").
+const BENCH_ATTACK_CLAUSE = /can be used even if this Pok[eé]mon is on (?:the|your) Bench/i;
 
-// The Pokémon an attack command names. No `attackerInstanceId` (or the Active's own id) means
-// the Active. A Benched Pokémon qualifies only for an attack that prints the Bench clause;
-// anything else returns null.
+// The Pokémon an attack command names. No `attackerInstanceId` means the Active; the id may name
+// any Active Pokémon (design 094 R2: under a role swap a side has several). A Benched Pokémon
+// qualifies only for an attack that prints the Bench clause (R15); anything else returns null.
 export function resolveAttacker(state, playerId, payload) {
-  const zones = state.players?.[playerId]?.zones;
-  const active = zones?.active?.find((c) => !c.attachedTo) || null;
+  const player = state.players?.[playerId];
   const requestedId = payload?.attackerInstanceId;
-  if (requestedId == null || requestedId === active?.instanceId) return active;
-  const benched = zones?.bench?.find((c) => c.instanceId === requestedId && !c.attachedTo);
+  if (requestedId == null) return activeOf(player);
+  const active = player?.zones?.active?.find((c) => c.instanceId === requestedId && isRoot(c));
+  if (active) return active;
+  const benched = player?.zones?.bench?.find((c) => c.instanceId === requestedId && isRoot(c));
   if (!benched) return null;
   const attack = attackViewFor(state, benched)?.attacks?.[payload?.attackIndex ?? 0];
   return BENCH_ATTACK_CLAUSE.test(String(attack?.text || '')) ? benched : null;
+}
+
+/**
+ * Design 094: what is wrong with the Pokémon an attack names when a side it touches is swapped —
+ * `attacker_required` (no attacker named while the side has 2+ Active Pokémon) or
+ * `invalid_focus_target` (the attacker cannot attack, or the target is not one of the opponent's
+ * Active Pokémon) — else null. With no swapped side the names keep their old meaning.
+ */
+export function attackFocusReason(state, playerId, payload) {
+  const roles = state.zoneRoles || {};
+  const oppId = Object.keys(state.players || {}).find((id) => id !== playerId);
+  if (!roles[playerId] && !roles[oppId]) return null;
+  const attackerId = payload?.attackerInstanceId;
+  if (roles[playerId]) {
+    if (attackerId == null && activesOf(state.players?.[playerId]).length >= 2) return 'attacker_required';
+    if (attackerId != null && !resolveAttacker(state, playerId, payload)) return 'invalid_focus_target';
+  }
+  const targetId = payload?.targetInstanceId;
+  if (targetId != null && !activesOf(state.players?.[oppId]).some((c) => c.instanceId === targetId)) {
+    return 'invalid_focus_target';
+  }
+  return null;
+}
+
+/**
+ * Design 094: `invalid_focus_target` when a command's `ownActiveId` / `opponentActiveId` is not one
+ * of that side's Active Pokémon (roots in role-Active), else null. With no swapped side the fields
+ * mean nothing and are not read.
+ */
+export function focusFieldReason(state, playerId, payload) {
+  const roles = state.zoneRoles || {};
+  const oppId = Object.keys(state.players || {}).find((id) => id !== playerId);
+  if (!roles[playerId] && !roles[oppId]) return null;
+  for (const [field, sideId] of [['ownActiveId', playerId], ['opponentActiveId', oppId]]) {
+    const id = payload?.[field];
+    if (id != null && !activesOf(state.players?.[sideId]).some((c) => c.instanceId === id)) return 'invalid_focus_target';
+  }
+  return null;
 }
 
 /**
@@ -546,6 +651,7 @@ export function passiveCostDiscountReads(state, playerId, active) {
     ownHandCount: (player.zones?.hand || []).length,
     ownPrizesLeft: (player.zones?.prizes || []).length,
     opponentPrizesLeft: (opponent?.zones?.prizes || []).length,
+    opponentPrizesTaken: prizesTakenBy(opponent),
     opponentDeckFormat: opponent?.deckFormat,
     ownSideCards: [...(player.zones?.active || []), ...(player.zones?.bench || [])],
     opponentSideCards: [...(opponent?.zones?.active || []), ...(opponent?.zones?.bench || [])],
@@ -553,18 +659,114 @@ export function passiveCostDiscountReads(state, playerId, active) {
     ownDiscard: player.zones?.discard || [],
     turnNumber: state.turn?.number,
   };
-  const reads = [costDiscountRead(activeView, discountCtx)];
+  // A suppressed Ability (customhb Zygarde Keeper of Order) gives no discount; its Tools still do.
+  const reads = [isAbilitySuppressed(activeView, sideContextFor(state, playerId)) ? null : costDiscountRead(activeView, discountCtx)];
   if (!isStadiumToolNegation(state.stadium?.card || state.stadium || null)) {
     for (const tool of attachedTools(active, zoneCards)) reads.push(costDiscountRead(tool, discountCtx));
   }
+  reads.push(...attackTextCostReads(state, playerId, active));
   return reads.filter((read) => read?.count > 0);
 }
 
-/** `passiveCostDiscountReads` for an in-play Pokémon, looked up by card (the view's injected form). */
+const ATTACK_COSTS_LESS = /^if (.+?), this attack costs (?:(\d+)\s+)?((?:\{[a-z]\})+) less$/i;
+
+/**
+ * Tapu Lele GX Tapu's Wrath GX (customhb): "If your opponent's Active Pokémon has 4 or more Energy
+ * attached, this attack costs 3 {P} less." One discount read per attack printing it whose condition holds,
+ * tagged with the attack's name so it prices that attack alone (as costDiscountRead's named reads do).
+ */
+function attackTextCostReads(state, playerId, active) {
+  const attackerView = inPlayView(state, active);
+  const reads = [];
+  for (const attack of attackerView?.attacks || []) {
+    const sentences = String(attack?.text || '')
+      .replace(/[‘’]/g, "'")
+      .replace(/\([^)]*\)/g, '')
+      .split(/(?<=\.)\s+/)
+      .map((sentence) => sentence.trim().replace(/\.$/, ''));
+    for (const sentence of sentences) {
+      const m = ATTACK_COSTS_LESS.exec(sentence);
+      if (!m) continue;
+      const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
+      const defender = activeOf(state.players?.[opponentId]);
+      const desc = parseConditionClause(normalizeAttackText(m[1].toLowerCase(), attackerView.name));
+      if (!desc || !defender) continue;
+      const ctx = buildServerAttackContext(state, {
+        attackerPlayerId: playerId,
+        defenderPlayerId: opponentId,
+        attacker: active,
+        defender,
+        attackerView,
+        defenderView: inPlayView(state, defender),
+      });
+      if (!attackConditionMet(desc, ctx)) continue;
+      const letters = m[3].match(/[a-z]/gi);
+      reads.push({
+        count: m[2] ? Number(m[2]) : letters.length,
+        symbol: letters[0].toLowerCase() === 'c' ? null : titleTypeForSymbol(letters[0]),
+        attackName: attack.name,
+      });
+    }
+  }
+  return reads;
+}
+
+const FREE_BY_RETREAT_COST =
+  /^if your opponent's active pok[eé]mon has less retreat cost than this pok[eé]mon, this attack has no cost.?$/i;
+
+/**
+ * Metagross V Bullet Punch (customhb-151, set.json record): "If your opponent's Active Pokémon has
+ * less Retreat Cost than this Pokémon, this attack has no cost." One `{ ignore: 'all', attackName }`
+ * read per such attack whose condition holds, priced like the Ability reads (costDiscountsFor).
+ */
+function attackTextFreeReads(state, playerId, active) {
+  const opponentId = Object.keys(state.players || {}).find((id) => id !== playerId);
+  const defender = activeOf(state.players?.[opponentId]);
+  const reads = [];
+  for (const attack of inPlayView(state, active)?.attacks || []) {
+    const text = String(attack?.text || '').replace(/[‘’]/g, "'").trim();
+    if (!FREE_BY_RETREAT_COST.test(text) || !defender) continue;
+    const mine = computeEffectiveRetreatCost(state, active, playerId);
+    const theirs = computeEffectiveRetreatCost(state, defender, opponentId);
+    if (theirs < mine) reads.push({ count: 0, symbol: null, ignore: 'all', attackName: attack.name });
+  }
+  return reads;
+}
+
+/**
+ * `{ ignoreAll, ignoreColorless }` the Pokémon's abilities grant for its attack costs
+ * (Cramorant Lost Provisions, Nidoking, …), read with the board facts their conditions need.
+ */
+function abilityCostIgnores(state, playerId, active) {
+  const player = state.players?.[playerId];
+  const holderRef = findCard(state, active.instanceId);
+  const opponent = state.players?.[Object.keys(state.players || {}).find((id) => id !== playerId)];
+  return abilityAttackCostDiscount(inPlayView(state, active), {
+    sideCards: [...(player?.zones?.active || []), ...(player?.zones?.bench || [])],
+    opponentSideCards: [...(opponent?.zones?.active || []), ...(opponent?.zones?.bench || [])],
+    // A Benched holder (Dark Genes) keeps its Bench position for Active-only discounts.
+    zone: holderRef?.zoneId === 'bench' ? 'bench' : 'active',
+    isActive: holderRef?.zoneId !== 'bench',
+    opponentHandCount: (opponent?.zones?.hand || []).length,
+    ownLostZoneCount: (player?.zones?.lostZone || []).length,
+    ownDiscard: player?.zones?.discard || [],
+  });
+}
+
+/**
+ * `passiveCostDiscountReads` for an in-play Pokémon, looked up by card (the view's injected form),
+ * plus an `{ ignore: 'all' | 'colorless' }` read when an ability ignores Energy in its attack
+ * costs — the client prices the attack panel from these, so it must see that too.
+ */
 export function costDiscountsFor(state, card) {
   const ref = card ? findCard(state, card.instanceId) : null;
   if (!ref || !['active', 'bench'].includes(ref.zoneId)) return [];
-  return passiveCostDiscountReads(state, ref.playerId, card);
+  const reads = passiveCostDiscountReads(state, ref.playerId, card);
+  const ignores = abilityCostIgnores(state, ref.playerId, card);
+  if (ignores.ignoreAll) reads.push({ count: 0, symbol: null, ignore: 'all' });
+  else if (ignores.ignoreColorless) reads.push({ count: 0, symbol: null, ignore: 'colorless' });
+  if (ref.zoneId === 'active') reads.push(...attackTextFreeReads(state, ref.playerId, card));
+  return reads;
 }
 
 /**
@@ -574,7 +776,18 @@ export function costDiscountsFor(state, card) {
 export function attackCostPayable(state, playerId, active, attack) {
   // Flapple V Sour Spit: "attacks cost {C} more" also taxes a free attack.
   const markerIncrease = markerCount(activeAttackMarkers(state, playerId, active), 'attackCostIncrease', 'count');
-  if (!(attack?.cost?.length > 0) && markerIncrease === 0) return true;
+  const shownStadium = stadiumFor(state, playerId);
+  const stadiumCard = shownStadium?.card || shownStadium || null;
+  const stadiumUser =
+    shownStadium?.user ??
+    shownStadium?.playedBy ??
+    stadiumCard?.ownerId ??
+    null;
+  // A printed free attack is still taxed by a Stadium increase (Pokémon League HQ, ruling 2001).
+  const stadiumIncrease = active
+    ? getStadiumAttackCostIncreaseFor(inPlayView(state, active), playerId, stadiumCard, stadiumUser)
+    : 0;
+  if (!(attack?.cost?.length > 0) && markerIncrease === 0 && stadiumIncrease === 0) return true;
   const player = state.players?.[playerId];
   if (!player || !active) return false;
   // The holder's own zone: a Benched holder (Honchkrow Dark Genes, design 049) prices its own
@@ -587,12 +800,6 @@ export function attackCostPayable(state, playerId, active, attack) {
   const attached = activeZoneCards.filter(
     (c) => c.attachedTo === active.instanceId && isEnergy(c)
   );
-  const stadiumCard = state.stadium?.card || state.stadium || null;
-  const stadiumUser =
-    state.stadium?.user ??
-    state.stadium?.playedBy ??
-    stadiumCard?.ownerId ??
-    null;
   const energyContext = {
     stadiumCard,
     ...energyProvisionContext(state, playerId, active),
@@ -616,34 +823,32 @@ export function attackCostPayable(state, playerId, active, attack) {
   // cost modifier, then ability cost ignores, then Nighttime Mine-style
   // increases. Checking the raw printed cost rejected legally payable attacks.
   const activeView = inPlayView(state, active);
-  const discounts = passiveCostDiscountReads(state, playerId, active);
+  // A read naming one attack (Bloodmoon Ursaluna Seasoned Skill) prices only that attack.
+  const discounts = passiveCostDiscountReads(state, playerId, active).filter(
+    (read) => !read.attackName || String(read.attackName).toLowerCase() === String(attack?.name || '').toLowerCase()
+  );
   const stadiumDiscount = stadiumCard ? stadiumCostDiscountFor(activeView, stadiumCard) : null;
   if (stadiumDiscount) discounts.push(stadiumDiscount);
   let effectiveCost = attack?.cost || [];
   if (effectiveCost.length > 0) {
-    effectiveCost = applyCostDiscount(effectiveCost, discounts.filter(Boolean));
+    effectiveCost = applyCostDiscount(effectiveCost, discounts.filter(Boolean), (rest) =>
+      canPayAttackCost(energyEntries, rest)
+    );
   }
-  const abilityCost = abilityAttackCostDiscount(activeView, {
-    sideCards,
-    opponentSideCards: [
-      ...(opponent?.zones?.active || []),
-      ...(opponent?.zones?.bench || []),
-    ],
-    // A Benched holder (Dark Genes) keeps its Bench position for Active-only discounts.
-    zone: holderRef?.zoneId === 'bench' ? 'bench' : 'active',
-    isActive: holderRef?.zoneId !== 'bench',
-    opponentHandCount: (opponent?.zones?.hand || []).length,
-  });
-  if (abilityCost.ignoreAll) {
+  const abilityCost = abilityCostIgnores(state, playerId, active);
+  if (abilityCost.ignoreAll || attackTextFreeReads(state, playerId, active).some((read) => read.attackName === attack?.name)) {
     effectiveCost = [];
   } else if (abilityCost.ignoreColorless) {
     effectiveCost = effectiveCost.filter((symbol) => symbol !== 'Colorless');
   }
+  // "Ignore all Energy in the attack cost" sets the cost: a later increase (a Stadium, a
+  // marker) cannot raise it again (design 075 slice 19, compendium 263).
   // Lugia ex Pressure (customhb): "your opponent's attacks cost {C} more" while it is Active.
-  const increase =
-    getStadiumAttackCostIncreaseFor(activeView, playerId, stadiumCard, stadiumUser) +
-    markerIncrease +
-    abilityOpponentAttackCostIncrease(sideContextFor(state, playerId));
+  const increase = abilityCost.ignoreAll
+    ? 0
+    : stadiumIncrease +
+      markerIncrease +
+      abilityOpponentAttackCostIncrease({ ...sideContextFor(state, playerId), attacker: activeView });
   if (increase > 0) {
     effectiveCost = [
       ...effectiveCost,
@@ -661,6 +866,27 @@ export function attackCostPayable(state, playerId, active, attack) {
  * @param {object} command
  * @returns {{ allowed: boolean, reason?: string }}
  */
+// Garchomp Outrage (customhb-041): "you must use Outrage before you end your turn". The mark is live on
+// the turn it names, while that Pokémon is still Active; with the attack unusable (Asleep, no Energy …)
+// nothing is owed.
+function mustUseAttackBlockReason(state, playerId) {
+  const player = state.players?.[playerId];
+  if (player?.flags?.attackerAttacked) return null;
+  const turn = state.turn?.number || 1;
+  for (const active of activesOf(player)) {
+    const forced = active.mustUseAttack;
+    if (!forced || forced.untilTurn !== turn || (active.movedToActiveTurn ?? 0) !== forced.activeSince) continue;
+    const attacks = attackViewFor(state, active).attacks || [];
+    const attackIndex = attacks.findIndex((a) => String(a?.name || '').toLowerCase() === forced.name);
+    if (attackIndex < 0) continue;
+    const payload = { attackIndex, attackName: attacks[attackIndex].name, attackerInstanceId: active.instanceId };
+    if (validateLegality(state, { type: 'attack', playerId, payload }).allowed) {
+      return `${attacks[attackIndex].name} must be used before you end your turn.`;
+    }
+  }
+  return null;
+}
+
 export function validateLegality(state, command) {
   if (!state.rulesEnabled) {
     return { allowed: true };
@@ -736,6 +962,7 @@ export function validateLegality(state, command) {
       'takePrizesByIndex',
       'stadium-effect',
       'useVStarGX',
+      'discardFossil',
       // Audit B-2/B-2c: manual counters and conditions are the turn player's tools;
       // off-turn they let the opponent damage, heal or Paralyze at will.
       'addDamageCounter',
@@ -770,6 +997,7 @@ export function validateLegality(state, command) {
         'stadium-effect',
         'useVStarGX',
         'playRandomCardFaceDown',
+        'discardFossil',
       ].includes(type)
     ) {
       return {
@@ -777,6 +1005,17 @@ export function validateLegality(state, command) {
         reason: 'You already attacked — end your turn.',
       };
     }
+  }
+
+  // Ω Barrage / an extra-attack Ability (design 075 slice 20): after the first attack the
+  // turn stays open only for the second attack — no attach, Trainer, Ability or Bench play
+  // in between.
+  const attackedThisTurn = state.players?.[playerId]?.flags?.attackerAttacked && state.turn?.player === playerId;
+  const betweenAttacksAction =
+    ['attachCard', 'playTrainer', 'useAbility', 'stadium-effect', 'useVStarGX'].includes(type) ||
+    (type === 'moveCard' && payload?.from === 'hand');
+  if (attackedThisTurn && betweenAttacksAction) {
+    return { allowed: false, reason: 'You already attacked — only a second attack or ending your turn is left.' };
   }
 
   // A genuine tie (both boards empty) enters the `tiebreak` phase to resolve the
@@ -791,6 +1030,7 @@ export function validateLegality(state, command) {
       'attachCard',
       'playTrainer',
       'useAbility',
+      'discardFossil',
     ].includes(type)
   ) {
     return { allowed: false, reason: 'tiebreak_pending' };
@@ -820,20 +1060,23 @@ export function validateLegality(state, command) {
         }
       }
 
-      // Bench limit validation (Edge Case 9: bench full)
+      // Bench limit validation (Edge Case 9: bench full) — Stadium limits read via
+      // benchLimitFor (design 075 slice 12: Sky Field 8, Area Zero 8 with Tera, Collapsed 4).
       if (payload.to === 'bench' && payload.from !== 'bench') {
         const bench = player.zones?.bench || [];
-        const benchPokemonCount = bench.filter((c) => !c.attachedTo).length;
-        // Sudowoodo Roadblock lowers the limit below 5.
-        if (benchPokemonCount >= abilityBenchLimit(sideContextFor(state, playerId))) {
+        const benchPokemonCount = bench.filter(isRoot).length;
+        // Stadiums and Abilities move the limit off 5 (benchLimitOfSide).
+        if (benchPokemonCount >= benchLimitOfSide(sideContextFor(state, playerId))) {
           return { allowed: false, reason: 'bench_full' };
         }
       }
 
-      // Active zone validation
+      // Active zone validation. Under the role frame (design 094 R5) this also keeps a Pokémon from
+      // being put straight onto the Bench row while a fighter is there: placement goes to the Bench
+      // (the Active Spot), and the row refills only by retreat, switch or promotion.
       if (payload.to === 'active' && payload.from !== 'active') {
         const active = player.zones?.active || [];
-        const activePokemonCount = active.filter((c) => !c.attachedTo).length;
+        const activePokemonCount = active.filter(isRoot).length;
         if (activePokemonCount >= 1) {
           return { allowed: false, reason: 'active_occupied' };
         }
@@ -887,6 +1130,8 @@ export function validateLegality(state, command) {
             reason: `${cardRef.card.name} can only be put into play by its Ability's effect.`,
           };
         }
+        const typeLock = cardRef && abilityPutIntoPlayTypeLock(cardRef.card, sideContextFor(state, playerId));
+        if (typeLock) return { allowed: false, reason: typeLock };
       }
 
       return { allowed: true };
@@ -917,6 +1162,9 @@ export function validateLegality(state, command) {
           ? playLockReason(player, attachKinds, state.turn?.number || 1)
           : null;
         if (attachLock) return { allowed: false, reason: attachLock };
+        // Evolving puts the evolution card into play (Eternal Zone keeps out non-{D} Pokémon).
+        const evolveTypeLock = isPokemon(cardRef.card) && abilityPutIntoPlayTypeLock(cardRef.card, sideContextFor(state, playerId));
+        if (evolveTypeLock) return { allowed: false, reason: evolveTypeLock };
         // A Tool attached from the hand is played, so an Ability play lock reaches it
         // (Dark Vileplume Hay Fever locks every Trainer card).
         if (isToolOrMachineTrainer(cardRef.card)) {
@@ -948,8 +1196,9 @@ export function validateLegality(state, command) {
         }
       }
       if (cardRef && isEnergy(cardRef.card)) {
-        const plan = cardRef.zoneId === 'hand' ? energyAttachPlanMatch(state, player, cardRef.card, payload.targetInstanceId) : null;
-        const planAllows = Boolean(plan && plan.plan.hostId === plan.hostId && plan.plan.attached < plan.plan.count);
+        const match = cardRef.zoneId === 'hand' ? energyAttachPlanMatch(state, player, cardRef.card, payload.targetInstanceId) : null;
+        // match.plan.hostId is the host the plan fixed on the turn's first attach; match.hostId is this target's.
+        const planAllows = Boolean(match && match.plan.hostId === match.hostId && match.plan.attached < match.plan.count);
         // Dragonair Dragon's Wish: "During your next turn, you may attach any number of Energy cards".
         const attachLimitLifted = player.handAttachUnlimitedTurn === (state.turn?.number || 1) && cardRef.zoneId === 'hand';
         if (player.flags?.energyAttached && !planAllows && !attachLimitLifted) {
@@ -957,7 +1206,7 @@ export function validateLegality(state, command) {
           const inPlayPokemon = [
             ...(player.zones?.active || []),
             ...(player.zones?.bench || []),
-          ].filter((c) => !c.attachedTo && isPokemon(c));
+          ].filter((c) => isRoot(c) && isPokemon(c));
 
           let acceleratorAllowed = false;
           const targetRef = findCard(state, payload.targetInstanceId);
@@ -1021,7 +1270,7 @@ export function validateLegality(state, command) {
         // Team Flare Hyper Gear is the exception that attaches to the
         // opponent's Pokémon-EX (App. 24) — enforce both halves here.
         if (isTeamFlareHyperGearCard(cardRef.card)) {
-          if (targetRef.playerId === playerId || !isExCard(targetRef.card)) {
+          if (targetRef.playerId === playerId || !isExCard(inPlayView(state, targetRef.card))) {
             return {
               allowed: false,
               reason:
@@ -1031,10 +1280,12 @@ export function validateLegality(state, command) {
         }
         const tmReason = tmAttachBlockReason(state, cardRef.card, payload.targetInstanceId);
         if (tmReason) return { allowed: false, reason: tmReason };
-        const targetZoneCards =
-          targetRef.player?.zones?.[targetRef.zoneId] || [];
-        const currentTools = attachedTools(targetRef.card, targetZoneCards);
-        const maxTools = toolCapacity(targetRef.card, targetZoneCards);
+        // Tools attach to the stack ROOT (attach.mjs), so count them there and read the slot
+        // Ability from the top Evolution, whichever card of the stack the drop landed on.
+        const toolHost = findCard(state, attachmentHostId(state, payload.targetInstanceId)) || targetRef;
+        const targetZoneCards = toolHost.player?.zones?.[toolHost.zoneId] || [];
+        const currentTools = attachedToolCards(toolHost.card, targetZoneCards);
+        const maxTools = toolCapacity(topPokemonCard(targetZoneCards, toolHost.card), targetZoneCards);
         if (currentTools.length >= maxTools) {
           return {
             allowed: false,
@@ -1056,9 +1307,10 @@ export function validateLegality(state, command) {
           isActive: targetRef.zoneId === 'active',
           turnNumber: state.turn?.number,
           opponentActiveIsEx: isExCard(
-            Object.values(state.players || {})
-              .find((p) => p.playerId !== playerId)
-              ?.zones?.active?.find((c) => !c.attachedTo)
+            inPlayView(
+              state,
+              activeOf(Object.values(state.players || {}).find((p) => p.playerId !== playerId))
+            )
           ),
         };
         // Primal Law-class locks ("your opponent can't play any Pokémon from
@@ -1077,7 +1329,9 @@ export function validateLegality(state, command) {
         const freeEvolve = (player.flags?.freeEvolveRoots || []).includes(
           attachmentHostId(state, payload.targetInstanceId)
         );
-        const evolvePermission = freeEvolve || abilityEvolvePermission(targetRef.card, evolveCtx);
+        // The Ability is the Pokémon's as it stands: read off the card on top of the stack.
+        const targetRoot = findCard(state, attachmentHostId(state, payload.targetInstanceId))?.card || targetRef.card;
+        const evolvePermission = freeEvolve || abilityEvolvePermission(inPlayView(state, targetRoot), evolveCtx);
         if (!evolvePermission && (state.turn?.number || 1) <= 2) {
           return { allowed: false, reason: "Can't evolve on the first turn." };
         }
@@ -1086,11 +1340,22 @@ export function validateLegality(state, command) {
         const topTarget = topPokemonCard(targetZoneCards, targetRef.card);
         // Forest of Vitality and other evolution-speed Stadiums lift both the
         // just-played and the once-per-turn gates (Basic → Stage 1 → Stage 2).
-        const stadiumRelaxes = stadiumAllowsSameTurnEvolution(state.stadium, {
-          playerId,
-          pokemon: topTarget,
-          evolution: cardRef.card,
-        });
+        // Ange Floette: a Pokémon that evolved this turn may Mega Evolve on that turn too.
+        const stadiumRelaxes =
+          stadiumAllowsSameTurnEvolution(stadiumFor(state, playerId), {
+            playerId,
+            pokemon: topTarget,
+            evolution: cardRef.card,
+          }) ||
+          stadiumAllowsSameTurnMegaEvolution(stadiumFor(state, playerId), {
+            evolution: cardRef.card,
+            evolvedThisTurn: evolvedThisTurn(targetZoneCards, targetRoot, state.turn?.number),
+          }) ||
+          // Area Zero Underdepths: a Pokémon that evolved this turn may Terastilize on that turn too.
+          stadiumAllowsSameTurnTeraEvolution(stadiumFor(state, playerId), {
+            evolution: cardRef.card,
+            evolvedThisTurn: evolvedThisTurn(targetZoneCards, targetRoot, state.turn?.number),
+          });
         if (
           !evolvePermission &&
           !stadiumRelaxes &&
@@ -1102,12 +1367,15 @@ export function validateLegality(state, command) {
               "That Pokémon was just played this turn — it can't evolve yet.",
           };
         }
-        if (!stadiumRelaxes && !freeEvolve && player.flags?.evolved?.[payload.targetInstanceId]) {
+        // An Evolution that says it can evolve the turn you play it (Luxio Fighting Roar) was played
+        // this turn by evolving into it, so its permission lifts this gate too.
+        if (!evolvePermission && !stadiumRelaxes && !freeEvolve && player.flags?.evolved?.[payload.targetInstanceId]) {
           return {
             allowed: false,
             reason: 'Already evolved that Pokémon this turn.',
           };
         }
+        if (isSameNameHomebrewEvolution(cardRef.card, topTarget)) return { allowed: true };
         const baseStage = normalizeStage(topTarget?.stage) || 'Basic';
         const order = ['Basic', 'Stage 1', 'Stage 2'];
         // Stage-less Evolution (TCGdex Pokémon-GX): the evolvesFrom name check below
@@ -1125,16 +1393,13 @@ export function validateLegality(state, command) {
             reason: `${cardRef.card.name} is not an Evolution Pokémon.`,
           };
         }
-        if (!isNextStage(baseStage, evoStage)) {
-          return {
-            allowed: false,
-            reason: `${evoStage} can't evolve from ${baseStage} directly.`,
-          };
+        // VMAX/VSTAR/BREAK/LV.X step rules share one implementation with
+        // canEvolve (compendium ids 798, 795, 1168, 773, 1798).
+        const stepReason = evolutionStepBlockReason(topTarget, cardRef.card);
+        if (stepReason) {
+          return { allowed: false, reason: stepReason };
         }
-        if (
-          cardRef.card.evolvesFrom &&
-          !pokemonNamesMatch(cardRef.card.evolvesFrom, topTarget.name)
-        ) {
+        if (cardRef.card.evolvesFrom && !evolvesFromPokemon(cardRef.card, topTarget)) {
           return {
             allowed: false,
             reason: `${cardRef.card.name} evolves from ${cardRef.card.evolvesFrom}, not ${topTarget.name}.`,
@@ -1160,6 +1425,13 @@ export function validateLegality(state, command) {
         };
       }
       return { allowed: true };
+    }
+
+    case 'pass':
+    case 'takeTurn': {
+      if (state.turn?.player !== playerId || state.turn?.phase === 'tiebreak') return { allowed: true };
+      const forcedReason = mustUseAttackBlockReason(state, playerId);
+      return forcedReason ? { allowed: false, reason: forcedReason } : { allowed: true };
     }
 
     case 'attack': {
@@ -1189,7 +1461,7 @@ export function validateLegality(state, command) {
         // An extra-attack Ability (Dipplin Festival Lead, Ω Barrage) allows a
         // second attack in the same turn while its condition holds.
         const extra = active
-          ? extraAttackAvailable(active, {
+          ? extraAttackAvailable(inPlayView(state, active), {
               stadium: state.stadium,
               attacksThisTurn: player.flags?.attacksThisTurn || 1,
             })
@@ -1222,7 +1494,7 @@ export function validateLegality(state, command) {
       const activeEffectiveHp = cardEffectiveHp(state, active, playerId);
       const attackLockReason =
         activeEffectiveHp > 0
-          ? stadiumAttackLockReason(state.stadium?.card || state.stadium, {
+          ? stadiumAttackLockReason(stadiumFor(state, playerId)?.card || stadiumFor(state, playerId), {
               hp: activeEffectiveHp,
               damage: active.damage || 0,
             })
@@ -1273,12 +1545,13 @@ export function validateLegality(state, command) {
         const lockedName = String(active.cannotAttackAttackName || '').trim();
         if (
           !lockedName ||
-          attackName.toLowerCase() === lockedName.toLowerCase()
+          attackName.replace(/[‘’]/g, "'").toLowerCase() ===
+            lockedName.replace(/[‘’]/g, "'").toLowerCase()
         ) {
           return {
             allowed: false,
             reason: lockedName
-              ? `This Pokémon can't use ${active.cannotAttackAttackName} during this turn.`
+              ? `This Pokémon can't use ${attack?.name || active.cannotAttackAttackName} during this turn.`
               : "This Pokémon can't attack during this turn.",
           };
         }
@@ -1310,6 +1583,8 @@ export function validateLegality(state, command) {
           return { allowed: false, reason: `This Pokémon can't use ${lock.attackName} during this turn.` };
         }
       }
+      const usedLastTurn = usedLastTurnBlockReason(state, player, attack);
+      if (usedLastTurn) return { allowed: false, reason: usedLastTurn };
       if (!attackCostPayable(state, playerId, active, attack)) {
         return { allowed: false, reason: 'Not enough energy attached.' };
       }
@@ -1332,16 +1607,26 @@ export function validateLegality(state, command) {
       if (player.flags?.attackerAttacked) {
         return { allowed: false, reason: "Can't retreat after attacking." };
       }
-      if (player.flags?.retreatedThisTurn) {
+      if (
+        player.flags?.retreatedThisTurn &&
+        (player.flags.retreatsThisTurn || 1) >= abilityRetreatsPerTurn(abilitySideContext(state, playerId))
+      ) {
         return { allowed: false, reason: 'Already retreated this turn.' };
       }
       // Origin Forme Dialga ex Temporal Freeze: a player-scoped lock on both sides.
       if (player.retreatLockUntilTurn && player.retreatLockUntilTurn >= (state.turn?.number || 1)) {
         return { allowed: false, reason: "Temporal Freeze — neither player can retreat." };
       }
-      const active = player.zones?.active?.find((c) => !c.attachedTo);
+      const active = activeOf(player);
       if (!active) {
         return { allowed: false, reason: 'No active Pokémon to retreat.' };
+      }
+      // Roxie's Performance: the opponent's Poisoned Pokémon can't retreat, newly Poisoned ones too.
+      if (
+        player.poisonedRetreatLockUntilTurn >= (state.turn?.number || 1) &&
+        hasCondition(active, 'Poisoned')
+      ) {
+        return { allowed: false, reason: "Roxie's Performance — a Poisoned Pokémon can't retreat." };
       }
       const retreatsThrough = toolRetreatIgnoresConditions(active, player.zones?.active || [], {
         blockTools: isStadiumToolNegation(state.stadium?.card || state.stadium),
@@ -1389,14 +1674,14 @@ export function validateLegality(state, command) {
           reason: "The Defending Pokémon can't retreat.",
         };
       }
-      if (isStadiumRetreatPrevention(state.stadium?.card || state.stadium)) {
+      if (isStadiumRetreatPrevention(stadiumFor(state, playerId)?.card || stadiumFor(state, playerId))) {
         const stadiumUser = state.stadium?.user ?? state.stadium?.playedBy;
         if (playerId !== stadiumUser) {
           return { allowed: false, reason: 'Stadium prevents retreating.' };
         }
       }
       const benchPokemon = (player.zones?.bench || []).filter(
-        (c) => !c.attachedTo
+        (c) => isRoot(c)
       );
       if (benchPokemon.length === 0) {
         return { allowed: false, reason: 'No bench Pokémon to retreat to.' };
@@ -1410,6 +1695,17 @@ export function validateLegality(state, command) {
           allowed: false,
           reason: 'Duplicate Energy chosen to discard.',
         };
+      }
+      if (chosenIds.length > 0) {
+        const chosenContext = {
+          stadiumCard: state.stadium?.card || state.stadium || null,
+          ...energyProvisionContext(state, playerId, active),
+        };
+        const units = (player.zones?.active || [])
+          .filter((c) => chosenIds.includes(c.instanceId) && isEnergy(c))
+          .map((c) => expandEnergyEntries([serverEnergyDescriptor(c, chosenContext)]).length || 1);
+        const overpay = retreatPaymentBlockReason(retreatCostN, units);
+        if (overpay) return { allowed: false, reason: overpay };
       }
       if (retreatCostN > 0) {
         // Audit B-4: an explicit discard list is what gets paid, so it — not every
@@ -1450,7 +1746,7 @@ export function validateLegality(state, command) {
 
     case 'promote': {
       const activePokemon = (player.zones?.active || []).filter(
-        (c) => !c.attachedTo
+        (c) => isRoot(c)
       );
       if (activePokemon.length > 0) {
         return {
@@ -1503,10 +1799,11 @@ export function validateLegality(state, command) {
           typeStr.includes('supporter') || subStr.includes('supporter');
         const supportersPlayed =
           player.flags?.supportersPlayedCount ?? (player.flags?.supporterPlayed ? 1 : 0);
-        if (
-          isSupporter &&
-          supportersPlayed >= abilitySupporterLimit(abilitySideContext(state, playerId))
-        ) {
+        const supporterLimit = Math.max(
+          abilitySupporterLimit(abilitySideContext(state, playerId)),
+          player.flags?.supporterLimitThisTurn || 1
+        );
+        if (isSupporter && supportersPlayed >= supporterLimit) {
           return {
             allowed: false,
             reason: 'Supporter already played this turn.',
@@ -1516,6 +1813,7 @@ export function validateLegality(state, command) {
         const opponent = Object.values(state.players || {}).find(
           (p) => p.playerId !== playerId
         );
+        const activeReads = playConditionActiveReads(cardRef.card);
         const blockReason = trainerPlayBlockReason({
           card: cardRef.card,
           turnNumber: state.turn?.number ?? 0,
@@ -1525,21 +1823,23 @@ export function validateLegality(state, command) {
           stadiumPlayedThisTurn: Boolean(player.flags?.stadiumPlayedThisTurn),
           handCount: (player.zones?.hand || []).length,
           handNames: (player.zones?.hand || []).map((c) => c?.name || ''),
-          benchCount: (player.zones?.bench || []).filter((c) => !c.attachedTo)
+          benchCount: (player.zones?.bench || []).filter(isRoot)
             .length,
+          benchLimit: benchLimitOfSide(sideContextFor(state, playerId)),
           opponentBenchCount: (opponent?.zones?.bench || []).filter(
-            (c) => !c.attachedTo
+            (c) => isRoot(c)
           ).length,
           lostZoneCount: (player.zones?.lostZone || []).length,
-          opponentActive: opponentActiveTop(opponent),
-          ownActive: opponentActiveTop(player),
+          opponentActive: activeReads.opponent ? opponentActiveTop(opponent) : undefined,
+          ownActive: activeReads.own ? opponentActiveTop(player) : undefined,
           koedLastOppTurn: Boolean(player.flags?.koedLastOppTurn),
           koedLastOppTurnVictims: player.flags?.koedLastOppTurnVictims || [],
           ownAttachedEnergyCount: [...(player.zones?.active || []), ...(player.zones?.bench || [])].filter(
-            (c) => c.attachedTo && isEnergy(c)
+            (c) => isAttached(c) && isEnergy(c)
           ).length,
           handEnergyCount: (player.zones?.hand || []).filter((c) => isEnergy(c)).length,
           handPokemonCount: (player.zones?.hand || []).filter((c) => isPokemon(c)).length,
+          discardKnockedOutCount: (player.zones?.discard || []).filter((c) => isPokemon(c) && c.knockedOut).length,
           evolutionCardsLocked: abilityEvolutionCardLock(abilitySideContext(state, playerId)),
           ...trainerTargetCounts(
             player,
@@ -1567,6 +1867,12 @@ export function validateLegality(state, command) {
         ];
         const attackPlayLock = playLockReason(player, trainerKinds, state.turn?.number || 1);
         if (attackPlayLock) return { allowed: false, reason: attackPlayLock };
+        const attachEffectLock = energyAttachEffectLockReason(
+          player,
+          state.turn?.number || 1,
+          cardRef.card.text || cardRef.card.effect || cardRef.card.cardText
+        );
+        if (attachEffectLock) return { allowed: false, reason: attachEffectLock };
         // Ability play locks (Gothitelle/Trevenant Items, Copperajah Stadiums,
         // Genesect ACE SPEC, Team Rocket's Arbok Pokémon): the opponent's
         // in-play Abilities, or an "each player" lock, forbid the play.
@@ -1575,6 +1881,8 @@ export function validateLegality(state, command) {
           abilitySideContext(state, playerId)
         );
         if (playLock) return { allowed: false, reason: playLock.reason };
+        const noEffect = noEffectPlayReason(cardRef.card, buildBoardFacts(state, playerId));
+        if (noEffect) return { allowed: false, reason: noEffect };
       }
       return { allowed: true };
     }
@@ -1590,12 +1898,14 @@ export function validateLegality(state, command) {
         // once-per-turn flag, activation wording, Pokémon-source suppression,
         // KO window, Active-Spot requirement and the evolve/bench-played
         // windows all live in abilityActivationBlockReason.
+        const nameLimitKey = abilityNameLimitKeyFor(cardRef.card, payload?.abilityIndex ?? 0);
         const blockReason = abilityActivationBlockReason(cardRef.card, {
           ...abilitySideContext(state, cardRef.playerId || playerId),
           used: Boolean(
             cardRef.card.abilityUsed ||
               player.flags?.abilitiesUsed?.[cardRef.card.name] ||
-              player.flags?.abilitiesUsed?.[cardRef.card.instanceId]
+              player.flags?.abilitiesUsed?.[cardRef.card.instanceId] ||
+              (nameLimitKey && player.flags?.abilitiesUsed?.[nameLimitKey])
           ),
           abilityIndex: payload?.abilityIndex ?? 0,
           zone: cardRef.zoneId,
@@ -1604,30 +1914,44 @@ export function validateLegality(state, command) {
           enteredPlayTurn: cardRef.card.enteredPlayTurn ?? null,
           playedToBenchTurn: cardRef.card.playedToBenchTurn ?? null,
           movedToActiveTurn: cardRef.card.movedToActiveTurn ?? null,
-          // Conditions live on the root; the clicked card may be its evolution.
+          // Damage and conditions live on the root; the clicked card may be its evolution.
+          holderDamage: (isAttached(cardRef.card)
+            ? findCard(state, cardRef.card.attachedTo)?.card
+            : cardRef.card
+          )?.damage || 0,
           holderConditions: listConditions(
-            cardRef.card.attachedTo != null
+            isAttached(cardRef.card)
               ? findCard(state, cardRef.card.attachedTo)?.card
               : cardRef.card
           ),
         });
+        // "Have no Abilities" Stadiums (Path to the Peak, Team Rocket's Watchtower) are lock
+        // sources inside abilityActivationBlockReason's isAbilitySuppressed (design 075 slice 16),
+        // which leaves a hand Ability alone unless the lock names the hand (compendium 1123).
         if (blockReason) return { allowed: false, reason: blockReason };
-        // "Have no Abilities" Stadiums (Team Rocket's Watchtower, Space Center,
-        // Battle Frontier) suppress abilities server-side too; previously the
-        // block existed only in the legacy client executors.
-        if (
-          stadiumAbilityBlockedFor(
-            inPlayView(state, cardRef.card),
-            state.stadium?.card || state.stadium || null
-          )
-        ) {
-          return {
-            allowed: false,
-            reason: "This Pokémon's Ability is blocked by the Stadium in play.",
-          };
-        }
         const attackLock = attackAbilityLockReason(state, cardRef, player, payload?.abilityIndex ?? 0);
         if (attackLock) return { allowed: false, reason: attackLock };
+        const abilityView = inPlayView(state, cardRef.card);
+        const abilityList = Array.isArray(abilityView?.abilities)
+          ? abilityView.abilities
+          : abilityView?.ability
+            ? [abilityView.ability]
+            : [];
+        const usedAbility = abilityList[payload?.abilityIndex ?? 0];
+        const attachEffectLock = energyAttachEffectLockReason(
+          player,
+          state.turn?.number || 1,
+          usedAbility?.effect || usedAbility?.text
+        );
+        if (attachEffectLock) return { allowed: false, reason: attachEffectLock };
+        // Design 075 slice 14: an Ability that cannot change the game state is not
+        // used (Pidgeot ex Quick Search with an empty deck, compendium 170).
+        // An Ability's own evolution bypasses the turn gates (trainer-steps searchEvolve).
+        const facts = buildBoardFacts(state, playerId);
+        const abilityFacts = { ...facts, evolvableTargets: facts.inPlayCount, evolvableIfJustPlayed: facts.inPlayCount };
+        if (!cardHasEffect(abilityStepsOf(cardRef.card, payload?.abilityIndex ?? 0), abilityFacts)) {
+          return { allowed: false, reason: 'This Ability would have no effect.' };
+        }
       }
       return { allowed: true };
     }
@@ -1648,13 +1972,19 @@ export function validateLegality(state, command) {
         const opt = parseStadiumOncePerTurn(state.stadium);
         if (opt?.kind === 'search-bench') {
           const bench = player.zones?.bench || [];
-          const benchPokemonCount = bench.filter((c) => !c.attachedTo).length;
-          if (benchPokemonCount >= 5) {
+          const benchPokemonCount = bench.filter(isRoot).length;
+          if (benchPokemonCount >= benchLimitOfSide(sideContextFor(state, playerId))) {
             return { allowed: false, reason: 'bench_full' };
           }
         }
       }
       return { allowed: true };
+    }
+
+    case 'discardFossil': {
+      const cardRef = findCard(state, payload.instanceId);
+      const reason = fossilDiscardBlockReason(cardRef?.player?.zones?.[cardRef?.zoneId], cardRef?.card);
+      return reason ? { allowed: false, reason } : { allowed: true };
     }
 
     case 'useVStarGX': {
@@ -1663,6 +1993,11 @@ export function validateLegality(state, command) {
       // source card when the sender omits it; a null kind is the legacy fallback
       // (no discriminator and no classifiable card), which checks both allowances.
       const kind = effectiveOncePerGameKind(state, command);
+      const sharedReason = homebrewGameAllowanceBlock(
+        findCard(state, command?.payload?.instanceId)?.card,
+        player?.oncePerGame || player?.flags || {}
+      );
+      if (sharedReason) return { allowed: false, reason: sharedReason };
       if (oncePerGameUsed(player, kind)) {
         return {
           allowed: false,

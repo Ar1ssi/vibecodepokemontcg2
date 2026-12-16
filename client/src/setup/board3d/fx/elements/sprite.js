@@ -85,6 +85,9 @@ void main() {
 }
 `;
 
+/** The bucket the shader warm-up builds: the soft glow dot most styles emit first. */
+const WARM_SPRITE = Object.freeze({ texture: 'TEX_VFX_Dot_Glow.webp', at: { x: 0, y: 0, z: 0 }, size: 1 });
+
 const QUAD = Object.freeze({
   positions: [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0],
   index: [0, 1, 2, 0, 2, 3],
@@ -172,6 +175,12 @@ export function defineSprite({ three, textures, uniforms, layer, debug = (...arg
       }
       write(bucket, sprite);
       return true;
+    },
+    /** Every bucket draws with one program (blending is not part of it): builds the first ahead. */
+    warm() {
+      if (buckets.size > 0) return;
+      const sprite = normalizeSprite(WARM_SPRITE);
+      buckets.set(spriteBucketKey(sprite), makeBucket(spriteBucketKey(sprite), sprite));
     },
     finish() {
       for (const bucket of buckets.values()) {

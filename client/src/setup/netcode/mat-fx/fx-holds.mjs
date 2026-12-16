@@ -5,6 +5,7 @@
 // Keeping every value in one table is the point: the pacing of a whole attack
 // is reviewable here without reading six effect modules.
 import { BANNER_MS } from './flow-pose.mjs';
+import { SWAP_ON_MS } from '../../board3d/zone-role-cue.mjs';
 
 export const DEFAULT_HOLD_MS = 0;
 
@@ -55,6 +56,8 @@ export const HOLD_MS = {
   // actual flip count (coinCeremonyTimeline).
   'coin-flip': 2250,
   'game-over': 0,
+  // Design 094: the world inverting; zone-roles.js returns the scene's own length (a release is shorter).
+  'zone-roles': SWAP_ON_MS,
 };
 
 /**

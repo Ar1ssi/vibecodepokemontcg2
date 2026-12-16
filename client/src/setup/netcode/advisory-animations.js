@@ -20,10 +20,12 @@ import {
   deckRevealRuns,
   effectKnockoutIds,
   drawnCards,
+  isOpeningDealBatch,
   prepareAttackBatch,
   settleDroppedPlan,
   strikeKnockouts,
   supersededDeals,
+  zoneRoleFlips,
 } from './advisory-animations.mjs';
 import {
   getAuthoritativeDeckCount,
@@ -37,7 +39,9 @@ import { cancelPendingKnockouts, captureKnockoutGhost, KO_START_BACKSTOP_MS, pla
 import { KNOCKOUT_DURATION_MS, knockoutStackIds } from '../image-logic/knockout-pose.mjs';
 import { fxDisabled, motionReduced, rectForInstance } from '../image-logic/mat-fx.mjs';
 import { onFxSettingsChanged } from '../image-logic/fx-settings.js';
+import { sideOfUser } from './view-card-vocabulary.mjs';
 import { playFx } from './mat-fx/index.js';
+import { holdZoneRoles, zoneRolesStill } from './mat-fx/zone-roles.js';
 import { prizeDealEndsAt } from './mat-fx/transit.js';
 import { pinKnockoutOrigins, pinSlideOrigins, pinTransitOrigins } from './mat-fx/lifecycle.js';
 import { claimSlidePin, dropSlidePins, releaseSlidePins } from './mat-fx/slide-pin-store.js';
@@ -49,6 +53,7 @@ import { playDeckReveal } from './mat-fx/deck-reveal.js';
 import { playFxSound } from './mat-fx/fx-audio.js';
 import { createBoardEnvironmentQueue } from './mat-fx/board-environment-queue.mjs';
 import { createFxQueue } from './mat-fx/fx-queue.mjs';
+import { createHeldBackstop } from './mat-fx/held-backstop.mjs';
 import { holdFor, turnBannerLead } from './mat-fx/fx-holds.mjs';
 import { drawSceneHold } from './mat-fx/draw-scene.mjs';
 import { flightSrcOf } from './mat-fx/card-flight.mjs';
@@ -70,10 +75,8 @@ const knockoutScenes = createKnockoutScenes({
   clearTimer: (id) => clearTimeout(id),
 });
 
-const sideFor = (user) => (user === 'self' ? 'you' : 'them');
-
 const shuffleZoneCount = (user, zoneId) => {
-  const side = sideFor(user);
+  const side = sideOfUser(user);
   return zoneId === 'deck'
     ? getAuthoritativeDeckCount(side)
     : getAuthoritativeZoneArray(side, zoneId).length;
@@ -81,9 +84,19 @@ const shuffleZoneCount = (user, zoneId) => {
 
 // Deals a later mulligan replaced in the batch being applied (design 044).
 let skippedDeals = new Set();
-// Revealed by this if their plan never runs (the queue was cleared). Covers the
-// opening coin ceremony the opening deal waits behind (holdFxQueue).
+// Held cards show if this long passes with no plan started (held-backstop.mjs): their plan is stuck,
+// not just queued behind a long chain. Covers the opening coin ceremony the deal waits behind.
 const HELD_DRAW_BACKSTOP_MS = 9000;
+
+/** Shows what a queued plan holds back if the queue stalls before the plan runs; `.cancel()` when it runs. */
+const heldBackstop = (fire) =>
+  createHeldBackstop({
+    ms: HELD_DRAW_BACKSTOP_MS,
+    progress: () => fxQueue.startedCount(),
+    fire,
+    schedule: (fn, ms) => setTimeout(fn, ms),
+    cancel: (id) => clearTimeout(id),
+  });
 // Design 045: where each taken prize sat before the diff moved it to the hand.
 let prizeSeats = new Map();
 // Coin flips of the batch being applied, merged into one ceremony per run.
@@ -94,6 +107,8 @@ let shuffleSounds = new Map();
 let revealRuns = new Map();
 // Design 064: the batch being applied arrived before the opening Active placement finished.
 let batchInSetup = false;
+// The batch being applied is the opening deal (isOpeningDealBatch).
+let batchDealsOpening = false;
 // Design 064: the batch's knockouts no damage caused.
 let effectKnockouts = new Set();
 // The batch's attacks, keyed by the first hit each one plays ahead of (attackLeads).
@@ -116,6 +131,8 @@ let conditionPlansOf = new Map();
 let handRuns = new Map();
 let transitTaken = new Set();
 let powersOf = new Map();
+// Design 094: the batch's role flips, played as one scene (zoneRoleFlips).
+let roleFlips = new Map();
 
 // Design 089: each card's Special Conditions before this batch, for the cards whose conditions an
 // event of the batch updates. Read off the board before the diff applies the new ones.
@@ -176,7 +193,7 @@ const holdUntilFlown = (plan, ids) => {
   if (fxDisabled() || motionReduced()) return { ...plan, held: [] };
   const held = heldCards(ids);
   held.forEach(hideForFlight);
-  const backstop = setTimeout(() => held.forEach(showAfterFlight), HELD_DRAW_BACKSTOP_MS);
+  const backstop = heldBackstop(() => held.forEach(showAfterFlight));
   return { ...plan, held, backstop };
 };
 
@@ -202,20 +219,23 @@ const holdDrawnCards = (plan) => {
     });
   }
   drawn.forEach(hideForFlight);
-  const backstop = setTimeout(() => {
+  const backstop = heldBackstop(() => {
     for (const card of drawn) {
       card.from?.release?.();
       showAfterFlight(card);
     }
-  }, HELD_DRAW_BACKSTOP_MS);
+  });
   return { ...plan, drawn, backstop };
 };
 
-// Your own draw holds the queue for its scene; the opponent's flies alongside.
+// Your own draw holds the queue for its scene; the opponent's flies alongside, except their
+// opening hand: a step of the deal like yours, it holds until its last card has landed.
 const playDrawPlan = (plan) => {
-  clearTimeout(plan.backstop);
+  plan.backstop?.cancel();
   const played = playDrawBatch(plan.user, plan.drawn || []);
-  return plan.user === 'self' ? drawSceneHold(played) : 0;
+  if (plan.user === 'self') return drawSceneHold(played);
+  if (!plan.opening || played === 0) return 0;
+  return Math.max(0, drawFlightsEndAt(plan.user) - performance.now());
 };
 
 // Design 059: the reveal is a mat effect like the Trainer preview it reuses, so it
@@ -240,7 +260,7 @@ const holdRevealedCards = (plan) => {
   }
   if (!revealSceneAllowed()) return { ...plan, held };
   held.forEach(hideForFlight);
-  const backstop = setTimeout(() => held.forEach(showAfterFlight), HELD_DRAW_BACKSTOP_MS);
+  const backstop = heldBackstop(() => held.forEach(showAfterFlight));
   return { ...plan, held, backstop };
 };
 
@@ -249,7 +269,7 @@ const soundPlan = (plan) => {
   try {
     playFxSound(plan);
   } catch (err) {
-    console.warn(`[mat-fx] ${plan.effect} sound failed`, err);
+    log.warn('fx', 'sound.failed', { effect: plan.effect, message: String(err?.message ?? err) });
   }
 };
 
@@ -258,7 +278,7 @@ const playRevealSound = (user) => soundPlan({ effect: 'deck-reveal', user });
 // Sound follows the dispatcher's rule: off with effects off, on under reduced motion;
 // with the scene it plays as the cards leave the deck.
 const playRevealPlan = (plan) => {
-  clearTimeout(plan.backstop);
+  plan.backstop?.cancel();
   const held = plan.held || [];
   if (held.length === 0 || fxDisabled()) {
     held.forEach(showAfterFlight);
@@ -273,7 +293,7 @@ const playRevealPlan = (plan) => {
   try {
     return playDeckReveal(plan.user, held, showAfterFlight, { onStart: () => playRevealSound(plan.user) });
   } catch (err) {
-    console.warn('[mat-fx] deck-reveal failed', err);
+    log.warn('fx', 'deck-reveal.failed', { message: String(err?.message ?? err) });
     held.forEach(showAfterFlight);
     return 0;
   }
@@ -294,6 +314,7 @@ export function handleBeforeApply(events, selfPlayerId) {
   shuffleSounds = deckShuffles(events);
   revealRuns = deckRevealRuns(events);
   batchInSetup = !rulesState.startingActiveDone;
+  batchDealsOpening = isOpeningDealBatch(events);
   effectKnockouts = effectKnockoutIds(events);
   // Design 089: a suspended attack plays with its first hits; the batch's segment readers see
   // the batch with that early strike in it and without an attack that already played.
@@ -308,6 +329,7 @@ export function handleBeforeApply(events, selfPlayerId) {
   powersOf = attackPowers(attackBatch.events);
   handRuns = pileToHandRuns(events, revealRuns);
   transitTaken = transitCardIds(events);
+  roleFlips = zoneRoleFlips(events);
   conditionPlansOf = new Map();
   if (!Array.isArray(events) || selfPlayerId == null) return;
   // Design 074 §D6: on the 3D board the batch's effects start once its moved cards have landed.
@@ -383,7 +405,11 @@ function runPlan(plan) {
     });
     return knockoutHoldFor(plan, holdFor('knockout'));
   }
-  if (plan.kind === 'fx') return playFx(plan);
+  if (plan.kind === 'fx') {
+    // FX switched off after the flip was queued: no scene will play, so the cue it holds lands now.
+    if (plan.effect === 'zone-roles' && fxDisabled()) zoneRolesStill(plan);
+    return playFx(plan);
+  }
   if (plan.kind === 'wait') return plan.ms;
   if (plan.kind === 'board-environment') return boardEnvironments.run(plan);
   return 0;
@@ -400,7 +426,7 @@ const fxQueue = createFxQueue({
   onDrop: (plan) =>
     settleDroppedPlan(plan, {
       show: showAfterFlight,
-      clearTimer: (id) => clearTimeout(id),
+      clearTimer: (backstop) => backstop?.cancel?.(),
       forgetKnockout: (instanceId) => pendingKnockoutGhosts.delete(instanceId),
     }),
   onEvent: ({ type, plan, hold, pending, dropped }) =>
@@ -494,19 +520,9 @@ export function holdFxQueueUntil(promise) {
  */
 export function whenFxQueueIdle() {
   const queueIdle = new Promise((resolve) => {
-    let seen = fxQueue.startedCount();
-    let backstop = null;
-    const arm = () => {
-      backstop = setTimeout(() => {
-        const now = fxQueue.startedCount();
-        if (now === seen) return resolve();
-        seen = now;
-        arm();
-      }, HELD_DRAW_BACKSTOP_MS);
-    };
-    arm();
+    const backstop = heldBackstop(resolve);
     fxQueue.whenIdle().then(() => {
-      clearTimeout(backstop);
+      backstop.cancel();
       resolve();
     });
   });
@@ -525,6 +541,7 @@ const waitForChoiceTurn = createChoiceGate({
   attackSceneEndsAt,
   now: () => performance.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  onError: (error) => log.warn('fx', 'choice-gate.waiter_failed', { message: String(error?.message ?? error) }),
 });
 
 /**
@@ -572,6 +589,7 @@ function queueEvent(event, selfPlayerId) {
     shuffleSound: shuffleSounds.get(event),
     revealRun: revealRuns.get(event),
     setup: batchInSetup,
+    openingDeal: batchDealsOpening,
     effectKo: effectKnockouts,
     hits: attackHits.get(event) ?? null,
     strike: strikesOf.get(event) ?? null,
@@ -580,6 +598,7 @@ function queueEvent(event, selfPlayerId) {
     handRun: handRuns.get(event) ?? null,
     transitTaken,
     power: powersOf.get(event) ?? null,
+    roleFlips: roleFlips.get(event) ?? null,
   });
   if (!planned) return;
   const plans = Array.isArray(planned) ? planned : [planned];
@@ -595,7 +614,13 @@ function queueEvent(event, selfPlayerId) {
     return;
   }
 
-  for (const plan of plans) fxQueue.push(queuedPlan(plan));
+  for (const plan of plans) {
+    const queued = queuedPlan(plan);
+    // Design 094: the world inverts once the Stadium's board has revealed, which board3d.js queues
+    // on `board-view-applied`, after this batch's events: the flip waits for the applyView to return.
+    if (plan.effect === 'zone-roles') queueMicrotask(() => fxQueue.push(queued));
+    else fxQueue.push(queued);
+  }
 }
 
 // Cards a plan flies into the hand are hidden from the moment it is queued.
@@ -608,5 +633,7 @@ const queuedPlan = (plan) => {
     return holdUntilFlown(plan, zoneCardIds(getCardRegistry(), plan.user, 'prizes'));
   }
   if (plan.effect === 'enter' && FLOWN_ENTRY_SOURCES.has(plan.from)) return holdUntilFlown(plan, [plan.instanceId]);
+  // Design 094: the swapped-zones cue keeps what it showed until the flip's scene plays.
+  if (plan.effect === 'zone-roles' && !fxDisabled() && !motionReduced()) return holdZoneRoles(plan, heldBackstop);
   return plan;
 };

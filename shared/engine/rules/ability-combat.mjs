@@ -29,6 +29,7 @@
 // `cardAbilityText` so the plural `abilities[]` server shape and singular
 // fixtures behave the same (I128).
 
+import { matchesSearch } from './search-match.mjs';
 import {
   cardAbilityText,
   parseDamageBonus,
@@ -42,10 +43,14 @@ import {
   isActivatedAbility,
   requiresActiveSpot,
   requiresBenchSpot,
-  powerConditionRestriction,
+  powerConditionBlockReason,
   isHandActivatedAbility,
   isDiscardActivatedAbility,
   requiresFirstTurn,
+  requiresWentSecondFirstTurn,
+  damagedHolderBlockReason,
+  forbidsFirstTurn,
+  requiresGoingSecond,
   requiresKoOnOpponentTurn,
   isEvolvePlayedTrigger,
   isBenchPlayedTrigger,
@@ -67,12 +72,16 @@ import {
   isVmaxCard,
   isUltraBeastCard,
   isBasicEnergy,
+  isTeraCard,
 } from './card-classify.mjs';
-import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isPokemon } from '../cards.mjs';
-import { stadiumBlocksToolEffects } from './stadium-effects.mjs';
-import { parseAbility, isAncientTraitAbility, automaticEvolveSteps } from './abilities.mjs';
-import { isAbilityCard } from './ability-effects.mjs';
-import { evolvedView, topPokemonCard } from './evolved-pokemon.mjs';
+import { isAttachedAsEnergy, isAttachedAsTool, isBasicPokemon, isEnergy, isPokemon } from '../cards.mjs';
+import { stadiumBlocksToolEffects, parseStadiumBenchLimit, stadiumAbilityBlockedFor, isStadiumAbilityNegation } from './stadium-effects.mjs';
+import { typeForSymbol } from './energy-symbols.mjs';
+import { cardPrintedText } from './trainer-card-text.mjs';
+import { isSpecialEnergyCard } from './special-energy-parse.mjs';
+import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
+import { isAbilityCard, parseTimedAbilityEffect, abilityEffectPrevention, abilityEffectReduction } from './ability-effects.mjs';
+import { evolvedView, isAttached, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { legacyPowerStopCondition, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
 import { normalizeStage } from './evolution.mjs';
@@ -82,8 +91,7 @@ import { prizesTakenFor } from '../formats.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 
-const rootsOf = (cards) =>
-  (cards || []).filter((c) => c && !c.attachedTo && !c.attached);
+const standingIn = (cards) => unattachedIn(cards).filter((c) => !c.attached);
 
 /** Unique cards, deduped by instanceId when present, else by identity. */
 function dedupe(cards) {
@@ -128,10 +136,10 @@ function sameCard(a, b) {
 const containsCard = (cards, card) => (cards || []).some((c) => sameCard(c, card));
 
 // Each in-play Pokémon as its evolved view: an evolution's printed Ability sits on the top
-// card, not on the root Basic (evolved-pokemon.mjs).
+// card, not on the root Basic (pokemon-in-play.mjs).
 function inPlayViews(zoneCards) {
   const cards = zoneCards || [];
-  return rootsOf(cards)
+  return standingIn(cards)
     .filter(isPokemon)
     .map((root) => evolvedView(cards, root));
 }
@@ -151,16 +159,40 @@ function holderZone(card, ctx = {}) {
 }
 
 /** Energy cards attached to `pokemon` in a zone list (instanceId or image link). */
+// Zygarde Aura Break (customhb): "{Y} Energy attached to your Pokémon also count as {D} Energy, and
+// {D} Energy attached to your Pokémon also count as {Y} Energy." (energy-effects.mjs alsoCountsAs
+// pays costs with it; these readers count typed Energy with it.)
+const ALSO_COUNTS_AS =
+  /\{([a-z])\} energy attached to your pok[eé]mon also counts? as \{([a-z])\} energy(?:, and \{([a-z])\} energy attached to your pok[eé]mon also counts? as \{([a-z])\} energy)?/;
+
+/** `[from, to]` lower-case type pairs the live Aura Break holders on the side in `ctx` add. */
+function energyAlsoCountsOnSide(ctx = {}) {
+  const pairs = [];
+  for (const holder of dedupe(sideInPlay(ctx))) {
+    const m = ALSO_COUNTS_AS.exec(cardAbilityText(holder));
+    if (!m || isAbilitySuppressed(holder, ctx)) continue;
+    pairs.push([lower(TYPE_LETTER[m[1]]), lower(TYPE_LETTER[m[2]])]);
+    if (m[3]) pairs.push([lower(TYPE_LETTER[m[3]]), lower(TYPE_LETTER[m[4]])]);
+  }
+  return pairs;
+}
+
+/** Whether attached Energy `energy` counts as `want` (a lower-case type), Aura Break's pairs included. */
+function energyCountsAs(energy, want, pairs = []) {
+  const own = [energy?.energyType, ...(Array.isArray(energy?.types) ? energy.types : []), energy?.name].map(lower).join(' ');
+  if (own.includes(want)) return true;
+  return pairs.some(([from, to]) => to === want && own.includes(from));
+}
+
 function attachedEnergy(pokemon, cards = []) {
   if (!pokemon) return [];
   return (cards || []).filter((c) => {
     if (!c || c === pokemon) return false;
-    const supertype = lower(c.supertype || c.type || '');
-    if (!supertype.includes('energy') && !/\benergy\b/i.test(String(c.name || '')))
-      return false;
-    if (pokemon.instanceId != null && c.attachedTo === pokemon.instanceId)
-      return true;
-    return pokemon.image && c.image?.relative === pokemon.image;
+    const attached =
+      (pokemon.instanceId != null && c.attachedTo === pokemon.instanceId) ||
+      Boolean(pokemon.image && c.image?.relative === pokemon.image);
+    // A Tool with "Energy" in its name (Ancient Booster Energy Capsule) is not an Energy card.
+    return attached && isEnergy(c);
   });
 }
 
@@ -224,8 +256,12 @@ function inPlayConditionMet(text, target, ctx) {
     if (!hasEnergyOfType(target, ctx.sideCards || ctx.inPlayCards, type)) return false;
   }
   if (/if (?:this pok[eé]mon|it) has any (?:special )?energy attached/.test(text)) {
-    if (attachedEnergy(target, ctx.sideCards || ctx.inPlayCards).length === 0)
-      return false;
+    const attached = attachedEnergy(target, ctx.sideCards || ctx.inPlayCards);
+    // Tyrantrum Tyrannically Gutsy (customcheck-010): "any Special Energy" is not met by a Basic Energy.
+    const wanted = /if (?:this pok[eé]mon|it) has any special energy attached/.test(text)
+      ? attached.filter((e) => !isBasicEnergy(e))
+      : attached;
+    if (wanted.length === 0) return false;
   }
   // Shelgon Energy Guard (sm7.5-43): "If this Pokémon has any basic Energy attached to it".
   const anyBasic = /if (?:this pok[eé]mon|it) has any basic energy attached/.test(text);
@@ -244,6 +280,16 @@ function inPlayConditionMet(text, target, ctx) {
   }
   if (/if (?:this pok[eé]mon|it) has full hp/.test(text)) {
     if ((target?.damage || 0) > 0) return false;
+  }
+  // Cramorant Lost Provisions: a Lost Zone count the caller supplies; no count fails closed.
+  const lostZoneNeed = text.match(/if you have (\d+) or more cards in the lost zone/);
+  if (lostZoneNeed && !(Number(ctx.ownLostZoneCount) >= Number(lostZoneNeed[1]))) return false;
+  // Heat Rotom Roto Motor (customhb): "If you have 9 or more Pokémon Tool cards in your discard
+  // pile" counts the caller's own discard pile; no pile supplied fails closed.
+  const discardNeed = text.match(/if you have (\d+) or more (.+?) cards? in your discard pile/);
+  if (discardNeed) {
+    const matching = (ctx.ownDiscard || []).filter((card) => matchesSearch(card, discardNeed[2]));
+    if (matching.length < Number(discardNeed[1])) return false;
   }
   const energyCondition =
     anyEnergy ||
@@ -321,10 +367,21 @@ function attackerQualifies(text, attacker, holder, ctx) {
  * and in-play conditions. Unverifiable holder position fails closed.
  */
 function sourceConditionMet(text, holder, target, attacker, ctx) {
-  if (/to your benched pok[eé]mon|of your benched pok[eé]mon/.test(text)) {
+  // "…done to your Benched {D} Pokémon" (Umbreon Dark Shield): Benched only, and only that type.
+  const benchTarget = text.match(/(?:to|of) your benched ((?:\{[a-z]\}\s*)*)pok[eé]mon/);
+  if (benchTarget) {
     if (ctx.zone !== 'bench' && ctx.isActive !== false) return false;
+    const symbols = typeSymbols(benchTarget[1]);
+    if (symbols.length && !symbols.some((ty) => attackerTypes(target).includes(lower(ty)))) return false;
   }
   if (/don't have a rule box/.test(text) && isRuleBoxPokemon(target)) return false;
+  // Orthworm Earth Eater (custom set): the shield holds only while the attacker has that Energy.
+  const oppEnergyShield = text.match(
+    /if your opponent's active pok[eé]mon has any \{([a-z])\} energy attached, prevent all damage/
+  );
+  if (oppEnergyShield && !hasEnergyOfType(attacker, ctx.opponentSideCards, TYPE_LETTER[oppEnergyShield[1]])) {
+    return false;
+  }
   const attackerEnergy = text.match(
     /from your opponent's pok[eé]mon that have (\d+) or less energy attached/
   );
@@ -335,6 +392,13 @@ function sourceConditionMet(text, holder, target, attacker, ctx) {
   if (/your opponent's active pok[eé]mon/.test(text) && ctx.attackerIsActive === false) {
     return false;
   }
+  // customhb Skrelp Camouflage: "If your opponent's Active Pokémon is a Pokémon ex, GX, or VMAX, prevent ...".
+  const attackerKinds = /if your opponent's active pok[eé]mon is a pok[eé]mon ((?:ex|gx|vmax|v)(?:(?:,|,? or|,? and) (?:ex|gx|vmax|v))*),/.exec(text);
+  if (attackerKinds) {
+    const kindChecks = { ex: isExCard, gx: isGxCard, vmax: isVmaxCard, v: isVCard };
+    const kinds = attackerKinds[1].match(/vmax|gx|ex|v/g) || [];
+    if (!kinds.some((kind) => kindChecks[kind](attacker))) return false;
+  }
   if (/that has a pok[eé]mon tool attached/.test(text)) {
     if (attachedTools(attacker, ctx.opponentSideCards).length === 0) return false;
   }
@@ -344,7 +408,7 @@ function sourceConditionMet(text, holder, target, attacker, ctx) {
   if (/as long as this pok[eé]mon is on your bench/.test(text)) {
     if (holderZone(holder, ctx) !== 'bench') return false;
   }
-  if (/as long as this pok[eé]mon is in the active spot/.test(text)) {
+  if (/as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon)/.test(text)) {
     if (holderZone(holder, ctx) !== 'active') return false;
   }
   return inPlayConditionMet(text, target, ctx);
@@ -367,8 +431,9 @@ function reductionKindMet(text, target) {
 }
 
 /** True when the holder itself is the only legal target ("this Pokémon"). */
+// "take" too: customhb Registeel Unified Defense prints "This Pokémon take 10 less damage".
 function isSelfScoped(text) {
-  return /this pok[eé]mon takes|this pokemon takes|attacks used by your opponent's active pok[eé]mon do|this pok[eé]mon's attacks do|attacks used by this pok[eé]mon do/.test(
+  return /this pok[eé]mon takes?\b|this pokemon takes?\b|attacks used by your opponent's active pok[eé]mon do|this pok[eé]mon's attacks do|attacks used by this pok[eé]mon do/.test(
     text
   );
 }
@@ -397,7 +462,7 @@ export function selfNamedText(holder) {
 // Pokémon", "your Nidoqueen's attacks"). Null when the wording names no attacker.
 function bonusScope(text) {
   if (
-    /(?:attacks used by|attacks of|each of) this pok[eé]mon|this pok[eé]mon(?:'s)? attacks?|this pok[eé]mon does|its attacks|the attacks it uses/.test(
+    /(?:attacks used by|attacks of|each of) this pok[eé]mon|this pok[eé]mon(?:'s)? attacks?|this pok[eé]mon does|its attacks|it['’]s attacks|the attacks it uses/.test(
       text
     )
   ) {
@@ -464,6 +529,11 @@ const BONUS_CONDITIONS = [
     if (!m) return undefined;
     return (holder?.damage || 0) >= (m[1] ? Number(m[1]) * 10 : 10);
   },
+  // customhb Zweilous Hostility: "If your opponent's Active Pokémon has a Special Condition".
+  (c, _holder, _ctx, defender) => {
+    if (!/^your opponent's active pok[eé]mon has a special condition$/.test(c)) return undefined;
+    return Boolean(defender?.specialCondition) || defender?.poisoned === true || defender?.burned === true;
+  },
   (c, holder) => {
     if (!/this pok[eé]mon is affected by a special condition/.test(c)) return undefined;
     return Boolean(holder?.specialCondition) || holder?.poisoned === true || holder?.burned === true;
@@ -494,6 +564,15 @@ const BONUS_CONDITIONS = [
     if (ctx.ownHandCount == null || ctx.opponentHandCount == null) return false;
     return ctx.ownHandCount === ctx.opponentHandCount;
   },
+  // customhb Heatran GX Flash Fire: "If your opponent's Active Pokémon has any {R} Energy attached and
+  // damages this Pokémon": the attack that last damaged the holder came from an Active with that Energy.
+  (c, holder, ctx) => {
+    const m = c.match(/your opponent's active pok[eé]mon has any \{([a-z])\} energy attached and damages this pok[eé]mon/);
+    if (!m) return undefined;
+    const hit = holder?.attackDamageTaken;
+    if (!hit || ctx.turnNumber == null || Number(hit.turn) !== Number(ctx.turnNumber) - 1) return false;
+    return (hit.attackerEnergyTypes || []).includes(lower(TYPE_LETTER[m[1]]));
+  },
   // Energy / Tool / full-HP / "if you have X in play" clauses: inPlayConditionMet reads them.
   (c) =>
     /this pok[eé]mon has (?:any|full|\d+ or more)|(?:has|have) any \{[a-z]\} energy|you have [^,]+ in play|has (?:a )?[a-z0-9 .'’-]+ attached/.test(
@@ -503,10 +582,10 @@ const BONUS_CONDITIONS = [
       : undefined,
 ];
 
-function bonusConditionMet(text, holder, attacker, ctx) {
+function bonusConditionMet(text, holder, attacker, ctx, defender) {
   const clause = text.match(/^(?:if|as long as) ([^,]+),/)?.[1];
   if (clause) {
-    const verdicts = BONUS_CONDITIONS.map((check) => check(clause, holder, ctx));
+    const verdicts = BONUS_CONDITIONS.map((check) => check(clause, holder, ctx, defender));
     if (verdicts.every((v) => v === undefined)) return false;
     if (verdicts.some((v) => v === false)) return false;
   }
@@ -565,6 +644,8 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     // Huge Power: each differently named Energy card (a special Energy counts apart
     // from the basic of its type) attached to the attacker adds the printed bonus.
     const perUniqueEnergy = /for each unique type of energy attached to it/.test(t);
+    // customhb Zacian ex Intrepid Sword: "for each Energy attached to it" counts every attached Energy card.
+    const perAttachedEnergy = /for each energy attached to (?:it|this pok[eé]mon)/.test(t);
     // Beedrill Hivemind (customhb): "for each Beedrill in play (both yours and your opponent's)".
     // The printed name, before selfNamedText folds the holder's own name into "this pokémon".
     const perNamed = /for each ([a-z][a-z' -]*?) in play \(both yours and your opponent's\)/.exec(
@@ -572,11 +653,26 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     )?.[1];
     // Charizard Resolute Flame (sm7.5-3): "for each of their Pokémon-GX and Pokémon-EX in play".
     const perOpponentGxEx = /for each of (?:their|your opponent's) pok[eé]mon-gx and pok[eé]mon-ex in play/.test(t);
-    if (/for each/.test(t) && !perOpponentPrize && !perOwnPrize && !perUniqueEnergy && !perNamed && !perOpponentGxEx) continue;
+    // Kleavor V Berserker (customhb-1214): "For each damage counter on this Pokémon, it's attacks do
+    // 10 more damage."
+    const perDamageCounter = /for each damage counter on this pok[eé]mon/.test(t);
+    const scalesKnownWay =
+      perOpponentPrize || perOwnPrize || perUniqueEnergy || perAttachedEnergy || perNamed || perOpponentGxEx || perDamageCounter;
+    if (/for each/.test(t) && !scalesKnownWay) continue;
     // An activated power's "during your next turn … more damage" is its effect, not a passive.
-    if (/^(?:once during your turn|as often as you like)/.test(t)) continue;
+    // A when-played trigger's boost (Ludicolo Enthusiastic Dance, ruling 1586) is a
+    // turnDamageBonusAbility step on use, never a standing passive.
+    if (
+      /^(?:once during your turn|as often as you like|when you play this pok[eé]mon)/.test(t)
+    ) {
+      continue;
+    }
+    // A timed effect's own wording (design 075 slice 3) only describes what using
+    // the Ability does; the used effect lives on player.abilityEffects / the turn
+    // bonuses, never as a passive.
+    if (parseTimedAbilityEffect(t)) continue;
     if (!attackerQualifies(t, attacker, holder, ctx)) continue;
-    if (!bonusConditionMet(t, holder, attacker, ctx)) continue;
+    if (!bonusConditionMet(t, holder, attacker, ctx, defender)) continue;
     if (!defenderQualifies(t, defender)) continue;
     if (/for any .+ in play/.test(t)) {
       if (onceTexts.has(t)) continue;
@@ -587,6 +683,14 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
       const unique = new Set(attachedEnergy(attacker, ctx.sideCards).map(energyIdentity));
       unique.delete('');
       total += bonus * unique.size;
+      continue;
+    }
+    if (perAttachedEnergy) {
+      total += bonus * attachedEnergy(attacker, ctx.sideCards).length;
+      continue;
+    }
+    if (perDamageCounter) {
+      total += bonus * Math.floor((Number(attacker.damage) || 0) / 10);
       continue;
     }
     if (perNamed) {
@@ -613,6 +717,23 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     total += bonus * prizesTakenFor(ctx.opponentPrizesLeft, ctx.opponentDeckFormat);
   }
   return total + inPlayEnergyBonus(attacker, ctx) - toolGatedAttackPenalty(attacker, ctx);
+}
+
+/**
+ * Drednaw V Strong Jaw (customhb): "This Pokémon's attacks do 10 more damage for each {C} in your
+ * opponent's Active Pokémon's Retreat Cost. (after applying Weakness and Resistance)." `ctx.
+ * defenderRetreatCost` is the Defending Pokémon's current Retreat Cost. `{ beforeWR, afterWR }`.
+ */
+export function abilityRetreatCostDamageBonus(attacker, ctx = {}) {
+  const out = { beforeWR: 0, afterWR: 0 };
+  if (!attacker || !(Number(ctx.defenderRetreatCost) > 0)) return out;
+  const t = selfNamedText(attacker);
+  const m = t.match(
+    /this pok[eé]mon's attacks do (\d+) more damage for each \{c\} in your opponent's active pok[eé]mon's retreat cost\.?(?: \((before|after) applying weakness and resistance\))?/
+  );
+  if (!m || isAbilitySuppressed(attacker, ctx)) return out;
+  out[m[2] === 'after' ? 'afterWR' : 'beforeWR'] = Number(m[1]) * Number(ctx.defenderRetreatCost);
+  return out;
 }
 
 // Aegislash Stance Change (customhb): "As long as this Pokémon has a Pokémon Tool attached, … its
@@ -670,15 +791,33 @@ function inPlayEnergyBonus(attacker, ctx) {
  * `{ beforeWR, afterWR }`. Reuses tool-combat's conditional filters for the
  * attacker/defender requirements.
  */
+// "Attacks used by your opponent's (Active) Pokémon do N less damage" is an effect on the
+// attacking Pokémon, not on the Defending Pokémon (compendium 2346, 2214).
+const ATTACKER_SCOPED_REDUCTION = /attacks used by your opponent's (?:active )?pok[eé]mon[^.]*? do \d+ less damage/;
+
 export function abilityDamageReduction(defender, attacker, ctx = {}) {
-  const out = { beforeWR: 0, afterWR: 0 };
+  const { beforeWR, afterWR } = abilityDamageReductionScoped(defender, attacker, ctx);
+  return { beforeWR, afterWR };
+}
+
+/**
+ * abilityDamageReduction plus `attackerScoped: { beforeWR, afterWR }` — the share that is an
+ * effect on the attacking Pokémon and survives "isn't affected by any effects on the Defending
+ * Pokémon" (design 075 slice 18).
+ */
+export function abilityDamageReductionScoped(defender, attacker, ctx = {}) {
+  const out = { beforeWR: 0, afterWR: 0, attackerScoped: { beforeWR: 0, afterWR: 0 } };
   if (!defender) return out;
   for (const holder of nonStackingOnce(dedupe([defender, ...sideInPlay(ctx)]))) {
     // Older prints name the holder ("by attacks to Misty's Cloyster"): read as "this pokémon"
     // so a self-only reduction is not lent to the team.
+    if (ctx.holderFilter && !ctx.holderFilter(holder)) continue;
     const t = selfNamedText(holder);
     if (!t || !parseDamageReduction(holder).reduce) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
+    // A timed activated wording ("all of your Pokémon take 100 less …") is its
+    // effect on use (player.abilityEffects), not a passive (design 075 slice 3).
+    if (parseTimedAbilityEffect(t)) continue;
     if (isSelfScoped(t) && !sameCard(holder, defender)) continue;
     // The printed text, not `t`: `t` reads the holder's own name as "this pokémon".
     const named = namedReductionTargets(lower(cardAbilityText(holder)));
@@ -686,26 +825,42 @@ export function abilityDamageReduction(defender, attacker, ctx = {}) {
     if (!reductionKindMet(t, defender)) continue;
     if (!sourceConditionMet(t, holder, defender, attacker, ctx)) continue;
     if (!attackerTypeRequirementMet(t, attacker)) continue;
-    const red = reductionForCard(holder, defender, attacker, {
-      skipSymbolFilter: true,
-    });
+    const red = reductionForCard(holder, defender, attacker);
     if (!red) continue;
-    const scaled = red * abilityHolderCount(t, ctx);
-    if (/before applying weakness and resistance/.test(t)) out.beforeWR += scaled;
-    else out.afterWR += scaled;
+    const scaled = red * abilityHolderCount(t, ctx, holder);
+    const timing = /before applying weakness (?:and|or) resistance/.test(t) ? 'beforeWR' : 'afterWR';
+    out[timing] += scaled;
+    if (ATTACKER_SCOPED_REDUCTION.test(t)) out.attackerScoped[timing] += scaled;
   }
+  // A used timed effect (Shield Star) survives Ability locks and the holder
+  // leaving play (rulings 1569, 1801), so it is read with no suppression check.
+  const timed = abilityEffectReduction(ctx.abilityEffects, ctx.turnNumber);
+  out.beforeWR += timed.beforeWR;
+  out.afterWR += timed.afterWR;
   return out;
 }
 
 // Regirock / Regice Unified Defense: "take 10 less damage for each Pokémon with the Ability Unified
 // Defense in play". In play spans both sides; same-named Abilities do not stack (nonStackingOnce),
-// so each holder's own text carries the whole count. 1 when the text has no such scaling.
-function abilityHolderCount(text, ctx) {
+// so each holder's own text carries the whole count. Holders count once per name (user ruling:
+// two Regice are 10 less, Regice + Regieleki 20 less). 1 when the text has no such scaling.
+function abilityHolderCount(text, ctx, holder) {
+  // customhb Zamazenta ex Dauntless Shield: "takes 10 less damage for each Energy attached to it".
+  if (/for each energy attached to (?:it|this pok[eé]mon)/.test(text)) return attachedEnergy(holder, ctx.sideCards).length;
+  // customhb Shelgon Energy Guard: "10 less damage ... for each Basic Energy attached to it".
+  if (/for each basic energy attached to (?:it|this pok[eé]mon)/.test(text)) {
+    return attachedEnergy(holder, ctx.sideCards).filter((c) => isBasicEnergy(c)).length;
+  }
+  // Nacli Share Salt (customhb-1191): "for each Nacli you have in play" counts your side's copies. Read
+  // off the printed text: `text` folds the holder's own name into "this pokémon".
+  const sameName = /for each ([a-z0-9 '’.-]+?) you have in play/.exec(lower(cardAbilityText(holder)))?.[1];
+  if (sameName) return sideTops(ctx.sideCards || []).filter((top) => lower(top.name) === sameName).length;
   const named = /for each pok[eé]mon with the ability ([a-z0-9 '’-]+?) in play/.exec(text)?.[1];
   if (!named) return 1;
-  return [...sideInPlay(ctx), ...opponentInPlay(ctx)].filter(
+  const holders = [...sideInPlay(ctx), ...opponentInPlay(ctx)].filter(
     (card) => !isAbilitySuppressed(card, ctx) && (card.abilities || []).some((a) => lower(a?.name) === named)
-  ).length;
+  );
+  return new Set(holders.map((card) => lower(card.name))).size;
 }
 
 /**
@@ -725,18 +880,43 @@ export function abilityHandDiscardProtector(defender, ctx = {}) {
 const ENERGY_ATTACKER_SHIELD =
   /^if this pok[eé]mon is attacked by a pok[eé]mon that has \{([a-z])\} energy attached, prevent all damage done to this pok[eé]mon by that attack and heal (\d+) damage from this pok[eé]mon\.?$/;
 
+// Mega Zeraora ex Volt Absorb (customhb): the holder heals instead of taking the damage of an
+// attack by a Pokémon of the printed type, on the Bench too.
+const TYPE_ATTACKER_HEAL =
+  /^whenever your opponent attacks, if their active pok[eé]mon is an? \{([a-z])\} (?:type|pok[eé]mon), heal (\d+) damage from this pok[eé]mon instead of taking damage\.?$/;
+
 /**
  * Palossand Water Compaction: an attacker with a `{W}` Energy attached deals this Pokémon no damage
  * and the holder heals. Returns the HP to heal when it applies to `defender` hit by an attacker
  * carrying `attackerEnergyTypes` (lowercase Energy type words), else null. `ctx` is the defender's
- * side context.
+ * side context; `ctx.benched` marks a Benched victim. Volt Absorb reads the attacker's own types
+ * (`attackerTypeWords`) instead of its Energy.
  */
-export function abilityEnergyAttackerShield(defender, attackerEnergyTypes = [], ctx = {}) {
+export function abilityEnergyAttackerShield(defender, attackerEnergyTypes = [], ctx = {}, attackerTypeWords = []) {
   if (!isPokemon(defender)) return null;
-  const m = selfNamedText(defender).match(ENERGY_ATTACKER_SHIELD);
-  if (!m || isAbilitySuppressed(defender, ctx)) return null;
-  const type = lower(TYPE_LETTER[m[1]]);
-  return attackerEnergyTypes.some((t) => lower(t) === type) ? Number(m[2]) : null;
+  const text = selfNamedText(defender);
+  const m = text.match(ENERGY_ATTACKER_SHIELD);
+  if (m) {
+    if (isAbilitySuppressed(defender, ctx) || ctx.benched) return null;
+    const type = lower(TYPE_LETTER[m[1]]);
+    return attackerEnergyTypes.some((t) => lower(t) === type) ? Number(m[2]) : null;
+  }
+  const typed = text.match(TYPE_ATTACKER_HEAL);
+  if (!typed || isAbilitySuppressed(defender, ctx)) return null;
+  const type = lower(TYPE_LETTER[typed[1]]);
+  return attackerTypeWords.some((t) => lower(t) === type) ? Number(typed[2]) : null;
+}
+
+const TEAM_WIDE_DAMAGE_SHIELD =
+  /(?:^|[.,] )(?:each of |all of )?your pok[eé]mon take \d+ less damage from attacks|prevent all damage done to (?:each of |all of )?your pok[eé]mon by attacks/;
+
+/**
+ * A holder whose Ability shields every one of its side's Pokémon by an unqualified "your Pokémon"
+ * wording (Bastiodon Ancient Bulwark / Primal Fortress, customhb-874/875) — the readers the
+ * Bench damage path consults (attack-damage.mjs benchAbilityShieldedDamage).
+ */
+export function isTeamWideDamageShield(holder) {
+  return TEAM_WIDE_DAMAGE_SHIELD.test(selfNamedText(holder).replace(/[‘’]/g, "'"));
 }
 
 /**
@@ -747,11 +927,15 @@ export function abilityDamagePrevention(defender, attacker, ctx = {}) {
   const out = { preventAll: false, reduceHp: 0 };
   if (!defender) return out;
   for (const holder of nonStackingOnce(dedupe([defender, ...sideInPlay(ctx)]))) {
+    if (ctx.holderFilter && !ctx.holderFilter(holder)) continue;
     const t = selfNamedText(holder);
     if (!t) continue;
     const parsed = parseDamagePrevention(holder);
     if (!parsed.preventAll && !parsed.reduceHp) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
+    // A timed activated wording ("prevent all damage … until the end of your
+    // opponent's next turn") is its effect on use, not a passive.
+    if (parseTimedAbilityEffect(t)) continue;
     if (isSelfScoped(t) && !sameCard(holder, defender)) continue;
     if (/to this pok[eé]mon/.test(t) && !sameCard(holder, defender)) continue;
     if (!sourceConditionMet(t, holder, defender, attacker, ctx)) continue;
@@ -759,6 +943,10 @@ export function abilityDamagePrevention(defender, attacker, ctx = {}) {
     if (applied.preventAll) out.preventAll = true;
     else out.reduceHp += applied.reduceHp;
   }
+  // The used timed effect (Dummy Doll, Stance) survives locks and Bench moves
+  // (rulings 1569, 1913, 256): no suppression check here.
+  const timed = abilityEffectPrevention(ctx.abilityEffects, defender?.instanceId, ctx.turnNumber);
+  if (timed.preventAll) out.preventAll = true;
   return out;
 }
 
@@ -815,8 +1003,20 @@ export function abilityLegacyDamageModifiers(defender, attacker, ctx = {}) {
  * `opponent*`, so the readers scope suppression and locks to the right side.
  */
 export function sideContextFor(state, playerId) {
+  const base = baseSideContext(state, playerId);
+  // Dragonite ex Not For You: the side it shields reads no Stadium.
+  const shown = stadiumFor(state, playerId);
+  return { ...base, toolEffectsBlocked: Boolean(shown) && stadiumBlocksToolEffects(shown), stadium: shown };
+}
+
+// The context without Stadium shielding: stadiumEffectsPrevented reads Ability suppression through
+// it, and shielding is decided from the same holders.
+function baseSideContext(state, playerId) {
   const player = state.players?.[playerId];
-  const opponent = Object.values(state.players || {}).find((p) => p.playerId !== playerId);
+  // Players are keyed by id; an unknown caller has no side, so nobody is its opponent either.
+  const opponent = player
+    ? Object.entries(state.players).find(([id]) => id !== playerId)?.[1]
+    : undefined;
   const own = player?.zones || {};
   const other = opponent?.zones || {};
   return {
@@ -831,6 +1031,12 @@ export function sideContextFor(state, playerId) {
     turnNumber: state.turn?.number,
     powersOff: powersOffActive(state),
     toolEffectsBlocked: Boolean(state.stadium) && stadiumBlocksToolEffects(state.stadium),
+    stadium: state.stadium || null,
+    // Design 094: this side's arrays are exchanged right now, so `zones.bench` is its Active Spot
+    // (benchLimitOfSide, activeLimitOfSide). A physical state outside a command (the view) has none.
+    zoneFramed: Boolean(state.zoneFrame?.[playerId]),
+    // The side's timed activated-Ability effects (design 075 slice 3).
+    abilityEffects: player?.abilityEffects || [],
   };
 }
 
@@ -971,12 +1177,29 @@ function abilityTextsOf(card) {
   return texts.length > 0 ? texts : [cardAbilityText(card)];
 }
 
+// customhb Kommo-o GX Bulletproof: "This Pokémon can't be affected by your opponent's Trainer cards
+// or Abilities." Stadium cards belong to neither player, so they are not read as "your opponent's".
+const AFFECTED_BY_SHIELD =
+  /^(?:(as long as this pok[eé]mon [^,]+|if [^,]+), )?this pok[eé]mon can't be affected by your opponent's (trainer cards or abilities|abilities or trainer cards|trainer cards|abilities)\.?$/;
+
+const AFFECTED_BY_SOURCES = {
+  'trainer cards or abilities': ['Item', 'Supporter', 'Ability'],
+  'abilities or trainer cards': ['Item', 'Supporter', 'Ability'],
+  'trainer cards': ['Item', 'Supporter'],
+  abilities: ['Ability'],
+};
+
 function cardEffectShields(holder) {
   const shields = [];
   for (const text of abilityTextsOf(holder)) {
     for (const sentence of text.replace(/[’‘]/g, "'").split(/(?<=\.)\s+/)) {
       const m = sentence.trim().match(CARD_EFFECT_SHIELD);
-      if (m) shields.push({ condition: m[1], sources: SHIELD_SOURCES[(m[2] || m[3]).replace('pokemon', 'pokémon')] || [], target: m[4] });
+      if (m) {
+        shields.push({ condition: m[1], sources: SHIELD_SOURCES[(m[2] || m[3]).replace('pokemon', 'pokémon')] || [], target: m[4] });
+        continue;
+      }
+      const affected = sentence.trim().match(AFFECTED_BY_SHIELD);
+      if (affected) shields.push({ condition: affected[1], sources: AFFECTED_BY_SOURCES[affected[2]], target: 'this pokémon' });
     }
   }
   return shields;
@@ -1105,6 +1328,17 @@ export function abilityWeaknessOverride(defender, ctx = {}) {
         if (weak && weak === lower(TYPE_LETTER[typedNone[1]])) return { none: true };
       }
 
+      // Jirachi GX Psychic Zone (customhb-1070): "Don't apply Psychic Weakness when Pokémon (both
+      // yours and your opponent's) take damage from attacks." Unscoped, so it reads from either side.
+      const typedSkip = t.match(
+        /don't apply (?:\{([a-z])\}|([a-z]+)) weakness when pok[eé]mon \(both yours and your opponent's\) take damage from attacks/
+      );
+      if (typedSkip) {
+        const skipped = lower(typedSkip[1] ? TYPE_LETTER[typedSkip[1]] : typedSkip[2]);
+        const weak = lower(defender.weakness?.type || defender.weaknesses?.[0]?.type);
+        if (weak && weak === skipped) return { none: true };
+      }
+
       if (
         holderSide === 'defender' &&
         /your pok[eé]mon in play have no weakness/.test(t)
@@ -1121,7 +1355,9 @@ export function abilityWeaknessOverride(defender, ctx = {}) {
         /(?:\bit|this pok[eé]mon) has no weakness/.test(t) &&
         inPlayConditionMet(t, holder, holderCtx)
       ) {
-        return { none: true };
+        // Necrozma-GX Prism Armor (customhb): "This Pokémon has no Weakness and +10 Resistance."
+        const extraResistance = /has no weakness and \+(\d+) resistance/.exec(t);
+        return extraResistance ? { none: true, resistanceBonus: Number(extraResistance[1]) } : { none: true };
       }
 
       const both = t.match(
@@ -1170,6 +1406,16 @@ export function abilityHpBonus(pokemon, ctx = {}) {
       total += Math.max(0, Number(setHp[2]) - (Number(pokemon.hp) || 0));
       continue;
     }
+    // customhb Stakataka Wall of Stone: "If your opponent has 3 or fewer Prize cards remaining, this
+    // Pokémon's maximum HP is 180." Only the holder's own maximum, read as the difference from its printed HP.
+    const ownMax = sameCard(holder, pokemon) && t.match(/(?:^|\.\s)(?:if ([^,]+), )?this pok[eé]mon's maximum hp is (\d+)/);
+    if (ownMax && !isAbilitySuppressed(holder, ctx)) {
+      const verdicts = ownMax[1] ? BONUS_CONDITIONS.map((check) => check(ownMax[1], holder, ctx)) : [true];
+      if (verdicts.some((v) => v === true) && !verdicts.some((v) => v === false)) {
+        total += Number(ownMax[2]) - (Number(pokemon.hp) || 0);
+      }
+      continue;
+    }
     if (!t || !parseHpBonus(holder).bonus) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
     if (/for each/.test(t)) continue;
@@ -1202,15 +1448,18 @@ export function abilityPrizeModify(victim, ctx = {}) {
     );
     if (!takeClause) continue;
     if (/when your opponent's active pok[eé]mon is knocked out/.test(t)) continue;
-    const { delta } = parsePrizeModify(holder);
-    if (!delta) continue;
+    // An attacker-side "take N more" (Greedy Eater) pays its holder's owner, never the
+    // player Knocking Out the holder's side: abilityPrizeOnOwnKo reads it.
+    const { delta, side } = parsePrizeModify(holder);
+    if (!delta || side === 'attacker') continue;
 
+    // Mega Gengar ex Shadowy Concealment (customhb-445): "1 of your {D} or {P} Pokémon".
     const typedKo = t.match(
-      /if 1 of your \{([a-z])\} pok[eé]mon is knocked out by damage from an attack from your opponent's pok[eé]mon ex/
+      /if 1 of your \{([a-z])\}(?: or \{([a-z])\})? pok[eé]mon is knocked out by damage from an attack from your opponent's pok[eé]mon ex/
     );
     if (typedKo) {
-      const type = lower(TYPE_LETTER[typedKo[1]]);
-      if (!attackerTypes(victim).includes(type)) continue;
+      const types = [typedKo[1], typedKo[2]].filter(Boolean).map((letter) => lower(TYPE_LETTER[letter]));
+      if (!attackerTypes(victim).some((type) => types.includes(type))) continue;
       if (!ctx.attackerIsEx) continue;
     }
     total += delta;
@@ -1248,17 +1497,9 @@ export function abilityRetreatCost(target, ctx = {}) {
     if (isAbilitySuppressed(card, ctx)) continue;
     if (!holderPositionMet(t, card, ctx)) continue;
     // Magnemite Sparkling Induction: "As long as this Pokémon is your Active Pokémon, its Retreat Cost
-    // is {C} less for each Magnemite on your Bench." Counts the same-named Benched Pokémon.
-    // The printed name is read raw: selfNamedText has already turned it into "this Pokémon".
-    const perBenched = cardAbilityText(card).match(/as long as this pok[eé]mon is your active pok[eé]mon, its retreat cost is (?:(\d+)|((?:\{c\})+)) less for each (.+?) on your bench/);
-    if (perBenched) {
-      if (sameCard(card, target)) {
-        // A Benched Magneton's root card is still named Magnemite: count the Pokémon on top of the stack.
-        const benchedNamed = (ctx.sideBench || []).filter(
-          (c) => !c.attachedTo && lower(evolvedView(ctx.sideBench, c)?.name ?? c.name) === lower(perBenched[3])
-        );
-        delta -= (amount(perBenched[1], perBenched[2]) || 1) * benchedNamed.length;
-      }
+    // is {C} less for each Magnemite on your Bench." The holder's own cost: combinedToolRetreatCost
+    // prices it (parseRetreatCostModifier), so it is not counted again here.
+    if (/as long as this pok[eé]mon is your active pok[eé]mon, its retreat cost is (?:\d+|(?:\{c\})+) less for each .+? on your bench/.test(cardAbilityText(card))) {
       continue;
     }
     // Yveltal Dark Aura (customhb): "your Pokémon have their Retreat Cost reduced by {C} for each
@@ -1268,9 +1509,8 @@ export function abilityRetreatCost(target, ctx = {}) {
     );
     if (perTyped) {
       const want = lower(TYPE_LETTER[perTyped[3]]);
-      const typed = attachedEnergy(target, ctx.sideCards || []).filter((e) =>
-        [e.energyType, ...(Array.isArray(e.types) ? e.types : []), e.name].map(lower).join(' ').includes(want)
-      ).length;
+      const pairs = energyAlsoCountsOnSide(ctx);
+      const typed = attachedEnergy(target, ctx.sideCards || []).filter((e) => energyCountsAs(e, want, pairs)).length;
       delta -= (amount(perTyped[1], perTyped[2]) || 1) * typed;
       continue;
     }
@@ -1356,6 +1596,20 @@ export function abilityNoRetreatCost(target, ctx = {}) {
   return false;
 }
 
+/**
+ * How many times the side may retreat each turn: 2 while a live holder of "As long as this Pokémon
+ * is in play, you may retreat twice per turn." (Latias, customhb-1086) is in play, else 1.
+ */
+export function abilityRetreatsPerTurn(ctx = {}) {
+  const granted = sideInPlay(ctx).some(
+    (card) =>
+      isPokemon(card) &&
+      !isAbilitySuppressed(card, ctx) &&
+      /as long as this pok[eé]mon is in play, you may retreat twice per turn/.test(cardAbilityText(card))
+  );
+  return granted ? 2 : 1;
+}
+
 // --- attack cost ---------------------------------------------------------
 
 /**
@@ -1371,7 +1625,8 @@ export function abilityAttackCostDiscount(attacker, ctx = {}) {
     if (!t) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
     const all = t.match(
-      /ignore all energy in the costs? of attacks used by this pok[eé]mon/
+      // Heat Rotom Roto Motor (customhb): "… in the attack cost of each of this Pokémon's attacks".
+      /ignore all energy in (?:the costs? of attacks used by this pok[eé]mon|this pok[eé]mon's attack costs?|the attack cost of each of this pok[eé]mon's attacks)/
     );
     const colorless = t.match(
       /ignore all \{c\} energy in the costs? of attacks used by this pok[eé]mon/
@@ -1394,7 +1649,9 @@ export function abilityIgnoresDefenderEffects(attacker) {
   if (!t) return false;
   return (
     /isn't affected by any effects on your opponent's active pok[eé]mon/.test(t) ||
-    /ignore (?:any )?effects on the defending pok[eé]mon/.test(t) ||
+    /ignore (?:any |all )?effects on the defending pok[eé]mon/.test(t) ||
+    // Homebrew Lycanroc ex No Guard: "This Pokémon's attacks ignore all effects on your opponent's Active Pokémon."
+    /attacks ignore (?:any |all )?effects on your opponent's active pok[eé]mon/.test(t) ||
     /ignore (?:any )?effects of (?:the )?defending pok[eé]mon/.test(t) ||
     BYPASS_IMMUNITY_AND_REDUCTION.test(t)
   );
@@ -1466,12 +1723,66 @@ export function abilityIgnoresAttackerBoosts(defender, ctx = {}) {
  */
 export function abilityFlipPreventsAttackDamage(card, ctx = {}) {
   if (!isPokemon(card)) return false;
-  return (
-    /if any damage is done to this pok[eé]mon by attacks, flip a coin\. if heads, prevent that damage/.test(
-      cardAbilityText(card)
-    ) && !isAbilitySuppressed(card, ctx)
-  );
+  const text = cardAbilityText(card);
+  const gated = text.match(ENERGY_GATED_FLIP_PREVENT);
+  const flips =
+    /if any damage is done to this pok[eé]mon by attacks, flip a coin\. if heads, prevent that damage/.test(text) ||
+    (gated && TYPE_LETTER[gated[1]] && hasEnergyOfType(card, ctx.sideCards || [], TYPE_LETTER[gated[1]]));
+  return Boolean(flips) && !isAbilitySuppressed(card, ctx);
 }
+
+// customhb Mimikyu ex Disguise: "When this Pokémon is damaged by an attack after coming into play,
+// prevent that damage." Read as the first attack damage since it came into play: the reduce hook
+// (attack-damage.mjs holderShieldPreventsDamage) marks `disguiseUsed`, which leaving play clears.
+const DISGUISE_SHIELD = /when this pok[eé]mon is damaged by an attack after coming into play, prevent that damage/;
+
+/** Does an unspent Disguise on `card` (an in-play view) prevent the next attack damage to it? */
+export function abilityDisguiseHolds(card, ctx = {}) {
+  if (!isPokemon(card) || card.disguiseUsed) return false;
+  return DISGUISE_SHIELD.test(selfNamedText(card)) && !isAbilitySuppressed(card, ctx);
+}
+
+// customhb Altaria GX Cloud Nine: "As long as this Pokémon is in the Active Spot, prevent all effects
+// of Stadium cards."
+const STADIUM_NEGATION =
+  /^(?:as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon), )?prevent all effects of stadium cards\.?$/;
+
+/**
+ * Does a Pokémon in either side's Active Spot hold a live Cloud Nine, switching every Stadium off?
+ * The Active Spot is read physically (design 094 R19): under a role-swap Stadium the Bench row is
+ * the Active Spot only by the effect Cloud Nine would prevent, and a holder there would switch the
+ * Stadium off, stop being Active, and switch it on again, command after command.
+ */
+export function stadiumEffectsNegated(state) {
+  for (const [playerId, player] of Object.entries(state?.players || {})) {
+    const zone = (state.zoneFrame?.[playerId] ? player?.zones?.bench : player?.zones?.active) || [];
+    const ctx = sideContextFor(state, playerId);
+    for (const root of zone) {
+      if (isAttached(root)) continue;
+      const view = evolvedView(zone, root);
+      const printed = selfNamedText(view).replace(/[’‘]/g, "'");
+      const negates = printed.split(/(?<=\.)\s+/).some((sentence) => STADIUM_NEGATION.test(sentence.trim()));
+      if (negates && !isAbilitySuppressed(view, { ...ctx, stadium: null })) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Marks the Stadium in play `stadiumNegated` while Cloud Nine holds, which blanks its printed text
+ * for every reader (trainer-card-text.mjs cardPrintedText). reduce.mjs runs it after each command;
+ * a Stadium that leaves play loses the mark (state.mjs clearDetachedCardMarkers).
+ */
+export function syncStadiumNegation(state) {
+  const card = state?.stadium?.card || state?.stadium;
+  if (!card || typeof card !== 'object') return;
+  if (stadiumEffectsNegated(state)) card.stadiumNegated = true;
+  else delete card.stadiumNegated;
+}
+
+// Fezandipiti Adrena-Pheromone: the same flip, gated on a {X} Energy attached to the holder.
+const ENERGY_GATED_FLIP_PREVENT =
+  /if this pok[eé]mon has any \{([a-z])\} energy attached and is damaged by an attack, flip a coin\. if heads, prevent that damage/;
 
 /**
  * Amoonguss Disarming Spore: cards the opponent discards from hand when this Pokémon is Knocked
@@ -1499,6 +1810,49 @@ export function abilityKoConfusesAttacker(card, ctx = {}) {
       cardAbilityText(card)
     ) && !isAbilitySuppressed(card, ctx)
   );
+}
+
+const BENCH_SHIELD =
+  /prevent all damage done to your benched ((?:\{[a-z]\}\s*)*)pok[eé]mon|your benched ((?:\{[a-z]\}\s*)*)pok[eé]mon (?:take no damage|(?:do not|don't|does not|doesn't) take (?:any )?damage)/;
+
+/**
+ * Bench shield wording → the type letters it names (`[]` = every Benched Pokémon), or null when the
+ * text has none. Aggron Iron Armor (customhb-146): "As long as this Pokémon is in play, your
+ * Benched Pokémon take no damage."; Umbreon Dark Shield: "…done to your Benched {D} Pokémon".
+ */
+export function benchShieldTypeLetters(text) {
+  const m = String(text ?? '').toLowerCase().replace(/[‘’]/g, "'").match(BENCH_SHIELD);
+  return m ? [...(m[1] ?? m[2] ?? '').matchAll(/\{([a-z])\}/g)].map((x) => x[1]) : null;
+}
+
+/** The bench shield a live holder's Ability prints (see `benchShieldTypeLetters`), else null. */
+export function abilityBenchShield(card, ctx = {}) {
+  if (!isPokemon(card)) return null;
+  const letters = benchShieldTypeLetters(cardAbilityText(card));
+  return letters && !isAbilitySuppressed(card, ctx) ? letters : null;
+}
+
+/**
+ * Glimmora Shattering Crystal: "When this Pokémon is Knocked Out, flip a coin. If heads, your
+ * opponent can't take any Prize cards for it." 'coin' when the victim's owner flips for it,
+ * 'always' for the unflipped wording, null when not printed or suppressed. Any zone counts.
+ */
+export function abilityKoDeniesPrizes(card, ctx = {}) {
+  if (!isPokemon(card)) return null;
+  const text = cardAbilityText(card).replace(/[‘’]/g, "'");
+  const m = text.match(
+    /when this pok[eé]mon is knocked out, (flip a coin\. if heads, )?your opponent can'?t take any prize cards? for it/
+  );
+  // Shedinja Wonder Guard (customhb-773, set.json record): "If this Pokémon is Knocked Out by damage
+  // from an attack from your opponent's Pokémon ex, your opponent can't take any Prize cards for it."
+  const byEx =
+    !m &&
+    ctx.koByOpponentExAttack === true &&
+    /if this pok[eé]mon is knocked out by damage from an attack from your opponent's pok[eé]mon ex, your opponent can'?t take any prize cards? for it/.test(
+      text
+    );
+  if ((!m && !byEx) || isAbilitySuppressed(card, ctx)) return null;
+  return m?.[1] ? 'coin' : 'always';
 }
 
 /**
@@ -1544,18 +1898,34 @@ export function abilityDamagedOwnBenchCounters(card, ctx = {}) {
   return Number(match[1]);
 }
 
+const DAMAGED_RETURN_ATTACKER_ENERGY =
+  /if this pok[eé]mon is your active pok[eé]mon and is damaged by (?:an opponent's attack|an attack from your opponent's pok[eé]mon)(?: \(even if this pok[eé]mon is knocked out\))?, flip a coin\. if heads, choose an energy card attached to the attacking pok[eé]mon and return it to your opponent's hand/;
+
+/**
+ * Lugia ex Silver Sparkle (customhb-872): "If Lugia ex is your Active Pokémon and is damaged by an
+ * opponent's attack (even if Lugia ex is Knocked Out), flip a coin. If heads, choose an Energy card
+ * attached to the Attacking Pokémon and return it to your opponent's hand." True for a live holder.
+ */
+export function abilityDamagedReturnsAttackerEnergy(card, ctx = {}) {
+  if (!isPokemon(card)) return false;
+  const text = selfNamedText(card).replace(/[‘’]/g, "'");
+  return DAMAGED_RETURN_ATTACKER_ENERGY.test(text) && !isAbilitySuppressed(card, ctx);
+}
+
 /**
  * Gengar ex Gnawing Curse: damage counters put on a Pokémon when the opponent attaches an Energy
  * from their hand to it. 0 when the holder has no such wording or is suppressed. The caller
  * passes the holder's owner context and checks that the attacher is the other player.
  */
-export function abilityEnergyAttachCounters(card, ctx = {}) {
+export function abilityEnergyAttachCounters(card, ctx = {}, attachedEnergy = null) {
   if (!isPokemon(card)) return 0;
   const match = cardAbilityText(card).match(
-    /whenever your opponent attaches an energy card from their hand to 1 of their pok[eé]mon, put (\d+) damage counters? on that pok[eé]mon/
+    /whenever your opponent attaches (an|a special) energy card from their hand to 1 of their pok[eé]mon, put (\d+) damage counters? on that pok[eé]mon/
   );
   if (!match || isAbilitySuppressed(card, ctx)) return 0;
-  return Number(match[1]);
+  // Latios GX Power Bind (customhb-1085): only a Special Energy card triggers it.
+  if (match[1] === 'a special' && !(attachedEnergy && isSpecialEnergyCard(attachedEnergy))) return 0;
+  return Number(match[2]);
 }
 
 // --- extra types ---------------------------------------------------------
@@ -1613,7 +1983,10 @@ export function applyEnergyMultiplier(entries = [], holders = [], ctx = {}) {
 
 // --- ability suppression -------------------------------------------------
 
-const SUPPRESSION_CLAUSE = /has no abilities|have no abilities|lose any ability/;
+// customhb Zygarde Keeper of Order prints the singular "has no Ability"; a leading "if" is a
+// condition on the target ("If your opponent's Active Pokémon has no Ability, …"), not a suppression.
+const SUPPRESSION_CLAUSE =
+  /has no abilities|have no abilities|lose any ability|(?:^|, )your opponent's active pok[eé]mon has no ability(?!,)/;
 const SELF_KO_ABILITY =
   /knock out (?:this pok[eé]mon|itself)|this pok[eé]mon is knocked out/;
 
@@ -1664,10 +2037,14 @@ function selfExemptFromSuppression(text, holder, card) {
   return sameCard(holder, card);
 }
 
-/** Lowercased printed names of the Abilities `card` has (plural server shape or singular). */
+/** The Abilities `card` carries: the plural server shape (I128) or the singular `ability` slot. */
+function abilityEntriesOf(card) {
+  return Array.isArray(card?.abilities) ? card.abilities : card?.ability ? [card.ability] : [];
+}
+
+/** Lowercased printed names of the Abilities `card` has. */
 function abilityNamesOf(card) {
-  const entries = Array.isArray(card?.abilities) ? card.abilities : card?.ability ? [card.ability] : [];
-  return entries.map((entry) => lower(typeof entry === 'string' ? entry : entry?.name)).filter(Boolean);
+  return abilityEntriesOf(card).map((entry) => lower(typeof entry === 'string' ? entry : entry?.name)).filter(Boolean);
 }
 
 /** True when the suppression text's target filter matches `card`. */
@@ -1724,7 +2101,7 @@ function suppressionTargets(text, holder, card, ctx) {
  */
 function attackLockedAbility(card, turnNumber) {
   if (typeof turnNumber !== 'number') return false;
-  const kinds = (card.abilities || []).map((a) => {
+  const kinds = abilityEntriesOf(card).map((a) => {
     const type = String(a?.type || '').toLowerCase();
     return /body/.test(type) ? 'body' : /power/.test(type) ? 'power' : 'ability';
   });
@@ -1756,8 +2133,7 @@ const TOXIC_GAS = /ignore all pok[eé]mon powers other than toxic gases/;
 
 /** The printed kind is the only mark of a Pokémon Power: the WotC texts carry none. */
 function hasPokemonPower(card) {
-  const entries = Array.isArray(card?.abilities) ? card.abilities : card?.ability ? [card.ability] : [];
-  return entries.some((entry) => /pok[eé]mon power/i.test(String(entry?.type || '')));
+  return abilityEntriesOf(card).some((entry) => /pok[eé]mon power/i.test(String(entry?.type || '')));
 }
 
 /**
@@ -1785,7 +2161,7 @@ export function isAbilitySuppressed(card, ctx = {}) {
   if (!card || !isPokemon(card)) return false;
   if (isAncientTraitAbility(card)) return false;
   // Goop Gas Attack: every Pokémon Power stops working (sideContextFor's powersOff).
-  if (ctx.powersOff && (card.abilities || []).some((a) => /power/i.test(String(a?.type || '')))) return true;
+  if (ctx.powersOff && abilityEntriesOf(card).some((a) => /power/i.test(String(a?.type || '')))) return true;
   // An activated Power's printed condition is its activation gate (abilityActivationBlockReason).
   if (legacyPowerStopped(card) && !isActivatedAbility(card)) return true;
   if (toxicGasIgnores(card, ctx)) return true;
@@ -1793,27 +2169,93 @@ export function isAbilitySuppressed(card, ctx = {}) {
   const actives = [...(ctx.sideActive || []), ...(ctx.opponentActive || [])];
   const stillActive = actives.some((c) => c.instanceId === card.instanceId || c.instanceId === card.attachedTo);
   if (stillActive && attackLockedAbility(card, ctx.turnNumber)) return true;
-  const sources = dedupe([
-    ...inPlayViews(ctx.sideCards),
-    ...inPlayViews(ctx.opponentSideCards),
-    ...inPlayViews(ctx.inPlayCards),
-  ]).filter(isPokemon);
-  for (const holder of sources) {
-    const t = cardAbilityText(holder);
-    if (!t || !SUPPRESSION_CLAUSE.test(t)) continue;
-    if (isAncientTraitAbility(holder)) continue;
-    if (!holderPositionMet(t, holder, ctx)) continue;
-    if (!suppressionTargets(t, holder, card, ctx)) continue;
-    if (selfExemptFromSuppression(t, holder, card)) continue;
-    if (
-      /requires the pok[eé]mon using it to knock out itself/.test(t) &&
-      !SELF_KO_ABILITY.test(cardAbilityText(card))
-    ) {
-      continue;
-    }
-    return true;
+  return activeAbilityLocks(ctx).some((lock) => lockApplies(lock, card, ctx));
+}
+
+/**
+ * Every "has no Abilities" source in play whose own condition holds, in effect order
+ * (design 075 slice 16): Stadiums first — an Ability cannot stop a Stadium — then Pokémon
+ * by `lockSince` (stamped by reduce/ability.mjs settleLockOrder). Each entry is
+ * `{ kind: 'stadium', stadium, lockSince }` or `{ kind: 'pokemon', root, holder, text, side, lockSince }`.
+ */
+export function abilityLockSources(ctx = {}) {
+  const sources = [];
+  const stadium = ctx.stadium?.card || ctx.stadium;
+  if (stadium && isStadiumAbilityNegation(stadium)) {
+    sources.push({ kind: 'stadium', stadium, lockSince: stadium.lockSince ?? null });
   }
-  return false;
+  const sides = [
+    ['side', ctx.sideCards || ctx.inPlayCards],
+    ['opponent', ctx.opponentSideCards],
+  ];
+  const seen = [];
+  for (const [side, cards] of sides) {
+    for (const root of unattachedIn(cards || []).filter(isPokemon)) {
+      if (containsCard(seen, root)) continue;
+      seen.push(root);
+      const holder = evolvedView(cards, root);
+      const text = cardAbilityText(holder);
+      if (!text || !SUPPRESSION_CLAUSE.test(text) || isAncientTraitAbility(holder)) continue;
+      if (!lockConditionMet(text, holder, cards, ctx)) continue;
+      sources.push({ kind: 'pokemon', root, holder, text, side, lockSince: root.lockSince ?? null });
+    }
+  }
+  const order = (source) => (source.kind === 'stadium' ? -Infinity : (source.lockSince ?? Infinity));
+  return sources.sort((a, b) => order(a) - order(b));
+}
+
+/**
+ * The sources that are in effect: a source an earlier lock already covers is inert
+ * ("whichever comes into effect first", compendium 1674, 1824, 1825). Unstamped Pokémon
+ * sources (no command tail has run yet) cannot outrank each other, so both stay live.
+ */
+function activeAbilityLocks(ctx) {
+  const active = [];
+  for (const source of abilityLockSources(ctx)) {
+    const covered =
+      source.kind === 'pokemon' &&
+      active.some(
+        (lock) =>
+          (lock.kind === 'stadium' || (lock.lockSince != null && source.lockSince != null)) &&
+          lockApplies(lock, source.holder, ctx)
+      );
+    if (!covered) active.push(source);
+  }
+  return active;
+}
+
+/** "If this Pokémon has a Pokémon Tool card attached to it" (Garbotoxin) beside the position clauses. */
+function lockConditionMet(text, holder, zoneCards, ctx) {
+  if (!holderPositionMet(text, holder, ctx)) return false;
+  if (/if this pok[eé]mon has a pok[eé]mon tool(?: card)? attached to it/.test(text)) {
+    return attachedTools(holder, zoneCards).length > 0;
+  }
+  return true;
+}
+
+/** Poké-Powers, Poké-Bodies and Pokémon Powers are not Abilities (compendium 134). */
+function hasOnlyLegacyPowers(card) {
+  const entries = Array.isArray(card?.abilities) ? card.abilities : card?.ability ? [card.ability] : [];
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => /pok[eé]-power|pok[eé]-body|pok[eé]mon power/i.test(String(entry?.type || '')))
+  );
+}
+
+function lockApplies(lock, card, ctx) {
+  if (!card || hasOnlyLegacyPowers(card)) return false;
+  // A card in the hand is not "in play": only a lock that names the hand reaches it
+  // (Greninja-GX Elusive Master under Path to the Peak, compendium 1123; Garbotoxin does).
+  const inHand = ctx.zone === 'hand';
+  const t = lock.kind === 'stadium' ? lower(lock.stadium.text ?? lock.stadium.effect ?? '') : lock.text;
+  if (inHand && !/in each player's hand/.test(t)) return false;
+  if (lock.kind === 'stadium') return stadiumAbilityBlockedFor(card, lock.stadium);
+  if (!suppressionTargets(t, lock.holder, card, ctx)) return false;
+  if (selfExemptFromSuppression(t, lock.holder, card)) return false;
+  if (/requires the pok[eé]mon using it to knock out itself/.test(t) && !SELF_KO_ABILITY.test(cardAbilityText(card))) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -1841,14 +2283,37 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     return 'This card is attached to a Pokémon; its Ability is not in play.';
   }
   if (rulesEnabled && used) return 'Ability already used this turn.';
+  // Hydreigon Tri Howl: "You can't use Tri Howl during your next turn." (stamped when it was used).
+  if (rulesEnabled && card.abilityLockedTurn != null && Number(card.abilityLockedTurn) === Number(turnNumber)) {
+    return "You can't use this Ability during your next turn after using it.";
+  }
   if (automaticEvolveSteps(cardAbilityText(card)).length > 0) {
     return 'This Ability happens automatically when you evolve this Pokémon.';
   }
   if (!isActivatedAbility(card, abilityIndex)) {
     return "This Ability can't be activated; it works on its own.";
   }
+  // "You can't use more than 1 <Name> Ability each turn" is a game-state check:
+  // it holds for the whole turn, even after the holder leaves play or a second
+  // copy enters, and it outranks the per-instance once-per-turn flag (rulings
+  // 72, 1687, 1509).
+  // "Once at the end of your turn (after your attack), you may use this
+  // Ability" (Togekiss Precious Gift): offered by the turn-end sequence's
+  // endOfTurn window, never from the ability button mid-turn (design 075
+  // slice 8, rulings 2135, 1869, 1738).
+  const endOfTurnOwn = () => {
+    const ability = Array.isArray(card.abilities) ? card.abilities[abilityIndex] : null;
+    const ownText = String(
+      (typeof ability === 'string' ? ability : ability?.text) ?? cardAbilityText(card) ?? ''
+    ).toLowerCase();
+    return /^once at the end of your turn/.test(ownText) || /^at the end of your turn \(after your attack\), you may/.test(ownText);
+  };
+  if (rulesEnabled && endOfTurnOwn() && !ctx.endOfTurnWindow) {
+    return 'This Ability is used at the end of your turn.';
+  }
   if (isAbilitySuppressed(card, ctx)) {
-    return "This Pokémon's Ability is suppressed.";
+    const byStadium = activeAbilityLocks(ctx).some((lock) => lock.kind === 'stadium' && lockApplies(lock, card, ctx));
+    return byStadium ? "This Pokémon's Ability is blocked by the Stadium in play." : "This Pokémon's Ability is suppressed.";
   }
   if (requiresKoOnOpponentTurn(card) && !koedLastOppTurn) {
     return "None of your Pokémon were Knocked Out during your opponent's last turn.";
@@ -1862,7 +2327,7 @@ export function abilityActivationBlockReason(card, ctx = {}) {
       ? "This Pokémon's Ability can't be used from the discard pile."
       : 'This ability can only be used while this Pokémon is in your discard pile.';
   }
-  if (rulesEnabled && zone === 'discard' && Array.isArray(ctx.sideBench) && sideTops(ctx.sideBench).length >= 5) {
+  if (rulesEnabled && zone === 'discard' && Array.isArray(ctx.sideBench) && sideTops(ctx.sideBench).length >= benchLimitOfSide(ctx)) {
     return 'Your Bench is full.';
   }
   if (rulesEnabled && zone !== 'discard' && isHandActivatedAbility(card) !== (zone === 'hand')) {
@@ -1876,7 +2341,7 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     rulesEnabled &&
     /your bench isn't full/.test(handText) &&
     Array.isArray(ctx.sideBench) &&
-    sideTops(ctx.sideBench).length >= 5
+    sideTops(ctx.sideBench).length >= benchLimitOfSide(ctx)
   ) {
     return 'Your Bench is full.';
   }
@@ -1895,6 +2360,12 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   if (rulesEnabled && requiresFirstTurn(card) && turnNumber > 2) {
     return 'This ability can only be used during your first turn.';
   }
+  if (rulesEnabled && requiresWentSecondFirstTurn(card) && turnNumber > 0 && turnNumber !== 2) {
+    return 'This ability can only be used during your first turn, and only if you went second.';
+  }
+  // Charmeleon Heat Up: callers without `holderDamage` (presence-only pickers) fail open.
+  const undamaged = rulesEnabled ? damagedHolderBlockReason(card, ctx.holderDamage) : '';
+  if (undamaged) return undamaged;
   // Wishiwashi Cowardice (sm1-44), Ditto Prism Star Almighty Evolution (sm8-154): "You can't use
   // this Ability during your first turn or [on] the turn this Pokémon was put into play."
   const notFirstOrPlayed = /you can't use this ability during your first turn or (?:on )?the turn this pok[eé]mon was put into play/.test(
@@ -1905,6 +2376,13 @@ export function abilityActivationBlockReason(card, ctx = {}) {
     if (enteredPlayTurn != null && Number(enteredPlayTurn) === Number(turnNumber)) {
       return "You can't use this Ability on the turn this Pokémon was put into play.";
     }
+  }
+  if (rulesEnabled && forbidsFirstTurn(card) && turnNumber >= 1 && turnNumber <= 2) {
+    return "This Ability can't be used during your first turn.";
+  }
+  // Turn 1 belongs to the player who went first (ruling 7).
+  if (rulesEnabled && requiresGoingSecond(card) && turnNumber === 1) {
+    return 'This Ability can be used only if you go second.';
   }
   // "If you have any {R} Mega Evolution Pokémon ex in play, you may use this Ability"
   // (Oricorio ex, I164). Callers without `sideCards` fail open.
@@ -1933,17 +2411,19 @@ export function abilityActivationBlockReason(card, ctx = {}) {
       return `You need exactly ${sameNameCount} Pokémon with the same name in play to use this Ability.`;
     }
   }
-  // Legacy powers are off while the holder has the printed Special Conditions. Callers
-  // without `holderConditions` (presence-only pickers) fail open.
-  const restriction = powerConditionRestriction(card);
-  const conditions = ctx.holderConditions || [];
+  // customhb Deino Find a Friend: "You can use this Ability only if this Pokémon is your only Pokémon in play."
   if (
     rulesEnabled &&
-    restriction &&
-    conditions.some((c) => restriction === 'any' || ['Asleep', 'Confused', 'Paralyzed'].includes(c))
+    Array.isArray(ctx.sideCards) &&
+    /you can use this ability only if this pok[eé]mon is your only pok[eé]mon in play/.test(lower(cardAbilityText(card))) &&
+    sideTops(ctx.sideCards).length > 1
   ) {
-    return "This power can't be used while this Pokémon is affected by that Special Condition.";
+    return 'This Pokémon must be your only Pokémon in play to use this Ability.';
   }
+  // Legacy powers are off while the holder has the printed Special Conditions. Callers
+  // without `holderConditions` (presence-only pickers) fail open.
+  const conditionLocked = rulesEnabled ? powerConditionBlockReason(card, ctx.holderConditions) : '';
+  if (conditionLocked) return conditionLocked;
   // The window checks only fire when the caller supplies the stamps: a caller
   // without the board history (presence-only pickers) must not turn "unknown"
   // into "blocked".
@@ -2048,11 +2528,8 @@ function playableCategories(card) {
   return out;
 }
 
-const PLAY_LOCK_CLAUSE = /can'?t play [^.]*from (?:his or her|their) hand/;
 // A lock on "Trainer cards" (Dark Vileplume Hay Fever) covers every Trainer kind.
 const TRAINER_CATEGORIES = ['Item', 'Supporter', 'Stadium', 'Pokémon Tool', 'ACE SPEC'];
-const EACH_PLAYER_LOCK =
-  /(?:each player|neither player|each play) can'?t play any/;
 
 /**
  * Ability play locks ("your opponent can't play any Item cards from their
@@ -2159,6 +2636,54 @@ export function abilityEvolveLock(card, ctx = {}) {
   return false;
 }
 
+const STADIUM_EFFECT_SHIELD = /prevent all effects of stadium cards done to your opponent(?: and their cards in play)?/;
+
+/**
+ * Dragonite ex Not For You (customhb-500, set.json record): "As long as this Pokémon is in play,
+ * prevent all effects of Stadium cards done to your opponent and their cards in play." True when a
+ * live holder on the other side shields `playerId` (the holder's opponent) from the Stadium in play.
+ */
+export function stadiumEffectsPrevented(state, playerId) {
+  const stadium = state?.stadium?.card || state?.stadium;
+  if (!stadium || !playerId) return false;
+  return Object.entries(state.players || {}).some(([id, player]) => {
+    if (id === playerId) return false;
+    const holderCtx = baseSideContext(state, id);
+    const holders = inPlayViews([...(player?.zones?.active || []), ...(player?.zones?.bench || [])]);
+    return holders.some(
+      (holder) =>
+        STADIUM_EFFECT_SHIELD.test(cardAbilityText(holder).replace(/[‘’]/g, "'")) &&
+        !isAbilitySuppressed(holder, holderCtx) &&
+        !stadiumAbilityBlockedFor(holder, stadium)
+    );
+  });
+}
+
+/** The Stadium as `playerId`'s Pokémon and side see it: none while Not For You shields them. */
+export function stadiumFor(state, playerId) {
+  return state?.stadium && !stadiumEffectsPrevented(state, playerId) ? state.stadium : null;
+}
+
+const ACTIVE_EX_RETREAT_LOCK =/neither active pok[eé]mon ex can(?:'?t|not)? retreat/;
+
+/**
+ * Mega Gallade ex Duelist (customhb-437, set.json record): "Once this Pokémon moves into the Active
+ * Spot, neither Active Pokémon ex can retreat." Either player's Active Pokémon ex is locked while a
+ * live holder of that wording sits in either Active Spot.
+ */
+function activeExRetreatLocked(active, ctx) {
+  const view = inPlayViews(ctx.sideActive).find((v) => sameCard(v, active));
+  if (!isExCard(view || active)) return false;
+  const holders = [
+    ...inPlayViews(ctx.sideActive).map((holder) => ({ holder, holderCtx: ctx })),
+    ...inPlayViews(ctx.opponentActive).map((holder) => ({ holder, holderCtx: opponentHolderCtx(ctx) })),
+  ];
+  return holders.some(
+    ({ holder, holderCtx }) =>
+      ACTIVE_EX_RETREAT_LOCK.test(cardAbilityText(holder)) && !isAbilitySuppressed(holder, holderCtx)
+  );
+}
+
 /**
  * Retreat lock ("your opponent's Active Pokémon can't retreat", Omastar 151):
  * true when `active` cannot retreat. The Snorlax wording stops working while
@@ -2166,6 +2691,7 @@ export function abilityEvolveLock(card, ctx = {}) {
  */
 export function abilityRetreatLock(active, ctx = {}) {
   if (!active) return false;
+  if (activeExRetreatLocked(active, ctx)) return true;
   for (const holder of dedupe(opponentInPlay(ctx))) {
     const t = cardAbilityText(holder);
     // Magnezone Magnetic Pull: "If your opponents Active Pokémon is a {M} type, it can no longer retreat."
@@ -2239,13 +2765,139 @@ export function abilitySleepLock(ctx = {}) {
 
 /**
  * How many Benched Pokémon the side in `ctx` may have: 5, or fewer while an opposing Ability
- * caps it (Sudowoodo Roadblock, sm2-66: "Your opponent can't have more than 4 Benched Pokémon").
+ * caps it (Sudowoodo Roadblock, sm2-66: "Your opponent can't have more than 4 Benched Pokémon";
+ * Glimmora ex Dust Field: the same cap "as long as this Pokémon is in the Active Spot").
  */
-export function abilityBenchLimit(ctx = {}) {
-  let limit = 5;
+/**
+ * The most Pokémon a side may have on its Bench (`ctx` from sideContextFor, which carries the
+ * Stadium in play). Raised by Sky Field, Area Zero Underdepths (with a Tera Pokémon in play) or an
+ * own Ability such as Eternatus VMAX Eternal Zone; lowered by Collapsed Stadium, Giant Stump,
+ * Narrow Gym or an opposing Sudowoodo Roadblock / Glimmora ex. When effects disagree the smaller
+ * number wins ("If more than one effect changes the number of Benched Pokémon allowed, use the
+ * smaller number", Roadblock sm2-66), so a "can't" always beats a "can".
+ */
+export function benchLimitOfSide(ctx = {}) {
+  // Design 094 R5/R14: under the role frame the side's Bench is its Active Spot, which holds one.
+  if (ctx.zoneFramed && !reserveLimitLifted) return RESERVE_LIMIT;
+  return benchRowLimit(ctx);
+}
+
+// Design 094 § Capacity: the corpus audit (`pnpm audit:distorted`, scripts/lib/distorted-twin.mjs)
+// compares a swapped board with the same board unswapped, so its reserve holds what the unswapped
+// Bench holds. Audit-only: nothing in play or in the server sets it.
+let reserveLimitLifted = false;
+
+/**
+ * Lifts (true) or restores (false) the role-swap reserve limit: lifted, a swapped side's Benched
+ * Pokémon (its Active Spot) may number what its Bench row may. Returns the previous setting.
+ * @param {boolean} lifted
+ * @returns {boolean}
+ */
+export function liftReserveLimit(lifted) {
+  const previous = reserveLimitLifted;
+  reserveLimitLifted = Boolean(lifted);
+  return previous;
+}
+
+/**
+ * The most Pokémon a side's Active zone holds: 1, or under the role frame (design 094 R14) the
+ * Bench row's own limit, since its Active Pokémon are the Pokémon on its Bench row.
+ */
+export function activeLimitOfSide(ctx = {}) {
+  return ctx.zoneFramed ? benchRowLimit(ctx) : 1;
+}
+
+const RESERVE_LIMIT = 1;
+
+// The physical Bench row's limit: Stadiums and Abilities move it off 5.
+function benchRowLimit(ctx) {
+  const stadium = stadiumBenchLimitForSide(ctx);
+  const raised = Math.max(BASE_BENCH_LIMIT, abilityBenchExpansion(ctx), stadium ?? 0);
+  const lowered = Math.min(abilityBenchRestriction(ctx), stadium ?? Infinity);
+  return Math.min(raised, lowered);
+}
+
+/** benchLimitOfSide for `playerId` in `state`. */
+export function benchLimitFor(state, playerId) {
+  return state && playerId ? benchLimitOfSide(sideContextFor(state, playerId)) : BASE_BENCH_LIMIT;
+}
+
+const BASE_BENCH_LIMIT = 5;
+
+// Area Zero Underdepths (sv7-131): "Each player who has any Tera Pokémon in play can have up to 8
+// Pokémon on their Bench." Sky Field raises it for everyone; Collapsed Stadium lowers it.
+function stadiumBenchLimitForSide(ctx) {
+  const stadium = ctx.stadium?.card || ctx.stadium;
+  const limit = stadium ? parseStadiumBenchLimit(stadium) : null;
+  if (!limit) return null;
+  const text = lower(cardPrintedText(stadium));
+  // Parallel City caps only the player it faces, and the engine does not track its facing (I302).
+  if (/which way this card faces/.test(text)) return null;
+  const needsTera = limit > BASE_BENCH_LIMIT && /tera pok[eé]mon/.test(text);
+  if (needsTera && !sideInPlay(ctx).some(isTeraCard)) return null;
+  return limit;
+}
+
+// Eternatus VMAX Eternal Zone (swsh3-117): "If all of your Pokémon in play are {D} type, you can
+// have up to 8 Pokémon on your Bench".
+function abilityBenchExpansion(ctx) {
+  let limit = BASE_BENCH_LIMIT;
+  const mine = dedupe(sideInPlay(ctx));
+  for (const holder of mine) {
+    const text = cardAbilityText(holder);
+    const m = text.match(/you can have up to (\d+) pok[eé]mon on your bench/);
+    if (!m || abilityOff(holder, ctx)) continue;
+    const typeGate = /if all of your pok[eé]mon in play are \{([a-z])\} type/.exec(text);
+    if (typeGate && !mine.every((c) => pokemonHasType(c, typeForSymbol(typeGate[1])))) continue;
+    limit = Math.max(limit, Number(m[1]));
+  }
+  return limit;
+}
+
+// Suppressed by a Pokémon (Garbodor, Klefki) or by the Stadium (Path to the Peak on a Rule Box holder).
+const abilityOff = (holder, ctx) =>
+  isAbilitySuppressed(holder, ctx) || stadiumAbilityBlockedFor(holder, ctx.stadium?.card || ctx.stadium);
+
+/** abilityPutIntoPlayTypeLock for `playerId` in `state`: true when `card` may not enter play there. */
+export function pokemonBarredFromPlay(state, playerId, card) {
+  return Boolean(state && playerId && abilityPutIntoPlayTypeLock(card, sideContextFor(state, playerId)));
+}
+
+const pokemonHasType = (card, type) =>
+  Boolean(type) && (card.types || []).some((t) => lower(t) === type);
+
+/**
+ * Eternatus VMAX Eternal Zone: "... and you can't put non-{D} Pokémon into play." The reason a
+ * Pokémon `card` (played from the hand or evolving) can't come into play on this side, or null.
+ */
+export function abilityPutIntoPlayTypeLock(card, ctx = {}) {
+  if (!isPokemon(card)) return null;
+  const mine = dedupe(sideInPlay(ctx));
+  for (const holder of mine) {
+    const text = cardAbilityText(holder);
+    const m = /you can't put non-\{([a-z])\} pok[eé]mon into play/.exec(text);
+    if (!m || abilityOff(holder, ctx)) continue;
+    const type = typeForSymbol(m[1]);
+    // Both clauses hang on "If all of your Pokémon in play are {D} type".
+    if (!mine.every((c) => pokemonHasType(c, type))) continue;
+    if (!pokemonHasType(card, type)) {
+      return `${holder.name}: you can't put non-${type[0].toUpperCase()}${type.slice(1)} Pokémon into play.`;
+    }
+  }
+  return null;
+}
+
+/** The lowest Bench cap an opposing Ability puts on this side (Infinity when none does). */
+function abilityBenchRestriction(ctx = {}) {
+  let limit = Infinity;
+  const holderCtx = opponentHolderCtx(ctx);
   for (const holder of dedupe(opponentInPlay(ctx))) {
-    const m = cardAbilityText(holder).match(/your opponent can't have more than (\d+) benched pok[eé]mon/);
-    if (m && !isAbilitySuppressed(holder, opponentHolderCtx(ctx))) limit = Math.min(limit, Number(m[1]));
+    const text = cardAbilityText(holder);
+    const m = text.match(/your opponent can't have more than (\d+) benched pok[eé]mon/);
+    if (!m) continue;
+    const activeOnly = /as long as this pok[eé]mon is (?:in the active spot|your active pok[eé]mon)/.test(text);
+    if (activeOnly && holderZone(holder, holderCtx) !== 'active') continue;
+    if (!isAbilitySuppressed(holder, holderCtx)) limit = Math.min(limit, Number(m[1]));
   }
   return limit;
 }
@@ -2254,6 +2906,20 @@ export function abilityBenchLimit(ctx = {}) {
 export function healBlockedByAbility(state, card) {
   const owner = findCard(state, card?.instanceId)?.playerId;
   return owner ? abilityHealLocked(card, sideContextFor(state, owner)) : false;
+}
+
+const ACTIVE_ENERGY_GUARD =
+  /as long as this pok[eé]mon is in play, your opponent[’']s pok[eé]mon and trainer cards can['’]?t discard or move energy attached to your active pok[eé]mon/;
+
+/**
+ * Blissey Happiness Protector: true when an unsuppressed Pokémon in play on the side in `ctx` says
+ * its opponent's Pokémon (attacks, Abilities) and Trainer cards can't discard or move Energy
+ * attached to that side's Active Pokémon. The caller checks the Energy sits on the Active.
+ */
+export function abilityGuardsActiveEnergy(ctx = {}) {
+  return sideInPlay(ctx).some(
+    (holder) => ACTIVE_ENERGY_GUARD.test(cardAbilityText(holder)) && !isAbilitySuppressed(holder, ctx)
+  );
 }
 
 /** Patrat CR: damage counters on any in-play Pokémon can't be moved. */
@@ -2274,7 +2940,7 @@ export function abilityCounterMoveLock(ctx = {}) {
 
 /** The top card of each of the player's in-play stacks (the card whose Ability is printed). */
 function sideTops(cards) {
-  return rootsOf(cards).filter(isPokemon).map((root) => topPokemonCard(cards, root));
+  return standingIn(cards).filter(isPokemon).map((root) => topPokemonCard(cards, root));
 }
 
 /**
@@ -2352,7 +3018,70 @@ export function abilityLostZoneKnockouts(card, ctx = {}) {
   );
 }
 
-/** Magnezone Dual Brains: "During your turn, you may play 2 Supporter cards." → 2, else 1. */
+/**
+ * Hisuian Sneasel Tipped Claws ("When this Pokémon attacks, your opponent's Active Pokémon is now
+ * Poisoned.") and Fezandipiti Toxic Chain ("Each attack this Pokémon uses also makes your opponent's
+ * Active Pokémon Poisoned.") (customhb-836, customhb-997): the Special Conditions the attacker's own
+ * Ability adds to every attack it uses, e.g. `['Poisoned']`.
+ */
+export function abilityAttackStatuses(card, ctx = {}) {
+  const match = liveText(
+    card,
+    ctx,
+    /(?:when this pok[eé]mon attacks, |each attack this pok[eé]mon uses also makes )your opponent[’']s active pok[eé]mon (?:is now )?(poisoned|burned|asleep|confused|paralyzed)(?:,? and (poisoned|burned|asleep|confused|paralyzed))?\b/
+  );
+  return match ? [match[1], match[2]].filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)) : [];
+}
+
+/**
+ * Hydreigon ex Greedy Eater (WHT 067 / customhb-255): "If your opponent's Basic Pokémon is Knocked Out
+ * by [damage from an attack used by] this Pokémon, take 1 more Prize card." Also Overflow ("…of this
+ * Pokémon") and Space Virus ("…of Rayquaza & Deoxys LEGEND", the holder itself). The attacker's own
+ * Ability; `{ count, ruleBox?, byDamage }` (ruleBox 'basic' when the victim must be Basic), or null.
+ */
+export function abilityPrizeOnOwnKo(card, ctx = {}) {
+  const match = liveText(
+    card,
+    ctx,
+    /if (?:1 of )?your opponent[’']s (basic )?pok[eé]mon is knocked out by (damage from an attack (?:used by|of) (?:this pok[eé]mon|rayquaza & deoxys legend)|damage from this pok[eé]mon[’']s attacks|this pok[eé]mon), take (an?|\d+) more prize cards?/
+  );
+  if (!match) return null;
+  return {
+    count: Number(match[3]) || 1,
+    ...(match[1] ? { ruleBox: 'basic' } : {}),
+    byDamage: match[2] !== 'this pokémon' && match[2] !== 'this pokemon',
+  };
+}
+
+/**
+ * Gengar Catastrophe (hgss4-94, a Poké-Body): "As long as Gengar is your Active Pokémon, if any of
+ * your opponent's Pokémon would be Knocked Out, put that Pokémon in the Lost Zone instead of
+ * discarding. (Discard all cards attached to that Pokémon.)" The caller passes only Active holders.
+ */
+export function abilityKnockoutsToLostZone(card, ctx = {}) {
+  if (!isPokemon(card)) return false;
+  return (
+    /as long as [^,.]+ is your active pok[eé]mon, if any of your opponent's pok[eé]mon would be knocked out, put that pok[eé]mon in the lost zone instead of discarding/.test(
+      cardAbilityText(card)
+    ) && !isAbilitySuppressed(card, ctx)
+  );
+}
+
+/**
+ * Tyranitar-GX Lost Out (customhb): "If this Pokémon is in the Active Spot, all Trainers played are
+ * put into the Lost Zone instead of the discard pile." The caller passes only Active holders; it
+ * covers both players' Trainers.
+ */
+export function abilityTrainersToLostZone(card, ctx = {}) {
+  if (!isPokemon(card)) return false;
+  return (
+    /if this pok[eé]mon is in the active spot, all trainers played are put (?:in|into) the lost zone instead of the discard pile/.test(
+      cardAbilityText(card)
+    ) && !isAbilitySuppressed(card, ctx)
+  );
+}
+
+/** Magnezone Dual Brains:"During your turn, you may play 2 Supporter cards." → 2, else 1. */
 export function abilitySupporterLimit(ctx = {}) {
   const dualBrains = sideTops(ctx.sideCards).some(
     (top) =>
@@ -2370,8 +3099,8 @@ export function abilitySupporterLimit(ctx = {}) {
 export function abilityTurnNotEnd(trainer, ctx = {}) {
   const name = lower(trainer?.name).replace(/[\u2018\u2019]/g, "'");
   if (!name) return false;
-  const activeIds = new Set(rootsOf(ctx.sideActive).map((c) => c.instanceId));
-  return rootsOf(ctx.sideCards)
+  const activeIds = new Set(standingIn(ctx.sideActive).map((c) => c.instanceId));
+  return standingIn(ctx.sideCards)
     .filter(isPokemon)
     .some((root) => {
       const top = topPokemonCard(ctx.sideCards, root);
@@ -2388,7 +3117,7 @@ export function abilityTurnNotEnd(trainer, ctx = {}) {
 
 /** The top card of the player's Active Pokémon, from their in-play zone cards. */
 function activeTop(ctx) {
-  const root = rootsOf(ctx.sideActive).find(isPokemon);
+  const root = standingIn(ctx.sideActive).find(isPokemon);
   return root ? topPokemonCard(ctx.sideActive, root) : null;
 }
 
@@ -2419,19 +3148,34 @@ export function abilityAttackFlipGate(attacker, ctx = {}) {
   );
 }
 
+const COIN_REROLL_TEXT =
+  /after you flip any coins for an attack, you may ignore all (?:results|effects) of those coin flips and begin flipping those coins again/;
+
 /**
- * Victini Victory Star: "after you flip any coins for an attack, you may ignore all results of
- * those coin flips and begin flipping those coins again." True when one of the attacker's side
- * has it; the caller enforces "can't use more than 1 Victory Star Ability each turn".
+ * Victini Victory Star / customhb Jirachi ex Serene Grace: "after you flip any coins for an attack,
+ * you may ignore all results of those coin flips and begin flipping those coins again." The first
+ * live holder on the attacker's side that is not yet spent: Serene Grace also needs "this Pokémon
+ * has any {M} Energy attached", and "You can't use more than 1 <name> Ability each turn" is per
+ * ability name (`usedNames`, lowercase). Returns `{ name }` (lowercase limit name) or null.
  */
+export function coinRerollAbility(ctx = {}, usedNames = []) {
+  for (const root of standingIn(ctx.sideCards).filter(isPokemon)) {
+    const top = topPokemonCard(ctx.sideCards, root);
+    if (isAbilitySuppressed(top, ctx)) continue;
+    const text = cardAbilityText(top);
+    if (!COIN_REROLL_TEXT.test(text)) continue;
+    const energyLetter = text.match(/if this pok[eé]mon has any \{([a-z])\} energy attached/)?.[1];
+    if (energyLetter && !hasEnergyOfType(root, ctx.sideCards, TYPE_LETTER[energyLetter])) continue;
+    const name =
+      text.match(/can't use more than (?:1|one) ([^.]+?) ability each turn/)?.[1] || abilityNamesOf(top)[0] || 'coin re-flip';
+    if (!usedNames.includes(name)) return { name };
+  }
+  return null;
+}
+
+/** True when `coinRerollAbility` finds a usable holder. */
 export function abilityVictoryStar(ctx = {}) {
-  return sideTops(ctx.sideCards).some(
-    (top) =>
-      !isAbilitySuppressed(top, ctx) &&
-      /after you flip any coins for an attack, you may ignore all (?:results|effects) of those coin flips and begin flipping those coins again/.test(
-        cardAbilityText(top)
-      )
-  );
+  return Boolean(coinRerollAbility(ctx));
 }
 
 // --- setup / Prize placement (design 034 slice 6) ------------------------
@@ -2467,6 +3211,20 @@ export function abilityPrizeToBench(card) {
   if (/flip a coin\. if heads, take 1 more prize card/.test(t)) return { extraPrize: 'coin' };
   if (/and take 1 more prize card/.test(t)) return { extraPrize: 'always' };
   return { extraPrize: null };
+}
+
+/**
+ * Barbaracle Lost Block: "Your opponent puts any Prize cards they would take in the Lost Zone
+ * instead of into their hand." True when the holder carries that wording and is not suppressed;
+ * the caller passes the holder's side context and applies it to the opponent's Prize takes.
+ */
+export function abilityPrizesToLostZone(card, ctx = {}) {
+  if (!isPokemon(card)) return false;
+  return (
+    /your opponent puts any prize cards they would take in the lost zone instead of into their hand/.test(
+      cardAbilityText(card)
+    ) && !isAbilitySuppressed(card, ctx)
+  );
 }
 
 // --- status / evolve / summon / attack permissions -----------------------
@@ -2518,9 +3276,8 @@ export function abilityTeamStatusImmunity(pokemon, ctx = {}) {
     );
     if (!m || isAbilitySuppressed(holder, ctx)) continue;
     const want = lower(TYPE_LETTER[m[1]]);
-    const has = attachedEnergy(pokemon, ctx.sideCards || []).some((e) =>
-      [e.energyType, ...(Array.isArray(e.types) ? e.types : []), e.name].map(lower).join(' ').includes(want)
-    );
+    const pairs = energyAlsoCountsOnSide(ctx);
+    const has = attachedEnergy(pokemon, ctx.sideCards || []).some((e) => energyCountsAs(e, want, pairs));
     if (has) return true;
   }
   return false;
@@ -2641,10 +3398,13 @@ export function abilityOpponentAttackCostIncrease(ctx = {}) {
   for (const holder of dedupe(opponentInPlay(ctx))) {
     const t = cardAbilityText(holder);
     // Goomy Sticky Membrane (sm6-91): "your opponent's Pokémon's attacks cost {C} more".
-    const m = t.match(/your opponent's (?:pok[eé]mon's )?attacks cost ((?:\{c\})+) more/);
+    // customhb Aerodactyl GX Primal Winds: "your opponent's Basic Pokémon's attacks cost Colorless more"
+    // taxes only a Basic attacker, and "Colorless" in words is one symbol.
+    const m = t.match(/your opponent's (?:(basic) )?(?:pok[eé]mon's )?attacks cost ((?:\{c\})+|colorless) more/);
     if (!m || isAbilitySuppressed(holder, opponentHolderCtx(ctx))) continue;
+    if (m[1] && !(ctx.attacker && isBasicPokemon(ctx.attacker))) continue;
     if (!holderPositionMet(t, holder, ctx)) continue;
-    total += (m[1].match(/\{c\}/g) || []).length;
+    total += m[2] === 'colorless' ? 1 : (m[2].match(/\{c\}/g) || []).length;
   }
   return total;
 }

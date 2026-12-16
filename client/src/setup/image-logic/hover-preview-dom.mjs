@@ -49,6 +49,7 @@ const imageSrcOf = (image) => image.getAttribute?.('src') || image.currentSrc ||
  *   isModalOpen?: () => boolean,
  *   isEnabled?: () => boolean,
  *   cardBackSrc?: (user: string) => string | undefined,
+ *   artRects?: () => object[],  viewport rects of the mat art the 3D board draws (the iframe probes' stand-in)
  *   holo?: { build: Function, start: Function, stop: Function } | null,
  * }} deps
  */
@@ -57,6 +58,7 @@ export function createHoverPreview({
   isModalOpen = () => false,
   isEnabled = () => true,
   cardBackSrc = () => undefined,
+  artRects = () => [],
   holo = null,
 }) {
   const view = doc.defaultView;
@@ -151,7 +153,7 @@ export function createHoverPreview({
   const measure = (source) => {
     const viewport = { width: view.innerWidth, height: view.innerHeight };
     const boardRect = doc.getElementById('battleMat')?.getBoundingClientRect() ?? null;
-    const probeRects = probes.filter((probe) => probe.isConnected).map(viewportRectOf);
+    const probeRects = [...probes.filter((probe) => probe.isConnected).map(viewportRectOf), ...artRects()];
     const gutter = gutterBox({ boardRect, probeRects, viewport });
     return previewPlacement({ gutter, boardRect, sourceRect: viewportRectOf(source), viewport });
   };

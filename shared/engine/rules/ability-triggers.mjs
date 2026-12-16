@@ -12,7 +12,7 @@
  * `tool-combat.mjs`; nothing those import may reach back here.
  *
  * Entries are `{ card, view, playerId, zone }`: `card` is the in-play root (damage,
- * conditions and writes live there), `view` its evolved view (evolved-pokemon.mjs), which
+ * conditions and writes live there), `view` its evolved view (pokemon-in-play.mjs), which
  * carries the top card's printed Ability. Entries without `view` read `card`. `ctx` is the
  * `abilitySideContext` shape used by `ability-combat.mjs`
  * (`sideCards`/`opponentSideCards`/`sideActive`/`sideBench`/…); holder-position
@@ -31,8 +31,8 @@ import { isAbilityCard } from './ability-effects.mjs';
 import { hasCondition } from './special-conditions.mjs';
 import { attackerTypes, TYPE_LETTER } from './tool-combat.mjs';
 import { resolveAttachedEnergyType } from './energy-effects.mjs';
-import { isBasicEnergy, isExCard } from './card-classify.mjs';
-import { evolvedView } from './evolved-pokemon.mjs';
+import { isBasicEnergy, isExCard, isRuleBoxPokemon } from './card-classify.mjs';
+import { evolvedView, isRoot } from '../pokemon-in-play.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 
@@ -43,7 +43,7 @@ export function inPlayEntries(state) {
     const zones = state.players[playerId]?.zones || {};
     for (const zone of ['active', 'bench']) {
       for (const card of zones[zone] || []) {
-        if (card && !card.attachedTo && isPokemon(card)) {
+        if (card && isRoot(card) && isPokemon(card)) {
           out.push({ card, view: evolvedView(zones[zone], card), playerId, zone });
         }
       }
@@ -117,6 +117,7 @@ function normalizeCheckup(text) {
   return {
     count,
     more,
+    insteadOf: instead ? Number(instead[1]) : null,
     condition,
     basic,
     type,
@@ -221,7 +222,7 @@ export function parseOnDamageAbilities(holder, ctx = {}) {
   if (!holderCanTrigger(holder, ctx)) return { count: 0, zone: 'any' };
   const thorns = parseThorns(holder);
   if (!thorns || !(thorns.count > 0)) return { count: 0, zone: 'any' };
-  if (thorns.zone === 'active' && ctx.isActive === false) {
+  if (thorns.zone === 'active' && ctx.isActive !== true) {
     return { count: 0, zone: thorns.zone };
   }
   return thorns;
@@ -324,13 +325,14 @@ function attachEffect(clause, ref) {
  * The effects an Energy attached from the hand to `host` triggers (`ctx` is the attaching
  * player's `abilitySideContext`): `[{ target, recover, heal, source }]`, `heal` in damage
  * (Infinity = all). Self triggers come from the host; team triggers from the Active.
+ * The opponent's punisher (Gnawing Curse) is ability-combat.mjs abilityEnergyAttachCounters.
  */
 export function parseOnEnergyAttachAbilities(host, energy, ctx = {}) {
   const out = [];
   if (!host || !energy) return out;
   const energyType = lower(resolveAttachedEnergyType(energy));
   const zoneCards = ctx.sideCards || [...(ctx.sideActive || []), ...(ctx.sideBench || [])];
-  const holders = [host, ...(ctx.sideActive || []).filter((c) => c && !c.attachedTo && !sameCard(c, host))];
+  const holders = [host, ...(ctx.sideActive || []).filter((c) => c && isRoot(c) && !sameCard(c, host))];
   for (const root of holders) {
     const holder = evolvedView(zoneCards, root);
     if (!holderCanTrigger(holder, ctx)) continue;
@@ -350,6 +352,42 @@ export function parseOnEnergyAttachAbilities(host, energy, ctx = {}) {
     }
   }
   return out;
+}
+
+const ATTACH_BENCH_SEARCH =
+  /(?:^|\.\s)when(?:ever)? you attach an? (basic )?(?:\{([a-z])\} )?(basic )?energy card from your hand to this pokémon(?: during your turn)?, you may search your deck for ([a-z0-9 .'é-]+?) and put (?:it|that pokémon) onto your bench\.(?:\s|$)/;
+
+/**
+ * Goomy Water Down: "Whenever you attach a {W} Energy card from your hand to this Pokémon, you may
+ * search your deck for Goomy and put it onto your Bench." Returns `{ name, source }` (the printed
+ * name of the card to fetch) when `energy` attached to `host` meets the printed Energy kind, else null.
+ */
+export function parseAttachBenchSearch(host, energy, ctx = {}) {
+  if (!host || !energy || !holderCanTrigger(host, ctx)) return null;
+  const text = cardAbilityText(host).replace(/’/g, "'");
+  const m = text.match(ATTACH_BENCH_SEARCH);
+  if (!m) return null;
+  if (m[2] && TYPE_LETTER[m[2]] !== lower(resolveAttachedEnergyType(energy))) return null;
+  if ((m[1] || m[3]) && !isBasicEnergy(energy)) return null;
+  return { name: m[4].trim(), source: host.name };
+}
+
+// customhb Tapu Lele GX Psychic Charge: "Whenever you attach a {P} Energy to this Pokémon, put a damage
+// counter on your opponent's Active Pokémon." Any attach counts (hand, Ability, Trainer, attack).
+const ATTACH_SELF_COUNTERS =
+  /(?:^|\.\s)whenever you attach an? (?:\{([a-z])\} )?(basic )?energy(?: card)? to this pokémon, put (a|an|\d+) damage counters? on your opponent's active pokémon\.?(?:\s|$)/;
+
+/**
+ * The damage counters an Energy attached to `host` puts on the opponent's Active Pokémon
+ * (`{ counters, source }`), or null when the holder's wording or the Energy's kind does not match.
+ */
+export function parseAttachSelfCounters(host, energy, ctx = {}) {
+  if (!host || !energy || !holderCanTrigger(host, ctx)) return null;
+  const m = selfNamedText(host).replace(/[’‘]/g, "'").match(ATTACH_SELF_COUNTERS);
+  if (!m) return null;
+  if (m[1] && lower(TYPE_LETTER[m[1]]) !== lower(resolveAttachedEnergyType(energy))) return null;
+  if (m[2] && !isBasicEnergy(energy)) return null;
+  return { counters: /^an?$/.test(m[3]) ? 1 : Number(m[3]), source: host.name };
 }
 
 // The printed α marker identifies the trait (D72); marker-less wording is a real Ability
@@ -393,6 +431,30 @@ export function parseAlphaGrowthAttach(host) {
  * deck"). Optional end-of-turn abilities are activated through useAbility, not
  * this hook. Returns `{ holder, playerId, kind: 'discardTop', n }`.
  */
+/**
+ * Holders of an optional "Once at the end of your turn (after your attack),
+ * you may use this Ability" wording (design 075 slice 8): the turn-end
+ * sequence offers each once per turn.
+ */
+export function listEndOfTurnAbilityHolders(entries = [], ctx = {}) {
+  const out = [];
+  for (const entry of entries || []) {
+    const { card, playerId } = entry;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const text = cardAbilityText(printed);
+    if (!text) continue;
+    const t = String(text).toLowerCase();
+    if (!/^once at the end of your turn/.test(t) && !/^at the end of your turn \(after your attack\), you may/.test(t)) continue;
+    if (!/you may use this ability/.test(t)) continue;
+    const abilityName = Array.isArray(printed.abilities) && printed.abilities[0]?.name
+      ? printed.abilities[0].name
+      : printed.name;
+    out.push({ holder: card, playerId, label: `${printed.name} — ${abilityName}` });
+  }
+  return out;
+}
+
 export function parseEndOfTurnAbilities(entries = [], ctx = {}) {
   const out = [];
   for (const entry of entries) {
@@ -403,7 +465,7 @@ export function parseEndOfTurnAbilities(entries = [], ctx = {}) {
     if (!text || !/end of your turn/.test(text)) continue;
     const discard = text.match(/discard the top (\d+) cards? of your deck/);
     if (!discard) continue;
-    if (/in the active spot/.test(text) && !holderIsActive(card, ctx)) continue;
+    if (HOLDER_ACTIVE_CLAUSE.test(selfNamedText(printed)) && !holderIsActive(card, ctx)) continue;
     out.push({
       holder: card,
       playerId,
@@ -411,6 +473,31 @@ export function parseEndOfTurnAbilities(entries = [], ctx = {}) {
       n: Number(discard[1]) || 0,
       source: printed.name,
     });
+  }
+  return out;
+}
+
+// customhb Jirachi Wishing Star: "As long as this Pokémon is in play, heal 20 damage from your
+// Active Pokémon at the end of your turn."
+const END_OF_TURN_ACTIVE_HEAL =
+  /(?:^|[.,] )(?:as long as this pok[eé]mon is (?:in play|in the active spot|your active pok[eé]mon), )?heal (\d+) damage from your active pok[eé]mon at the end of your turn/;
+
+/**
+ * Passive end-of-turn heals: `{ holder, playerId, amount, source }` per holder whose Ability
+ * reads as above, gated like `parseEndOfTurnAbilities`. Resolves as the turn ends, before
+ * Pokémon Checkup.
+ */
+export function parseEndOfTurnHealAbilities(entries = [], ctx = {}) {
+  const out = [];
+  for (const entry of entries) {
+    const { card, playerId } = entry;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const text = selfNamedText(printed);
+    const m = text.match(END_OF_TURN_ACTIVE_HEAL);
+    if (!m) continue;
+    if (HOLDER_ACTIVE_CLAUSE.test(text) && !holderIsActive(card, ctx)) continue;
+    out.push({ holder: card, playerId, amount: Number(m[1]) || 0, source: printed.name });
   }
   return out;
 }
@@ -595,6 +682,44 @@ export function parseOnKoAbilities(entries = [], ctx = {}) {
   return out;
 }
 
+const BY_OPPONENT_ATTACK =
+  "knocked out by damage from (?:an attack from your opponent[’']s pok[eé]mon|an opponent[’']s attack)";
+
+// Fainting Spell family: Gengar ex (30th Celebration 154), Chandelure (Phantom Forces 43), Weezing
+// Let's Have a Blast (151 110), Galarian Cursola Perish Body (Shining Fates SV050), Froslass Drag
+// Along (Generations RC8), and Stormfront Gengar (dp7-18) as errata'd by ruling 725 ("if Gengar
+// would be Knocked Out by damage from an attack, you may flip a coin"). Flipping never costs the
+// holder anything, so the "you may" is always taken. Group 1 marks the Active-only wordings.
+const FAINTING_SPELL =
+  /(?:if|when) [^,.]+? (?:(is in the active spot|is your active pok[eé]mon) and )?(?:is|would be) knocked out by damage from (?:an attack from your opponent[’']s pok[eé]mon|an opponent[’']s attack|an attack), (?:you may )?flip a coin\. if heads, the attacking pok[eé]mon is knocked out/;
+
+/**
+ * The Knocked Out Pokémon's own on-KO Ability (design 075 slice 21, rulings 1990, 2308).
+ * Both clauses need a Knock Out by damage from the opponent's attack:
+ *   toHand — Reuniclus Persistent Cells, Aegislash Durable Blade: "put it into your hand
+ *            instead of the discard pile" (attached cards are still discarded).
+ *   search — Radiant Jirachi Entrusted Wishes, Gengar Last Gift, Spiritomb Cursed Message:
+ *            "search your deck for up to N cards / a card and put them into your hand";
+ *            `activeOnly` for "if this Pokémon is in the Active Spot and is Knocked Out".
+ * `view` is the victim's evolved view; null when it prints neither or is suppressed.
+ */
+export function parseVictimKoAbility(view, ctx = {}) {
+  if (!holderCanTrigger(view, ctx)) return null;
+  const text = cardAbilityText(view);
+  if (!text) return null;
+  const toHand = new RegExp(`${BY_OPPONENT_ATTACK}, put it into your hand instead of the discard pile`).test(text);
+  const searchMatch = text.match(
+    new RegExp(
+      `(?:if|when) this pok[eé]mon (is in the active spot and )?is ${BY_OPPONENT_ATTACK}, search your deck for (?:up to (\\d+) cards|a card) and put (?:them|it) into your hand`
+    )
+  );
+  const search = searchMatch ? { upTo: Number(searchMatch[2]) || 1, activeOnly: Boolean(searchMatch[1]) } : null;
+  const spellMatch = text.match(FAINTING_SPELL);
+  const flipKoAttacker = spellMatch ? { activeOnly: Boolean(spellMatch[1]) } : null;
+  if (!toHand && !search && !flipKoAttacker) return null;
+  return { toHand, search, flipKoAttacker, source: view.name };
+}
+
 /**
  * Bench→Active promotion triggers (Cobalion ex Metal Road, Iron Valiant ex
  * Tachyon Bits, …). Reader for the on-promotion window; the effect itself runs
@@ -671,6 +796,67 @@ export function parseOpponentTurnStartDraws(entries = [], ctx = {}) {
   return out;
 }
 
+// customhb Electivire ex Generator: "As long as this Pokémon is in play, draw a second card at the
+// start of your turn." One extra card per live holder on the side whose turn is starting.
+const OWN_TURN_START_DRAW =
+  /as long as this pok[eé]mon is in play, draw an? (?:second|additional|extra) card at the start of your turn/;
+
+/** `{ holder, playerId, source }` per live holder of `playerId` that draws a second card as their turn starts. */
+export function parseOwnTurnStartDraws(entries = [], ctx = {}, playerId) {
+  const out = [];
+  for (const entry of entries) {
+    if (entry.playerId !== playerId) continue;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const text = cardAbilityText(printed).replace(/’/g, "'");
+    if (!text || !OWN_TURN_START_DRAW.test(text)) continue;
+    out.push({ holder: entry.card, playerId: entry.playerId, source: printed.name });
+  }
+  return out;
+}
+
+// customhb Litwick Waxy (set.json record customhb-1276, from cardback): "As long as this Pokémon is
+// in the Active Spot, if your opponent's Active Pokémon has a Rule Box, they no longer draw a card
+// at the start of their turn."
+const TURN_DRAW_SKIP_CLAUSE =
+  /as long as this pok[eé]mon is in the active spot, if your opponent's active pok[eé]mon has a rule box, they no longer draw a card at the start of their turn/;
+
+/**
+ * True when a live holder in its side's Active Spot stops `playerId` taking the turn's own draw:
+ * the holder is on the other side and `playerId`'s Active Pokémon has a Rule Box.
+ */
+export function turnStartDrawSkipped(entries = [], ctx = {}, playerId) {
+  const active = entries.find((entry) => entry.playerId === playerId && entry.zone === 'active');
+  if (!active || !isRuleBoxPokemon(printedOf(active))) return false;
+  return entries.some((entry) => {
+    if (entry.playerId === playerId || entry.zone !== 'active') return false;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) return false;
+    const text = cardAbilityText(printed).replace(/’/g, "'");
+    return Boolean(text) && TURN_DRAW_SKIP_CLAUSE.test(text);
+  });
+}
+
+// customhb Scizor GX Flight: "As long as this Pokémon is in play, every time you play a Supporter
+// card, draw a card." Read when `playerId` plays a Supporter: one draw per live holder on that side.
+const SUPPORTER_PLAY_DRAW =
+  /(?:^|\.\s)as long as this pok[eé]mon is in play, (?:every time|whenever) you play an? supporter(?: card)?(?: from your hand)?, draw (a|an|\d+) cards?(?:\.|$)/;
+
+/** `{ holder, playerId, source, count }` per live holder of `playerId` that draws on a Supporter play. */
+export function parseSupporterPlayDraws(entries = [], ctx = {}, playerId) {
+  const out = [];
+  for (const entry of entries) {
+    if (entry.playerId !== playerId) continue;
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const match = SUPPORTER_PLAY_DRAW.exec(cardAbilityText(printed).replace(/’/g, "'"));
+    if (!match) continue;
+    const count = /^\d+$/.test(match[1]) ? Number(match[1]) : 1;
+    out.push({ holder: entry.card, playerId, source: printed.name, count });
+  }
+  return out;
+}
+
 // Volcarona Flame Body: "If this Pokémon was attacked last turn, flip a coin. If heads, your
 // opponents Active Pokémon is now Burned." Read at the holder's own Pokémon Checkup: the attack
 // that damaged it was on the opponent's turn, the turn before (`attackDamageTaken`, set by damage).
@@ -692,10 +878,10 @@ export function parseAttackedLastTurnBurns(entries = [], ctx = {}) {
   return out;
 }
 
-// Hisuian Samurott ex Ancient Hazard: "If your opponent's Active Pokémon is switched, put 3 damage
+// Hisuian Samurott ex / V Ancient Hazard ("If" / "Whenever"): "If your opponent's Active Pokémon is switched, put 3 damage
 // counters on the new Active Pokémon." Holders on the side opposite the switched Active trigger it.
 const ANCIENT_HAZARD_CLAUSE =
-  /if your opponent's active pok[eé]mon is switched, put (\d+) damage counters on the new active pok[eé]mon/;
+  /(?:if|whenever) your opponent's active pok[eé]mon is switched, put (\d+) damage counters on the new active pok[eé]mon/;
 
 /** `{ holder, playerId, source, count }` for each live holder that is not on `switchedPlayerId`'s side. */
 export function parseOpponentSwitchDamage(entries = [], ctx = {}, switchedPlayerId) {

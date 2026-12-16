@@ -8,7 +8,8 @@
 // Design 065: `info.materialAt(i)` is item i's material on the multi-item drawers (beat `hues`),
 // anchored drawers place themselves with `anchorPoint`, and travelling / orbiting drawers draw
 // their `unit` (materials/_units.js; 'body' is the material's own body / projectile).
-// Design 078: travelling and burst drawers own their exit as a GPU dissolve (`burnOut`), and
+// Design 078: travelling and burst drawers own their exit as a GPU dissolve (`burnOut`), called
+// inside the drawer or by the registry's `burning` wrapper (IMPLEMENTATIONS), and
 // every drawer owns its place in height (`ctx.fxLift`, beat-lift.mjs): no beat lies on the cloth.
 import { rgbCss } from '../fx-colors.mjs';
 import { LIFT, anchorLift, bodyLift, burstLift, standOn, travelLift } from './beat-lift.mjs';
@@ -17,6 +18,10 @@ import { dissolveTail, withFxMod } from './materials/_mods.js';
 import { getNoiseTile } from './materials/_shared.js';
 import { UNITS } from './materials/_units.js';
 import { DRAWER_PARAMS, checkParams, tonguesAt } from './move-spec.mjs';
+import { hoopCoil, skyColumn } from './max/psychic-fairy-drawers.js';
+// design 092 ghost-dark-dragon
+import { GHOST_DARK_DRAGON_DRAWERS } from './max/ghost-dark-dragon-drawers.js';
+import { STORM_GREYS, stormCloudPose } from './max/storm-cloud.mjs';
 import {
   armTongues,
   auraPose,
@@ -25,6 +30,7 @@ import {
   boltAfterimage,
   boltPoses,
   boltStep,
+  strikeTailAt,
   chainPose,
   chargeCore,
   clusterPose,
@@ -55,6 +61,15 @@ import {
   vignettePose,
   volleyPose,
 } from './move-poses.mjs';
+// design 092 ground-rock-steel
+import { monolithPose } from './max/ground-rock-steel-poses.mjs';
+// design 092 grass-bug-flying
+import { prop, tornado, vine } from './max/max-drawers-gbf.js';
+// design 092 water-ice
+import { alphaOf, dissolveOf, elementsLive, emit, rgb01, stageAngle, stageLen, stageOf } from './elements/_emit.js';
+import { electricElements } from './elements/electric.js';
+import { emitUnitVolume } from './elements/_volumes.js';
+import { auroraVeilPose, chiCrescentCentre, chiCrescentPose, splashCrownPose, surgeStonesPose } from './max/water-ice-poses.mjs';
 
 const TAU = Math.PI * 2;
 const HELIX_SAMPLES = 12;
@@ -105,6 +120,14 @@ const lifted = (draw, liftOf) => (ctx, lane, s, info) => {
 };
 
 /**
+ * The light on a design 065 unit (a crescent, a facet, a hex plate…) on the GPU canvas: a padded
+ * solid lit from the upper left with a rim and a glint (design 078 volume), so a thrown blade or
+ * crystal reads as an object, not a cut-out. Design 092's units were lit as they were drawn.
+ */
+const UNIT_VOLUME = Object.freeze({ volume: Object.freeze({ amount: 0.85, spec: 0.55, rim: 0.6, light: 120, bump: 0.4, bumpScale: 3, ambient: 0.35 }) });
+const LIT_UNITS = new Set(['rings', 'spiked', 'facet', 'hoop', 'crescent', 'fist', 'hex', 'wheel']);
+
+/**
  * A travelling / orbiting body: the material's own projectile for unit 'body' (063), else the
  * unit drawn in the material's palette at the body's alpha.
  */
@@ -114,9 +137,11 @@ const drawUnit = (ctx, material, unit, s, body) => {
     return;
   }
   if (!(body.alpha > 0)) return;
+  // Design 095: with element kits live a unit is built from lit volumes (_volumes.js).
+  if (elementsLive(ctx) && emitUnitVolume(ctx, unit, body, material.palette, s)) return;
   ctx.save();
   ctx.globalAlpha *= body.alpha;
-  UNITS[unit](ctx, body.x, body.y, body.r, body.headingDeg, s, material.palette);
+  withFxMod(ctx, LIT_UNITS.has(unit) ? UNIT_VOLUME : null, () => UNITS[unit](ctx, body.x, body.y, body.r, body.headingDeg, s, material.palette));
   ctx.restore();
 };
 
@@ -488,6 +513,40 @@ const slashArc = (ctx, lane, s, info) => {
   });
 };
 
+/** Dust puffs round a shockwave's front on the GPU canvas. */
+const WAVE_PUFFS = 12;
+
+/**
+ * A terrain wave on the GPU canvas (the signature pass, design 089 § D7): the ground throws up a
+ * ring of dust along the wave's front, lit by the move's own colour. A stroked ellipse on the
+ * cloth was a floor ring, the clip art the house rules cut.
+ */
+function waveFront(ctx, lane, info, c, wave) {
+  if (!(wave.r > 0) || !(wave.alpha > 0)) return;
+  const { palette } = info.material;
+  const tint = rgb01(info.material.smoke ?? palette.deep, 0.9);
+  const light = rgb01(palette.hot, 1.3);
+  const lift = ctx.fxLift ?? null;
+  for (let k = 0; k < WAVE_PUFFS; k += 1) {
+    const angle = (k / WAVE_PUFFS) * TAU + (info.seed ?? 0) * 0.37;
+    const x = c.x + Math.cos(angle) * wave.r;
+    const y = c.y + Math.sin(angle) * wave.r * 0.45;
+    ctx.fxLift = standOn({ x, y }, { z: 0.02, stand: 0.2 });
+    emit(ctx, 'smoke', {
+      at: stageOf(ctx, x, y),
+      radius: stageLen(ctx, lane.h * (0.1 + 0.04 * Math.sin(k * 2.3 + (info.seed ?? 0)))),
+      alpha: alphaOf(ctx, Math.min(1, wave.alpha * 1.4)),
+      seed: (info.seed ?? 0) + k * 1.7,
+      tint,
+      light,
+      density: 0.55,
+      rise: 0.7,
+      glow: 0.15,
+    });
+  }
+  ctx.fxLift = lift;
+}
+
 const terrain = (ctx, lane, s, info) => {
   const c = centreOf(lane, info.params.target);
   const pose = terrainPose(s, lane.h, info.seed, info.params);
@@ -502,6 +561,10 @@ const terrain = (ctx, lane, s, info) => {
     ctx.stroke();
   }
   for (const wave of pose.waves) {
+    if (elementsLive(ctx)) {
+      waveFront(ctx, lane, info, c, wave);
+      continue;
+    }
     ctx.strokeStyle = rgbCss(palette.body, wave.alpha);
     ctx.lineWidth = lane.h * 0.05;
     ctx.beginPath();
@@ -625,27 +688,40 @@ const strokePolyline = (ctx, points) => {
   ctx.stroke();
 };
 
+/** The widest a non-electric bolt is drawn by the shader, in card heights (electric's run 0.04–0.1). */
+const BORROWED_BOLT_MAX_W = 0.09;
+
 const bolt = (ctx, lane, s, info) => {
-  const poses = boltPoses(s, lane, info.seed, info.elapsedMs, info.params);
+  // Design 095: a bolt that lands on the contact frame strikes through it before it glows out.
+  const timing = { tailAt: strikeTailAt({ beatMs: info.beatMs, beatStartMs: info.elapsedMs - s * info.beatMs, contactMs: info.spec?.contactMs }) };
+  const poses = boltPoses(s, lane, info.seed, info.elapsedMs, info.params, timing);
   const pose = poses[0];
-  if (!(pose.alpha > 0)) return;
+  if (!(pose.alpha > 0) && !(pose.afterglow > 0)) return;
   const lines = poses.flatMap((one) => [one.points, ...one.branches]);
   // A material with its own lightning (electric) strokes the polylines in its jag passes. It is
   // also told which lines are trunks (one per bolt), where the trunks ran one re-roll ago and
   // which re-roll this is: a kit may taper the trunks, leave an afterimage and time the forks.
-  if (typeof info.material.jagStroke === 'function') {
+  // Lightning of any other type (a fairy's, a dragon's) is the same shader bolt in its own
+  // palette on the GPU canvas; stroked lines there read as flat paint.
+  const ownJag = typeof info.material.jagStroke === 'function';
+  if (ownJag || elementsLive(ctx)) {
     const trunks = [];
     poses.reduce((index, one) => {
       trunks.push(index);
       return index + 1 + one.branches.length;
     }, 0);
-    info.material.jagStroke(ctx, lines, {
-      width: pose.width,
+    const options = {
+      // Borrowed lightning keeps to the widths the shader bolt was tuned at: Core Enforcer's 'Z'
+      // is authored twice as thick for its canvas stroke and, lit, washed the board out.
+      width: ownJag ? pose.width : Math.min(pose.width, lane.h * BORROWED_BOLT_MAX_W),
       alpha: pose.alpha,
+      afterglow: pose.afterglow ?? 0,
       trunks,
-      afterimage: boltAfterimage(s, lane, info.seed, info.elapsedMs, info.params).map((one) => one.points),
+      afterimage: boltAfterimage(s, lane, info.seed, info.elapsedMs, info.params, timing).map((one) => one.points),
       step: boltStep(info.elapsedMs, info.params),
-    });
+    };
+    if (ownJag) info.material.jagStroke(ctx, lines, options);
+    else electricElements.methods.jagStroke.call({ base: info.material }, ctx, lines, options);
     return;
   }
   const { palette } = info.material;
@@ -730,20 +806,44 @@ const glyphHex = (ctx, x, y, r, spin, palette, alpha) => {
   ctx.stroke();
 };
 
-const glyphHeart = (ctx, x, y, r, s, beatMs, palette, alpha, h) => {
-  const pulse = 1 + 0.06 * Math.sin(TAU * 2 * s * (beatMs / 1000));
-  const k = r * pulse;
-  ctx.translate(x, y);
+/** A heart of height 2k about the origin: two lobes over a point. */
+const heartPath = (ctx, k) => {
   ctx.beginPath();
-  // A heart of height 2r: two lobes over a point.
   ctx.moveTo(0, k * 1);
   ctx.bezierCurveTo(-k * 1.3, k * 0.1, -k * 0.9, -k * 1, 0, -k * 0.45);
   ctx.bezierCurveTo(k * 0.9, -k * 1, k * 1.3, k * 0.1, 0, k * 1);
   ctx.closePath();
-  ctx.fillStyle = rgbCss(palette.body, alpha * 0.5);
-  ctx.fill();
-  ctx.strokeStyle = rgbCss(palette.deep, alpha);
-  ctx.lineWidth = Math.max(1, h * 0.03);
+};
+/** The heart's light on the GPU canvas: a padded shield lit from the upper left, rimmed and glossed. */
+const HEART_VOLUME = Object.freeze({ volume: Object.freeze({ amount: 0.8, spec: 0.7, rim: 0.8, light: 120, bump: 0.5, bumpScale: 3, ambient: 0.4 }) });
+
+/**
+ * A heart shield (Springtide Storm, Heart Swap): translucent, brightest under its upper-left lobe
+ * and deepest at its rim, rimmed with its own light and glossed on the lit lobe. The signature
+ * pass (design 089 § D7): it was a flat pink fill with a dark outline, a sticker on the board.
+ */
+const glyphHeart = (ctx, x, y, r, s, beatMs, palette, alpha, h) => {
+  const pulse = 1 + 0.06 * Math.sin(TAU * 2 * s * (beatMs / 1000));
+  const k = r * pulse;
+  ctx.translate(x, y);
+  const fill = ctx.createRadialGradient(-k * 0.35, -k * 0.45, 0, 0, 0, k * 1.25);
+  fill.addColorStop(0, rgbCss(palette.hot, alpha * 0.55));
+  fill.addColorStop(0.55, rgbCss(palette.body, alpha * 0.38));
+  fill.addColorStop(1, rgbCss(palette.deep, alpha * 0.5));
+  withFxMod(ctx, HEART_VOLUME, () => {
+    heartPath(ctx, k);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  });
+  heartPath(ctx, k);
+  ctx.strokeStyle = rgbCss(palette.hot, alpha * 0.6);
+  ctx.lineWidth = Math.max(1, h * 0.02);
+  ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = rgbCss(palette.core, alpha * 0.7);
+  ctx.lineWidth = Math.max(1, h * 0.018);
+  ctx.beginPath();
+  ctx.arc(-k * 0.45, -k * 0.42, k * 0.3, (200 * Math.PI) / 180, (262 * Math.PI) / 180);
   ctx.stroke();
 };
 
@@ -792,11 +892,134 @@ const shadePath = (ctx, kind, x, y, rx, ry) => {
   }
 };
 
+/** Shade kinds that become shader volumes on the GPU canvas (a 092 bubble keeps its own lit canvas). */
+// Design 095: a 092 bubble is a sphere of energy like any other (it kept a lit canvas of its own).
+const VOLUME_KINDS = new Set(['dome', 'sphere', 'disc', 'giant', 'bubble']);
+/** Materials whose shade is ink: the inside of their dome is smoke, not light. */
+const INK_MATERIALS = new Set(['dark', 'ghost', 'poison']);
+/** A shell's largest radius, in card heights: it hugs the card it seals. */
+const SHELL_MAX_RADIUS = 0.72;
+const SHADE_GLOW_TEXTURE = 'TEX_VFX_Gradient_Radial.webp';
+const GIANT_PUFFS = 5;
+/** Where a giant stands: this many card heights beyond its card's centre, past the far edge. */
+const GIANT_FOOT = 0.45;
+
+/**
+ * The signature pass (design 089 § D7): a dome or sphere is a lit shell over the card — a plasma
+ * shell with no arcs, as design 092's dark dome, with ink inside for dark things — and a portal
+ * is a rift of the kit's smoke at the card's foot, lit at its edge. The canvas ellipse they replace
+ * was a flat translucent disc with a ring round it.
+ */
+function shadeVolume(ctx, lane, info, pose, c) {
+  const p = info.params;
+  const { palette } = info.material;
+  const a = alphaOf(ctx, pose.alpha);
+  if (p.kind === 'giant') {
+    shadeGiant(ctx, lane, info, pose, c, a);
+    return;
+  }
+  if (p.kind === 'disc') {
+    const foot = { x: c.x + pose.x, y: c.y + pose.y };
+    ctx.fxLift = burstLift(foot, { z: 0.02, stand: 0.1 });
+    const at = stageOf(ctx, foot.x, foot.y);
+    const radius = stageLen(ctx, pose.rx);
+    // A rift: a tight rim of the move's light round ink darker than the cloth.
+    emit(ctx, 'sprite', { texture: SHADE_GLOW_TEXTURE, at, size: radius * 1.7, colour: rgb01(palette.body, 1.2), alpha: a * 0.3 * (pose.rimAlpha > 0 ? 1 : 0.5) });
+    emit(ctx, 'smoke', {
+      at,
+      radius: radius * 0.9,
+      alpha: a * Math.max(0.6, p.fillAlpha ?? 1),
+      seed: info.seed * 0.71 + pose.swirl,
+      tint: rgb01(palette.deep, 0.45),
+      light: rgb01(palette.hot, 1.4),
+      density: 1,
+      rise: 0.1,
+      glow: 0.12,
+    });
+    return;
+  }
+  // Centred on the card it seals: a canvas dome's base sat on the card's near edge, a shell seen from above sits round it.
+  const centre = { x: c.x + pose.x, y: c.y };
+  ctx.fxLift = burstLift(centre, { z: 0.1, stand: 0.15 });
+  const at = stageOf(ctx, centre.x, centre.y);
+  // A shell seals the card it is cast on: no wider than that card (design 089's psychic field rule).
+  const cardHeight = ctx.stageUnit?.() ?? 0;
+  const radius = cardHeight > 0 ? Math.min(stageLen(ctx, pose.rx), cardHeight * SHELL_MAX_RADIUS) : stageLen(ctx, pose.rx);
+  if (INK_MATERIALS.has(info.material.key) && (p.fillAlpha ?? 1) > 0) {
+    emit(ctx, 'smoke', {
+      at,
+      radius: radius * 1.02,
+      alpha: a * (p.fillAlpha ?? 1),
+      seed: info.seed * 0.71,
+      tint: rgb01(palette.deep, 1),
+      light: rgb01(palette.body, 1.1),
+      density: 0.9,
+      rise: 0.15,
+      glow: 0.12,
+    });
+  } else {
+    emit(ctx, 'sprite', { texture: SHADE_GLOW_TEXTURE, at, size: radius * 1.8, colour: rgb01(palette[p.fill] ?? palette.body, 1), alpha: a * 0.3 * (p.fillAlpha ?? 1) });
+  }
+  emit(ctx, 'plasma', {
+    at,
+    radius,
+    alpha: a,
+    heat: 0,
+    arcs: 0,
+    shell: 1,
+    seed: info.seed,
+    hot: rgb01(palette.hot, 1.35),
+    glow: rgb01(palette.body, 1.15),
+  });
+}
+
+/**
+ * A shadow giant (Spectral Thief) on the GPU canvas: a column of the kit's ink smoke rising from
+ * behind the card's far edge (the canvas giant stood on the back layer, under the card), broad at
+ * its foot and narrowing to a head, its eyes two points of light.
+ */
+function shadeGiant(ctx, lane, info, pose, c, a) {
+  const { palette } = info.material;
+  const x = c.x + pose.x;
+  const foot = c.y - GIANT_FOOT * lane.h;
+  const centreY = foot - pose.ry;
+  ctx.fxLift = standOn({ x, y: foot }, { z: 0, stand: 0.45 });
+  for (let k = 0; k < GIANT_PUFFS; k += 1) {
+    const f = k / (GIANT_PUFFS - 1);
+    emit(ctx, 'smoke', {
+      at: stageOf(ctx, x, foot - f * pose.ry * 1.75),
+      radius: stageLen(ctx, pose.rx * (1.25 - 0.5 * f)),
+      alpha: a,
+      seed: info.seed * 0.53 + k * 1.9,
+      tint: rgb01(palette.deep, 0.8),
+      light: rgb01(palette.hot, 1.1),
+      density: 0.95,
+      rise: 0.3,
+      glow: 0.05,
+    });
+  }
+  if (!info.params.eyes) return;
+  for (const side of [-1, 1]) {
+    emit(ctx, 'sprite', {
+      texture: SHADE_GLOW_TEXTURE,
+      at: stageOf(ctx, x + side * pose.rx * 0.35, centreY - pose.ry * 0.55),
+      size: stageLen(ctx, pose.rx * 0.45),
+      aspect: 0.5,
+      colour: rgb01(GIANT_EYES, 2),
+      alpha: a,
+    });
+  }
+}
+
 const shade = (ctx, lane, s, info) => {
   const p = info.params;
   const pose = shadePose(s, lane.h, poseParams(info));
   if (!(pose.alpha > 0) || !(pose.rx > 0) || !(pose.ry > 0)) return;
   const c = anchorOf(lane, p);
+  if (elementsLive(ctx) && VOLUME_KINDS.has(p.kind)) {
+    shadeVolume(ctx, lane, info, pose, c);
+    return;
+  }
   const x = c.x + pose.x;
   const y = c.y + pose.y;
   const { palette } = info.material;
@@ -833,6 +1056,8 @@ const shade = (ctx, lane, s, info) => {
     ctx.fill();
     ctx.restore();
   }
+  // design 092 ground-rock-steel
+  if (p.kind === 'bubble') bubbleLights(ctx, x, y, pose.rx, palette, pose.alpha);
   if (p.kind === 'giant' && p.eyes) {
     ctx.fillStyle = rgbCss(GIANT_EYES, pose.alpha);
     for (const side of [-1, 1]) {
@@ -843,6 +1068,11 @@ const shade = (ctx, lane, s, info) => {
   }
 };
 
+/**
+ * Chain links (Malignant Chain): each a tube lit from the upper left — its stroke graded from the
+ * hot colour on the lit side to the deep one in shade, over a dark under-stroke — with a glint on
+ * its lit shoulder. The signature pass (design 089 § D7): a flat stroked ring read as a neon hoop.
+ */
 const chain = (ctx, lane, s, info) => {
   const pose = chainPose(s, lane.h, { ...info.params, length: lane.length });
   if (!(pose.alpha > 0)) return;
@@ -850,18 +1080,31 @@ const chain = (ctx, lane, s, info) => {
   const R = info.params.r * lane.h;
   const toScreen = (x, y) => ({ x: lane.bx + lane.ux * x + lane.nx * y, y: lane.by + lane.uy * x + lane.ny * y });
   const lane0 = (lane.angleDeg * Math.PI) / 180;
-  for (const [rgb, width, alpha] of [
-    [palette.body, lane.h * 0.025, 1],
-    [palette.hot, Math.max(1, lane.h * 0.008), 0.9],
-  ]) {
-    ctx.strokeStyle = rgbCss(rgb, alpha * pose.alpha);
-    ctx.lineWidth = width;
-    for (const link of pose.links) {
-      const at = toScreen(link.x, link.y);
+  ctx.lineCap = 'round';
+  for (const link of pose.links) {
+    const at = toScreen(link.x, link.y);
+    const turn = lane0 + (link.rotDeg * Math.PI) / 180;
+    const ring = () => {
       ctx.beginPath();
-      ctx.ellipse(at.x, at.y, R * 1.2, R, lane0 + (link.rotDeg * Math.PI) / 180, 0, TAU);
-      ctx.stroke();
-    }
+      ctx.ellipse(at.x, at.y, R * 1.2, R, turn, 0, TAU);
+    };
+    ctx.strokeStyle = rgbCss(palette.deep, 0.9 * pose.alpha);
+    ctx.lineWidth = lane.h * 0.034;
+    ring();
+    ctx.stroke();
+    const tube = ctx.createLinearGradient(at.x - R, at.y - R, at.x + R, at.y + R);
+    tube.addColorStop(0, rgbCss(palette.hot, pose.alpha));
+    tube.addColorStop(0.5, rgbCss(palette.body, pose.alpha));
+    tube.addColorStop(1, rgbCss(palette.deep, pose.alpha));
+    ctx.strokeStyle = tube;
+    ctx.lineWidth = lane.h * 0.022;
+    ring();
+    ctx.stroke();
+    ctx.strokeStyle = rgbCss(palette.core, 0.85 * pose.alpha);
+    ctx.lineWidth = Math.max(1, lane.h * 0.007);
+    ctx.beginPath();
+    ctx.ellipse(at.x, at.y, R * 1.2, R, turn, (200 * Math.PI) / 180 - turn, (250 * Math.PI) / 180 - turn);
+    ctx.stroke();
   }
 };
 
@@ -902,6 +1145,434 @@ const grip = (ctx, lane, s, info) => {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  }
+};
+
+// ---- design 092 ground-rock-steel -------------------------------------------------------
+
+/** How far a bubble's light and shade crescents are thrown off its centre, × its radius. */
+const BUBBLE_CRESCENT = 0.11;
+
+/**
+ * The light on a 'bubble' shade, lit from the upper left as the board is: a lit crescent along its
+ * upper-left rim, its lower-right rim in shade and a specular arc inside the lit side, so a sphere
+ * of energy reads as a ball rather than a disc. Each crescent is the circle less itself thrown
+ * toward the far side, so it tapers to nothing at both ends.
+ */
+const bubbleLights = (ctx, x, y, r, palette, alpha) => {
+  if (!(r > 0) || !(alpha > 0)) return;
+  const deg = (d) => (d * Math.PI) / 180;
+  const s = BUBBLE_CRESCENT * r;
+  const crescent = (rgb, a, from, to, sx, sy) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r, deg(from), deg(to));
+    ctx.arc(x + sx, y + sy, r, deg(to), deg(from), true);
+    ctx.closePath();
+    ctx.fillStyle = rgbCss(rgb, a);
+    ctx.fill();
+  };
+  crescent(palette.hot, 0.5 * alpha, 135, 315, s, s);
+  crescent(palette.deep, 0.32 * alpha, -45, 135, -s, -s);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = rgbCss(palette.core, 0.85 * alpha);
+  ctx.lineWidth = Math.max(1, r * 0.055);
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.72, deg(200), deg(245));
+  ctx.stroke();
+};
+
+/** Where a monolith stands: its foot `back` h up the screen from its card's centre. */
+export const monolithBase = (lane, p) => {
+  const c = centreOf(lane, p.target);
+  return { x: c.x, y: c.y - (Number(p.back) || 0) * lane.h };
+};
+
+/**
+ * The monolith's outline about its foot (0, 0), rising up the screen: a slab with a flat-ish top,
+ * one shoulder chipped, a little wider at the foot. `w`, `tall` px.
+ */
+export const monolithOutline = (w, tall) => [
+  [-0.5 * w, 0],
+  [-0.47 * w, -0.62 * tall],
+  [-0.34 * w, -0.95 * tall],
+  [0.08 * w, -tall],
+  [0.4 * w, -0.86 * tall],
+  [0.47 * w, -0.4 * tall],
+  [0.5 * w, 0],
+];
+
+/**
+ * The canvas monolith (the earth kit draws it as a real stone on the board): a slab lit on its
+ * left face, its right face in shadow and a darker outline, falling onto its foot, with a shadow
+ * on the cloth that tightens and darkens as it nears.
+ */
+const monolith = (ctx, lane, s, info) => {
+  const pose = monolithPose(s, lane.h, poseParams(info));
+  if (!(pose.alpha > 0)) return;
+  const { palette } = info.material;
+  const base = monolithBase(lane, info.params);
+  const spread = 1 + 0.6 * (1 - pose.shadow);
+  ctx.fillStyle = rgbCss(palette.deep, 0.4 * pose.shadow * pose.alpha);
+  ctx.beginPath();
+  ctx.ellipse(base.x, base.y, pose.w * 0.6 * spread, pose.w * 0.22 * spread, 0, 0, TAU);
+  ctx.fill();
+  const visible = Math.max(0, pose.tall - pose.sink) * pose.scale;
+  if (!(visible > 0)) return;
+  ctx.save();
+  ctx.translate(base.x, base.y - pose.height);
+  ctx.rotate((pose.lean * Math.PI) / 180);
+  const w = pose.w * pose.scale;
+  const points = monolithOutline(w, visible);
+  const lit = ctx.createLinearGradient(-0.5 * w, -visible, 0.5 * w, 0);
+  lit.addColorStop(0, rgbCss(palette.hot, pose.alpha));
+  lit.addColorStop(0.45, rgbCss(palette.body, pose.alpha));
+  lit.addColorStop(1, rgbCss(palette.deep, pose.alpha));
+  ctx.fillStyle = lit;
+  ctx.beginPath();
+  points.forEach(([x, y], index) => (index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = rgbCss(palette.deep, pose.alpha);
+  ctx.lineWidth = Math.max(1, lane.h * 0.015);
+  ctx.stroke();
+  ctx.restore();
+};
+
+// ---- design 092 electric-poison-fighting ---------------------------------------------
+
+const mixStormRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const fillStormDisc = (ctx, x, y, r, style) => {
+  ctx.fillStyle = style;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+};
+// Grain for the cloud's body on the GPU canvas: a slow scrolling noise multiplied in.
+const STORM_TEXTURE = Object.freeze({ detail: Object.freeze({ amount: 0.4, speed: 0.5, scale: 5, angle: -90 }) });
+
+/**
+ * The storm cloud over the target (max/storm-cloud.mjs): matter, drawn source-over. Each lobe is a
+ * soft-edged lit volume (a dark mass fading out at its edge, a body lit from the upper left, lit
+ * tops last); the strike's light glows faintly along the underside and a flash lights it inside.
+ */
+const stormCloud = (ctx, lane, s, info) => {
+  const p = info.params;
+  const pose = stormCloudPose(s, lane.h, info.seed, p);
+  if (!(pose.alpha > 0)) return;
+  const c = anchorOf(lane, p);
+  ctx.fxLift = anchorLift(lane, p.target, c, { stand: 0, z: LIFT.travelZ });
+  const { palette } = info.material;
+  const a = pose.alpha;
+  withFxMod(ctx, STORM_TEXTURE, () => {
+    for (const lobe of pose.lobes) {
+      const x = c.x + lobe.x;
+      const y = c.y + lobe.y;
+      const mass = ctx.createRadialGradient(x, y, 0, x, y, lobe.r);
+      mass.addColorStop(0, rgbCss(STORM_GREYS.shadow, a));
+      mass.addColorStop(0.7, rgbCss(STORM_GREYS.shadow, 0.95 * a));
+      mass.addColorStop(1, rgbCss(STORM_GREYS.shadow, 0));
+      fillStormDisc(ctx, x, y, lobe.r, mass);
+      const r = lobe.r * 0.82;
+      const bx = x - lobe.r * 0.1;
+      const by = y - lobe.r * 0.14;
+      const body = ctx.createRadialGradient(bx - r * 0.3, by - r * 0.35, r * 0.05, bx, by, r);
+      body.addColorStop(0, rgbCss(mixStormRgb(STORM_GREYS.body, STORM_GREYS.lit, lobe.shade), 0.9 * a));
+      body.addColorStop(0.55, rgbCss(STORM_GREYS.body, 0.75 * a));
+      body.addColorStop(1, rgbCss(STORM_GREYS.body, 0));
+      fillStormDisc(ctx, bx, by, r, body);
+    }
+  });
+  // The strike's light from below, along the whole underside.
+  const under = c.y + pose.width * 0.12;
+  ctx.save();
+  ctx.translate(c.x, under);
+  ctx.scale(1, 0.28);
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, pose.width);
+  glow.addColorStop(0, rgbCss(palette.body, 0.16 * a));
+  glow.addColorStop(1, rgbCss(palette.body, 0));
+  fillStormDisc(ctx, 0, 0, pose.width, glow);
+  ctx.restore();
+  if (pose.flash) {
+    const { x, y, r, alpha } = pose.flash;
+    const g = ctx.createRadialGradient(c.x + x, c.y + y, 0, c.x + x, c.y + y, r);
+    g.addColorStop(0, rgbCss(palette.hot, 0.8 * alpha * a));
+    g.addColorStop(0.45, rgbCss(palette.body, 0.35 * alpha * a));
+    g.addColorStop(1, rgbCss(palette.body, 0));
+    fillStormDisc(ctx, c.x + x, c.y + y, r, g);
+  }
+};
+
+// ---- design 092 water-ice: Stonesurge's stones and Resonance's boulders, the Aurora Veil -----
+
+/** A stone drawn on a 2D context (no GL layer, or the cast pass): a lit jagged polygon, tip along its heading. */
+const canvasStone = (ctx, palette, x, y, stone, seed) => {
+  const a = (stone.headingDeg * Math.PI) / 180;
+  const along = [Math.cos(a), Math.sin(a)];
+  const across = [-along[1], along[0]];
+  const len = stone.size * stone.stretch;
+  const corners = [0, 1, 2, 3, 4, 5].map((k) => {
+    const t = (k / 6) * TAU;
+    const wob = 0.75 + 0.25 * Math.sin(seed * 3.1 + k * 2.3);
+    const u = Math.cos(t) * len * wob;
+    const v = Math.sin(t) * stone.size * wob;
+    return [x + along[0] * u + across[0] * v, y + along[1] * u + across[1] * v];
+  });
+  const g = ctx.createLinearGradient(x - stone.size, y - len, x + stone.size, y + len);
+  g.addColorStop(0, rgbCss(palette.hot, stone.alpha));
+  g.addColorStop(0.45, rgbCss(palette.body, stone.alpha));
+  g.addColorStop(1, rgbCss(palette.deep, stone.alpha));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  corners.forEach(([px, py], k) => (k === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+  ctx.closePath();
+  ctx.fill();
+};
+
+/** Ice's hard corner glints (the crystal kit's sparkle): white, the one place ice passes 1.0. */
+const ICE_GLINT_TEXTURE = 'T_VFX_Star_Bright_2x2.webp';
+const ICE_GLINT = Object.freeze([1.8, 1.9, 2.0]);
+
+/**
+ * An ice stone's dressing on the GL layer: a refracting skin round the faceted body (ice is
+ * translucent: it bends the board behind it) and hard white glints at two corners that catch the
+ * light in turn. Ice never glows from inside, so there is no halo.
+ */
+const frostSkin = (ctx, palette, at, size, alpha, frost, seed, time) => {
+  // Tight to the body: a looser skin read as a soap bubble round a stone.
+  emit(ctx, 'waterDrop', {
+    at,
+    radius: size * 1.02,
+    alpha: alpha * 0.6 * frost,
+    seed,
+    dissolve: dissolveOf(ctx),
+    palette: { deep: rgb01(palette.deep), body: rgb01(palette.body), hot: rgb01(palette.hot) },
+  });
+  for (let k = 0; k < 2; k += 1) {
+    const flicker = Math.sin(time * 7 + seed * 2.3 + k * 2.6) > 0.1 ? 1 : 0.25;
+    const corner = k === 0 ? [-0.55, -0.6] : [0.5, 0.35];
+    emit(ctx, 'sprite', {
+      texture: ICE_GLINT_TEXTURE,
+      at: { x: at.x + corner[0] * size, y: at.y + corner[1] * size, z: at.z + size * 0.6 },
+      size: size * (k === 0 ? 1.25 : 0.75),
+      rotation: seed * 40,
+      frame: Math.floor(seed * 7) + k,
+      colour: ICE_GLINT,
+      alpha: alpha * frost * flicker,
+    });
+  }
+};
+
+/**
+ * Stones (Stonesurge) or ice boulders (Resonance, `from` 'sky', `frost` 1) as real tumbling 3-D
+ * stones on the GL layer, each standing on its own ground point round the target, so what flies
+ * above it rises off the cloth and what stands throws its shadow at its foot. Frost makes a stone
+ * ice: a translucent faceted body with a pale Fresnel rim, a refracting skin and corner glints.
+ */
+const surgeStones = (ctx, lane, s, info) => {
+  const p = info.params;
+  const c = centreOf(lane, p.target);
+  const { palette } = info.material;
+  const frost = p.frost ?? 0;
+  surgeStonesPose(s, lane.h, info.seed, p).forEach((stone, index) => {
+    if (!(stone.alpha > 0) || !(stone.size > 0)) return;
+    ctx.fxLift = standOn({ x: c.x + stone.gx, y: c.y + stone.gy });
+    const x = c.x + stone.x;
+    const y = c.y + stone.y;
+    const seed = info.seed + index * 1.37;
+    const at = elementsLive(ctx) ? stageOf(ctx, x, y) : null;
+    const size = at ? stageLen(ctx, stone.size) : 0;
+    const alpha = at ? alphaOf(ctx, stone.alpha) : 0;
+    const drawn =
+      Boolean(at) &&
+      emit(ctx, 'debris', {
+        at,
+        size,
+        stretch: stone.stretch,
+        headingDeg: stageAngle(ctx, stone.headingDeg),
+        spin: stone.spin,
+        // Ice is translucent: its body lets a little of the board through.
+        alpha: alpha * (1 - 0.25 * frost),
+        seed,
+        colour: rgb01(palette.body, 1),
+        light: rgb01(palette.hot, 1.1 + 0.4 * frost),
+        // The spec's own gloss: a fully glossy stone reflects the sky and reads as chrome, not ice.
+        gloss: p.gloss,
+        smooth: p.smooth * (1 - 0.7 * frost),
+        dissolve: dissolveOf(ctx),
+      });
+    if (drawn && frost > 0) frostSkin(ctx, palette, at, size, alpha, frost, seed, info.time ?? 0);
+    if (!drawn) canvasStone(ctx, palette, x, y, stone, seed);
+  });
+};
+
+/** A curtain's light passes, outermost first: [palette key, width factor, alpha]. Nested and added, they fall off softly. */
+const AURORA_PASSES = Object.freeze([
+  ['deep', 1.6, 0.1],
+  ['body', 1, 0.22],
+  ['body', 0.55, 0.36],
+  ['hot', 0.22, 0.6],
+]);
+const AURORA_STEPS = 10;
+
+/**
+ * The Aurora Veil: soft curtains of light standing on a ring round the target, each nested passes
+ * of one wavering ribbon, narrowing as it rises, bright at its foot and fading toward its top;
+ * item i takes hue i (beat `hues`).
+ */
+const auroraVeil = (ctx, lane, s, info) => {
+  const p = info.params;
+  const c = centreOf(lane, p.target);
+  for (const curtain of auroraVeilPose(s, lane.h, info.seed, p)) {
+    if (!(curtain.alpha > 0) || !(curtain.height > 1)) continue;
+    const { palette } = itemMaterial(info, curtain.index);
+    const footX = c.x + curtain.x;
+    const footY = c.y + curtain.y;
+    const sway = (v) => Math.sin(v * 4 + info.time * 2 + curtain.index * 1.7) * curtain.width * 0.25;
+    ctx.fxLift = standOn({ x: footX, y: footY });
+    for (const [key, factor, passAlpha] of AURORA_PASSES) {
+      const g = ctx.createLinearGradient(footX, footY, footX, footY - curtain.height);
+      g.addColorStop(0, rgbCss(palette[key], 0));
+      g.addColorStop(0.1, rgbCss(palette[key], passAlpha * curtain.alpha));
+      g.addColorStop(0.55, rgbCss(palette[key], passAlpha * curtain.alpha * 0.45));
+      g.addColorStop(1, rgbCss(palette[key], 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      for (let k = 0; k <= AURORA_STEPS; k += 1) {
+        const v = k / AURORA_STEPS;
+        const half = (curtain.width / 2) * factor * (1 - 0.4 * v);
+        ctx.lineTo(footX + sway(v) - half, footY - v * curtain.height);
+      }
+      for (let k = AURORA_STEPS; k >= 0; k -= 1) {
+        const v = k / AURORA_STEPS;
+        const half = (curtain.width / 2) * factor * (1 - 0.4 * v);
+        ctx.lineTo(footX + sway(v) + half, footY - v * curtain.height);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+};
+
+// The water kit's crown flipbook (four frames from a chunky mass to scattered drops), its splash
+// lying along each frame's width from the left: turned to a plume's heading, the mass leaves its base.
+const CROWN_TEXTURE = 'TEX_VFX_Splash_Water_1x4.webp';
+/** A crown frame is four times as wide as it is tall; its splash starts this far in from the left. */
+const CROWN_FRAME_ASPECT = 0.25;
+const CROWN_BASE = 0.06;
+/** The light comes from the upper left: the lit sheet sits that way of the water sheet (card heights). */
+const CROWN_LIGHT = Object.freeze([-0.04, -0.06]);
+
+/** Light-blue foam, never white: `palette.hot` softened toward a pale tint. */
+const foamOf = (palette) => rgb01(palette.hot, 1).map((v) => 0.55 * v + 0.38);
+
+/**
+ * The geyser crown erupting out of the struck card: plumes of the water kit's crown flipbook, 2-3
+ * card heights tall, rising off the card's near edge and stood per the beat lifts, each a darker
+ * water sheet with a lit light-blue sheet over it toward the light (matter: it covers, never
+ * adds), stepping from a chunky mass to scattered drops; real water drops are thrown off its top
+ * and fall. It fades cleanly. On a 2D context each plume is the material's own stream.
+ */
+const splashCrown = (ctx, lane, s, info) => {
+  const p = info.params;
+  const c = centreOf(lane, p.target);
+  const base = { x: c.x, y: c.y + 0.5 * lane.h };
+  const pose = splashCrownPose(s, lane.h, info.seed, p);
+  const { palette } = info.material;
+  ctx.fxLift = standOn(base);
+  const live = elementsLive(ctx);
+  const water = rgb01(palette.body, 0.85);
+  const foam = foamOf(palette);
+  for (const plume of pose.plumes) {
+    if (!(plume.alpha > 0) || !(plume.rise > 1)) continue;
+    if (!live) {
+      drawTongueAt(ctx, info, base.x, base.y, plume.headingDeg, plume.rise, plume.width * 0.5, plume.index * 2.3, { alpha: plume.alpha });
+      continue;
+    }
+    const a = (plume.headingDeg * Math.PI) / 180;
+    // The quad is the whole frame: its splash runs from CROWN_BASE of its length to the far end.
+    const length = plume.rise / (1 - CROWN_BASE);
+    const mid = length * (0.5 - CROWN_BASE);
+    const centre = { x: base.x + Math.cos(a) * mid, y: base.y + Math.sin(a) * mid };
+    const size = stageLen(ctx, length);
+    // The frame's own aspect, widened so the plume is `width` across (the splash fills half a frame).
+    const aspect = Math.max(CROWN_FRAME_ASPECT, (plume.width / length) * 2);
+    const rotation = stageAngle(ctx, plume.headingDeg);
+    const sheet = (dx, dy, colour, alpha) =>
+      emit(ctx, 'sprite', {
+        texture: CROWN_TEXTURE,
+        at: stageOf(ctx, centre.x + dx * lane.h, centre.y + dy * lane.h),
+        size,
+        aspect,
+        rotation,
+        frame: plume.frame,
+        colour,
+        alpha: alphaOf(ctx, alpha),
+        blend: 'over',
+      });
+    sheet(0.02, 0.03, water, plume.alpha * 0.8);
+    sheet(CROWN_LIGHT[0], CROWN_LIGHT[1], foam, plume.alpha * 0.85);
+  }
+  for (const drop of pose.drops) {
+    if (!(drop.alpha > 0)) continue;
+    if (!live) {
+      info.material.body(ctx, base.x + drop.x, base.y + drop.y, drop.r, drop.alpha, 0.6);
+      continue;
+    }
+    emit(ctx, 'waterDrop', {
+      at: stageOf(ctx, base.x + drop.x, base.y + drop.y),
+      radius: stageLen(ctx, drop.r),
+      alpha: alphaOf(ctx, drop.alpha),
+      seed: info.seed + drop.r,
+      palette: { deep: rgb01(palette.deep), body: rgb01(palette.body), hot: rgb01(palette.hot) },
+    });
+  }
+};
+
+/** A crescent's light passes, widest first: [palette key, thickness factor, alpha, shift toward the outer edge]. */
+const CRESCENT_PASSES = Object.freeze([
+  ['deep', 1.9, 0.22, 0],
+  ['body', 1, 0.62, 0.1],
+  ['hot', 0.55, 0.8, 0.45],
+  ['core', 0.16, 0.9, 0.85],
+]);
+
+/** One crescent band through `points` at `scale` of its thickness, shifted `out` of it toward its outer edge. */
+const traceCrescent = (ctx, cx, cy, points, scale, out) => {
+  ctx.beginPath();
+  points.forEach((pt, k) => {
+    const r = pt.half * (out + scale);
+    const x = cx + pt.x + pt.nx * r;
+    const y = cy + pt.y + pt.ny * r;
+    if (k === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  for (let k = points.length - 1; k >= 0; k -= 1) {
+    const pt = points[k];
+    const r = pt.half * (out - scale);
+    ctx.lineTo(cx + pt.x + pt.nx * r, cy + pt.y + pt.ny * r);
+  }
+  ctx.closePath();
+};
+
+/**
+ * Rapid Flow's crescent blades: lit bands of light sweeping round the struck card, each nested
+ * passes from a dark wide glow to a hot edge and a thin core along its outer (leading) side, so
+ * the blade has a lit edge and a shadowed inner side. They fade cleanly: no burn.
+ */
+const chiCrescent = (ctx, lane, s, info) => {
+  const target = centreOf(lane, info.params.target);
+  // Stood about the struck card, whether the blades sweep round it or slash across it.
+  ctx.fxLift = burstLift(target);
+  const offset = chiCrescentCentre(info.params, lane.h);
+  const c = { x: target.x + offset.x, y: target.y + offset.y };
+  const { palette } = info.material;
+  for (const blade of chiCrescentPose(s, lane.h, info.params)) {
+    if (!(blade.alpha > 0) || blade.points.length < 2) continue;
+    for (const [key, scale, alpha, out] of CRESCENT_PASSES) {
+      ctx.fillStyle = rgbCss(palette[key] ?? palette.hot, alpha * blade.alpha);
+      traceCrescent(ctx, c.x, c.y, blade.points, scale, out);
+      ctx.fill();
+    }
   }
 };
 
@@ -962,6 +1633,28 @@ const IMPLEMENTATIONS = {
   chain: elementable('chain', chain),
   // The glove comes down out of the air.
   grip: lifted(elementable('grip', grip), fromSky),
+  // design 092 psychic-fairy: both lift themselves (stood off the card's near edge); the coil burns,
+  // the shafts (light) fade whole.
+  hoopCoil: elementable('hoopCoil', hoopCoil),
+  skyColumn: elementable('skyColumn', skyColumn),
+  // design 092 ground-rock-steel: the slab stands on its foot and falls out of the air onto it.
+  monolith: lifted(elementable('monolith', monolith), (lane, p) => standOn(monolithBase(lane, p))),
+  // design 092 ghost-dark-dragon: each sets its own lift (per piece, per ribbon run, per column).
+  ...Object.fromEntries(Object.entries(GHOST_DARK_DRAGON_DRAWERS).map(([name, draw]) => [name, elementable(name, draw)])),
+  // design 092 grass-bug-flying: each lifts itself (props stand off their feet, the vines and the
+  // tube travel at chest height).
+  prop: elementable('prop', prop),
+  vine: elementable('vine', vine),
+  tornado: elementable('tornado', tornado),
+  // design 092 electric-poison-fighting: the storm cloud hangs over the target (it lifts itself).
+  stormCloud: elementable('stormCloud', stormCloud),
+  // design 092 water-ice: each stone and curtain stands on its own ground point (they lift per item);
+  // the crown and the crescents set their own lifts and fade cleanly (no burn).
+  surgeStones,
+  // Design 095: the veil and the blades take element beats (_volume-beats.js) like every drawer.
+  auroraVeil: elementable('auroraVeil', auroraVeil),
+  splashCrown,
+  chiCrescent: elementable('chiCrescent', chiCrescent),
 };
 
 /** The drawer registry: `{ draw, check, tonguesAt }` per drawer name. */

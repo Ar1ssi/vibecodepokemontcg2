@@ -220,6 +220,27 @@ describe('createBoardMirror', () => {
     assert.deepEqual(calls, [{ id: 13, patch: { selected: false, glow: null, matPick: null, hidden: false, pending: false } }]);
   });
 
+  // The view's snapshot runs before the observer hears the hold, and the scene's last report
+  // (shown) outranked the model, so a redrawn card stood in the hand until its flight took it.
+  it('tells the scene a card it last saw shown is held again (drawn, put back, drawn again)', async () => {
+    const { doc, mirror } = setup();
+    const hand = mirror.zoneElement('self', 'hand');
+    const { calls } = recorder(mirror);
+    const first = addCard(doc, hand, 50).img;
+    first.classList.add('draw-flight-source');
+    mirror.uiState();
+    await flush();
+    first.classList.remove('draw-flight-source');
+    await flush();
+    assert.deepEqual(calls.map((call) => [call.id, call.patch.hidden]), [[50, false]]);
+    first.remove();
+    const again = addCard(doc, hand, 50).img;
+    again.classList.add('draw-flight-source');
+    assert.deepEqual([...mirror.uiState().hidden], [50]);
+    await flush();
+    assert.deepEqual(calls.map((call) => [call.id, call.patch.hidden]), [[50, false], [50, true]]);
+  });
+
   it('keeps an FX-hidden card hidden when the next view moves it to another zone (edge case 22)', () => {
     const { doc, mirror } = setup();
     const { img } = addCard(doc, mirror.zoneElement('self', 'hand'), 21);

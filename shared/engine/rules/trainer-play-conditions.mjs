@@ -3,8 +3,10 @@
 // One implementation so the two cannot drift. Pure and DOM-free.
 
 import { parseTrainerEffect } from './trainer-effects.mjs';
+import { cardHasEffect } from './play-effect.mjs';
 import { hasCondition } from './special-conditions.mjs';
 import { normalizeStage } from './evolution.mjs';
+import { cardPrintedText } from './trainer-card-text.mjs';
 
 function kindText(card) {
   const subtypes = Array.isArray(card?.subtypes) ? card.subtypes.join(' ') : card?.subtypes || '';
@@ -36,6 +38,7 @@ export function isSupporterTrainer(card) {
  * @param {string[]|null} [params.handNames] Names of every card in hand, including the Trainer
  *   being played; null when unknown
  * @param {number} [params.benchCount] Benched Pokémon
+ * @param {number} [params.benchLimit] How many Pokémon this player may bench (benchLimitFor)
  * @param {number|null} [params.rareCandyOptionCount] Stage 2 cards in hand with a Basic in play they
  *   can evolve (evolved-pokemon.mjs rareCandyOptions); null when unknown
  * @param {number|null} [params.toolTargetCount] Pokémon in play with no Tool attached; null when unknown
@@ -51,8 +54,12 @@ export function isSupporterTrainer(card) {
  *   Pokémon; null when unknown
  * @param {number|null} [params.handEnergyCount] Energy cards in the player's hand; null when unknown
  * @param {number|null} [params.handPokemonCount] Pokémon cards in the player's hand; null when unknown
+ * @param {number|null} [params.discardKnockedOutCount] Pokémon in the player's discard pile that were
+ *   Knocked Out (Max Revive); null when unknown
  * @param {boolean} [params.evolutionCardsLocked] An in-play Power stops Evolution cards being played
  *   (ability-combat.mjs abilityEvolutionCardLock)
+ * @param {object|null} [params.boardFacts] What the play could act on (play-effect.mjs
+ *   buildBoardFacts); null skips the no-effect check
  * @returns {string|null} Why the card cannot be played, or null when it can
  */
 export function trainerPlayBlockReason({
@@ -65,6 +72,7 @@ export function trainerPlayBlockReason({
   handCount = Infinity,
   handNames = null,
   benchCount = 0,
+  benchLimit = 5,
   opponentBenchCount = null,
   rareCandyOptionCount = null,
   toolTargetCount = null,
@@ -76,11 +84,12 @@ export function trainerPlayBlockReason({
   ownAttachedEnergyCount = null,
   handEnergyCount = null,
   handPokemonCount = null,
+  discardKnockedOutCount = null,
   evolutionCardsLocked = false,
+  boardFacts = null,
 }) {
   if (!card) return null;
-  const text = card.text || card.effect || card.cardText || '';
-  const parsed = parseTrainerEffect(Array.isArray(text) ? text.join(' ') : text);
+  const parsed = parseTrainerEffect(cardPrintedText(card));
   if (isSupporterTrainer(card) && turnNumber === 1 && !parsed.turnOnePermission) {
     return "The player going first can't play a Supporter on turn 1.";
   }
@@ -110,17 +119,31 @@ export function trainerPlayBlockReason({
     return 'You need a Pokémon in your hand to play this card.';
   }
   const effectSteps = (parsed.steps || []).filter((step) => step.type !== 'discardCost');
+  if (effectSteps.some((step) => step.knockedOut) && discardKnockedOutCount === 0) {
+    return 'No Pokémon that was Knocked Out is in your discard pile.';
+  }
   if (
     effectSteps.length > 0 &&
     (effectSteps.every((step) => step.destination === 'bench') || effectSteps.some((step) => step.type === 'fossilItem')) &&
-    benchCount >= 5
+    benchCount >= benchLimit
   ) {
     return 'bench_full';
   }
-  if (effectSteps.some((step) => step.type === 'switchOwn' || step.type === 'switch') && benchCount === 0) {
+  // Escape Rope: "If a player does not have a Benched Pokémon, they don't switch Pokémon" — the
+  // card needs only one player able to switch (design 094 R11).
+  const eachPlayerSwitches = effectSteps.some((step) => step.ownerPicksOutgoing);
+  if (eachPlayerSwitches && benchCount === 0 && opponentBenchCount === 0) return 'No Benched Pokémon to switch with.';
+  // Prime Catcher / Guzma: "If you do, switch your Active …" only follows the opponent's switch,
+  // so an empty Bench of your own doesn't stop the card (the executor skips that half).
+  if (
+    !eachPlayerSwitches &&
+    effectSteps.some((step) => step.type === 'switchOwn' && !step.afterOpponentSwitch) &&
+    benchCount === 0
+  ) {
     return 'No Benched Pokémon to switch with.';
   }
   if (
+    !eachPlayerSwitches &&
     effectSteps.some((step) => step.type === 'switchOpponent' || step.type === 'switchOpponentOut') &&
     opponentBenchCount === 0
   ) {
@@ -149,7 +172,7 @@ export function trainerPlayBlockReason({
   if (condition === 'notFirstTurn' && turnNumber <= 2) {
     return "You can't use this card during your first turn.";
   }
-  return playConditionBlockReason(condition, {
+  const printedConditionReason = playConditionBlockReason(condition, {
     turnNumber,
     opponentPrizes,
     stadiumName,
@@ -162,6 +185,34 @@ export function trainerPlayBlockReason({
     koedLastOppTurn,
     koedLastOppTurnVictims,
   });
+  if (printedConditionReason) return printedConditionReason;
+  return boardFacts ? noEffectPlayReason(card, boardFacts) : null;
+}
+
+/**
+ * Design 075 slice 14: a play that cannot change the game state is illegal (compendium 906,
+ * 922, 924, 925, 939, 1757, 1000, 1677, 1699). The server reads it after the play locks, so a
+ * lock keeps its own reason; the bot reads it through trainerPlayBlockReason's `boardFacts`.
+ * @param {object} card The Trainer being played
+ * @param {object} boardFacts play-effect.mjs buildBoardFacts (fields may be unknown)
+ * @returns {string|null}
+ */
+export function noEffectPlayReason(card, boardFacts) {
+  if (!card || !boardFacts) return null;
+  const text = card.text || card.effect || card.cardText || '';
+  const { steps } = parseTrainerEffect(Array.isArray(text) ? text.join(' ') : text);
+  return cardHasEffect(steps, boardFacts) ? null : 'This card would have no effect.';
+}
+
+/**
+ * Which Active Pokémon a Trainer's play condition reads. The legality gate reads only those, so a
+ * card whose condition names no Active never asks which of several Actives is meant (design 094).
+ * @param {object|null} card
+ * @returns {{ own: boolean, opponent: boolean }}
+ */
+export function playConditionActiveReads(card) {
+  const condition = (card && parseTrainerEffect(cardPrintedText(card)).playCondition) || '';
+  return { own: /^active(?:Type|Stage)=/.test(condition), opponent: /^opponentActive/.test(condition) };
 }
 
 function normalizeName(name) {
@@ -235,6 +286,15 @@ function playConditionBlockReason(condition, ctx) {
     if (ctx.opponentActive === undefined) return null;
     if (stageName(ctx.opponentActive) !== oppStage[1]) {
       return `Your opponent's Active Pokémon must be a ${oppStage[1]} Pokémon.`;
+    }
+    return null;
+  }
+  // Switch Cart (Astral Radiance 154): "Switch your Active Basic Pokémon with 1 of your Benched Pokémon."
+  const activeStage = condition.match(/^activeStage=(.+)$/);
+  if (activeStage) {
+    if (ctx.ownActive === undefined) return null;
+    if (!ctx.ownActive || stageName(ctx.ownActive) !== activeStage[1]) {
+      return `Your Active Pokémon must be a ${activeStage[1]} Pokémon.`;
     }
     return null;
   }

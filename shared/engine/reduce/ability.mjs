@@ -5,20 +5,57 @@
  */
 
 import { findCard, attachmentHostId } from '../state.mjs';
+import { isHomebrewCard } from '../rules/card-classify.mjs';
 import { isBasicPokemon, isPokemon } from '../cards.mjs';
 import { shuffleInPlace } from '../rng.mjs';
 import { executeAbility, resolveAbilitySteps } from '../effects/ability.mjs';
 import { selfAttachTargets } from '../effects/trainer-steps.mjs';
+import { benchLimitFor, pokemonBarredFromPlay } from '../rules/ability-combat.mjs';
 import { createPendingChoice } from '../effects/executor.mjs';
 import { isSpecialEnergyCard, parseSpecialEnergyEffects } from '../rules/special-energy-parse.mjs';
+import { abilityLockSources } from '../rules/ability-combat.mjs';
 import {
-  setGameEnded, ensureOncePerGame, isGameConcluded, effectiveOncePerGameKind, rootsIn,
+  setGameEnded, ensureOncePerGame, isGameConcluded, effectiveOncePerGameKind, abilitySideContext,
 } from './shared.mjs';
 import { settleVacatedActive } from './attack-steps.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { endTurnFromEffect } from './turn.mjs';
+import { isRoot, rootsIn } from '../pokemon-in-play.mjs';
 
 export const CALL_ENERGY_EFFECT = 'callEnergy';
+
+/**
+ * Design 075 slice 16: stamps the order "has no Abilities" sources came into effect
+ * (compendium 1674, 1824). A source whose own condition holds (in play, in the Active Spot,
+ * a Tool attached, …) gets `lockSince = ++draft.lockSeq` once; sources new in the same
+ * command go current-turn player first, then the Stadium, then the opponent. A source whose
+ * condition fails, or a card out of play, loses its stamp. Called at the command tail.
+ */
+export function settleLockOrder(draft) {
+  const turnPlayerId = draft.turn?.player;
+  if (!turnPlayerId || !draft.players?.[turnPlayerId]) return;
+  const holding = abilityLockSources(abilitySideContext(draft, turnPlayerId));
+  const rank = { side: 0, stadium: 1, opponent: 2 };
+  const stampOf = (source) => (source.kind === 'stadium' ? source.stadium : source.root);
+  const fresh = holding
+    .filter((source) => stampOf(source).lockSince == null)
+    .sort((a, b) => rank[a.side ?? a.kind] - rank[b.side ?? b.kind]);
+  for (const source of fresh) {
+    draft.lockSeq = (draft.lockSeq || 0) + 1;
+    stampOf(source).lockSince = draft.lockSeq;
+  }
+  const live = new Set(holding.map(stampOf));
+  const stadium = draft.stadium?.card || draft.stadium;
+  if (stadium && !live.has(stadium)) delete stadium.lockSince;
+  for (const player of Object.values(draft.players)) {
+    for (const zone of Object.values(player.zones || {})) {
+      if (!Array.isArray(zone)) continue;
+      for (const card of zone) {
+        if (card?.lockSince != null && !live.has(card)) delete card.lockSince;
+      }
+    }
+  }
+}
 
 // Call Energy (I169): "Once during your turn, if the Pokémon Call Energy is attached to is your
 // Active Pokémon, you may search your deck for up to 2 Basic Pokémon and put them onto your
@@ -33,10 +70,10 @@ export function callEnergyBlockReason(state, cardRef, playerId) {
   const step = callEnergyStep(cardRef.card);
   const player = state.players?.[playerId];
   if (state.turn?.player !== playerId) return "It isn't your turn.";
-  if (cardRef.playerId !== playerId || cardRef.card.attachedTo == null) return 'This Energy is not attached to your Pokémon.';
+  if (cardRef.playerId !== playerId || isRoot(cardRef.card)) return 'This Energy is not attached to your Pokémon.';
   if (step.requiresActive && cardRef.zoneId !== 'active') return 'The Pokémon it is attached to must be your Active Pokémon.';
   if (step.oncePerTurn && player?.flags?.abilitiesUsed?.[cardRef.card.instanceId]) return 'Already used this turn.';
-  if (rootsIn(player?.zones?.bench || []).length >= 5) return 'Your Bench is full.';
+  if (rootsIn(player?.zones?.bench || []).length >= benchLimitFor(state, playerId)) return 'Your Bench is full.';
   return null;
 }
 
@@ -46,8 +83,8 @@ function startCallEnergy(draft, { cardRef, playerId, activeRng, events }) {
   if (!player.flags) player.flags = {};
   player.flags.abilitiesUsed = { ...(player.flags.abilitiesUsed || {}), [cardRef.card.instanceId]: true };
   events.push({ type: 'abilityUsed', instanceId: cardRef.card.instanceId, name: cardRef.card.name, playerId });
-  const room = 5 - rootsIn(player.zones.bench).length;
-  const options = (player.zones.deck || []).filter((c) => isBasicPokemon(c));
+  const room = benchLimitFor(draft, playerId) - rootsIn(player.zones.bench).length;
+  const options = (player.zones.deck || []).filter((c) => isBasicPokemon(c) && !pokemonBarredFromPlay(draft, playerId, c));
   const max = Math.min(step.count || 1, room, options.length);
   if (max <= 0) {
     finishCallEnergy(draft, { playerId, activeRng, events });
@@ -71,7 +108,7 @@ export function resumeCallEnergy(draft, { token, selection, activeRng, events })
   const picked = (selection || []).slice(0, token.max);
   for (const id of picked) {
     const card = player.zones.deck.find((c) => c.instanceId === Number(id));
-    if (!card || !isBasicPokemon(card) || rootsIn(player.zones.bench).length >= 5) continue;
+    if (!card || !isBasicPokemon(card) || pokemonBarredFromPlay(draft, playerId, card) || rootsIn(player.zones.bench).length >= benchLimitFor(draft, playerId)) continue;
     player.zones.deck.splice(player.zones.deck.indexOf(card), 1);
     card.enteredPlayTurn = draft.turn?.number ?? null;
     player.zones.bench.push(card);
@@ -124,6 +161,7 @@ export function settleAbilityOutcomes(draft, { events }) {
       instanceId: ref.card.instanceId,
       targetInstanceId: outcome.targetId,
       playerId: outcome.playerId,
+      from: ref.zoneId,
     });
   }
   const win = events.find((e) => e.type === 'abilityWinsGame');
@@ -208,10 +246,12 @@ export function useVStarGXCommand({ draft, command, playerId, events, payload })
   // `kind === null` is the legacy fallback: no discriminator and no classifiable
   // source card, so spend both allowances as before.
   const oncePerGame = ensureOncePerGame(draft, playerId);
-  if (kind !== 'gx') {
+  // Homebrew GX and VSTAR share one use: spending one spends the other.
+  const shared = isHomebrewCard(findCard(draft, payload.instanceId)?.card);
+  if (kind !== 'gx' || shared) {
     if (oncePerGame) oncePerGame.vstarUsed = true;
   }
-  if (kind !== 'vstar') {
+  if (kind !== 'vstar' || shared) {
     if (oncePerGame) oncePerGame.gxUsed = true;
   }
   events.push({

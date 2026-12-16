@@ -365,7 +365,7 @@ guided 42 / passive 87 / unenforced 0 / unrecognized 0
 ### Shield Energy
   - can only be attached to a Metal Pokémon
   - provides 1 Metal Energy [host:Metal]
-  - host takes -10 damage
+  - host takes -10 damage (after W/R)
 ### Mystery Energy
   - can only be attached to a Psychic Pokémon
   - provides 1 Psychic Energy [host:Psychic]

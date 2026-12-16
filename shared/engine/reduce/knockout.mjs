@@ -5,8 +5,8 @@
  * reduce.mjs stays the public entry.
  */
 
-import { findCard, discardCardToPlayerZone } from '../state.mjs';
-import { isEnergy, isPokemon } from '../cards.mjs';
+import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
+import { isEnergy, isPokemon, isAttachedAsEnergy, isAttachedAsTool } from '../cards.mjs';
 import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { prizeFilterMatches, prizeRuleBoxes } from '../rules/damage-parser.mjs';
 import { prizesForKO } from '../rules/ko-flow.mjs';
@@ -14,14 +14,16 @@ import {
   toolPrizeCountAdjust, attachedToolOnKoEffects, attachedTools, isExCard, isTeraCard,
 } from '../rules/tool-combat.mjs';
 import { parsePrizeModify, cardAbilityText } from '../rules/ability-executors.mjs';
-import { isAbilitySuppressed, sideContextFor, abilityBenchLimit } from '../rules/ability-combat.mjs';
+import { isAbilitySuppressed, sideContextFor, benchLimitOfSide, benchLimitFor, activeLimitOfSide } from '../rules/ability-combat.mjs';
 import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
-  abilityPrizeModify, abilityPrizeToBench, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
+  abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
+  abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
-import { inPlayEntries, parseOnKoAbilities } from '../rules/ability-triggers.mjs';
+import { inPlayEntries, parseOnKoAbilities, parseVictimKoAbility } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
+import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
 import {
   isSpecialEnergyCard, hasOncePerGameSpecialEnergyEffect, parseSpecialEnergyEffects,
@@ -29,19 +31,36 @@ import {
 import {
   resolveSpecialEnergyDiscard, resolveSpecialEnergyKnockout,
 } from '../effects/special-energy.mjs';
-import { isStadiumLostCity } from '../rules/stadium-effects.mjs';
+import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy } from '../rules/card-classify.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
-import { addCondition, clearConditions, listConditions } from '../rules/special-conditions.mjs';
+import { activeOf, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,
-  abilitySideContext, tiebreakActive, rootsIn,
+  abilitySideContext, tiebreakActive, shuffleDeckWithRng,
 } from './shared.mjs';
 import { trainerEffectText } from './trainer.mjs';
 import { parseTrainerEffect } from '../rules/trainer-effects.mjs';
 import { executeTrainer } from '../effects/trainer.mjs';
+import { drawCards } from '../effects/trainer-steps.mjs';
 
-const TOOL_KO_TARGET_KINDS = { holder: 'holder', bench: 'bench', hand: 'hand' };
+// The command's rng, for Knock Outs resolved by callers that do not carry `activeRng` (Poison at
+// Checkup, recoil, evolve-in-place): bound by reduce.mjs for the draft it clones, never stored on it.
+const draftRngs = new WeakMap();
+export const bindDraftRng = (draft, rng) => draftRngs.set(draft, rng);
+
+/**
+ * A Knock Out whose whole stack goes to the Lost Zone: the attack's own rider (Tyranitar GX Lost
+ * Out) or Team Galactic Grunts' turn flag, which names every Pokémon on either side.
+ */
+function isLostZoneKnockout(draft, victimPlayerId) {
+  return (
+    draft.__attackLostZoneKnockouts === victimPlayerId ||
+    Object.values(draft.players || {}).some((p) => p.flags?.koLostZoneTurn)
+  );
+}
+
+const TOOL_KO_TARGET_KINDS ={ holder: 'holder', bench: 'bench', hand: 'hand' };
 
 /**
  * A victim-side Tool Energy move with a real choice (Exp. Share, Wishful Baton): which Energy
@@ -53,11 +72,11 @@ function queueToolKoEnergyChoice(draft, { spec, eff, victim, victimPlayerId, poo
   const targetKind = TOOL_KO_TARGET_KINDS[spec.to];
   if (spec.from !== 'victim' || !targetKind || count === 0) return false;
   // A Lost Zone Knock Out never puts the Energy in the discard pile to move it from.
-  if (draft.__attackLostZoneKnockouts === victimPlayerId) return false;
+  if (isLostZoneKnockout(draft, victimPlayerId)) return false;
   if (targetKind === 'holder' && (!eff.holder || eff.holder.instanceId === victim.instanceId)) return false;
   const energyChoice = pool.length > count && new Set(pool.map((c) => c.name)).size > 1;
   const player = draft.players[victimPlayerId];
-  const benchTargets = (player?.zones?.bench || []).filter((c) => !c.attachedTo && c.instanceId !== victim.instanceId);
+  const benchTargets = (player?.zones?.bench || []).filter((c) => isRoot(c) && c.instanceId !== victim.instanceId);
   const benchChoice = targetKind === 'bench' && benchTargets.length > 1;
   if (!energyChoice && !benchChoice) return false;
   draft.__koEnergyMoves = [
@@ -88,7 +107,7 @@ function applyToolOnKoEffects(
   if (!victimPlayer || !Array.isArray(effects) || effects.length === 0) return outcome;
 
   const firstBench = (player) =>
-    (player?.zones?.bench || []).find((c) => !c.attachedTo) || null;
+    (player?.zones?.bench || []).find(isRoot) || null;
   const moveCard = (owner, card, fromZone, toZone, toLabel, newHostId = null) => {
     const idx = fromZone.indexOf(card);
     if (idx < 0) return;
@@ -122,10 +141,7 @@ function applyToolOnKoEffects(
 
     if (eff.moveEnergyOnKo) {
       const spec = eff.moveEnergyOnKo;
-      const sourceRoot =
-        spec.from === 'attacker'
-          ? attacker?.zones?.active?.find((c) => !c.attachedTo)
-          : victim;
+      const sourceRoot = spec.from === 'attacker' ? activeOf(attacker) : victim;
       const srcRef = sourceRoot ? findCard(draft, sourceRoot.instanceId) : null;
       const sourceZone = srcRef?.player?.zones?.[srcRef.zoneId] || [];
       const pool = sourceZone.filter(
@@ -240,7 +256,7 @@ export function settleKnockOutWins(draft, { events }) {
     const prizes = player?.zones?.prizes || [];
     const owed = player?.flags?.prizesOwed || 0;
     const inPlay = [...(player?.zones?.active || []), ...(player?.zones?.bench || [])].filter(
-      (c) => !c.attachedTo
+      (c) => isRoot(c)
     );
     return {
       // An entitlement must exist: a zero-prize board with nothing owed is not a win.
@@ -295,7 +311,7 @@ export function settleKnockOutWins(draft, { events }) {
  */
 export function handleKnockout(
   draft,
-  { victimPlayerId, attackerPlayerId, victim, events, byAttack = false, byDamage = true, activeRng = null, deferWin = false }
+  { victimPlayerId, attackerPlayerId, victim, events, byAttack = false, byDamage = true, activeRng = null, deferWin = false, prizeDelta = 0 }
 ) {
   // Discard victim and attached cards from its zone (active or bench)
   const victimActive = draft.players[victimPlayerId]?.zones?.active || [];
@@ -332,7 +348,9 @@ export function handleKnockout(
   }
 
   const attacker = draft.players[attackerPlayerId];
-  const attackerActive = attacker?.zones?.active?.find((c) => !c.attachedTo);
+  // The attacking Pokémon exists only for a Knock Out by an attack (a Checkup or Ability Knock Out
+  // has none, and under a role swap "the opponent's Active" would name no one, design 094 R12).
+  const attackerActive = byAttack ? activeOf(attacker) : null;
   // On-KO Tool effects run before the discard sweep so Energy still attached to the
   // victim can be moved (Exp. Share, Energy Pouch, Rescue Scarf's return to hand).
   const koToolEffects = byAttack
@@ -381,6 +399,7 @@ export function handleKnockout(
     {
       stadium: draft.stadium,
       skipSpecialEnergy: legacyUsed || !koByOpponentAttack,
+      koByOpponentAttack,
       holder: inPlayView(draft, victim),
       flags: {
         prizesRemaining: (victimPlayer?.zones?.prizes || []).length,
@@ -393,9 +412,10 @@ export function handleKnockout(
   // Ability prize modifiers on the victim's side (Mega Gengar ex "that player
   // takes 1 fewer Prize card"), read from the whole side so a Benched holder
   // covers an Active victim.
-  const attackerCard = (draft.players[attackerPlayerId]?.zones?.active || []).find(
-    (c) => !c.attachedTo
-  );
+  // The attacker as the card on top of its stack: a Pokémon ex is one because its top card says so.
+  // Only damage from an attack has an attacker ("Knocked Out by damage from an attack from your
+  // opponent's Pokémon ex"); Poison, Burn and placed damage counters do not.
+  const attackerCard = koByAttackDamage ? inPlayView(draft, attackerActive) : null;
   prizeCount = Math.max(
     0,
     prizeCount +
@@ -404,6 +424,8 @@ export function handleKnockout(
         attackerIsEx: isExCard(attackerCard),
       })
   );
+  // The attack that Knocked it Out reduced the Prize cards its user takes (Light That Burns The Sky).
+  if (prizeDelta) prizeCount = Math.max(0, prizeCount + prizeDelta);
   if (legacyEnergyAttached && !legacyUsed && koByOpponentAttack) {
     if (!victimPlayer.flags) victimPlayer.flags = {};
     victimPlayer.flags.legacyPrizeReductionUsed = true;
@@ -411,6 +433,21 @@ export function handleKnockout(
 
   // Billowing Smoke: the attacker discards the Prizes instead of taking them.
   if (koToolOutcome.discardPrizes) prizeCount = 0;
+  // Attacker-side extra-Prize clauses cannot exceed the base count (ruling 336: a
+  // "can't take any Prize cards for it" victim stays at 0 even for +1 clauses).
+  const basePrizes = prizeCount;
+
+  // Black Market Prism Star (TEU 134, design 075 slice 12): "Whenever any player's
+  // Darkness Pokémon Knock Out an opponent's Active Pokémon, that player takes 1
+  // fewer Prize card."
+  if (wasActive && koByOpponentAttack && basePrizes > 0 && attackerActive) {
+    const bm = draft.stadium?.card || draft.stadium;
+    if (/black market/.test(String(bm?.name || '').toLowerCase())) {
+      const atkView = inPlayView(draft, attackerActive);
+      const types = (atkView?.types || []).map((t) => String(t).toLowerCase());
+      if (types.includes('darkness')) prizeCount = Math.max(0, prizeCount - 1);
+    }
+  }
 
   // Attacker-side on-KO Prize clause (Beast Bringer): the Tool sits on the attacker,
   // so the victim-side scan above never sees it. The printed clause needs the
@@ -420,6 +457,8 @@ export function handleKnockout(
   if (attackerActive && koByHolderAttack) {
     // Kartana Beast Boost reads the turn its holder last Knocked Out the opponent's Active.
     attackerActive.koedOpponentActiveTurn = Number(draft.turn?.number) || 1;
+  }
+  if (attackerActive && koByHolderAttack && basePrizes > 0) {
     const attackerZone = attacker.zones.active || [];
     const attackerCtx = {
       holder: inPlayView(draft, attackerActive),
@@ -437,11 +476,20 @@ export function handleKnockout(
     }
   }
 
-  if (attacker?.flags?.briarActive) {
-    const victimIsEx = isExCard(victim);
-    if (victimIsEx && attackerActive && isTeraCard(attackerActive)) {
-      prizeCount += 1;
+  // Hydreigon ex Greedy Eater: the attacker's own Ability pays more Prize cards for a Knock Out its
+  // attack caused (any victim, Benched included), so it reads the attacker's Active, not the victim.
+  if (basePrizes > 0 && attackerActive && byAttack && draft.turn?.player === attackerPlayerId) {
+    const greedy = abilityPrizeOnOwnKo(inPlayView(draft, attackerActive), abilitySideContext(draft, attackerPlayerId));
+    const ruleBox = greedy?.ruleBox ? { ruleBox: greedy.ruleBox } : null;
+    if (greedy && (byDamage || !greedy.byDamage) && prizeFilterMatches(ruleBox, prizeRuleBoxes(victimView))) {
+      prizeCount += greedy.count;
     }
+  }
+
+  // Briar (Prismatic Evolutions 100, pkmncards): the opponent's Active, not only an ex, Knocked Out by
+  // damage from an attack used by the player's Tera Pokémon.
+  if (basePrizes > 0 && attacker?.flags?.briarActive && koByOpponentAttack && wasActive && attackerActive && isTeraCard(attackerActive)) {
+    prizeCount += 1;
   }
 
   // Ribombee Plentiful Pollen: a `prizeBonus` marker on the victim pays its printed count
@@ -451,9 +499,36 @@ export function handleKnockout(
     .filter((marker) => marker.kind === 'prizeBonus')
     .filter((marker) => prizeFilterMatches(marker.filter, prizeRuleBoxes(victimView)))
     .reduce((sum, marker) => sum + (marker.count || 0), 0);
-  prizeCount += markerBonus;
+  if (basePrizes > 0) prizeCount += markerBonus;
   // Poipole Knockout Reviver: "your opponent can't take any Prize cards for it".
   if (activeAttackMarkers(draft, victimPlayerId, victim).some((marker) => marker.kind === 'noPrizesOnKo')) prizeCount = 0;
+  // Glimmora Shattering Crystal: the victim's owner flips; heads pays no Prize cards for it.
+  const prizeDenial =
+    prizeCount > 0
+      ? abilityKoDeniesPrizes(victimView, {
+          ...abilitySideContext(draft, victimPlayerId),
+          koByOpponentExAttack: koByOpponentAttack && isExCard(attackerCard),
+        })
+      : null;
+  if (prizeDenial) {
+    let denied = true;
+    if (prizeDenial === 'coin') {
+      const face = flipCoin(activeRng || draftRngs.get(draft) || null);
+      events.push({ type: 'coinFlipped', playerId: victimPlayerId, face, source: victimView.name });
+      denied = face === 'heads';
+    }
+    if (denied) prizeCount = 0;
+  }
+
+  // On-KO Abilities of the Knocked Out Pokémon itself (design 075 slice 21: Persistent Cells,
+  // Entrusted Wishes, Fainting Spell). The attacker's (Greedy Eater, Lost Out) are read above.
+  const victimKo = koByOpponentAttack ? parseVictimKoAbility(victimView, abilitySideContext(draft, victimPlayerId)) : null;
+  if (victimKo?.search && (wasActive || !victimKo.search.activeOnly)) {
+    draft.__koSearches = [
+      ...(draft.__koSearches || []),
+      { playerId: victimPlayerId, upTo: victimKo.search.upTo, source: victimKo.source },
+    ];
+  }
 
   if (attacker) {
     if (!attacker.flags) attacker.flags = {};
@@ -475,10 +550,14 @@ export function handleKnockout(
     }
   }
 
-  // Lost City: the Knocked Out Pokémon itself is put in the Lost Zone instead
-  // of the discard pile — attached cards are still discarded (card text).
-  const lostCity = isStadiumLostCity(draft.stadium?.card || draft.stadium);
-  const attackLostZone = draft.__attackLostZoneKnockouts === victimPlayerId;
+  // Lost City / Gengar Catastrophe: the Knocked Out Pokémon is put in the Lost Zone instead of
+  // the discard pile — its whole evolution line, per the TPCi ruling of 2022-10-13 — while the
+  // attached cards are still discarded (card text).
+  const lostCity =
+    isStadiumLostCity(draft.stadium?.card || draft.stadium) || opponentActiveLostZonesKnockouts(draft, victimPlayerId);
+  const lostCityCard = (c) =>
+    c.instanceId === victim.instanceId || (isPokemon(c) && !isAttachedAsEnergy(c) && !isAttachedAsTool(c));
+  const attackLostZone = isLostZoneKnockout(draft, victimPlayerId);
 
   // Ability energy-move-on-KO: record the victim's Energy an Ability may move
   // before the stack below is discarded (target chosen/executed at the tail).
@@ -510,6 +589,11 @@ export function handleKnockout(
   if (targetZone) {
     for (let i = targetZone.length - 1; i >= 0; i--) {
       const c = targetZone[i];
+      // The Pokémon stack (compendium 1777/1151): the victim plus every Evolution card
+      // on it. Tools and Energy are attachments, not stack members.
+      const isStackMember =
+        c.instanceId === victim.instanceId ||
+        (isPokemon(c) && c.attachedTo === victim.instanceId);
       if (
         c.instanceId === victim.instanceId ||
         c.attachedTo === victim.instanceId
@@ -532,14 +616,14 @@ export function handleKnockout(
         } else if (attackLostZone) {
           if (!Array.isArray(victimPlayer.zones.lostZone)) victimPlayer.zones.lostZone = [];
           victimPlayer.zones.lostZone.push(c);
-        } else if (lostCity && c.instanceId === victim.instanceId) {
+        } else if (lostCity && lostCityCard(c)) {
           if (!Array.isArray(victimPlayer.zones.lostZone)) {
             victimPlayer.zones.lostZone = [];
           }
           victimPlayer.zones.lostZone.push(c);
         } else if (
-          (koSpecial.returnToHand || koToolOutcome.returnToHand) &&
-          c.instanceId === victim.instanceId
+          (koSpecial.returnToHand || koToolOutcome.returnToHand || victimKo?.toHand) &&
+          isStackMember
         ) {
           victimPlayer.zones.hand.push(c);
           events.push({
@@ -573,6 +657,7 @@ export function handleKnockout(
         } else {
           // Prism Star cards go to the Lost Zone instead of discard (App. 17).
           discardCardToPlayerZone(victimPlayer, c);
+          if (c.instanceId === victim.instanceId) c.knockedOut = true;
         }
       }
     }
@@ -604,6 +689,10 @@ export function handleKnockout(
     ruleBoxes: prizeRuleBoxes(victimView),
   });
 
+  if (victimKo?.flipKoAttacker && (wasActive || !victimKo.flipKoAttacker.activeOnly)) {
+    faintingSpell(draft, { victimPlayerId, attackerPlayerId, attacker: attackerActive, source: victimKo.source, activeRng, events });
+  }
+
   // Promotion of a new Active is NOT done here. `settlePromotionChoices` runs at the
   // end of every command: a single Benched Pokémon is promoted automatically, while 2+
   // raise a `PendingChoice` so the KO'd player clicks which one promotes (server
@@ -621,10 +710,30 @@ export function handleKnockout(
   // that merely see an empty Active never trigger a promotion.
   if (wasActive && !isGameConcluded(draft) && victimPlayer) {
     const benchRoots = victimBench.filter(
-      (c) => !c.attachedTo && isPokemon(c)
+      (c) => isRoot(c) && isPokemon(c)
     );
     if (benchRoots.length > 0) victimPlayer.promotionPending = true;
   }
+}
+
+// Fainting Spell family (ruling 725): the Knocked Out holder's owner flips; heads Knocks Out the
+// Attacking Pokémon — an Ability's Knock Out, not attack damage, so it never chains another
+// Fainting Spell. The win check is the holder's own (or its batch's), which sees both KOs.
+function faintingSpell(draft, { victimPlayerId, attackerPlayerId, attacker, source, activeRng, events }) {
+  const face = flipCoin(activeRng);
+  events.push({ type: 'coinFlipped', playerId: victimPlayerId, face, source });
+  if (face !== 'heads' || !attacker) return;
+  const stillActive = rootsIn(draft.players[attackerPlayerId]?.zones?.active).some((c) => c.instanceId === attacker.instanceId);
+  if (!stillActive) return;
+  handleKnockout(draft, {
+    victimPlayerId: attackerPlayerId,
+    attackerPlayerId: victimPlayerId,
+    victim: attacker,
+    events,
+    byAttack: false,
+    activeRng,
+    deferWin: true,
+  });
 }
 
 /**
@@ -638,21 +747,18 @@ export function promoteBenchToActive(draft, { playerId, instanceId, events }) {
   const bench = player?.zones?.bench;
   const active = player?.zones?.active;
   if (!Array.isArray(bench) || !Array.isArray(active)) return false;
-  const isRoot = bench.some(
-    (c) => c.instanceId === instanceId && !c.attachedTo
-  );
-  if (!isRoot) return false;
+  const benchedAsRoot = bench.some((c) => c.instanceId === instanceId && isRoot(c));
+  if (!benchedAsRoot) return false;
 
-  for (let i = bench.length - 1; i >= 0; i--) {
-    const c = bench[i];
-    if (c.instanceId === instanceId || c.attachedTo === instanceId) {
-      bench.splice(i, 1);
-      active.push(c);
-    }
-  }
+  moveStackBetweenZones(bench, active, instanceId);
   const promoted = active.find((c) => c.instanceId === instanceId);
   if (promoted) promoted.movedToActiveTurn = Math.max(1, Number(draft.turn?.number) || 1);
   events.push({ type: 'pokemonPromoted', instanceId, playerId });
+  // Kleavor V Stone Axe: the Knock Out's replacement takes the attack's damage on arrival.
+  if (player.promotionDamage && promoted) {
+    applyStadiumTriggerEffect(draft, { kind: 'damage', ...player.promotionDamage }, { host: promoted, hostPlayerId: playerId, events });
+  }
+  delete player.promotionDamage;
   return true;
 }
 
@@ -665,23 +771,38 @@ export function promoteBenchToActive(draft, { playerId, instanceId, events }) {
  * so it never fights an attack's search/snipe choice for `state.pendingChoice`, and so
  * the turn has already advanced before the choice blocks all further commands.
  */
-export function settlePromotionChoices(draft, { events }) {
+const PROMOTION_PROMPTS = {
+  knockout: 'Your Active Pokémon was Knocked Out — choose a Benched Pokémon to promote',
+  discarded: 'Your Active Pokémon was discarded — choose a Benched Pokémon to promote',
+  distortion: 'Your Active Spot is empty — choose a Benched Pokémon to move to the Active Spot',
+};
+
+export function settlePromotionChoices(draft, { events, order } = {}) {
   if (isGameConcluded(draft)) return;
   if (draft.pendingChoice) return;
 
-  for (const playerId of Object.keys(draft.players || {})) {
+  const playerOrder = Array.isArray(order) && order.length > 0
+    ? order
+    : Object.keys(draft.players || {});
+  for (const playerId of playerOrder) {
     const player = draft.players[playerId];
     if (!player?.promotionPending) continue;
+    // `'discarded'`: the Active left play without a Knock Out (a Fossil discarded from play).
+    // `'distortion'`: a role-swap Stadium arrived or left with nobody in the Active Spot (design 094).
+    const reason = player.promotionPending;
 
-    const active = (player.zones?.active || []).filter((c) => !c.attachedTo);
+    const active = (player.zones?.active || []).filter(isRoot);
     const bench = (player.zones?.bench || []).filter(
-      (c) => !c.attachedTo && isPokemon(c)
+      (c) => isRoot(c) && isPokemon(c)
     );
     delete player.promotionPending;
 
     // A promotion is only ever expected with an empty Active and a legal candidate;
     // if either no longer holds (the game moved the card itself), drop the marker.
-    if (active.length > 0 || bench.length === 0) continue;
+    if (active.length > 0 || bench.length === 0) {
+      delete player.promotionDamage;
+      continue;
+    }
 
     if (bench.length === 1) {
       promoteBenchToActive(draft, {
@@ -695,8 +816,7 @@ export function settlePromotionChoices(draft, { events }) {
     draft.pendingChoice = createPendingChoice({
       player: playerId,
       source: 'promote',
-      prompt:
-        'Your Active Pokémon was Knocked Out — choose a Benched Pokémon to promote',
+      prompt: PROMOTION_PROMPTS[reason] || PROMOTION_PROMPTS.knockout,
       options: bench,
       min: 1,
       max: 1,
@@ -705,6 +825,29 @@ export function settlePromotionChoices(draft, { events }) {
     });
     events.push({ type: 'promotionChoiceRequested', playerId });
     return;
+  }
+}
+
+// customhb Ivysaur Blooming Flower (set.json record customhb-089, from cardback).
+const HEAL_DRAW_CLAUSE = /whenever you heal damage from this pok[eé]mon, draw a card/;
+
+/**
+ * "Whenever you heal damage from this Pokémon, draw a card": one draw for each Pokémon of the
+ * holder's side whose damage went down during this command. Runs before `stampHealedPokemon`,
+ * which clears the `__counterMoveOnly` flag that keeps a counter move from reading as a heal.
+ */
+export function settleHealDraws(prev, draft, { events }) {
+  for (const [playerId, player] of Object.entries(draft.players || {})) {
+    const zones = player?.zones || {};
+    for (const card of [...(zones.active || []), ...(zones.bench || [])]) {
+      if (isAttached(card) || !isPokemon(card) || card.__counterMoveOnly) continue;
+      const before = findCard(prev, card.instanceId)?.card;
+      if (!before || (card.damage || 0) >= (before.damage || 0)) continue;
+      const view = inPlayView(draft, card);
+      if (!HEAL_DRAW_CLAUSE.test(cardAbilityText(view))) continue;
+      if (isAbilitySuppressed(view, abilitySideContext(draft, playerId))) continue;
+      drawCards(player, 1, events);
+    }
   }
 }
 
@@ -719,7 +862,7 @@ export function stampHealedPokemon(prev, next) {
   for (const playerId of Object.keys(next.players || {})) {
     const zones = next.players[playerId]?.zones || {};
     for (const card of [...(zones.active || []), ...(zones.bench || [])]) {
-      if (card.attachedTo || !isPokemon(card)) continue;
+      if (isAttached(card) || !isPokemon(card)) continue;
       // Attack effects that move damage counters off a Pokémon (Reaper Pulse, Fury Strikes swap,
       // "move all damage counters …") flag themselves so the drop is never read as a heal.
       const counterMoveOnly = card.__counterMoveOnly;
@@ -744,17 +887,34 @@ export function stampHealedPokemon(prev, next) {
  * attack and trainer steps — without threading a stamp through each effect
  * module. The whole stack (root plus attached Evolutions/Tools) is stamped so
  * the activation gate reads the stamp off whichever card the client addresses.
+ * A card that joins a Pokémon already in the Active Spot (an Evolution, an Energy)
+ * did not move there: it takes that Pokémon's stamp, so evolving the Active
+ * Pokémon opens no promotion window (Yanmega ex Buzzing Boost).
  */
+// Before every turn of the game, so it matches no turn's promotion window.
+const NEVER_MOVED_TURN = 0;
+
 export function stampActivePromotions(prev, next) {
-  const turnNumber = next.turn?.number;
+  // Design 075 slice 7 (ruling 2265): a promotion during the turn-end sequence
+  // belongs to the turn that is ENDING (prev), not the one advanceTurn opens.
+  const turnNumber = prev?.turn?.number ?? next.turn?.number;
   if (turnNumber == null) return;
   for (const playerId of Object.keys(next.players || {})) {
+    // Design 094 R13: roles flipping in place (a role-swap Stadium arriving or leaving) is not a move.
+    if (Boolean(prev.zoneRoles?.[playerId]) !== Boolean(next.zoneRoles?.[playerId])) continue;
     const prevActive = prev.players?.[playerId]?.zones?.active || [];
     const nextActive = next.players?.[playerId]?.zones?.active || [];
     const prevIds = new Set(prevActive.map((c) => c.instanceId));
     const nextIds = new Set(nextActive.map((c) => c.instanceId));
     for (const card of nextActive) {
-      if (!prevIds.has(card.instanceId)) card.movedToActiveTurn = turnNumber;
+      if (prevIds.has(card.instanceId)) continue;
+      if (isRoot(card) || !prevIds.has(card.attachedTo)) {
+        card.movedToActiveTurn = turnNumber;
+        continue;
+      }
+      const host = nextActive.find((other) => other.instanceId === card.attachedTo);
+      // A host with no stamp has stood there since the opening setup: never this turn.
+      card.movedToActiveTurn = host?.movedToActiveTurn ?? NEVER_MOVED_TURN;
     }
     for (const card of prevActive) {
       if (nextIds.has(card.instanceId)) continue;
@@ -762,7 +922,13 @@ export function stampActivePromotions(prev, next) {
       if (!moved) continue;
       delete moved.movedToActiveTurn;
       // "As long as this Pokémon remains in the Active Spot" effects end when it leaves.
-      if (moved.attackMarkers) moved.attackMarkers = moved.attackMarkers.filter((m) => !m.whileActive);
+      if (moved.attackMarkers) moved.attackMarkers = moved.attackMarkers.filter((m) => !m.whileActive && m.kind !== 'statusLock');
+    }
+    // A statusLock (Dead End GX) also ends when the Pokémon evolves: its top card is no longer the one it marked.
+    for (const root of nextActive) {
+      if (isAttached(root) || !root.attackMarkers?.some((m) => m.kind === 'statusLock')) continue;
+      const topId = topPokemonCard(nextActive, root)?.instanceId ?? root.instanceId;
+      root.attackMarkers = root.attackMarkers.filter((m) => m.kind !== 'statusLock' || m.topId == null || m.topId === topId);
     }
   }
 }
@@ -845,14 +1011,14 @@ function energyMatchesType(card, typeName) {
 
 export function koEnergyTargets(player, obligation) {
   const bench = (player.zones?.bench || []).filter(
-    (c) => !c.attachedTo && isPokemon(c)
+    (c) => isRoot(c) && isPokemon(c)
   );
   if (obligation.targetKind === 'holder') {
     const holder = [
       ...(player.zones?.active || []),
       ...bench,
     ].find(
-      (c) => !c.attachedTo && c.instanceId === obligation.holderInstanceId
+      (c) => isRoot(c) && c.instanceId === obligation.holderInstanceId
     );
     return holder ? [holder] : [];
   }
@@ -876,13 +1042,13 @@ export const TOOL_ENERGY_BENCH_EFFECT = 'toolEnergyBench';
 
 /** The Benched Pokémon `ownerId` holds, which the Tool holder's owner may move an Energy to. */
 function toolEnergyBenchTargets(draft, ownerId) {
-  return (draft.players?.[ownerId]?.zones?.bench || []).filter((c) => !c.attachedTo && isPokemon(c));
+  return (draft.players?.[ownerId]?.zones?.bench || []).filter((c) => isRoot(c) && isPokemon(c));
 }
 
 /** The Energy `energyId` still on `ownerId`'s Active Pokémon, or null once it has left. */
 function toolEnergyOnActive(draft, ownerId, energyId) {
   const energy = (draft.players?.[ownerId]?.zones?.active || []).find((c) => c.instanceId === energyId);
-  return energy?.attachedTo ? energy : null;
+  return isAttached(energy) ? energy : null;
 }
 
 /** Moves the Attacking Pokémon's Energy onto one of its owner's Benched Pokémon (Handheld Fan). */
@@ -923,6 +1089,62 @@ export function settleToolEnergyBenchMoves(draft) {
       cancellable: false,
       stateVersion: draft.stateVersion,
       resumeToken: { effectType: TOOL_ENERGY_BENCH_EFFECT, initiatorPlayerId: move.chooserId, move, remaining },
+    });
+    return;
+  }
+}
+
+export const ATTACKER_ENERGY_HAND_EFFECT = 'attackerEnergyToHand';
+
+/** The Energy cards still attached to the Attacking Pokémon `attackerId` (in play), or []. */
+function attackerEnergyCards(draft, { ownerId, attackerId }) {
+  const ref = findCard(draft, attackerId);
+  if (!ref || ref.playerId !== ownerId || (ref.zoneId !== 'active' && ref.zoneId !== 'bench')) return [];
+  return (ref.player.zones[ref.zoneId] || []).filter((c) => c.attachedTo === attackerId && isEnergy(c));
+}
+
+/** Puts `energyId`, if still on the Attacking Pokémon, into its owner's hand. */
+export function returnAttackerEnergyToHand(draft, { move, energyId, events }) {
+  const energy = attackerEnergyCards(draft, move).find((c) => c.instanceId === energyId);
+  if (!energy) return false;
+  const ref = findCard(draft, energy.instanceId);
+  const zone = ref.player.zones[ref.zoneId];
+  zone.splice(zone.indexOf(energy), 1);
+  energy.attachedTo = null;
+  draft.players[move.ownerId].zones.hand.push(energy);
+  events.push({ type: 'cardMoved', instanceId: energy.instanceId, from: 'inPlay', to: 'hand', playerId: move.ownerId, source: move.source });
+  return true;
+}
+
+/**
+ * Lugia ex Silver Sparkle (customhb-872): "choose an Energy card attached to the Attacking Pokémon
+ * and return it to your opponent's hand". Queued by the attack on heads, asked at the command tail
+ * (after the Knock Out of the holder settles); a single Energy card needs no choice.
+ */
+export function settleAttackerEnergyToHand(draft, { events }) {
+  if (draft.pendingChoice) return;
+  const pending = draft.__attackerEnergyToHand;
+  delete draft.__attackerEnergyToHand;
+  if (isGameConcluded(draft) || !Array.isArray(pending)) return;
+  const remaining = [...pending];
+  while (remaining.length > 0) {
+    const move = remaining.shift();
+    const options = attackerEnergyCards(draft, move);
+    if (options.length === 0) continue;
+    if (options.length === 1) {
+      returnAttackerEnergyToHand(draft, { move, energyId: options[0].instanceId, events });
+      continue;
+    }
+    draft.pendingChoice = createPendingChoice({
+      player: move.chooserId,
+      source: move.source,
+      prompt: `${move.source}: choose an Energy card attached to the Attacking Pokémon to return to your opponent's hand`,
+      options,
+      min: 1,
+      max: 1,
+      cancellable: false,
+      stateVersion: draft.stateVersion,
+      resumeToken: { effectType: ATTACKER_ENERGY_HAND_EFFECT, initiatorPlayerId: move.chooserId, move, remaining },
     });
     return;
   }
@@ -1017,6 +1239,90 @@ export function settleKoEnergyMoves(draft, { events }) {
   delete draft.__koEnergyMoves;
 }
 
+export const KO_SEARCH_EFFECT = 'koSearch';
+
+/**
+ * On-KO deck searches from the Knocked Out Pokémon's Ability (Radiant Jirachi Entrusted
+ * Wishes, Gengar Last Gift; design 075 slice 21). `handleKnockout` queues one obligation per
+ * Ability on `draft.__koSearches`; this offers the first as its owner's deck pick at the
+ * command tail, next to the KO Energy moves, and the rest ride the resume token.
+ */
+export function settleKoSearches(draft, { events }) {
+  if (draft.pendingChoice) return;
+  const pending = Array.isArray(draft.__koSearches) ? [...draft.__koSearches] : [];
+  delete draft.__koSearches;
+  while (pending.length > 0) {
+    const obligation = pending.shift();
+    const deck = draft.players?.[obligation.playerId]?.zones?.deck || [];
+    if (deck.length === 0) continue;
+    const max = Math.min(obligation.upTo, deck.length);
+    draft.pendingChoice = createPendingChoice({
+      player: obligation.playerId,
+      source: obligation.source,
+      prompt: `${obligation.source}: search your deck for up to ${max} card${max > 1 ? 's' : ''}`,
+      options: deck,
+      min: 0,
+      max,
+      cancellable: false,
+      stateVersion: draft.stateVersion,
+      resumeToken: {
+        effectType: KO_SEARCH_EFFECT,
+        initiatorPlayerId: obligation.playerId,
+        max,
+        obligations: pending,
+      },
+    });
+    events.push({ type: 'koSearchRequested', playerId: obligation.playerId, source: obligation.source });
+    return;
+  }
+}
+
+/** Resumes an on-KO search: the picks go to the hand, then the deck is shuffled. */
+export function resumeKoSearch(draft, { token, selection, activeRng, events }) {
+  draft.pendingChoice = null;
+  const player = draft.players?.[token.initiatorPlayerId];
+  if (player) {
+    const wanted = new Set(selection || []);
+    const picked = player.zones.deck.filter((c) => wanted.has(c.instanceId)).slice(0, token.max || 0);
+    for (const card of picked) {
+      player.zones.deck.splice(player.zones.deck.indexOf(card), 1);
+      player.zones.hand.push(card);
+      events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'hand', playerId: token.initiatorPlayerId });
+    }
+    shuffleDeckWithRng(player, activeRng);
+    events.push({ type: 'deckShuffled', playerId: token.initiatorPlayerId });
+  }
+  if (Array.isArray(token.obligations) && token.obligations.length > 0) draft.__koSearches = [...token.obligations];
+}
+
+/**
+ * Gengar Catastrophe: the victim's opponent has an Active Pokémon whose Poké-Body puts its
+ * opponent's Knocked Out Pokémon in the Lost Zone.
+ */
+function opponentActiveLostZonesKnockouts(draft, victimPlayerId) {
+  const holder = Object.values(draft.players || {}).find((p) => p.playerId !== victimPlayerId);
+  if (!holder) return false;
+  const ctx = abilitySideContext(draft, holder.playerId);
+  return rootsIn(holder.zones.active).some((root) => abilityKnockoutsToLostZone(inPlayView(draft, root), ctx));
+}
+
+/**
+ * Where the Prize cards `playerId` takes land: their hand, or their Lost Zone while an Ability
+ * on the opponent's side says so (Barbaracle Lost Block).
+ */
+function prizeLandingZone(draft, playerId) {
+  const player = draft.players[playerId];
+  const holder = Object.values(draft.players).find((p) => p.playerId !== playerId);
+  if (!holder) return { zone: player.zones.hand, lost: false };
+  const ctx = abilitySideContext(draft, holder.playerId);
+  const locked = [...rootsIn(holder.zones.active), ...rootsIn(holder.zones.bench)].some((root) =>
+    abilityPrizesToLostZone(inPlayView(draft, root), ctx)
+  );
+  if (!locked) return { zone: player.zones.hand, lost: false };
+  if (!Array.isArray(player.zones.lostZone)) player.zones.lostZone = [];
+  return { zone: player.zones.lostZone, lost: true };
+}
+
 /**
  * Collects a player's outstanding prize entitlement (flags.prizesOwed, granted by
  * handleKnockout) into their hand, so a Knockout can never leave prizes stranded.
@@ -1034,7 +1340,9 @@ function collectPrizeEntitlement(draft, { playerId, events }) {
   const taken = prizes.splice(0, actualCount);
   // A face-up Prize (Blaster-GX) stops being face up once it leaves the Prize zone.
   for (const card of taken) delete card.revealed;
-  player.zones.hand.push(...taken);
+  const landing = prizeLandingZone(draft, playerId);
+  landing.zone.push(...taken);
+  player.prizesTaken = (player.prizesTaken || 0) + actualCount;
   // Drop the key rather than leaving a zeroed one behind, so a fully settled state
   // is byte-identical to one that never saw a Knockout (views and the state hash
   // both carry player.flags verbatim).
@@ -1049,6 +1357,7 @@ function collectPrizeEntitlement(draft, { playerId, events }) {
     playerId,
     count: actualCount,
     cards: taken.map((c) => ({ instanceId: c.instanceId })),
+    ...(landing.lost ? { toLostZone: true } : {}),
   });
   if (prizes.length > 0) {
     offerPrizeToBench(draft, { playerId, taken });
@@ -1073,8 +1382,11 @@ export const PRIZE_CHOICE_EFFECT = 'prizes';
  * after the first resolves. Once the game has ended nobody is left to wait for, so
  * everything owed is collected directly.
  */
-export function settlePrizeEntitlements(draft, { events }) {
-  const owedPlayerIds = Object.keys(draft.players || {}).filter(
+export function settlePrizeEntitlements(draft, { events, order } = {}) {
+  const playerOrder = Array.isArray(order) && order.length > 0
+    ? order
+    : Object.keys(draft.players || {});
+  const owedPlayerIds = playerOrder.filter(
     (pid) => (draft.players[pid].flags?.prizesOwed || 0) > 0
   );
   if (owedPlayerIds.length === 0) return;
@@ -1130,6 +1442,24 @@ export function settlePrizeEntitlements(draft, { events }) {
 }
 
 /**
+ * A Stadium that takes HP away (Gravity Mountain: "Each Stage 2 Pokémon in play gets -30 HP") can leave a
+ * damaged Pokémon with as many counters as its new HP: queue every damaged Pokémon in play for the
+ * HP check resolveDamageCounterKnockouts runs next.
+ */
+export function markStadiumHpLossKnockouts(draft, { events }) {
+  const stadium = draft.stadium?.card || draft.stadium || null;
+  if (!stadium || parseStadiumHpModifier(stadium) >= 0) return;
+  for (const player of Object.values(draft.players || {})) {
+    for (const zone of [player.zones?.active || [], player.zones?.bench || []]) {
+      for (const root of zone) {
+        if (isAttached(root) || !(root.damage > 0)) continue;
+        events.push({ type: 'damageCountersPlaced', instanceId: root.instanceId });
+      }
+    }
+  }
+}
+
+/**
  * Resolves lethal damage placed by `damageCounters` (trainer steps and abilities
  * such as Mega Greninja ex's Mortal Shuriken). The counter handler in
  * effects/trainer-steps.mjs can't call handleKnockout (reduce.mjs imports it —
@@ -1165,6 +1495,7 @@ export function resolveDamageCounterKnockouts(draft, { events }) {
           Object.keys(draft.players || {}).find((id) => id !== ref.playerId),
         victim,
         events,
+        prizeDelta: e.prizeDelta || 0,
         // Both Active Pokémon can be Knocked Out at once (Destined Fight): the win check
         // runs once for the whole batch so a two-KO tiebreak is not overwritten by the
         // second KO's lone comparison.
@@ -1191,8 +1522,10 @@ export function resolvePrizeChoice(draft, { playerId, selection, events }) {
     (card) => !chosenIds.has(card.instanceId)
   );
   for (const card of taken) delete card.revealed;
-  player.zones.hand.push(...taken);
+  const landing = prizeLandingZone(draft, playerId);
+  landing.zone.push(...taken);
   consumePrizeEntitlement(player, taken.length);
+  player.prizesTaken = (player.prizesTaken || 0) + taken.length;
   draft.pendingChoice = null;
 
   events.push({
@@ -1200,6 +1533,7 @@ export function resolvePrizeChoice(draft, { playerId, selection, events }) {
     playerId,
     count: taken.length,
     cards: taken.map((c) => ({ instanceId: c.instanceId })),
+    ...(landing.lost ? { toLostZone: true } : {}),
   });
 
   if (player.zones.prizes.length === 0) {
@@ -1262,7 +1596,7 @@ export const PRIZE_BENCH_EFFECT = 'prizeBench';
 function offerPrizeToBench(draft, { playerId, taken }) {
   if (draft.pendingChoice || draft.turn?.player !== playerId || isGameConcluded(draft)) return;
   const player = draft.players[playerId];
-  if (rootsIn(player.zones.bench).length >= 5) return;
+  if (rootsIn(player.zones.bench).length >= benchLimitFor(draft, playerId)) return;
   const card = taken.find(
     (c) => player.zones.hand.includes(c) && isPokemon(c) && abilityPrizeToBench(c)
   );
@@ -1312,7 +1646,7 @@ export function resumePrizeAttach(draft, { token, selection, events }) {
   const card = player?.zones?.hand?.find((c) => c.instanceId === token.cardId);
   const target = findCard(draft, Number((selection || [])[0]));
   if (!card || !target || target.playerId !== token.initiatorPlayerId) return;
-  if (!['active', 'bench'].includes(target.zoneId) || target.card.attachedTo) return;
+  if (!['active', 'bench'].includes(target.zoneId) || isAttached(target.card)) return;
   player.zones.hand.splice(player.zones.hand.indexOf(card), 1);
   card.attachedTo = target.card.instanceId;
   player.zones[target.zoneId].push(card);
@@ -1321,6 +1655,8 @@ export function resumePrizeAttach(draft, { token, selection, events }) {
     instanceId: card.instanceId,
     targetInstanceId: target.card.instanceId,
     playerId: token.initiatorPlayerId,
+    // A Prize attach comes from the hand: its attach triggers run at the tail (design 075 slice 15).
+    from: 'hand',
   });
 }
 
@@ -1329,7 +1665,7 @@ export function resumePrizeToBench(draft, { token, selection, activeRng, events 
   if (Number((selection || [])[0]) !== 1) return;
   const player = draft.players[token.initiatorPlayerId];
   const card = player?.zones?.hand?.find((c) => c.instanceId === token.cardId);
-  if (!card || rootsIn(player.zones.bench).length >= 5) return;
+  if (!card || rootsIn(player.zones.bench).length >= benchLimitFor(draft, token.initiatorPlayerId)) return;
   player.zones.hand.splice(player.zones.hand.indexOf(card), 1);
   card.enteredPlayTurn = draft.turn?.number ?? null;
   player.zones.bench.push(card);
@@ -1351,48 +1687,49 @@ export function takePrizesCommand({ payload, draft, playerId, events }) {
   const count = payload?.count ?? 1;
   const player = draft.players[playerId];
   const prizes = player.zones.prizes;
-  const hand = player.zones.hand;
+  const landing = prizeLandingZone(draft, playerId);
   const actualCount = Math.min(count, prizes.length);
   const drawnPrizes = prizes.splice(0, actualCount);
-  hand.push(...drawnPrizes);
+  landing.zone.push(...drawnPrizes);
   consumePrizeEntitlement(player, actualCount);
+  player.prizesTaken = (player.prizesTaken || 0) + actualCount;
 
   events.push({
     type: 'prizesTaken',
     playerId,
     count: actualCount,
     cards: drawnPrizes.map((c) => ({ instanceId: c.instanceId })),
+    ...(landing.lost ? { toLostZone: true } : {}),
   });
 
-  if (tiebreakActive(draft) && actualCount > 0) {
-    setGameEnded(draft, {
-      winner: playerId,
-      reason: 'tiebreak: first Prize card taken',
-      events,
-    });
-  } else if (prizes.length === 0) {
-    setGameEnded(draft, {
-      winner: playerId,
-      reason: 'all prize cards taken',
-      events,
-    });
+  settleManualPrizeWin(draft, { playerId, takenCount: actualCount, events });
+}
+
+/** A hand-taken Prize ends the game in a tiebreak game, or when it was the last one. */
+function settleManualPrizeWin(draft, { playerId, takenCount, events }) {
+  if (tiebreakActive(draft) && takenCount > 0) {
+    setGameEnded(draft, { winner: playerId, reason: 'tiebreak: first Prize card taken', events });
+  } else if (draft.players[playerId].zones.prizes.length === 0) {
+    setGameEnded(draft, { winner: playerId, reason: 'all prize cards taken', events });
   }
 }
 
 export function takePrizesByIndexCommand({ payload, draft, playerId, events }) {
   const indices = [...payload.indices].sort((a, b) => b - a);
   const prizes = draft.players[playerId].zones.prizes;
-  const hand = draft.players[playerId].zones.hand;
+  const landing = prizeLandingZone(draft, playerId);
   const taken = [];
 
   for (const idx of indices) {
     if (idx < prizes.length) {
       const [card] = prizes.splice(idx, 1);
       taken.push(card);
-      hand.push(card);
+      landing.zone.push(card);
     }
   }
   consumePrizeEntitlement(draft.players[playerId], taken.length);
+  draft.players[playerId].prizesTaken =
+    (draft.players[playerId].prizesTaken || 0) + taken.length;
 
   events.push({
     type: 'prizesTaken',
@@ -1401,19 +1738,7 @@ export function takePrizesByIndexCommand({ payload, draft, playerId, events }) {
     cards: taken.map((c) => ({ instanceId: c.instanceId })),
   });
 
-  if (tiebreakActive(draft) && taken.length > 0) {
-    setGameEnded(draft, {
-      winner: playerId,
-      reason: 'tiebreak: first Prize card taken',
-      events,
-    });
-  } else if (prizes.length === 0) {
-    setGameEnded(draft, {
-      winner: playerId,
-      reason: 'all prize cards taken',
-      events,
-    });
-  }
+  settleManualPrizeWin(draft, { playerId, takenCount: taken.length, events });
 }
 
 export function promoteCommand({ draft, playerId, payload, events }) {
@@ -1457,7 +1782,7 @@ function applyKnockoutHolderAbilities(draft, { victim, victimPlayerId, wasActive
   // The printed wording says "if this Pokémon is your Active Pokémon", so the Active check is here.
   if (wasActive && koByOpponentAttack && attackerActive && abilityKoConfusesAttacker(holder, ctx)) {
     for (const condition of ['Confused', 'Poisoned']) {
-      if (!addCondition(attackerActive, condition)) continue;
+      if (!addConditionInPlay(draft, attackerActive, condition)) continue;
       events.push({
         type: 'specialConditionUpdated',
         instanceId: attackerActive.instanceId,
@@ -1507,36 +1832,58 @@ export function settleKoHandDiscards(draft, { events }) {
 export const BENCH_LIMIT_EFFECT = 'benchLimitTrim';
 
 /**
- * Sudowoodo Roadblock: "If they have 5 or more Benched Pokémon, they discard Benched Pokémon until
- * they have 4." The over-limit player picks which go, after any other pending choice.
+ * A Bench over its limit is trimmed (Sudowoodo Roadblock: "they discard Benched Pokémon until they
+ * have 4"; Sky Field / Area Zero Underdepths leaving play or Eternal Zone switching off: down to 5).
+ * The over-limit player picks which go, after any other pending choice. The Stadium's owner goes
+ * first ("The player who played this card discards first"), whether it arrived or just left play.
  */
 export function settleBenchLimits(draft) {
   if (draft.pendingChoice) return;
-  for (const [playerId, player] of Object.entries(draft.players || {})) {
-    const bench = (player?.zones?.bench || []).filter((c) => !c.attachedTo);
-    const excess = bench.length - abilityBenchLimit(sideContextFor(draft, playerId));
-    if (excess <= 0) continue;
+  const first = draft.__benchTrimFirst || draft.stadium?.ownerId || null;
+  const ids = Object.keys(draft.players || {}).sort((a, b) => (b === first) - (a === first));
+  for (const playerId of ids) {
+    const overflow = benchOverflow(draft, playerId);
+    if (!overflow) continue;
+    const { zoneId, roots, excess } = overflow;
     draft.pendingChoice = createPendingChoice({
       player: playerId,
-      source: 'Roadblock',
+      source: 'Bench limit',
       prompt: `Your Bench holds too many Pokémon: discard ${excess} Benched Pokémon`,
-      options: bench,
+      options: roots,
       min: excess,
       max: excess,
       stateVersion: draft.stateVersion || 0,
-      resumeToken: { effectType: BENCH_LIMIT_EFFECT, initiatorPlayerId: playerId, count: excess },
+      resumeToken: { effectType: BENCH_LIMIT_EFFECT, initiatorPlayerId: playerId, count: excess, ...(zoneId === 'bench' ? {} : { zoneId }) },
     });
     return;
   }
+  delete draft.__benchTrimFirst;
 }
 
-/** Discards the chosen Benched Pokémon and everything attached to them. */
-export function resolveBenchLimitTrim(draft, { playerId, selection, count, events }) {
+// The zone of `playerId` holding more Pokémon than its limit, or null. Under the role frame the
+// Bench row is `zones.active` and keeps the Bench limit (design 094 R14); the reserve holds one.
+function benchOverflow(draft, playerId) {
+  const zones = draft.players[playerId]?.zones || {};
+  const ctx = sideContextFor(draft, playerId);
+  const limits = [['bench', benchLimitOfSide(ctx)]];
+  if (ctx.zoneFramed) limits.push(['active', activeLimitOfSide(ctx)]);
+  for (const [zoneId, limit] of limits) {
+    const roots = (zones[zoneId] || []).filter(isRoot);
+    if (roots.length > limit) return { zoneId, roots, excess: roots.length - limit };
+  }
+  return null;
+}
+
+/**
+ * Discards the chosen Benched Pokémon and everything attached to them. `zoneId` is the zone the
+ * trim was asked for: the Bench, or the Bench row under the role frame (`active`).
+ */
+export function resolveBenchLimitTrim(draft, { playerId, selection, count, zoneId = 'bench', events }) {
   const player = draft.players?.[playerId];
   if (!player) return;
-  const bench = player.zones.bench || [];
+  const bench = player.zones[zoneId] || [];
   for (const id of [...new Set(selection || [])].slice(0, count)) {
-    const root = bench.find((c) => c.instanceId === id && !c.attachedTo);
+    const root = bench.find((c) => c.instanceId === id && isRoot(c));
     if (!root) continue;
     const stack = [root, ...bench.filter((c) => c.attachedTo === id)];
     for (const card of stack) {
@@ -1600,7 +1947,7 @@ export function resolveKoToolCounter(draft, { playerId, targetPlayerId, selectio
   const entry = queue[0];
   if (!entry) return;
   const ref = findCard(draft, (selection || [])[0]);
-  if (ref && ref.playerId === targetPlayerId && (ref.zoneId === 'active' || ref.zoneId === 'bench') && !ref.card.attachedTo) {
+  if (ref && ref.playerId === targetPlayerId && (ref.zoneId === 'active' || ref.zoneId === 'bench') && isRoot(ref.card)) {
     const placed = Math.min(entry.perPick || 1, entry.remaining);
     ref.card.damage = (ref.card.damage || 0) + placed * 10;
     events.push({
@@ -1622,7 +1969,7 @@ export function resolveKoToolCounter(draft, { playerId, targetPlayerId, selectio
 export function resolveKoHandDiscard(draft, { playerId, selection, events }) {
   const player = draft.players?.[playerId];
   if (!player) return;
-  for (const instanceId of selection) {
+  for (const instanceId of selection || []) {
     const hand = player.zones.hand || [];
     const index = hand.findIndex((c) => c.instanceId === instanceId);
     if (index < 0) continue;

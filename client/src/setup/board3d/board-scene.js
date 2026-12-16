@@ -10,13 +10,17 @@ import { createCardMeshPool } from './card-mesh.js';
 import { createCardFrameDemand } from './card-frame-demand.mjs';
 import { handGroupsOf, posesFor } from './card-poses.mjs';
 import { createCountLabels, createStackBadges } from './count-labels.js';
+import { createDropLights } from './drop-light.js';
 import { createFramePacer } from './frame-pacer.mjs';
 import { createFxLayer } from './fx/fx-layer.js';
+import { FX_LAYER } from './fx/fx-layers.mjs';
 import { createOverlayMeshes } from './overlay-meshes.js';
 import { createPileMeshes } from './pile-mesh.js';
 import { PILE_ZONES, pilePose, pileThicknessPx } from './pile-poses.mjs';
 import { pileVisualCount } from './pile-stack.mjs';
+import { compileForPass, createWarmupQueue } from './shader-warmup.mjs';
 import { createTable } from './table-mesh.js';
+import { createZoneRoleCue } from './zone-role-cue.js';
 import { createStadiumEnvironment } from './stadium-environment-mesh.js';
 import { createStadiumCardShadows } from './stadium-card-shadows.js';
 import { tableBounds } from './table-uv.mjs';
@@ -51,8 +55,13 @@ const ZONE_PLANE_Z = 0.3;
 const IMPACT_FACE_Z = CARD_LIFT_PX + 1;
 /** Drop-target light: index.css `.has-glow`'s default colour, as the mirror reads it. */
 const DROP_GLOW_RGB = '120, 200, 255';
-const DROP_GLOW_HEX = 0x78c8ff;
-const ZONE_LIT_OPACITY = 0.28;
+/**
+ * The drop well (drop-light.js) lies under the resting cards (CARD_LIFT_PX) but a full px over the
+ * cloth: nearer, the depth buffer's precision at the camera's distance hides it under the cloth.
+ */
+const DROP_LIGHT_Z = 1;
+/** Foil programs compiled per idle slice by the shader warm-up: each is a large program. */
+const FOIL_WARM_BATCH = 3;
 const PLANE_ZONES = ['active', 'bench', 'prizes', 'board', 'hand', 'deck', 'discard', 'lostZone'];
 
 /** Bounding rect of flat rects `{ x, y, w, h }`, or null for none. */
@@ -146,13 +155,15 @@ function offsetAt(keys, elapsed) {
  *   setViewport: (size: { w: number, h: number }) => void, invalidate: () => void, render: () => void,
  *   rects: () => Record<string, { left: number, top: number, width: number, height: number }>,
  *   zoneRects: () => Record<string, { left: number, top: number, width: number, height: number }>,
+ *   artRects: () => { left: number, top: number, width: number, height: number }[],
  *   hitTest: (clientX: number, clientY: number, options?: { ignore?: number|null }) =>
  *     ({ instanceId: number|null, side: string|null, zone: string, index?: number, pile?: true,
  *     plane?: true, point: number[] })|null, refreshCards: () => void,
+ *   warmShaders: (root: import('three').Object3D) => void, warmFoil: (materials: import('three').Material[]) => void,
  *   liftCard: (id: number, o: { z?: number, clientX: number, clientY: number }) => boolean,
  *   moveLifted: (clientX: number, clientY: number) => void,
  *   dropCard: (id: number, o?: { holdMs?: number }) => void,
- *   setZoneHighlight: (side: 'self'|'opp'|null, zone: string, on: boolean) => void,
+ *   setZoneHighlight: (side: 'self'|'opp'|null, zone: string, on: boolean, level?: 'ready'|'hover') => void,
  *   setCardHighlight: (id: number|null) => void,
  *   shake: (offsets: { x: number, y: number, ms: number }[]) => Promise<void>,
  *   tween: (instanceId: number, poseFn: (t: number) => object, ms: number,
@@ -240,10 +251,16 @@ export function createBoardScene({
   labelsGroup.name = 'board3d-count-labels';
   tableFrame.add(labelsGroup);
   // Invisible pick targets for each zone (a drop onto an empty zone), lit as the drop target.
+  // Design 094: the swapped-zones cue lies on the cloth under the cards and under the drop well.
+  const zoneRolesGroup = new three.Group();
+  zoneRolesGroup.name = 'board3d-zone-roles';
+  tableFrame.add(zoneRolesGroup);
+  const zoneRoleCue = createZoneRoleCue({ three, group: zoneRolesGroup });
   const zonePlanesGroup = new three.Group();
   zonePlanesGroup.name = 'board3d-zone-planes';
   tableFrame.add(zonePlanesGroup);
   const zonePlanes = new Map();
+  const dropLights = createDropLights({ three, group: zonePlanesGroup, z: DROP_LIGHT_Z, motionReduced });
 
   const camera = new three.PerspectiveCamera(30, 1, 1, 10000);
   let cameraDesc = null;
@@ -276,9 +293,9 @@ export function createBoardScene({
   /** The card being dragged (liftCard → dropCard) and one dropped with a hold, awaiting its view. */
   let lifted = null;
   let held = null;
-  /** The drop target's light: one card (a glow ring) and any lit zone planes, by `side:zone`. */
+  /** The drop target's light: one card (a glow ring) and the lit zones' levels ('ready'|'hover'), by `side:zone`. */
   let litCard = null;
-  const litZones = new Set();
+  const litZones = new Map();
   const uiState = new Map();
   let shakeOffset = { x: 0, y: 0 };
   let stopShake = null;
@@ -322,6 +339,8 @@ export function createBoardScene({
     const cardsMoving = cardDemand.drawn(pool.moving());
     const pilesMoving = piles.update(now);
     const overlaysAnimating = overlays.update(now);
+    const lightsAnimating = dropLights.update(now);
+    const rolesMoving = zoneRoleCue.update(now);
     const environmentAnimating = environment.update(now, camera);
     const sunMoved = syncGroundShadows(environment.active() ? environment.lighting() : null);
     const shadowPass = kind === 'change' || cardsMoving || pilesMoving || sunMoved;
@@ -332,8 +351,9 @@ export function createBoardScene({
     const calls = renderer.info?.render?.calls ?? 0;
     const triangles = renderer.info?.render?.triangles ?? 0;
     const fxRunning = fxLayer.active() && fxLayer.render();
-    if (cardsMoving || pilesMoving || fxRunning) invalidate();
-    else if (cardsAnimating || overlaysAnimating || environmentAnimating) pacer.invalidateAmbient();
+    if (!warmQueued) warmBoardShaders();
+    if (cardsMoving || pilesMoving || fxRunning || rolesMoving) invalidate();
+    else if (cardsAnimating || overlaysAnimating || lightsAnimating || environmentAnimating) pacer.invalidateAmbient();
     onRender?.({
       cardsMoving: cardsMoving || posedSinceRender,
       kind: cardsMoving || pilesMoving || fxRunning ? 'motion' : kind,
@@ -378,6 +398,64 @@ export function createBoardScene({
     renderer.autoClear = false;
     renderer.render(scene, camera);
     renderer.autoClear = autoClear;
+  };
+
+  // ── shader warm-up (shader-warmup.mjs): once the board has drawn, while it idles, the programs
+  // of what the board only makes on demand are compiled, each in its pass's state.
+  const warmups = createWarmupQueue();
+  let warmQueued = false;
+  /** Foil materials kept for their programs, with the geometry their stand-in meshes share. */
+  let foilWarm = null;
+
+  /** Runs `fn` with a 1×1 target that stands in for any offscreen pass's (shadow map, FX target). */
+  const withStandInTarget = (fn) => {
+    const stand = new three.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    try {
+      fn(stand);
+    } finally {
+      stand.dispose();
+    }
+  };
+
+  const compileInPass = (stand) => (pass, root) =>
+    compileForPass(renderer, root, camera, {
+      lightsFrom: scene,
+      target: pass === 'board' ? null : stand,
+      layer: pass === 'fx' ? FX_LAYER : null,
+    });
+
+  const warmBoardShaders = () => {
+    warmQueued = true;
+    warmups.add(() => withStandInTarget((stand) => pool.warmShaders(compileInPass(stand))));
+    warmups.add(() => withStandInTarget((stand) => fxLayer.warmShaders(stand)));
+    warmups.add(() => compileInPass(null)('board', dropLights.warmRoot()));
+  };
+
+  /** Compiles the materials under `root` for the board's own pass when the board next idles. */
+  const warmShaders = (root) => {
+    if (disposed || !root) return;
+    warmups.add(() => {
+      if (!disposed) compileForPass(renderer, root, camera, { lightsFrom: scene });
+    });
+  };
+
+  /**
+   * Takes the foil's warm-up materials (one per shader, tcgl-foil-material.js) and compiles them a
+   * few per idle slice: each is a large program. Kept until dispose, so their programs stay.
+   */
+  const warmFoil = (materials) => {
+    const list = Array.isArray(materials) ? materials.filter((material) => material?.isMaterial) : [];
+    if (disposed || foilWarm || list.length === 0) {
+      for (const material of list) material.dispose();
+      return;
+    }
+    const geometry = new three.PlaneGeometry(1, 1);
+    foilWarm = { geometry, materials: list };
+    for (let start = 0; start < list.length; start += FOIL_WARM_BATCH) {
+      const batch = new three.Group();
+      for (const material of list.slice(start, start + FOIL_WARM_BATCH)) batch.add(new three.Mesh(geometry, material));
+      warmShaders(batch);
+    }
   };
 
   const pacer = createFramePacer({ onFrame: render, requestFrame, cancelFrame });
@@ -519,6 +597,7 @@ export function createBoardScene({
     layout = next;
     table.setLayout(next);
     environment.setLayout(next);
+    zoneRoleCue.setLayout(next);
     groundShadows.setBounds(tableBounds(next));
     syncZonePlanes();
     syncCards(model, model, { relayout: true });
@@ -547,6 +626,26 @@ export function createBoardScene({
   const settleStadiumEnvironment = () => {
     if (disposed) return;
     environment.settle();
+    invalidate();
+  };
+
+  /**
+   * Design 094: the swapped-zones cue (zone-role-cue.js). The view sets what it shows at once; a
+   * flip whose scene is queued holds its sides (`holdZoneRoles`) until the FX queue plays it
+   * (`playZoneRoles`, returns its length) or drops it (`settleZoneRoles`, a snap to the view).
+   */
+  const holdZoneRoles = (sides) => {
+    if (!disposed) zoneRoleCue.hold(sides);
+  };
+  const playZoneRoles = () => {
+    if (disposed) return 0;
+    const ms = zoneRoleCue.play(clock.now());
+    invalidate();
+    return ms;
+  };
+  const settleZoneRoles = () => {
+    if (disposed) return;
+    zoneRoleCue.settle();
     invalidate();
   };
 
@@ -868,6 +967,7 @@ export function createBoardScene({
     if (disposed) return;
     const prev = model;
     model = next ?? null;
+    zoneRoleCue.setTarget(model?.zoneRoles ?? null);
     syncCards(prev, model);
     const diff = diffModels(prev, model);
     if (!pilesApplied || diff.pilesChanged || diff.stadiumChanged) {
@@ -1044,8 +1144,6 @@ export function createBoardScene({
 
   const planeKey = (side, zone) => `${side ?? 'shared'}:${zone}`;
 
-  const planeOpacity = (key) => (litZones.has(key) ? ZONE_LIT_OPACITY : 0);
-
   /** Rebuilds the zone pick planes for the current layout (they keep their lit state). */
   function syncZonePlanes() {
     for (const entry of zonePlanes.values()) {
@@ -1056,12 +1154,8 @@ export function createBoardScene({
     zonePlanes.clear();
     for (const { side, zone, rect } of zonePlaneRects(layout)) {
       const key = planeKey(side, zone);
-      const material = new three.MeshBasicMaterial({
-        color: DROP_GLOW_HEX,
-        transparent: true,
-        opacity: planeOpacity(key),
-        depthWrite: false,
-      });
+      // Never drawn (opacity 0): a pick target only; the light is drop-light.js's.
+      const material = new three.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
       const mesh = new three.Mesh(new three.PlaneGeometry(rect.w, rect.h), material);
       mesh.name = `board3d-zone-${key}`;
       mesh.position.set(rect.x + rect.w / 2, rect.y + rect.h / 2, ZONE_PLANE_Z);
@@ -1069,16 +1163,24 @@ export function createBoardScene({
       zonePlanesGroup.add(mesh);
       zonePlanes.set(key, { mesh, rect, side, zone });
     }
+    dropLights.clear();
+    for (const [key, level] of litZones) {
+      const entry = zonePlanes.get(key);
+      if (entry) dropLights.set(key, entry.rect, entry.side, level);
+    }
   }
 
-  /** Lights (or clears) a zone's footprint as the drop target; `side` null is the Stadium slot. */
-  const setZoneHighlight = (side, zone, on) => {
+  /**
+   * Lights (or clears) a zone's footprint as the drop target; `side` null is the Stadium slot.
+   * `level` 'ready' is the quiet light of the Trainer board while an Item/Supporter is held.
+   */
+  const setZoneHighlight = (side, zone, on, level = 'hover') => {
     if (disposed) return;
     const key = planeKey(side, zone);
-    if (on) litZones.add(key);
+    if (on) litZones.set(key, level === 'ready' ? 'ready' : 'hover');
     else litZones.delete(key);
     const entry = zonePlanes.get(key);
-    if (entry) entry.mesh.material.opacity = planeOpacity(key);
+    dropLights.set(key, entry?.rect ?? null, entry?.side ?? side, on ? litZones.get(key) : null);
     invalidate();
   };
 
@@ -1103,6 +1205,18 @@ export function createBoardScene({
       if (screen) out[key] = screen;
     }
     return out;
+  };
+
+  /** Client-px rects of each shown half's mat art (empty with no art), for placing the hover preview off the mat. */
+  const artRects = () => {
+    const box = canvasBox();
+    if (disposed || !cameraDesc || !box) return [];
+    return table
+      .artRects()
+      .map(({ x0, y0, x1, y1 }) =>
+        screenRectOf(footprintCorners({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, x1 - x0, y1 - y0, 0), box)
+      )
+      .filter(Boolean);
   };
 
   /** The flat table point under a client-px point at height `z` off the cloth, or null. */
@@ -1353,7 +1467,8 @@ export function createBoardScene({
     focusLifted: pool.liftedId(),
     held: held?.id ?? null,
     litCard,
-    litZones: [...litZones],
+    litZones: [...litZones.keys()],
+    litZoneLevels: Object.fromEntries(litZones),
   });
 
   const dispose = () => {
@@ -1364,6 +1479,12 @@ export function createBoardScene({
     endHold();
     disposed = true;
     pacer.dispose();
+    warmups.dispose();
+    if (foilWarm) {
+      for (const material of foilWarm.materials) material.dispose();
+      foilWarm.geometry.dispose();
+      foilWarm = null;
+    }
     overlays.dispose();
     pool.dispose();
     scene.remove(cardsGroup);
@@ -1372,12 +1493,15 @@ export function createBoardScene({
     badges.dispose();
     tableFrame.remove(pilesGroup);
     tableFrame.remove(labelsGroup);
+    dropLights.dispose();
     for (const entry of zonePlanes.values()) {
       entry.mesh.geometry.dispose();
       entry.mesh.material.dispose();
     }
     zonePlanes.clear();
     tableFrame.remove(zonePlanesGroup);
+    zoneRoleCue.dispose();
+    tableFrame.remove(zoneRolesGroup);
     if (softShadow) {
       cardsGroup.remove(softShadow.mesh);
       softShadow.mesh.geometry.dispose();
@@ -1399,6 +1523,8 @@ export function createBoardScene({
   return {
     applyModel,
     refreshCards,
+    warmShaders,
+    warmFoil,
     setLayout,
     setCamera,
     setViewport,
@@ -1406,6 +1532,7 @@ export function createBoardScene({
     render,
     rects,
     zoneRects,
+    artRects,
     hitTest,
     liftCard,
     moveLifted,
@@ -1435,6 +1562,10 @@ export function createBoardScene({
     setStadiumEnvironment,
     playStadiumEnvironment,
     settleStadiumEnvironment,
+    holdZoneRoles,
+    playZoneRoles,
+    settleZoneRoles,
+    zoneRoleCue: () => (disposed ? null : zoneRoleCue.inspect()),
     setHover,
     setPointerTilt,
     setHandPose,

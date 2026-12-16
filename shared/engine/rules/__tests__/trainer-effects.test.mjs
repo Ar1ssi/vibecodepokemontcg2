@@ -481,66 +481,6 @@ import test, { describe } from 'node:test';
       assert.ok(!r.steps.some((s) => s.what === 'Basic Energy'), 'must not collapse to generic Basic Energy');
     });
 
-    test('announceDiscardPick: always broadcasts picked discard card', async () => {
-      const { announceDiscardPick } = await import('../search-reveal.mjs');
-      const messages = [];
-      const append = (_user, msg) => { messages.push(msg); };
-      announceDiscardPick('self', 'Super Rod', [{ name: 'Pikachu' }], append);
-      assert.equal(messages.length, 1);
-      assert.match(messages[0], /Revealed \(Super Rod\): Pikachu/);
-    });
-
-    test('maybeAnnounceSearchReveal: skips when effect has no reveal', async () => {
-      const { maybeAnnounceSearchReveal } = await import('../search-reveal.mjs');
-      let called = 0;
-      const append = () => { called++; };
-      maybeAnnounceSearchReveal('self', 'Ultra Ball', [{ name: 'Pikachu' }], append, {
-        sourceText: 'Search your deck for a Pokémon and put it into your hand.',
-      });
-      assert.equal(called, 0);
-    });
-
-    test('maybeAnnounceSearchReveal: announces when effect text includes reveal', async () => {
-      const { maybeAnnounceSearchReveal } = await import('../search-reveal.mjs');
-      const messages = [];
-      const append = (_user, msg) => { messages.push(msg); };
-      maybeAnnounceSearchReveal('self', 'Firebreather', [{ name: 'Basic Fire Energy' }], append, {
-        sourceText: 'Search your deck for up to 7 Basic {R} Energy cards, reveal them, and put them into your hand.',
-      });
-      assert.equal(messages.length, 1);
-      assert.match(messages[0], /Revealed \(Firebreather\): Basic Fire Energy/);
-    });
-
-    test('maybeAnnounceSearchReveal: an older "show them to your opponent" announces too (design 059)', async () => {
-      const { maybeAnnounceSearchReveal } = await import('../search-reveal.mjs');
-      const messages = [];
-      const append = (_user, msg) => { messages.push(msg); };
-      // Pokémon Collector (HeartGold & SoulSilver 97).
-      maybeAnnounceSearchReveal('self', 'Pokémon Collector', [{ name: 'Pichu' }], append, {
-        sourceText: 'Search your deck for up to 3 Basic Pokémon, show them to your opponent, and put them into your hand. Shuffle your deck afterward.',
-      });
-      assert.equal(messages.length, 1);
-      assert.match(messages[0], /Revealed \(Pokémon Collector\): Pichu/);
-    });
-
-    test('shuffleDeckAfterSearch: shuffles silently and announces in chat', async () => {
-      const { shuffleDeckAfterSearch } = await import('../search-reveal.mjs');
-      const messages = [];
-      let shuffled = false;
-      const append = (_user, msg) => { messages.push(msg); };
-      const shuffleZone = () => { shuffled = true; };
-      shuffleDeckAfterSearch('self', append, shuffleZone, { sourceName: 'Ultra Ball' });
-      assert.equal(shuffled, true);
-      assert.match(messages[0], /Ultra Ball — deck shuffled/);
-    });
-
-    test('shuffleDeckAfterSearch: message null shuffles without duplicate chat line', async () => {
-      const { shuffleDeckAfterSearch } = await import('../search-reveal.mjs');
-      const messages = [];
-      shuffleDeckAfterSearch('self', (_u, m) => messages.push(m), () => {}, { message: null });
-      assert.equal(messages.length, 0);
-    });
-
     test('Firebreather search filter: typed {R} matches Fire only', () => {
       const fire = { name: 'Basic Fire Energy', type: 'Energy', subtypes: ['Basic'], types: ['Fire'] };
       const water = { name: 'Basic Water Energy', type: 'Energy', subtypes: ['Basic'], types: ['Water'] };
@@ -732,17 +672,17 @@ import test, { describe } from 'node:test';
       assert.equal(r.steps[0].type, 'passive');
     });
 
-    test('Iron Defender: passive damage reduction', () => {
+    test('Iron Defender: team damage reduction for {M} Pokémon', () => {
       const r = parseTrainerEffect('During your opponent’s next turn, all of your { M } Pokémon take 30 less damage from attacks from your opponent’s Pokémon.');
       assert.equal(r.recognizable, true);
-      assert.equal(r.steps[0].type, 'passive');
-      assert.ok(r.steps[0].detail.includes('damage reduction'));
+      assert.deepEqual(r.steps, [{ type: 'teamDamageReduction', amount: 30, pokemonType: 'm' }]);
     });
 
-    test("Acerola's Mischief: passive protect-from-ex", () => {
+    test("Acerola's Mischief: shields one Pokémon from Pokémon ex attacks", () => {
       const r = parseTrainerEffect('Choose 1 of your Pokémon in play. During your opponent’s next turn, prevent all damage from and effects of attacks done to that Pokémon by your opponent’s Pokémon ex.');
       assert.equal(r.recognizable, true);
-      assert.equal(r.steps[0].type, 'passive');
+      assert.equal(r.steps[0].type, 'shieldOwnPokemon');
+      assert.deepEqual(r.steps[0].attackerFilter, { any: ['ex'] });
     });
 
     test('Anthea & Concordia: passive bonus prize', () => {
@@ -1032,13 +972,12 @@ import test, { describe } from 'node:test';
     });
 
     describe('near-miss audit fixes', () => {
-      test('Briar: singular "take 1 more Prize card" is passive', () => {
+      test('Briar: singular "take 1 more Prize card" arms the Tera KO bonus', () => {
         const r = parseTrainerEffect(
           "You can use this card only if your opponent has exactly 2 Prize cards remaining.\n\nDuring this turn, if your opponent's Active Pokémon is Knocked Out by damage from an attack used by your Tera Pokémon, take 1 more Prize card."
         );
         assert.equal(r.recognizable, true);
-        assert.equal(r.steps[0].type, 'passive');
-        assert.ok(r.steps[0].detail.includes('prize'));
+        assert.equal(r.steps[0].type, 'turnKoPrizeBonus');
       });
 
       test("Lisia's Appeal: Benched Basic Pokémon switchOpponent", () => {
@@ -1334,11 +1273,10 @@ import test, { describe } from 'node:test';
         assert.equal(r.steps[0].type, 'discardToolAndSpecialEnergy');
       });
 
-      test("Roxie's Performance: passive can't retreat", () => {
+      test("Roxie's Performance: locks the opponent's Poisoned Pokémon in place", () => {
         const r = parseTrainerEffect("During your opponent's next turn, their Poisoned Pokémon can't retreat. (This includes newly Poisoned Pokémon.)");
         assert.equal(r.recognizable, true);
-        assert.equal(r.steps[0].type, 'passive');
-        assert.ok(r.steps[0].detail.includes('Retreat restriction'));
+        assert.equal(r.steps[0].type, 'poisonedCannotRetreat');
       });
 
       test('Redeemable Ticket: reshufflePrizes', () => {
@@ -2599,7 +2537,8 @@ describe('Audit S&M compound clauses (S6)', () => {
     );
     assert.equal(r.steps[0].type, 'attachFromHand');
     assert.equal(r.steps[0].handCount, 2);
-    assert.deepEqual(r.steps[0].handEnergy, { basic: true, types: ['fire'] });
+    // Welder prints no "Basic": Special Energy providing {R} (Nitro Fire Energy) qualifies.
+    assert.deepEqual(r.steps[0].handEnergy, { types: ['fire'] });
     assert.equal(r.steps[1].type, 'draw');
     assert.equal(r.steps[1].count, 3);
   });
@@ -2668,7 +2607,7 @@ describe('Audit S&M compound clauses (S6)', () => {
     assert.deepEqual(r.steps.map((s) => s.type), ['draw', 'attachFromHand']);
     assert.equal(r.steps[0].count, 2);
     assert.equal(r.steps[1].handCount, 2);
-    assert.deepEqual(r.steps[1].handEnergy, { basic: true, types: ['grass'] });
+    assert.deepEqual(r.steps[1].handEnergy, { types: ['grass'] });
   });
 
   test("Mars: the random discard follows the draw", () => {

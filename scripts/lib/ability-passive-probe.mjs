@@ -5,7 +5,7 @@
 // stripped. Any answer that differs is a reader consuming the text. The probe is a lower bound:
 // a condition the probe board does not meet (a named Stadium, a Pokémon ex Active) reads as
 // unconsumed, never the other way round.
-import { createCard } from '../../shared/engine/cards.mjs';
+import { createCard, isPokemon } from '../../shared/engine/cards.mjs';
 import { addCondition } from '../../shared/engine/rules/special-conditions.mjs';
 import {
   abilityDamageBonus,
@@ -17,6 +17,11 @@ import {
   abilityPreventsCardEffectsOnPlayer,
   abilityHandDiscardProtector,
   abilityWeaknessOverride,
+  abilityLostZoneKnockouts,
+  abilityPrizeOnOwnKo,
+  abilityTrainersToLostZone,
+  abilityBenchShield,
+  stadiumEffectsPrevented,
   abilityHpBonus,
   abilityPrizeModify,
   abilityRetreatCost,
@@ -29,6 +34,7 @@ import {
   abilityEvolveLock,
   abilityRetreatLock,
   abilityCounterMoveLock,
+  abilityGuardsActiveEnergy,
   abilitySupporterLimit,
   abilityTurnNotEnd,
   abilityForcesOpponentTails,
@@ -44,31 +50,45 @@ import {
   abilityIgnoresDefenderAbilities,
   abilityIgnoresAttackerBoosts,
   abilityFlipPreventsAttackDamage,
+  abilityDisguiseHolds,
+  stadiumEffectsNegated,
   abilityKoDiscardsOpponentHand,
   abilityKoConfusesAttacker,
   abilityEnergyAttachCounters,
   abilityHealLocked,
   abilitySleepLock,
   abilityEnergyAttackerShield,
+  abilityDamagedReturnsAttackerEnergy,
+  abilityPrizesToLostZone,
+  abilityPoisonHeal,
+  benchLimitOfSide,
+  abilityKoDeniesPrizes,
+  abilityAttackStatuses,
 } from '../../shared/engine/rules/ability-combat.mjs';
 import {
   inPlayEntries,
   parseCheckupAbilities,
   parseOnOpponentEvolveAbilities,
   parseEndOfTurnAbilities,
+  parseEndOfTurnHealAbilities,
   parseOnDamageAbilities,
   parseOnDamageStatus,
   parseOnEnergyAttachAbilities,
+  parseAttachBenchSearch,
   parseOnKoAbilities,
   parseBetweenTurnsAbilities,
   parseSleepRecoveryLocks,
   sleepRecoveryBlocked,
   parseOpponentTurnStartDraws,
+  parseOwnTurnStartDraws,
+  turnStartDrawSkipped,
+  parseSupporterPlayDraws,
   parseAttackedLastTurnBurns,
   parseOpponentSwitchDamage,
 } from '../../shared/engine/rules/ability-triggers.mjs';
 import {
   parseToolCap,
+  preventsToolEffects,
   parseUnlimitedHandEnergyAcceleration,
   costDiscountRead,
   teamNoRetreatCostForActive,
@@ -76,13 +96,16 @@ import {
 } from '../../shared/engine/rules/ability-executors.mjs';
 import { parseAttackBorrowAbility } from '../../shared/engine/rules/attack-copy.mjs';
 import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/engine/rules/tool-combat.mjs';
-import { evolvedView } from '../../shared/engine/rules/evolved-pokemon.mjs';
+import { evolvedView } from '../../shared/engine/pokemon-in-play.mjs';
+import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
+import { settleHealDraws } from '../../shared/engine/reduce/knockout.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
 
 // One of each basic Energy, attached from the hand to the holder (energy-attach triggers).
 const BASIC_ENERGY_NAMES = ['Grass', 'Fire', 'Water', 'Lightning', 'Psychic', 'Fighting', 'Darkness', 'Metal'].map(
   (type) => `${type} Energy`
 );
+const PROBE_ENERGY_TYPES = ['Grass', 'Fire', 'Water', 'Lightning', 'Psychic', 'Fighting', 'Darkness', 'Metal', 'Fairy'];
 const CONDITIONS = ['asleep', 'burned', 'confused', 'paralyzed', 'poisoned'];
 
 const roots = (cards) => (cards || []).filter((c) => !c.attachedTo);
@@ -190,6 +213,20 @@ function probeBoard(holder, zone, { bare, partners, stacked }) {
     if (oppKinds[i]) c.subtypes = oppKinds[i];
   });
   state.players.p2.zones.prizes.splice(0, 2);
+  // A Special Energy on the holder, for "if this Pokémon has any Special Energy attached" (Tyrantrum
+  // Tyrannically Gutsy): the basics every probe Pokémon carries do not meet it.
+  if (!bare && holderCard) {
+    z[zone].push(
+      createCard({
+        instanceId: 9400,
+        name: 'Probe Special Energy',
+        supertype: 'Energy',
+        subtypes: ['Special'],
+        type: 'Energy',
+        attachedTo: holderCard.instanceId,
+      })
+    );
+  }
   if (bare && holderCard) {
     holderCard.damage = 0;
     for (const zoneName of ['active', 'bench']) {
@@ -270,7 +307,28 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       const ctx = at(p1, root);
       const card = viewOf(p1.sideCards, root);
       ask(`damageBonus:${card.name}`, () => abilityDamageBonus(card, p2Active, ctx));
+      // Zweilous Hostility: "If your opponent's Active Pokémon has a Special Condition".
+      ask(`damageBonus:defenderStatus:${card.name}`, () =>
+        abilityDamageBonus(card, { ...p2Active, specialCondition: 'Asleep' }, ctx)
+      );
+      // Scizor GX Danger Perception: "If this Pokémon's remaining HP is 70 or less, …" needs a nearly KO'd holder.
+      ask(`damageBonusLowHp:${card.name}`, () => abilityDamageBonus({ ...card, damage: Math.max(0, (card.hp || 0) - 10) }, p2Active, ctx));
+      // Hisuian Zorua Crafty: Tools on the holder's stack have no effect on it.
+      ask(`toolEffectsPrevented:${card.name}`, () => preventsToolEffects(card, ctx.sideCards));
+      // Hisuian Sneasel Tipped Claws / Fezandipiti Toxic Chain: the holder's attacks add a status.
+      ask(`attackStatuses:${card.name}`, () => abilityAttackStatuses(card, ctx));
+      // Tyranitar GX Lost Out: the holder's Knock Outs go to the Lost Zone.
+      ask(`lostZoneKnockouts:${card.name}`, () => abilityLostZoneKnockouts(card, ctx));
+      // Hydreigon ex Greedy Eater: the holder's own Knock Outs pay more Prize cards (knockout.mjs).
+      ask(`prizeOnOwnKo:${card.name}`, () => abilityPrizeOnOwnKo(card, ctx));
+      // Tyranitar GX Lost Out (customhb): played Trainers go to the Lost Zone.
+      ask(`trainersToLostZone:${card.name}`, () => abilityTrainersToLostZone(card, ctx));
+      // Aggron Iron Armor: "your Benched Pokémon take no damage" (attack-damage.mjs bench shield).
+      ask(`benchShield:${card.name}`, () => abilityBenchShield(card, ctx));
       ask(`damageReduction:${card.name}`, () => abilityDamageReduction(card, p2Active, ctx));
+      // Bastiodon Primal Fortress (customcheck-003): "…from your opponent's Pokémon ex" needs an ex attacker.
+      const exAttacker = { ...p2Active, name: 'Probe Pokémon ex', subtypes: ['Basic', 'ex'] };
+      ask(`damageReduction:ex:${card.name}`, () => abilityDamageReduction(card, exAttacker, ctx));
       ask(`damagePrevention:${card.name}`, () => abilityDamagePrevention(card, p2Active, ctx));
       // WotC after-W/R modifiers; Unown D/M/N name the attacker's type.
       for (const type of [null, 'Darkness', 'Metal', 'Colorless']) {
@@ -283,6 +341,10 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       }
       ask(`handDiscardProtector:${card.name}`, () => abilityHandDiscardProtector(card, ctx));
       ask(`weakness:${card.name}`, () => abilityWeaknessOverride(card, ctx));
+      // Jirachi GX Psychic Zone: "Don't apply Psychic Weakness …" needs a defender with that Weakness.
+      ask(`weaknessPsychic:${card.name}`, () =>
+        abilityWeaknessOverride({ ...card, weakness: { type: 'Psychic', value: '×2' }, weaknesses: [{ type: 'Psychic', value: '×2' }] }, ctx)
+      );
       ask(`hp:${card.name}`, () => abilityHpBonus(card, ctx));
       ask(`prize:${card.name}`, () => abilityPrizeModify(card, ctx));
       ask(`retreat:${card.name}`, () => abilityRetreatCost(card, ctx));
@@ -321,6 +383,11 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       for (const card of played) ask(`playLock:${side}:${card.name}`, () => abilityPlayLocks(card, ctx));
       ask(`evolveLock:${side}`, () => abilityEvolveLock(played[8], ctx));
       ask(`retreatLock:${side}`, () => abilityRetreatLock(roots(ctx.sideActive)[0], at(ctx, roots(ctx.sideActive)[0])));
+      // Mega Gallade ex Duelist: "neither Active Pokémon ex can retreat" needs an ex Active.
+      ask(`retreatLock:ex:${side}`, () => {
+        const exActive = { ...roots(ctx.sideActive)[0], subtypes: ['Basic', 'ex'] };
+        return abilityRetreatLock(exActive, at(ctx, roots(ctx.sideActive)[0]));
+      });
       ask(`attackFlipGate:${side}`, () => abilityAttackFlipGate(roots(ctx.opponentActive)[0], ctx));
       ask(`forcesTails:${side}`, () => abilityForcesOpponentTails(ctx));
       ask(`victoryStar:${side}`, () => abilityVictoryStar(ctx));
@@ -334,8 +401,33 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
           ctx.sideActive
         )
       );
+      // "All of your Pokémon that have {Y} Energy attached have no Retreat Cost": the Active
+      // carrying one Energy of the type (Clefable ex Lunar Zone, Archaludon Metal Bridge).
+      for (const type of PROBE_ENERGY_TYPES) {
+        ask(`noRetreatForActive:${side}:${type}`, () => {
+          const active = roots(ctx.sideActive)[0];
+          const attached = createCard({
+            instanceId: 9400,
+            name: `Basic ${type} Energy`,
+            supertype: 'Energy',
+            subtypes: ['Basic'],
+            types: [type],
+            energyType: type,
+            attachedTo: active.instanceId,
+          });
+          return teamNoRetreatCostForActive(
+            viewOf(ctx.sideActive, active),
+            roots(ctx.sideBench).map((root) => viewOf(ctx.sideBench, root)),
+            [...ctx.sideActive, attached]
+          );
+        });
+      }
     }
     ask('counterMoveLock', () => abilityCounterMoveLock(p1));
+    // Blissey Happiness Protector: the holder's side guards its Active's Energy from the opponent.
+    ask('activeEnergyGuard', () => abilityGuardsActiveEnergy(p1));
+    // Glimmora ex Dust Field: p1's holder caps the Bench p2 may have.
+    ask('benchLimit', () => benchLimitOfSide(p2));
     // Customhb passives: each reader sees a board that can show it (a Dragon / Metal / EX
     // opponent, a same-named Bench, the holder as the attacker or the Knocked Out).
     ask('sleepLock', () => abilitySleepLock(p1));
@@ -345,14 +437,63 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       const card = viewOf(p1.sideCards, root);
       ask(`ignoresDefenderAbilities:${card.name}`, () => abilityIgnoresDefenderAbilities(card, ctx));
       ask(`energyAttackerShield:${card.name}`, () => abilityEnergyAttackerShield(card, ['water'], ctx));
+      // Mega Zeraora ex Volt Absorb: the same shield keyed on the attacker's own type.
+      ask(`typeAttackerShield:${card.name}`, () =>
+        abilityEnergyAttackerShield(card, [], ctx, PROBE_ENERGY_TYPES.map((t) => t.toLowerCase()))
+      );
       ask(`flipPreventsDamage:${card.name}`, () => abilityFlipPreventsAttackDamage(card, ctx));
+      ask(`disguise:${card.name}`, () => abilityDisguiseHolds(card, ctx));
+      // Fezandipiti Adrena-Pheromone: the flip needs a {D} Energy on the holder.
+      for (const type of PROBE_ENERGY_TYPES) {
+        const attached = createCard({
+          instanceId: 9401,
+          name: `Basic ${type} Energy`,
+          supertype: 'Energy',
+          subtypes: ['Basic'],
+          types: [type],
+          energyType: type,
+          attachedTo: card.instanceId,
+        });
+        ask(`flipPreventsDamage:${type}:${card.name}`, () =>
+          abilityFlipPreventsAttackDamage(card, { ...ctx, sideCards: [...ctx.sideCards, attached] })
+        );
+      }
+      // Barbaracle Lost Block: the holder's side makes the opponent's Prizes go to the Lost Zone.
+      ask(`prizesToLostZone:${card.name}`, () => abilityPrizesToLostZone(card, ctx));
+      // Cramorant Lost Provisions: the Lost Zone holds enough cards.
+      ask(`costDiscount:lostZone:${card.name}`, () => abilityAttackCostDiscount(card, { ...ctx, ownLostZoneCount: 10 }));
+      // Mimikyu Safeguard / Decidueye Deep Forest Camo: a rule-box attacker (ex, V, GX, VMAX).
+      for (const subtypes of [['Basic', 'ex'], ['Basic', 'V'], ['Basic', 'GX'], ['VMAX']]) {
+        ask(`damagePrevention:${subtypes.join('+')}:${card.name}`, () =>
+          abilityDamagePrevention(card, { ...p2Active, subtypes }, ctx)
+        );
+      }
       ask(`koDiscardsHand:${card.name}`, () => abilityKoDiscardsOpponentHand(card, ctx));
       ask(`koConfuses:${card.name}`, () => abilityKoConfusesAttacker(card, ctx));
       ask(`energyAttachCounters:${card.name}`, () => abilityEnergyAttachCounters(card, ctx));
       ask(`ignoresAttackerBoosts:${card.name}`, () => abilityIgnoresAttackerBoosts(card, ctx));
       // Magnemite Sparkling Induction: same-named Pokémon on the Bench.
+      // The holder prices its own cost (combinedToolRetreatCost), never abilityRetreatCost.
       const twins = ctx.sideBench.filter((c) => !c.attachedTo).map((c) => ({ ...c, name: card.name }));
-      ask(`retreat:twinBench:${card.name}`, () => abilityRetreatCost(card, { ...ctx, sideBench: twins }));
+      ask(`ownRetreat:twinBench:${card.name}`, () =>
+        combinedToolRetreatCost(2, card, ctx.isActive ? p1.sideActive : p1.sideBench, { benchCards: twins, isActive: ctx.isActive })
+      );
+      // Metang Dual Joining: "for each Beldum on your Bench" names another Pokémon.
+      const beldums = ctx.sideBench.filter((c) => !c.attachedTo).map((c) => ({ ...c, name: 'Beldum' }));
+      ask(`ownRetreat:namedBench:${card.name}`, () =>
+        combinedToolRetreatCost(2, card, ctx.isActive ? p1.sideActive : p1.sideBench, { benchCards: beldums, isActive: ctx.isActive })
+      );
+      // Bastiodon Ancient Bulwark: an attacker with 2 or less Energy (the probe Active has 8).
+      const lowEnergyCtx = { ...ctx, opponentSideCards: p2.sideCards.filter((c) => c.attachedTo !== p2Active.instanceId) };
+      ask(`damagePrevention:lowEnergyAttacker:${card.name}`, () => abilityDamagePrevention(card, p2Active, lowEnergyCtx));
+      // Bastiodon Primal Fortress: a Pokémon V attacker.
+      ask(`damageReduction:vAttacker:${card.name}`, () =>
+        abilityDamageReduction(card, { ...p2Active, subtypes: ['Basic', 'V'] }, ctx)
+      );
+      // Carracosta Primal Knowledge: the opponent's Active is an Evolution Pokémon.
+      ask(`damageBonus:evolvedDefender:${card.name}`, () =>
+        abilityDamageBonus(card, { ...p2Active, stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: 'p2Basic' }, ctx)
+      );
       // Ninetales Luminous Barrier: a Pokémon-EX attacker.
       ask(`effectPrevention:exAttacker:${card.name}`, () =>
         abilityPreventsAttackEffects(card, { ...p2Active, subtypes: ['Basic', 'EX'] }, ctx)
@@ -367,12 +508,24 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`opp:retreatLock:metal:${card.name}`, () => abilityRetreatLock({ ...card, types: ['Metal'] }, ctx));
     }
     ask('energyMultiplier', () => abilityEnergyMultiplier(p1.sideCards));
+    ask('stadiumNegated', () => stadiumEffectsNegated(state));
     ask('checkup', () => parseCheckupAbilities(inPlayEntries(state), p1));
     ask('onOpponentEvolve', () => parseOnOpponentEvolveAbilities(inPlayEntries(state), p1));
     ask('endOfTurn', () => parseEndOfTurnAbilities(inPlayEntries(state), p1));
+    ask('endOfTurnHeal', () => parseEndOfTurnHealAbilities(inPlayEntries(state), p1));
     ask('onKo', () => parseOnKoAbilities(inPlayEntries(state), p1));
     ask('betweenTurns', () => parseBetweenTurnsAbilities(inPlayEntries(state), p1));
     ask('startOfOpponentTurnDraw', () => parseOpponentTurnStartDraws(inPlayEntries(state), p1));
+    ask('startOfOwnTurnDraw', () => parseOwnTurnStartDraws(inPlayEntries(state), p1, 'p1'));
+    // Litwick Waxy: the opponent's Active is a Rule Box Pokémon as their turn starts.
+    ask('turnStartDrawSkipped', () => {
+      const ruleBoxed = (c) => ({ ...c, subtypes: [...(c.subtypes || []), 'ex'] });
+      const entries = inPlayEntries(state).map((e) =>
+        e.playerId === 'p2' && e.zone === 'active' ? { ...e, card: ruleBoxed(e.card), view: ruleBoxed(e.view || e.card) } : e
+      );
+      return turnStartDrawSkipped(entries, p2, 'p2');
+    });
+    ask('onSupporterPlay', () => parseSupporterPlayDraws(inPlayEntries(state), p1, 'p1'));
     // The opponent's Active was switched in: the holders on the other side read it.
     ask('opponentSwitched', () => parseOpponentSwitchDamage(inPlayEntries(state), p1, 'p2'));
     // Damaged by an attack on the opponent's last turn (attackDamageTaken on the holder root).
@@ -388,11 +541,23 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
 
     if (!holderCard) continue;
     const ctx = at(p1, holderCard);
+    ask('poisonHeal', () => abilityPoisonHeal(holderCard, ctx));
+    ask('koDeniesPrizes', () => abilityKoDeniesPrizes(holderCard, ctx));
+    // Dragonite ex Not For You: the holder's opponent sees no Stadium (stadiumFor in reduce/).
+    ask('stadiumShield', () => stadiumEffectsPrevented({ ...state, stadium: { name: 'Probe Stadium' } }, 'p2'));
+    ask('koDeniesPrizes:exAttacker', () => abilityKoDeniesPrizes(holderCard, { ...ctx, koByOpponentExAttack: true }));
     ask('onDamage', () => parseOnDamageAbilities(holderCard, ctx));
     ask('onDamageStatus', () => parseOnDamageStatus(holderCard, ctx));
+    ask('onDamageReturnsAttackerEnergy', () => abilityDamagedReturnsAttackerEnergy(holderCard, ctx));
     ask('onEnergyAttach', () =>
       BASIC_ENERGY_NAMES.map((name) =>
         parseOnEnergyAttachAbilities(holderCard, createCard({ name, supertype: 'Energy', subtypes: ['Basic'] }), p1)
+      )
+    );
+    // Goomy Water Down: a matching Energy attached from the hand offers a search for the holder.
+    ask('attachBenchSearch', () =>
+      BASIC_ENERGY_NAMES.map((name) =>
+        parseAttachBenchSearch(holderCard, createCard({ name, supertype: 'Energy', subtypes: ['Basic'] }), p1)
       )
     );
     ask('ignoresDefenderEffects', () => abilityIgnoresDefenderEffects(holderCard));
@@ -426,6 +591,24 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('passiveCostDiscount:opponentEx', () =>
       costDiscountRead(holderCard, { ...discountCtx, opponentSideCards: [...p2.sideCards, opposingEx] })
     );
+    // Deino Irate: "for each damage counter on it" needs a damaged attacker.
+    ask('passiveCostDiscount:damaged', () =>
+      costDiscountRead({ ...holderCard, damage: 30 }, { ...discountCtx, attacker: { ...holderCard, damage: 30 } })
+    );
+    // Ivysaur Blooming Flower: a heal on the holder draws (reduce.mjs settleHealDraws).
+    ask('healDraw', () => {
+      const healed = (damage) => {
+        const copy = structuredClone(state);
+        const root = [...copy.players.p1.zones.active, ...copy.players.p1.zones.bench].find(
+          (c) => c.instanceId === holderRoot.instanceId
+        );
+        root.damage = damage;
+        return copy;
+      };
+      const events = [];
+      settleHealDraws(healed(30), healed(10), { events });
+      return events.length;
+    });
     ask('attackInheritance', () => parseAttackInheritance(holderCard));
     // Asleep holder: Drowziness reads its own Retreat Cost (as the Active or from the Bench).
     addCondition(holderRoot, 'Asleep');
@@ -465,6 +648,8 @@ export function passiveReads(text, { name = 'Probe Holder', abilityName = 'Probe
   }
   // Attack borrowing is read straight off the text (reduce.mjs attackViewFor).
   if (parseAttackBorrowAbility(text)) reads.push('attackBorrow');
+  // "After you attack, …" runs its steps at the end of the holder's attack (reduce/attack-effect.mjs).
+  if (afterYouAttackStepsOf(text, name).steps.length > 0) reads.push('afterYouAttack');
   return reads.sort();
 }
 

@@ -18,6 +18,26 @@ import {
   attachLegacyTrainerTo,
 } from './trainer-steps.mjs';
 import { legacyAttachedTrainer } from '../rules/legacy-attached-trainer.mjs';
+import { abilityTrainersToLostZone } from '../rules/ability-combat.mjs';
+import { abilitySideContext, inPlayView } from '../reduce/shared.mjs';
+import { rootsIn } from '../pokemon-in-play.mjs';
+
+// Tyranitar-GX Lost Out: while an Active Pokémon on either side has it, a played Trainer goes to
+// its owner's Lost Zone instead of the discard pile.
+function playedTrainersGoToLostZone(draft) {
+  return Object.values(draft.players || {}).some((side) => {
+    const ctx = abilitySideContext(draft, side.playerId);
+    return rootsIn(side.zones?.active).some((root) => abilityTrainersToLostZone(inPlayView(draft, root), ctx));
+  });
+}
+
+/** Where a played Trainer ends up once its effect is done. */
+function discardPlayedTrainer(draft, owner, card) {
+  if (!playedTrainersGoToLostZone(draft)) return discardCardToPlayerZone(owner, card);
+  if (!Array.isArray(owner.zones.lostZone)) owner.zones.lostZone = [];
+  owner.zones.lostZone.push(card);
+  return 'lostZone';
+}
 
 /**
  * Discards the currently active stadium card, moving it to its owner's discard zone.
@@ -69,6 +89,8 @@ export function discardCurrentStadium(draft, events = [], initiatorPlayerId = nu
   }
 
   if (owner) {
+    // Sky Field / Area Zero leaving play: "The owner of this card discards first" (settleBenchLimits).
+    draft.__benchTrimFirst = owner.playerId;
     oldStadium.attachedTo = null;
     // A Prism Star Stadium goes to the Lost Zone, not the discard pile (App. 17).
     const to = discardCardToPlayerZone(owner, oldStadium);
@@ -84,6 +106,30 @@ export function discardCurrentStadium(draft, events = [], initiatorPlayerId = nu
   }
 
   return oldStadium;
+}
+
+const SWELL_CLAUSE = /whenever either player plays a stadium card from their hand, discard that stadium card after discarding this one/i;
+
+/**
+ * Puts a Stadium played from the hand into play, discarding the one it replaces. Under
+ * Chaotic Swell (CEC 187) the new Stadium is discarded right after it and has no effect
+ * (ruling 965). Returns true when the new Stadium stays in play.
+ */
+export function placeStadiumFromHand(draft, { card, playerId, events }) {
+  const replaced = draft.stadium && draft.stadium.instanceId !== card.instanceId ? draft.stadium : null;
+  if (replaced) discardCurrentStadium(draft, events, playerId);
+  card.attachedTo = null;
+  card.ownerId = card.ownerId || playerId;
+  if (replaced && SWELL_CLAUSE.test(String(replaced.text || replaced.effect || ''))) {
+    const to = discardCardToPlayerZone(draft.players[playerId], card);
+    events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to, playerId, source: replaced.name });
+    return false;
+  }
+  draft.stadium = card;
+  for (const p of Object.values(draft.players || {})) {
+    if (p.flags) p.flags.stadiumUsedThisTurn = false;
+  }
+  return true;
 }
 
 /**
@@ -168,7 +214,7 @@ export function executeTrainer(draft, {
             if (p.flags) p.flags.stadiumUsedThisTurn = false;
           }
         } else {
-          discardCardToPlayerZone(ownerPlayer, foundBoardCard);
+          discardPlayedTrainer(draft, ownerPlayer, foundBoardCard);
         }
       }
     }
@@ -181,16 +227,15 @@ export function executeTrainer(draft, {
   const handIdx = (player.zones.hand || []).findIndex((c) => c.instanceId === card.instanceId);
   if (handIdx >= 0) {
     const [played] = player.zones.hand.splice(handIdx, 1);
+    // Banette ex Poltergeist counts these on the opponent's turn after (advanceTurn rebuilds flags).
+    if (!player.flags) player.flags = {};
+    player.flags.trainersPlayedCount = (player.flags.trainersPlayedCount || 0) + 1;
     if (isStadium(played)) {
-      if (draft.stadium && draft.stadium.instanceId !== played.instanceId) {
-        discardCurrentStadium(draft, events, playerId);
-      }
-      played.ownerId = played.ownerId || playerId;
-      draft.stadium = played;
       if (!player.flags) player.flags = {};
       player.flags.stadiumPlayedThisTurn = true;
-      for (const p of Object.values(draft.players || {})) {
-        if (p.flags) p.flags.stadiumUsedThisTurn = false;
+      if (!placeStadiumFromHand(draft, { card: played, playerId, events })) {
+        events.push({ type: 'trainerPlayed', playerId, instanceId: played.instanceId, name: played.name, stadium: true });
+        return { pendingChoice: null, completed: true };
       }
       events.push({
         type: 'cardMoved',
@@ -294,24 +339,12 @@ export function executeTrainer(draft, {
     player.flags.turnDamageBonuses = [...(player.flags.turnDamageBonuses || []), turnBonus];
   }
 
-  if (parsed?.steps) {
-    for (const step of parsed.steps) {
-      if (
-        step.type === 'passive' &&
-        (/take 1 more prize/i.test(step.detail || '') || /prize/i.test(step.detail || ''))
-      ) {
-        if (!player.flags) player.flags = {};
-        player.flags.briarActive = true;
-      }
-    }
-  }
-
   if (!parsed || !parsed.steps || parsed.steps.length === 0) {
     // No steps or passive only: clean up to discard
     const bIdx = (player.zones.board || []).findIndex((c) => c.instanceId === card.instanceId);
     if (bIdx >= 0) {
       const [boardCard] = player.zones.board.splice(bIdx, 1);
-      discardCardToPlayerZone(player, boardCard);
+      discardPlayedTrainer(draft, player, boardCard);
     }
     draft.pendingChoice = null;
     return { pendingChoice: null, completed: true };
@@ -337,7 +370,7 @@ export function executeTrainer(draft, {
   const bIdx = (player.zones.board || []).findIndex((c) => c.instanceId === card.instanceId);
   if (bIdx >= 0) {
     const [boardCard] = player.zones.board.splice(bIdx, 1);
-    discardCardToPlayerZone(player, boardCard);
+    discardPlayedTrainer(draft, player, boardCard);
   }
 
   draft.pendingChoice = null;

@@ -14,10 +14,16 @@ import { isBasicEnergy } from '../rules/card-classify.mjs';
 import { isPokemonToolCard } from '../rules/ability-executors.mjs';
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
+import { expandEnergyEntries } from '../rules/attack-engine.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock } from '../rules/attack-effects.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
-import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng } from './shared.mjs';
+import { benchLimitFor, pokemonBarredFromPlay, isAbilitySuppressed } from '../rules/ability-combat.mjs';
+import { cardAbilityText } from '../rules/ability-executors.mjs';
+import { resolveAbilitySteps } from '../effects/ability.mjs';
+import { isExecutableStepType } from '../effects/executor.mjs';
+import { inPlayView, setGameEnded, isGameConcluded, shuffleDeckWithRng, abilitySideContext } from './shared.mjs';
+import { activeOf, evolvedView, isAttached, isRoot, rootsIn, shownName } from '../pokemon-in-play.mjs';
 import { attackViewFor } from './attack.mjs';
 import { resolveDamageCounterKnockouts } from './knockout.mjs';
 import { applyAttackTargets } from './attack-damage.mjs';
@@ -36,7 +42,7 @@ import { applyControlledAttack } from './controlled-attack.mjs';
  */
 export function buildAttackSearchChoice(
   draft,
-  { playerId, oppId, attackerId, stages, fromIndex = 0, reveal = false }
+  { playerId, oppId, attackerId, stages, fromIndex = 0, reveal = false, damageContext = null }
 ) {
   const player = draft.players[playerId];
   const deck = player?.zones?.deck || [];
@@ -44,22 +50,27 @@ export function buildAttackSearchChoice(
     const stage = stages[i] || {};
     const what = stage.what || 'card';
     const dest = stage.destination || 'hand';
-    const matches = deck.filter((c) => matchesSearch(c, what));
+    const matches = deck.filter(
+      (c) => matchesSearch(c, what) && !(dest === 'bench' && pokemonBarredFromPlay(draft, playerId, c))
+    );
     if (matches.length === 0) continue;
 
     let maxCount = stage.count || 1;
     if (dest === 'bench') {
       const benchCount = (player.zones.bench || []).filter(
-        (c) => !c.attachedTo
+        (c) => isRoot(c)
       ).length;
-      maxCount = Math.min(maxCount, Math.max(0, 5 - benchCount));
+      maxCount = Math.min(maxCount, Math.max(0, benchLimitFor(draft, playerId) - benchCount));
     }
     if (maxCount <= 0) continue;
+    // Compendium 2301: "up to" lets an attack take 0, but a search for any card (no kind named)
+    // always finds one, so a printed count is taken in full.
+    const minPick = what === 'card' && !stage.upTo ? Math.min(maxCount, matches.length) : 0;
 
     return createPendingChoice({
       player: playerId,
       source: 'attack',
-      prompt: `Search your deck for up to ${Math.min(maxCount, matches.length)} ${what}.`,
+      prompt: `Search your deck for up to ${Math.min(maxCount, matches.length)} ${what}${dest === 'lostZone' ? ' to put in the Lost Zone' : ''}.`,
       // src is required for the client's card picker: apply-view's
       // openChoiceInCardPicker only uses the carousel when every option carries
       // art, otherwise it falls back to the face-down grid modal.
@@ -69,7 +80,7 @@ export function buildAttackSearchChoice(
         src: c.src || '',
         type: c.type || '',
       })),
-      min: 0,
+      min: minPick,
       max: Math.min(maxCount, matches.length),
       resumeToken: {
         effectType: 'attack',
@@ -80,6 +91,8 @@ export function buildAttackSearchChoice(
         searchStageIndex: i,
         // Design 059: the attack's text reveals what it searches into the hand.
         reveal,
+        // Design 075 slice 9: the damage settles after the last stage (choice.mjs).
+        ...(damageContext ? { damageContext } : {}),
       },
     });
   }
@@ -193,7 +206,7 @@ function discardScalingCandidates(draft, { playerId, attacker, scaling }) {
   const candidates = [];
   for (const zoneId of zoneIds) {
     const zone = player.zones?.[zoneId] || [];
-    for (const host of zone.filter((c) => !c.attachedTo && isPokemon(c))) {
+    for (const host of zone.filter((c) => isRoot(c) && isPokemon(c))) {
       if (scaling.source === 'self' && host.instanceId !== attacker.instanceId) {
         continue;
       }
@@ -357,7 +370,7 @@ export function millDecksForAttack(draft, { playerId, oppId, mill, count, events
 export function raiseSpreadAttachChoice(draft, { playerId, attackName, spread, remaining, token }) {
   const player = draft.players[playerId];
   const hasEnergy = (player?.zones?.discard || []).some((c) => matchesSearch(c, spread.search));
-  const benched = (player?.zones?.bench || []).filter((c) => !c.attachedTo && isPokemon(c));
+  const benched = (player?.zones?.bench || []).filter((c) => isRoot(c) && isPokemon(c));
   if (remaining <= 0 || !hasEnergy || benched.length === 0) return false;
   draft.pendingChoice = createPendingChoice({
     player: playerId,
@@ -427,6 +440,19 @@ export function moveAttachedEnergyToHand(draft, { playerId, attacker, energyType
   return false;
 }
 
+// The Benched Pokémon a "discard … Benched Pokémon" cost may take: an evolved stack is read at its
+// top card, and `cost.pokemonType` ("Discard as many {F} Pokémon on your Bench") narrows by type.
+function discardableBench(player, cost) {
+  const bench = player?.zones?.bench || [];
+  const wanted = cost.pokemonType ? String(cost.pokemonType).toLowerCase() : null;
+  const isType = (root) =>
+    (evolvedView(bench, root).types || []).some((type) => {
+      const t = String(type).toLowerCase();
+      return (t === 'dark' ? 'darkness' : t) === wanted;
+    });
+  return bench.filter((c) => isRoot(c) && isPokemon(c) && (!wanted || isType(c)));
+}
+
 const YES_NO_OPTIONS = (bonusLabel) => [
   // Numeric sentinels: the choice validator only accepts integer instanceIds.
   { instanceId: 1, name: `Yes — ${bonusLabel}`, type: 'option' },
@@ -456,14 +482,15 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
   switch (cost.kind) {
     case 'discardEnergy':
       if (cost.all) return energy.length > 0 ? yesNo(`discard all ${typeLabel} from this Pokémon`) : null;
-      if (energy.length < cost.count) return null;
+      // Counted in Energy, not cards: one Double Colorless pays "discard 2 Energy" (compendium 652).
+      if (unitsOf(energy, cost) < cost.count) return null;
       return {
         prompt: clause.mandatory
           ? `${attack.name}: choose ${cost.count} ${typeLabel} to discard.`
           : `${attack.name}: choose ${cost.count} ${typeLabel} to discard for ${bonus} more damage (pick none to decline).`,
         options: energyCardOptions(energy),
-        min: clause.mandatory ? cost.count : 0,
-        max: cost.count,
+        min: clause.mandatory ? 1 : 0,
+        max: Math.min(cost.count, energy.length),
         allowedIds: energy.map((c) => c.instanceId),
       };
     case 'returnEnergy':
@@ -482,15 +509,28 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       const tools = attachedToolCards(draft, playerId, attacker);
       if (tools.length === 0) return null;
       return {
-        prompt: `${attack.name}: choose a Pokémon Tool to discard from this Pokémon for ${bonus} more damage (pick none to decline).`,
+        prompt: clause.mandatory
+          ? `${attack.name}: choose a Pokémon Tool to discard from this Pokémon.`
+          : `${attack.name}: choose a Pokémon Tool to discard from this Pokémon for ${bonus} more damage (pick none to decline).`,
         options: tools.map((c) => ({ instanceId: c.instanceId, name: c.name, type: 'card' })),
-        min: 0,
+        min: clause.mandatory ? 1 : 0,
         max: 1,
         allowedIds: tools.map((c) => c.instanceId),
       };
     }
     case 'shuffleEnergy':
       return energy.length > 0 ? yesNo('shuffle all Energy attached to this Pokémon into your deck') : null;
+    case 'discardOppSpecialEnergy': {
+      const specials = opponentActiveSpecialEnergy(draft, playerId);
+      if (specials.length === 0) return null;
+      return {
+        prompt: `${attack.name}: choose a Special Energy to discard from your opponent's Active Pokémon.`,
+        options: energyCardOptions(specials),
+        min: 1,
+        max: 1,
+        allowedIds: specials.map((c) => c.instanceId),
+      };
+    }
     case 'discardOwnTools': {
       const tools = ownToolCards(draft, playerId);
       if (tools.length === 0) return null;
@@ -514,11 +554,11 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       };
     }
     case 'discardBench': {
-      const bench = (draft.players[playerId]?.zones?.bench || []).filter((c) => !c.attachedTo && isPokemon(c));
+      const bench = discardableBench(draft.players[playerId], cost);
       if (bench.length === 0) return null;
       return {
-        prompt: `${attack.name}: choose Benched Pokémon to discard (${bonus} more damage each, pick none to decline).`,
-        options: bench.map((c) => ({ instanceId: c.instanceId, name: c.name, type: 'card' })),
+        prompt: `${attack.name}: choose ${cost.pokemonType ? `Benched ${cost.pokemonType} ` : 'Benched '}Pokémon to discard (${bonus} ${cost.millOpponent ? 'damage' : 'more damage'} each, pick none to decline).`,
+        options: bench.map((c) => ({ instanceId: c.instanceId, name: shownName(draft, c), type: 'card' })),
         min: 0,
         max: bench.length,
         allowedIds: bench.map((c) => c.instanceId),
@@ -526,6 +566,10 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
     }
     case 'showHand':
       return yesNo('show your hand to your opponent');
+    case 'mill':
+      return (draft.players[playerId]?.zones?.deck || []).length > 0
+        ? yesNo(`discard the top ${cost.count === 1 ? 'card' : `${cost.count} cards`} of your deck`)
+        : null;
     case 'drawback':
       return yesNo(`do ${bonus} more damage (${cost.text.replace(/\.$/, '')})`);
     case 'selfCounters':
@@ -534,6 +578,15 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
         return {
           prompt: `${attack.name}: put ${cost.exactly} damage counters on this Pokémon to do ${amount} damage to each of your opponent's Benched Pokémon?`,
           options: YES_NO_OPTIONS(`${amount} to each Benched Pokémon, ${cost.exactly} counters on this Pokémon`),
+          min: 1,
+          max: 1,
+          allowedIds: [],
+        };
+      }
+      if (cost.exactly && !clause.counterSwap) {
+        return {
+          prompt: `${attack.name}: put ${cost.exactly} damage counters on this Pokémon${bonus > 0 ? ` for ${bonus} more damage` : ' for its added effect'}?`,
+          options: YES_NO_OPTIONS(bonus > 0 ? bonusLabel : 'Added effect'),
           min: 1,
           max: 1,
           allowedIds: [],
@@ -565,6 +618,34 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
   }
 }
 
+const sameEnergyType = (token, type) => {
+  const norm = (v) => String(v || '').toLowerCase().replace(/[{}]/g, '').replace(/^darkness$/, 'dark');
+  return norm(token) === norm(type);
+};
+
+/** How many Energy one attached card counts as toward a cost (of the printed type, when typed). */
+function energyUnits(card, cost) {
+  const types = [].concat(cost.energyType || []);
+  const tokens = expandEnergyEntries([serverEnergyDescriptor(card)]);
+  if (types.length === 0) return Math.max(1, tokens.length);
+  const typed = tokens.filter((token) => token === 'Wildcard' || types.some((type) => sameEnergyType(token, type)));
+  return Math.max(1, typed.length);
+}
+
+const unitsOf = (cards, cost) => cards.reduce((sum, card) => sum + energyUnits(card, cost), 0);
+
+/**
+ * A "discard N Energy" pick pays when it reaches N Energy and every picked card is needed
+ * (design 075 slice 17, compendium 652): one Double Colorless alone pays 2.
+ */
+function paysExactly(draft, ids, cost) {
+  const cards = ids.map((id) => findCard(draft, id)?.card).filter(Boolean);
+  if (cards.length === 0 || cards.length !== ids.length) return false;
+  const units = cards.map((card) => energyUnits(card, cost));
+  const total = units.reduce((a, b) => a + b, 0);
+  return total >= cost.count && total - Math.min(...units) < cost.count;
+}
+
 /** The attacker's Energy a cost may use: of the printed type(s), basic only when printed. */
 function costEnergyCards(draft, { playerId, attacker, cost }) {
   const types = [].concat(cost.energyType || []);
@@ -575,11 +656,20 @@ function costEnergyCards(draft, { playerId, attacker, cost }) {
   return cards.filter((c) => types.some((type) => matchesSearch(c, `${type} Energy`)));
 }
 
+/** Special Energy attached to the opponent's Active Pokémon (Super Chomp's cost). */
+function opponentActiveSpecialEnergy(draft, playerId) {
+  const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+  const active = draft.players[oppId]?.zones?.active || [];
+  const root = activeOf(draft.players[oppId]);
+  if (!root) return [];
+  return active.filter((c) => c.attachedTo === root.instanceId && isEnergy(c) && !isBasicEnergy(c));
+}
+
 /** Every Pokémon Tool attached to the player's Pokémon (Pumpkin Bomb). */
 function ownToolCards(draft, playerId) {
   const player = draft.players[playerId];
   return [...(player?.zones?.active || []), ...(player?.zones?.bench || [])].filter(
-    (c) => c.attachedTo != null && isPokemonToolCard(c)
+    (c) => isAttached(c) && isPokemonToolCard(c)
   );
 }
 
@@ -605,7 +695,7 @@ function moveAttachedCards(draft, { playerId, ids, to, reason, events }) {
   for (const id of ids) {
     for (const zoneKey of ['active', 'bench']) {
       const zone = player?.zones?.[zoneKey] || [];
-      const idx = zone.findIndex((c) => c.instanceId === id && c.attachedTo != null);
+      const idx = zone.findIndex((c) => c.instanceId === id && isAttached(c));
       if (idx < 0) continue;
       const resolution = to === 'discard' ? resolveAttackEnergyDiscard(draft, zone[idx]) : null;
       if (resolution === 'reattach') {
@@ -636,27 +726,39 @@ function moveAttachedCards(draft, { playerId, ids, to, reason, events }) {
 /**
  * Pays the optional cost the player accepted. Returns `{ paid, count }`: `paid` drives the
  * "if you do" bonus, `count` any "for each … you returned / put" scaling.
+ *
+ * `recordOnly` (design 075 slice 5, rulings 2423/2385): the Energy choices are
+ * recorded as deferred cost moves instead of moving now — the cards stay
+ * attached while the attack's damage is computed and move right after it. The
+ * return then also carries `{ ids, destination, stadiumDiscard }` for
+ * `payDeferredAttackCosts`.
  */
-export function payOptionalCost(draft, { playerId, attacker, token, selection, activeRng, events }) {
+export function payOptionalCost(draft, { playerId, attacker, token, selection, activeRng, events, recordOnly = false }) {
   const cost = token.cost || {};
   const picked = (selection || []).map(Number).filter((id) => (token.allowedIds || []).includes(id));
   const yes = Number((selection || [])[0]) === 1;
   const declined = { paid: false, count: 0 };
-  const energy = () => costEnergyCards(draft, { playerId, attacker, cost }).map((c) => c.instanceId);
+  const energyIds = () => costEnergyCards(draft, { playerId, attacker, cost }).map((c) => c.instanceId);
+  const defer = (paid, count, ids, destination) => ({ paid, count, ...(ids ? { ids, destination } : {}) });
   switch (cost.kind) {
     case 'discardEnergy': {
       if (cost.all) {
         if (!yes) return declined;
-        const n = moveAttachedCards(draft, { playerId, ids: energy(), to: 'discard', reason: 'attack-energy-discard', events });
+        const ids = energyIds();
+        if (recordOnly) return defer(ids.length > 0, ids.length, ids, 'discard');
+        const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-energy-discard', events });
         return { paid: n > 0, count: n };
       }
-      if (new Set(picked).size !== cost.count) return declined;
-      const n = moveAttachedCards(draft, { playerId, ids: [...new Set(picked)], to: 'discard', reason: 'attack-energy-discard', events });
-      return { paid: n === cost.count, count: n };
+      const ids = [...new Set(picked)];
+      if (!paysExactly(draft, ids, cost)) return declined;
+      if (recordOnly) return defer(true, ids.length, ids, 'discard');
+      const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-energy-discard', events });
+      return { paid: n === ids.length, count: n };
     }
     case 'returnEnergy': {
-      const ids = cost.all ? (yes ? energy() : []) : picked.slice(0, 1);
+      const ids = cost.all ? (yes ? energyIds() : []) : picked.slice(0, 1);
       if (ids.length === 0) return declined;
+      if (recordOnly) return defer(true, ids.length, ids, 'hand');
       const n = moveAttachedCards(draft, { playerId, ids, to: 'hand', reason: 'attack-return-energy', events });
       return { paid: n > 0, count: n };
     }
@@ -675,14 +777,37 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       const ids = picked.slice(0, 1);
       if (ids.length === 0) return declined;
       const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-tool-discard', events });
+      if (n > 0 && cost.then) {
+        const steps = parseAttackSteps(cost.then).after;
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        if (steps.length > 0) runAttackSteps(draft, { steps, attackerId: attacker?.instanceId, playerId, oppId, activeRng, events });
+      }
       return { paid: n > 0, count: n };
+    }
+    case 'discardOppSpecialEnergy': {
+      const chosen = opponentActiveSpecialEnergy(draft, playerId).find((c) => c.instanceId === picked[0]);
+      if (!chosen) return declined;
+      const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+      runAttackSteps(draft, {
+        steps: [{ type: 'atkDiscardOppEnergy', scope: 'active', count: 1, special: true }],
+        selection: [chosen.instanceId],
+        attackerId: attacker?.instanceId,
+        playerId,
+        oppId,
+        activeRng,
+        events,
+      });
+      // A replaced discard (the Energy stays attached) or an effect-shielded one pays nothing.
+      const paid = !isAttached(findCard(draft, chosen.instanceId)?.card);
+      return { paid, count: paid ? 1 : 0 };
     }
     case 'discardBench': {
       const player = draft.players[playerId];
       const bench = player?.zones?.bench || [];
+      const allowed = discardableBench(player, cost);
       let n = 0;
       for (const id of [...new Set(picked)]) {
-        const root = bench.find((c) => c.instanceId === id && !c.attachedTo);
+        const root = allowed.find((c) => c.instanceId === id);
         if (!root) continue;
         const cards = [root, ...bench.filter((c) => c.attachedTo === id)];
         for (const card of cards) {
@@ -700,13 +825,26 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
         });
         n++;
       }
+      if (n > 0 && cost.millOpponent) {
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        runAttackSteps(draft, {
+          steps: [{ type: 'atkMill', side: 'opponent', count: n }],
+          attackerId: attacker?.instanceId,
+          playerId,
+          oppId,
+          activeRng,
+          events,
+        });
+      }
       return { paid: n > 0, count: n };
     }
     case 'shuffleEnergy': {
       if (!yes) return declined;
+      const ids = energyIds();
+      if (recordOnly) return defer(ids.length > 0, ids.length, ids, 'deck');
       const player = draft.players[playerId];
       let n = 0;
-      for (const id of energy()) {
+      for (const id of ids) {
         const ref = findCard(draft, id);
         const zone = ref?.player?.zones?.[ref.zoneId];
         const idx = zone ? zone.findIndex((c) => c.instanceId === id) : -1;
@@ -725,8 +863,23 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
     }
     case 'discardStadium':
       if (!yes || !draft.stadium) return declined;
+      if (recordOnly) return { paid: true, count: 1, stadiumDiscard: true };
       discardCurrentStadium(draft, events, playerId);
       return { paid: true, count: 1 };
+    case 'mill': {
+      if (!yes) return declined;
+      const player = draft.players[playerId];
+      const cards = (player?.zones?.deck || []).splice(0, cost.count);
+      if (cards.length === 0) return declined;
+      for (const card of cards) discardCardToPlayerZone(player, card);
+      events.push({
+        type: 'cardsDiscarded',
+        playerId,
+        reason: 'attack-mill',
+        cards: cards.map((c) => ({ instanceId: c.instanceId, name: c.name })),
+      });
+      return { paid: true, count: cards.length };
+    }
     case 'showHand': {
       if (!yes) return declined;
       const hand = draft.players[playerId]?.zones?.hand || [];
@@ -760,6 +913,11 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       attacker.damage = (attacker.damage || 0) + k * 10;
       events.push({ type: 'damageCountersPlaced', instanceId: attacker.instanceId, count: k, playerId });
       events.push({ type: 'damageUpdated', instanceId: attacker.instanceId, damage: attacker.damage });
+      if (cost.then) {
+        const steps = parseAttackSteps(cost.then).after;
+        const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+        if (steps.length > 0) runAttackSteps(draft, { steps, attackerId: attacker.instanceId, playerId, oppId, activeRng, events });
+      }
       return { paid: true, count: k };
     }
     default:
@@ -784,6 +942,45 @@ export function discardHandCards(draft, { playerId, instanceIds, events }) {
 }
 
 /**
+ * Pays the attack costs that were chosen before damage, right after damage is
+ * placed (design 075 slice 5, rulings 2423/2385/2002). `ctx.deferredCostMoves`
+ * holds `{ ids, destination: 'discard'|'hand'|'deck', reason }` entries; ids no
+ * longer attached in play (the attacker was Knocked Out, the Energy was moved
+ * by an effect) are skipped without throwing.
+ */
+export function payDeferredAttackCosts(draft, { playerId, ctx, activeRng, events }) {
+  if (!ctx) return;
+  const moves = Array.isArray(ctx.deferredCostMoves) ? ctx.deferredCostMoves : [];
+  for (const move of moves) {
+    const ids = (move.ids || []).filter((id) => {
+      const ref = findCard(draft, id);
+      return (
+        ref &&
+        ref.playerId === playerId &&
+        // In-play attachments (hand-discard costs keep no board presence to lose).
+        (ref.zoneId === 'active' || ref.zoneId === 'bench' || ref.zoneId === 'hand')
+      );
+    });
+    if (ids.length === 0) continue;
+    if (move.destination === 'deck' || move.destination === 'discard') {
+      discardScalingEnergy(draft, {
+        playerId,
+        selection: ids,
+        allowedIds: ids,
+        destination: move.destination,
+        activeRng,
+        events,
+      });
+    } else if (move.destination === 'hand') {
+      moveAttachedCards(draft, { playerId, ids, to: 'hand', reason: move.reason || 'attack-return-energy', events });
+    }
+  }
+  if (ctx.stadiumDiscardDeferred && draft.stadium) {
+    discardCurrentStadium(draft, events, playerId);
+  }
+}
+
+/**
  * Rebuilds the attack context an attack-phase PendingChoice suspended, from its
  * resumeToken. Returns null when the attacker or attack is no longer in play.
  */
@@ -791,7 +988,7 @@ export function attackResumeContext(draft, token, { activeRng, events }) {
   const playerId = token.initiatorPlayerId;
   const attackerPlayer = draft.players[playerId];
   const attacker = attackerPlayer?.zones?.active?.find(
-    (c) => !c.attachedTo && c.instanceId === token.attackerId
+    (c) => isRoot(c) && c.instanceId === token.attackerId
   );
   if (!attacker) return null;
   const attackerView = attackViewFor(draft, attacker);
@@ -827,6 +1024,9 @@ export function attackResumeContext(draft, token, { activeRng, events }) {
     copiedAttack: token.copiedAttack || null,
     conditionChecked: token.conditionChecked === true,
     statusConditionsMet: token.statusConditionsMet,
+    // Deferred attack costs (design 075 slice 5): paid after damage.
+    deferredCostMoves: token.deferredCostMoves,
+    stadiumDiscardDeferred: token.stadiumDiscardDeferred,
   };
 }
 
@@ -860,8 +1060,10 @@ export function returnAttackerToHand(draft, { playerId, attacker, oppId, events 
     playerId,
     reason: 'attack-return-self',
   });
+  // Design 094 R8: another Active Pokémon still in play means nothing needs replacing.
+  if (active.some((c) => isRoot(c) && isPokemon(c))) return;
   const benchRoots = (player.zones.bench || []).filter(
-    (c) => !c.attachedTo && isPokemon(c)
+    (c) => isRoot(c) && isPokemon(c)
   );
   if (benchRoots.length > 0) {
     player.promotionPending = true;
@@ -896,6 +1098,46 @@ export function planAttackSteps(attack, attacker, { coin, headsCount, flips = []
   };
 }
 
+// customhb Hisuian Arcanine V Rock Head: "If this Pokémon attacks, during your opponent's next turn, …"
+// is the same trigger as "After this Pokémon attacks, …".
+const AFTER_YOU_ATTACK = /^(?:after (you attack|this pokémon attacks)|if (this pokémon) attacks), (.+)$/;
+
+/**
+ * The executable steps of an "After you attack, …" / "After this Pokémon attacks, …" Ability text,
+ * as `{ steps, ownOnly }` (`ownOnly`: only when the holder is the attacker); no steps for any other wording.
+ */
+export function afterYouAttackStepsOf(text, selfName = '') {
+  const m = AFTER_YOU_ATTACK.exec(String(text || '').toLowerCase().replace(/[‘’]/g, "'").trim());
+  if (!m) return { steps: [], ownOnly: false };
+  const clause = m[3];
+  const steps = [
+    ...resolveAbilitySteps(clause, { selfName }).steps.filter((step) => isExecutableStepType(step.type)),
+    ...parseAttackSteps(clause, { selfName }).after,
+  ];
+  return { steps, ownOnly: m[1] === 'this pokémon attacks' || Boolean(m[2]) };
+}
+
+/**
+ * Metagross GX Geotech System (customhb-763, set.json record): "After you attack, search your deck
+ * for a card and put it into your hand." Greninja ex Grapple (customhb-498): "After this Pokémon
+ * attacks, your opponent's Active Pokémon can't retreat." Each live holder on the attacker's side
+ * (for Grapple, the attacker itself) contributes the steps of the clause after the comma, run once
+ * the attack's own steps are done.
+ */
+export function afterYouAttackAbilitySteps(draft, playerId, attackerId = null) {
+  const player = draft.players?.[playerId];
+  if (!player || isGameConcluded(draft)) return [];
+  const ctx = abilitySideContext(draft, playerId);
+  const steps = [];
+  for (const root of rootsIn([...(player.zones.active || []), ...(player.zones.bench || [])])) {
+    const view = inPlayView(draft, root) || root;
+    const { steps: holderSteps, ownOnly } = afterYouAttackStepsOf(cardAbilityText(view), view.name);
+    if (holderSteps.length === 0 || (ownOnly && root.instanceId !== attackerId) || isAbilitySuppressed(view, ctx)) continue;
+    steps.push(...holderSteps.map((step) => ({ ...step, attackName: view.name })));
+  }
+  return steps;
+}
+
 /**
  * Ends the game when an attack's effect (not a Knock Out) left a side with no Pokémon in play
  * — GG End-GX / Big Throw-GX discard Pokémon outright. Prize-based wins keep their own tail
@@ -907,7 +1149,7 @@ function settleWipedSides(draft, { events }) {
   const [a, b] = playerIds;
   const wiped = (pid) =>
     ![...(draft.players[pid].zones?.active || []), ...(draft.players[pid].zones?.bench || [])].some(
-      (c) => !c.attachedTo && isPokemon(c)
+      (c) => isRoot(c) && isPokemon(c)
     );
   const aWins = wiped(b);
   const bWins = wiped(a);
@@ -929,8 +1171,8 @@ function settleWipedSides(draft, { events }) {
  */
 export function settleVacatedActive(draft, { playerId, oppId, events }) {
   const player = draft.players[playerId];
-  if (!player || (player.zones.active || []).some((c) => !c.attachedTo && isPokemon(c))) return;
-  const benchRoots = (player.zones.bench || []).filter((c) => !c.attachedTo && isPokemon(c));
+  if (!player || (player.zones.active || []).some((c) => isRoot(c) && isPokemon(c))) return;
+  const benchRoots = (player.zones.bench || []).filter((c) => isRoot(c) && isPokemon(c));
   if (benchRoots.length > 0) {
     player.promotionPending = true;
   } else if (!isGameConcluded(draft)) {

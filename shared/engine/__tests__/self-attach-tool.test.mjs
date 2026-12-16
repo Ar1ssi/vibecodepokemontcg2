@@ -16,7 +16,7 @@ import {
   toolPrizeCountAdjust,
 } from '../rules/tool-combat.mjs';
 import { abilityPreventsAttackEffects, sideContextFor } from '../rules/ability-combat.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { topPokemonCard } from '../pokemon-in-play.mjs';
 import { isUsableAbilityCard } from '../rules/collect-usable-abilities.mjs';
 import { listConditions } from '../rules/special-conditions.mjs';
 import { isToolCard } from '../effects/trainer-steps.mjs';

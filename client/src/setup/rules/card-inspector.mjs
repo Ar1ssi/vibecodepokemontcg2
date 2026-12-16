@@ -25,25 +25,26 @@ import {
   abilityUsed,
 } from '../../../../shared/engine/rules/rules-state.mjs';
 import { resolveAttackContext } from '../../../../shared/engine/rules/resolve-attack-context.mjs';
+import { holderGateContext } from '../../../../shared/engine/rules/collect-usable-abilities.mjs';
 import { specialEnergyBoard } from '../../../../shared/engine/rules/special-energy-parse.mjs';
 import {
   attachedEnergiesFor,
+  attachedCardsFor,
   stampEnergyTypes,
   stadiumCardFor,
   abilityUsedFor,
 } from './attack-preview-sources.mjs';
-import {
-  isAuthoritativeDispatchActive,
-  dispatchAuthoritativeUseAbility,
-} from '../netcode/authoritative-dispatch.js';
+import { dispatchAuthoritativeUseAbility } from '../netcode/authoritative-dispatch.js';
 import { getZone } from '../zones/get-zone.js';
 import {
   getAuthoritativeStadiumArray,
   getAuthoritativeAttackExtras,
+  getAuthoritativeActionVerdicts,
   getAuthoritativeCostDiscounts,
   getAuthoritativeOncePerGame,
+  inPlayRootOf,
 } from '../netcode/apply-view.js';
-import { runAbilitySteps } from './rules-bridge.js';
+import { roleZoneOf } from '../netcode/zone-roles-view.mjs';
 import { computeContentBox } from './attack-zone-geometry.js';
 import { buildInspectorModel } from './card-inspector-model.mjs';
 import { damagePreviewAgainst } from './attack-ui-model.mjs';
@@ -51,9 +52,11 @@ import { liveZoneArray } from '../zones/live-zone-array.js';
 import {
   buildAbilityOption,
   buildAttackOption,
+  buildFossilDiscardOption,
   buildStadiumOption,
   buildWeakResistBar,
 } from './attack-options.mjs';
+import { el, OVERLAY_CLOSE_EVENTS } from './overlay-chrome.mjs';
 
 // Events that can change what the inspector reports while it is open. Owned here because this
 // module outlives attack-preview.js — slice 3 deletes that file and its copy of this list.
@@ -65,7 +68,6 @@ const REFRESH_EVENTS = [
   'action-processed',
   'rules-mode-changed',
 ];
-const CLOSE_EVENTS = ['rules-turn-began', 'rules-session-reset'];
 
 // Last-resort glyphs for a type the token art does not cover — the same "data we don't
 // recognise" path attack-preview.js takes.
@@ -78,16 +80,9 @@ const TYPE_GLYPHS = {
   Psychic: '🔮',
   Fighting: '🥊',
   Metal: '⚙️',
-  Dark: '🌑',
+  Darkness: '🌑',
   Dragon: '🐉',
   Fairy: '✨',
-};
-
-const el = (tag, className, text) => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = String(text);
-  return node;
 };
 
 const orb = (type, className) => {
@@ -146,6 +141,7 @@ const buildFocusChrome = (model) => {
   const frame = el('div', 'ptcg-frame ptcg-frame--focus');
   const stack = el('div', 'ptcg-stack ptcg-stack--focus');
   if (model.ability) stack.appendChild(buildAbilityOption(model.ability, model.type));
+  if (model.fossilDiscard) stack.appendChild(buildFossilDiscardOption(model.fossilDiscard));
   const options = el('div', 'tcgl-opts');
   if (!model.bench) {
     model.attacks.forEach((attack) => options.appendChild(buildAttackOption(attack, model.type)));
@@ -210,7 +206,7 @@ const detachState = (state) => {
 
 const unwireBoundaryIfIdle = () => {
   if (boundaryWired && states.size === 0) {
-    CLOSE_EVENTS.forEach((name) =>
+    OVERLAY_CLOSE_EVENTS.forEach((name) =>
       document.removeEventListener(name, teardownAll)
     );
     boundaryWired = false;
@@ -221,7 +217,7 @@ const teardownAll = () => {
   states.forEach(detachState);
   states.clear();
   if (boundaryWired) {
-    CLOSE_EVENTS.forEach((name) =>
+    OVERLAY_CLOSE_EVENTS.forEach((name) =>
       document.removeEventListener(name, teardownAll)
     );
     boundaryWired = false;
@@ -230,7 +226,7 @@ const teardownAll = () => {
 
 const wireBoundary = () => {
   if (boundaryWired) return;
-  CLOSE_EVENTS.forEach((name) => document.addEventListener(name, teardownAll));
+  OVERLAY_CLOSE_EVENTS.forEach((name) => document.addEventListener(name, teardownAll));
   boundaryWired = true;
 };
 
@@ -280,7 +276,9 @@ export const decorateInspectorSlide = (built, card, getContext, actions = null) 
     context: null,
     model,
   };
-  state.refresh = () => rerender(state);
+  // The async snapshot is what carries the Stadium cost modifier and the once-per-turn flags, so
+  // every refresh re-resolves it; a Stadium has no snapshot and re-reads `getContext` directly.
+  state.refresh = () => (isStadiumCard(card) ? rerender(state) : hydrateContext(state));
   // The chrome is sized from the slide's layout box, so a resize (window, or the focus card's
   // viewport-derived size) must re-place it.
   if (typeof ResizeObserver !== 'undefined') {
@@ -294,6 +292,7 @@ export const decorateInspectorSlide = (built, card, getContext, actions = null) 
     state.observer.observe(wrap);
   }
   states.add(state);
+  REFRESH_EVENTS.forEach((name) => document.addEventListener(name, state.refresh));
   wireBoundary();
   applyAffordances(state, model);
   wirePanelClicks(state);
@@ -337,6 +336,12 @@ const applyAffordances = (state, model) => {
     );
   });
 
+  const fossilPanel = state.wrap.querySelector('[data-ptcg-fossil-discard]');
+  fossilPanel?.classList.toggle(
+    usableClass(fossilPanel),
+    Boolean(handlers?.onFossilDiscard) && Boolean(model.fossilDiscard?.usable)
+  );
+
   const retreatPanel = state.wrap.querySelector('[data-ptcg-retreat]');
   retreatPanel?.classList.toggle(
     usableClass(retreatPanel),
@@ -350,7 +355,7 @@ const applyAffordances = (state, model) => {
  * that decision is made, so nothing is re-derived here.
  */
 const ACTION_PANEL_SELECTOR =
-  '[data-ptcg-stadium], [data-ptcg-attack], [data-ptcg-ability], [data-ptcg-retreat]';
+  '[data-ptcg-stadium], [data-ptcg-attack], [data-ptcg-ability], [data-ptcg-retreat], [data-ptcg-fossil-discard]';
 
 const wirePanelClicks = (state) => {
   // A press and release that land on different children (cursor drift, hover repaint) make the
@@ -397,6 +402,12 @@ const wirePanelClicks = (state) => {
       state.actions?.onAbility?.();
       return;
     }
+    if (event.target.closest?.('[data-ptcg-fossil-discard]')) {
+      if (!state.model.fossilDiscard?.usable) return;
+      event.stopPropagation();
+      state.actions?.onFossilDiscard?.();
+      return;
+    }
     const retreatPanel = event.target.closest?.('[data-ptcg-retreat]');
     if (retreatPanel) {
       if (!state.model.retreatUsable) return;
@@ -418,15 +429,27 @@ const retreatBoardContext = () => ({
   benchCards: getZone('self', 'bench').array,
 });
 
+// Damage counters on the attacker, for attacks that scale with them. An evolved Pokémon's tapped
+// card carries its Pokémon's damage (apply-view.js stampHolderState).
+const attackerDamageOf = (card) => Math.max(0, Math.round(Number(card?.damage) || 0) / 10);
+
+// Design 094: the zone the Pokémon plays as — under Distortion World the Bench row is the Active
+// role and the Active Spot the Bench role. `zone` stays physical: it is where its cards are read.
+const roleZoneFor = (card, zone) => roleZoneOf(zone, inPlayRootOf(card?.instanceId).swapped);
+
 const stampContextFor = (card, zone = 'active') => ({
   energyTypes: stampEnergyTypes(card),
   attacker: card,
   zone,
+  roleZone: roleZoneFor(card, zone),
+  serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
+  ...holderGateContext(card),
   ...retreatBoardContext(),
   damageCtx: {
-    attackerDamage: Math.max(0, Math.round(Number(card?.damage) || 0) / 10),
+    attackerDamage: attackerDamageOf(card),
   },
   rulesEnabled: true,
+  yourTurn: rulesState.turnPlayer === 'self',
 });
 
 /**
@@ -444,18 +467,22 @@ export const stackViewModelFor = (card, zone = 'active') => {
 
 /**
  * BenchController.CanShowActionSelection for one of your Benched Pokémon: whether it has anything
- * usable from the Bench — an Ability, since a Benched Pokémon cannot attack (design 074 A1).
+ * usable from the Bench — an Ability, since a Benched Pokémon cannot attack (design 074 A1), or the
+ * attack a role-swap Stadium's reserve may use from the Bench (design 094 R15).
  *
  * @param {object} card a preview card
+ * @param {string} [zone] the card's physical zone: 'active' for the reserve of a swapped side
  * @returns {boolean}
  */
-export const benchHasUsableAction = (card) => {
+export const benchHasUsableAction = (card, zone = 'bench') => {
   const context = {
-    ...stampContextFor(card, 'bench'),
+    ...stampContextFor(card, zone),
     rulesEnabled: Boolean(rulesState.enabled),
     abilityUsed: abilityUsedFor(card, abilityUsed('self', card), rulesState.flags?.self?.abilitiesUsed),
   };
-  return Boolean(buildInspectorModel(card, context).ability?.usable);
+  const model = buildInspectorModel(card, context);
+  // The reserve's attack usable from the Bench (R15 under Distortion World) counts too.
+  return Boolean(model.ability?.usable || model.fossilDiscard?.usable || model.attacks.some((attack) => attack.usable));
 };
 
 /**
@@ -479,7 +506,9 @@ export const stadiumContextFor = ({
 // as TCG Live's AttackOption.SetAttackDamageValue does (design 074 A6) — tinted, so a Weakness hit
 // is told apart from the printed number. A benched Pokémon cannot attack, so it gets none.
 const damagePreviewFor = async (card, zoneId, stadiumCard) => {
-  if (zoneId !== 'active') return null;
+  // Under Distortion World the server's verdicts carry the preview: the Defending Pokémon is picked
+  // after the attack, and the Active Spot read here would be the opponent's reserve.
+  if (zoneId !== 'active' || inPlayRootOf(card?.instanceId).swapped) return null;
   const defenderZone = liveZoneArray('opp', 'active');
   // The Defending Pokémon's Weakness / Resistance come from its card data.
   await Promise.all(defenderZone.map((c) => ensureCardData(c).catch(() => {})));
@@ -531,6 +560,7 @@ async function resolveLiveContext(card, zone = 'active') {
   } = await resolveAttackContext({
     activeCard: card,
     attachedEnergyCards,
+    attachedCards: attachedCardsFor(card, zoneCards),
     ensureCardData,
     stadiumCard,
     extraAttacks,
@@ -561,15 +591,20 @@ async function resolveLiveContext(card, zone = 'active') {
     extraAttacks: resolvedExtra,
     // The server's own cost-discount reads for this Pokémon (null without an authoritative view).
     passiveDiscounts: getAuthoritativeCostDiscounts(card?.instanceId),
+    // The server's Retreat / attack verdicts for this Active Pokémon (null elsewhere).
+    serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
     oncePerGame: getAuthoritativeOncePerGame(),
     attacker: card,
     zone,
+    roleZone: roleZoneFor(card, zone),
+    ...holderGateContext(card),
     ...retreatBoardContext(),
     damageCtx: {
-      attackerDamage: Math.max(0, Math.round(Number(card?.damage) || 0) / 10),
+      attackerDamage: attackerDamageOf(card),
       energyCount: energyTypes.length,
     },
     rulesEnabled: Boolean(rulesState.enabled),
+    yourTurn: rulesState.turnPlayer === 'self',
   };
 }
 
@@ -581,9 +616,11 @@ const hydrateContext = (state) => {
   // A Stadium has nothing async to resolve — its context is the live rules flags, which
   // `getContext` re-reads on every REFRESH_EVENT, so the panel stays accurate while open.
   if (isStadiumCard(state.card)) return;
+  const seq = (state.hydrateSeq = (state.hydrateSeq ?? 0) + 1);
   resolveLiveContext(state.card, state.getContext().zone).then(
     (context) => {
-      if (!state.wrap.isConnected) return;
+      // A newer resolve is in flight: this one read the board before the latest event.
+      if (!state.wrap.isConnected || seq !== state.hydrateSeq) return;
       state.context = context;
       rerender(state);
     },
@@ -594,35 +631,24 @@ const hydrateContext = (state) => {
 };
 
 /**
- * Use the card's ability — the dispatch design 008's ability zone used, unchanged. Under server
- * authority the SERVER runs it (and asks for any picks through a pendingChoice); the local step
- * runner would mutate legacy zone arrays the server never sees.
+ * Use the card's ability: the SERVER runs it (and asks for any picks through a pendingChoice).
  *
  * Unlike an attack this does not end the turn, so the inspector stays open and re-renders on the
  * resulting board event — a once-per-turn ability flips to spent, and one that attached Energy
  * can make a previously unpayable attack payable.
  */
 const useAbility = (card, zone) => {
-  // `dispatchAuthoritativeUseAbility` fails OPEN by contract: a false return means "this action
-  // was not dispatched", and the gated call site must then run its legacy body (see
-  // emitAuthoritativeCommand in authoritative-dispatch.js). Returning regardless discarded every
-  // refused dispatch — no command sent, no chat line, nothing on the board, which is
-  // indistinguishable from a dead click.
-  if (
-    card?.instanceId != null &&
-    isAuthoritativeDispatchActive() &&
-    dispatchAuthoritativeUseAbility({
-      user: 'self',
-      emit: true,
-      oInitiator: 'opp',
-      zoneId: zone,
-      index: 0,
-      authoritativeId: card.instanceId,
-    })
-  ) {
-    return;
-  }
-  runAbilitySteps('self', card);
+  // No local body exists to fall back on: a card the server has not registered, or no room, is
+  // refused with a chat line and a `dispatch.refused` log entry (failClosed).
+  dispatchAuthoritativeUseAbility({
+    user: 'self',
+    emit: true,
+    oInitiator: 'opp',
+    zoneId: zone,
+    index: 0,
+    authoritativeId: card?.instanceId,
+    failClosed: true,
+  });
 };
 
 /**
@@ -641,12 +667,13 @@ export const buildInspectorCard = ({
   onAbility = () => useAbility(card, zone),
   onRetreat = null,
   onUse = null,
+  onFossilDiscard = null,
 }) =>
   decorateInspectorSlide(
     built,
     card,
     getContext,
-    { onAttack, onAbility, onRetreat, onUse }
+    { onAttack, onAbility, onRetreat, onUse, onFossilDiscard }
   );
 
 /**

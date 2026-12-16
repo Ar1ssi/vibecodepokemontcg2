@@ -9,6 +9,8 @@ import { alphaOf, dissolveOf, emit, rgb01, stageAngle, stageLen, stageOf } from 
 export const SHADOW_SCALE = Object.freeze({ body: 1.7, projectile: 1.9, glow: 1.4 });
 const GLOW_TEXTURE = 'TEX_VFX_Gradient_Radial.webp';
 const TRAIL_PUFFS = 5;
+const WISP_PUFFS = 3;
+const STREAK_TEXTURE = 'TEX_VFX_Trail_Soft.webp';
 const DEG = Math.PI / 180;
 
 /**
@@ -76,7 +78,49 @@ function shadowKit(look) {
     emit(ctx, 'smoke', { at, radius, alpha: a, seed, tint: style.tint, light: style.light, density: 1, rise: style.rise * 0.5, glow: style.orbGlow, dissolve });
   }
 
-  return elementKit({ body, glow, projectile, beats: smokeBeats((info) => look(info.material.palette)) });
+  /**
+   * A tongue (star arms, pillars, spirals, slashes): a wisp of the kit's smoke, thick at its root
+   * and thinning to its tip, over a faint streak of its light. The canvas tongue it replaces was a
+   * flat filled spike.
+   */
+  function tongue(ctx, spec, { alpha = 1 } = {}) {
+    if (!(spec?.length > 0) || !(spec.width > 0) || !(alpha > 0)) return;
+    const style = lookOf(this.base);
+    const rad = spec.angleDeg * DEG;
+    const along = (f) => stageOf(ctx, spec.x + Math.cos(rad) * spec.length * f, spec.y + Math.sin(rad) * spec.length * f);
+    const length = stageLen(ctx, spec.length);
+    const width = stageLen(ctx, spec.width);
+    const a = alphaOf(ctx, alpha);
+    const dissolve = dissolveOf(ctx);
+    const seed = spec.seed ?? 0;
+    emit(ctx, 'sprite', {
+      texture: STREAK_TEXTURE,
+      at: along(0.5),
+      size: length,
+      aspect: Math.max(0.04, (width * 2) / length),
+      alignDeg: stageAngle(ctx, spec.angleDeg),
+      colour: style.light,
+      alpha: a * Math.min(1, style.halo * 2.5),
+      dissolve,
+    });
+    for (let k = 0; k < WISP_PUFFS; k += 1) {
+      const f = (k + 0.4) / WISP_PUFFS;
+      emit(ctx, 'smoke', {
+        at: along(f),
+        radius: Math.max(width * 0.55, length * 0.12) * (1 - 0.55 * f),
+        alpha: a * (1 - 0.4 * f),
+        seed: seed + k * 1.3,
+        tint: style.tint,
+        light: style.light,
+        density: style.density,
+        rise: style.rise,
+        glow: style.glow,
+        dissolve,
+      });
+    }
+  }
+
+  return elementKit({ body, glow, projectile, tongue, beats: smokeBeats((info) => look(info.material.palette)) });
 }
 
 export const ghostElements = shadowKit((palette) => ({

@@ -11,6 +11,7 @@ import {
   describeActiveFilters,
   hasActiveFilters,
   removeFilterChip,
+  setCardText,
   setHpRange,
   toggleFilter,
 } from '../core/card-filters.mjs';
@@ -521,4 +522,117 @@ test('the drawer offers every TCG rarity and Trainer type TCGdex lists', () => {
     ids(applyCardFilters(SWSH_AND_ROCKET, toggleFilter(createEmptyFilters(), group, value)));
   assert.deepEqual(pick('rarities', 'Holo Rare VMAX'), ['swsh3-20']);
   assert.deepEqual(pick('trainerTypes', "Rocket's Secret Machine"), ['ex7-93']);
+});
+
+// Card text from out/pkmn-pokemon-cards.json: Charizard ex SVP 196 and Iron Hands ex PRE 154,
+// in TCGdex's attacks/abilities shape. Charizard's Ability searches the deck; its attack does not.
+const ATTACKERS = [
+  {
+    id: 'svp-196',
+    name: 'Charizard ex',
+    supertype: 'Pokémon',
+    abilities: [
+      {
+        name: 'Infernal Reign',
+        effect:
+          'When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for up to 3 Basic {R} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.',
+      },
+    ],
+    attacks: [
+      {
+        name: 'Burning Darkness',
+        damage: '180+',
+        effect: 'This attack does 30 more damage for each Prize card your opponent has taken.',
+      },
+    ],
+  },
+  {
+    id: 'pre-154',
+    name: 'Iron Hands ex',
+    supertype: 'Pokémon',
+    attacks: [
+      { name: 'Arm Press', damage: 160 },
+      {
+        name: 'Amp You Very Much',
+        damage: 120,
+        effect:
+          "If your opponent's Pokémon is Knocked Out by damage from this attack, take 1 more Prize card.",
+      },
+    ],
+  },
+  // out/pkmn-trainer-cards.json Nest Ball PAF 084 and out/pkmn-special-energy-cards.json
+  // Jet Energy SSP 252; TCGdex keeps a Trainer's or Energy's text in `effect`.
+  {
+    id: 'sv04.5-084',
+    name: 'Nest Ball',
+    supertype: 'Trainer',
+    trainerType: 'Item',
+    effect:
+      'Search your deck for a Basic Pokémon and put it onto your Bench. Then, shuffle your deck.',
+  },
+  {
+    id: 'sv08-252',
+    name: 'Jet Energy',
+    supertype: 'Energy',
+    energyType: 'Special',
+    effect:
+      'As long as this card is attached to a Pokémon, it provides {C} Energy. When you attach this card from your hand to 1 of your Benched Pokémon, switch that Pokémon with your Active Pokémon.',
+  },
+];
+
+const byText = (text) => ids(applyCardFilters(ATTACKERS, setCardText(createEmptyFilters(), text)));
+
+test('card text matches every word inside one attack, ignoring case and accents', () => {
+  assert.deepEqual(byText('prize card'), ['svp-196', 'pre-154']);
+  assert.deepEqual(byText('PRIZE   for each'), ['svp-196']);
+  assert.deepEqual(byText('knocked out pokemon'), ['pre-154']);
+  // Words split across two attacks are not one attack's text.
+  assert.deepEqual(byText('arm knocked'), []);
+  // Curly apostrophe in the box, straight one on the card.
+  assert.deepEqual(byText('opponent’s pokemon'), ['pre-154']);
+});
+
+test('card text reads attack and Ability names and effects, one at a time', () => {
+  assert.deepEqual(byText('arm press'), ['pre-154']);
+  assert.deepEqual(byText('infernal reign'), ['svp-196']);
+  assert.deepEqual(byText('search deck basic energy'), ['svp-196']);
+  // "search" is in the Ability, "prize" only in the attack: not one entry's text.
+  assert.deepEqual(byText('search prize'), []);
+});
+
+test('card text reads Trainer and Energy text too', () => {
+  assert.deepEqual(byText('put it onto your bench'), ['sv04.5-084']);
+  assert.deepEqual(byText('benched switch active'), ['sv08-252']);
+  assert.deepEqual(byText('search deck'), ['svp-196', 'sv04.5-084']);
+});
+
+test('card text: blank is no filter; set, it filters without a drawer chip or badge', () => {
+  assert.equal(setCardText(createEmptyFilters(), '   ').cardText, '');
+  assert.equal(hasActiveFilters(setCardText(createEmptyFilters(), '  ')), false);
+  assert.equal(setCardText(createEmptyFilters(), 'x'.repeat(200)).cardText.length, 80);
+
+  const filters = setCardText(createEmptyFilters(), '  prize   card ');
+  assert.equal(filters.cardText, 'prize card');
+  assert.equal(hasActiveFilters(filters), true);
+  assert.equal(countActiveFilters(filters), 0);
+  assert.deepEqual(describeActiveFilters(filters), []);
+  assert.ok(!BUILDER_FILTER_GROUPS.some((group) => group.key === 'cardText'));
+});
+
+test('card text narrows on TCGdex only for a Trainer/Energy-only search, by one plain word', () => {
+  const text = (filters, value) => setCardText(filters, value);
+  assert.deepEqual(buildTcgdexFilterParams(text(createEmptyFilters(), 'prize card')), {});
+  const trainers = toggleFilter(createEmptyFilters(), 'supertypes', 'Trainer');
+  assert.deepEqual(buildTcgdexFilterParams(text(trainers, 'shuffle your deck')), {
+    category: 'Trainer',
+    effect: 'like:shuffle',
+  });
+  // TCGdex's like: is accent-sensitive and "opponent’s" folds to an apostrophe: neither goes.
+  assert.deepEqual(buildTcgdexFilterParams(text(trainers, 'pokémon opponent’s')), {
+    category: 'Trainer',
+  });
+  const both = toggleFilter(trainers, 'supertypes', 'Energy');
+  assert.equal(buildTcgdexFilterParams(text(both, 'attach')).effect, 'like:attach');
+  const withPokemon = toggleFilter(both, 'supertypes', 'Pokémon');
+  assert.equal(buildTcgdexFilterParams(text(withPokemon, 'attach')).effect, undefined);
 });

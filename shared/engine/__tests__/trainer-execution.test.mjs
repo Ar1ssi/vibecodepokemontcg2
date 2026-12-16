@@ -842,22 +842,78 @@ test('Faba: a Tool/Special Energy goes to the Lost Zone, not the discard pile', 
   );
   assert.equal(res1.error, null);
   assert.ok(res1.pendingChoice, 'Faba asks what to send');
-  assert.deepEqual(
-    res1.pendingChoice.options.map((o) => o.instanceId).sort(),
-    [60, 61]
+  // The opponent's Pokémon is picked on the mat (its Energy is a small token), then the card on it.
+  assert.deepEqual(res1.pendingChoice.options.map((o) => o.instanceId), [defender.instanceId]);
+  const pick = (res, selection) =>
+    applyCommand(
+      res.state,
+      { type: 'resolveChoice', payload: { choiceId: res.pendingChoice.choiceId, selection }, playerId: 'p1' },
+      rng
+    );
+  const res2 = pick(res1, [defender.instanceId]);
+  assert.equal(res2.error, null);
+  assert.deepEqual(res2.pendingChoice.options.map((o) => o.instanceId).sort(), [60, 61]);
+  const res3 = pick(res2, [61]);
+  assert.equal(res3.error, null);
+  assert.ok(res3.state.players.p2.zones.lostZone.some((c) => c.instanceId === 61));
+  assert.ok(!res3.state.players.p2.zones.discard.some((c) => c.instanceId === 61));
+  assert.ok(res3.state.players.p2.zones.active.some((c) => c.instanceId === 60), 'the Tool stays');
+});
+
+// Faba, Lost Thunder 208 (out/pkmn-trainer-cards.json)
+test('Faba: the card prompt names the evolved Pokémon, not the Basic under it', () => {
+  const { state, rng } = setupGame();
+  const defender = state.players.p2.zones.active[0];
+  state.players.p2.zones.active.push(
+    createCard({ instanceId: 59, name: 'Evolved Defender', supertype: 'Pokémon', stage: 'Stage 1', hp: 120, attachedTo: defender.instanceId }),
+    createCard({ instanceId: 60, name: 'Choice Band', supertype: 'Trainer', trainerType: 'Tool', attachedTo: defender.instanceId }),
+    createCard({ instanceId: 61, name: 'Double Turbo Energy', supertype: 'Energy', subtypes: ['Special'], attachedTo: defender.instanceId })
   );
+  state.players.p1.zones.hand.push(
+    createCard({
+      instanceId: 62,
+      name: 'Faba',
+      supertype: 'Trainer',
+      trainerType: 'Supporter',
+      text: "Choose a Pokémon Tool or Special Energy card attached to 1 of your opponent's Pokémon, or any Stadium card in play, and put it in the Lost Zone.",
+    })
+  );
+
+  const played = applyCommand(state, { type: 'playTrainer', payload: { instanceId: 62 }, playerId: 'p1' }, rng);
+  const picked = applyCommand(
+    played.state,
+    { type: 'resolveChoice', payload: { choiceId: played.pendingChoice.choiceId, selection: [defender.instanceId] }, playerId: 'p1' },
+    rng
+  );
+
+  assert.equal(picked.error, null);
+  assert.match(picked.pendingChoice.prompt, / on Evolved Defender /);
+});
+
+test('Faba: a Pokémon with one Special Energy sends it without a second pick', () => {
+  const { state, rng } = setupGame();
+  const defender = state.players.p2.zones.active[0];
+  state.players.p2.zones.active.push(
+    createCard({ instanceId: 63, name: 'Double Turbo Energy', supertype: 'Energy', subtypes: ['Special'], attachedTo: defender.instanceId })
+  );
+  state.players.p1.zones.hand.push(
+    createCard({
+      instanceId: 64,
+      name: 'Faba',
+      supertype: 'Trainer',
+      trainerType: 'Supporter',
+      text: "Choose a Pokémon Tool or Special Energy card attached to 1 of your opponent's Pokémon, or any Stadium card in play, and put it in the Lost Zone.",
+    })
+  );
+  const res1 = applyCommand(state, { type: 'playTrainer', payload: { instanceId: 64 }, playerId: 'p1' }, rng);
   const res2 = applyCommand(
     res1.state,
-    {
-      type: 'resolveChoice',
-      payload: { choiceId: res1.pendingChoice.choiceId, selection: [61] },
-      playerId: 'p1',
-    },
+    { type: 'resolveChoice', payload: { choiceId: res1.pendingChoice.choiceId, selection: [defender.instanceId] }, playerId: 'p1' },
     rng
   );
   assert.equal(res2.error, null);
-  assert.ok(res2.state.players.p2.zones.lostZone.some((c) => c.instanceId === 61));
-  assert.ok(!res2.state.players.p2.zones.discard.some((c) => c.instanceId === 61));
+  assert.equal(res2.pendingChoice, null);
+  assert.ok(res2.state.players.p2.zones.lostZone.some((c) => c.instanceId === 63));
 });
 
 test('Peeking Red Card: whole hand shuffled then draw that many', () => {
@@ -1205,4 +1261,64 @@ test('Mars: a non-Supporter random card is still discarded', () => {
   );
   assert.equal(noDraw.error, null);
   assert.equal(noDraw.state.players.p2.zones.hand.length, 1, 'no draw, no discard');
+});
+
+// Text source (directive 7): the Unidentified Fossil (customhb-982) cardStats record in the user's
+// 2026-11-25 log. A drag onto the Bench reaches the server as a plain hand→bench moveCard.
+const UNIDENTIFIED_FOSSIL_TEXT =
+  "Play this card as if it were a 60-HP Basic {C} Pokémon. At any time during your turn, you may discard this card from play.\n\nThis card can't retreat.";
+
+test('a Fossil Item dropped on the Bench is played as a Basic Pokémon; other Trainers stay refused', () => {
+  const { state, rng } = setupGame();
+  const fossil = createCard({
+    instanceId: 41, name: 'Unidentified Fossil', supertype: 'Trainer', trainerType: 'Item', text: UNIDENTIFIED_FOSSIL_TEXT,
+  });
+  const potion = createCard({
+    instanceId: 42, name: 'Potion', supertype: 'Trainer', trainerType: 'Item', text: 'Heal 30 damage from 1 of your Pokémon.',
+  });
+  state.players.p1.zones.hand.push(fossil, potion);
+
+  const played = applyCommand(state, { type: 'moveCard', playerId: 'p1', payload: { instanceId: 41, from: 'hand', to: 'bench' } }, rng);
+  assert.equal(played.error ?? null, null);
+  const benched = played.state.players.p1.zones.bench.find((c) => c.instanceId === 41);
+  assert.ok(benched, 'the Fossil is on the Bench');
+  assert.equal(benched.hp, 60);
+  assert.equal(played.state.players.p1.zones.hand.some((c) => c.instanceId === 41), false);
+
+  const refused = applyCommand(state, { type: 'moveCard', playerId: 'p1', payload: { instanceId: 42, from: 'hand', to: 'bench' } }, rng);
+  assert.ok(refused.error, 'a non-Fossil Trainer is still refused on the Bench');
+});
+
+// customhb-1168 (set.json record, from cardback): "Draw a card for each card you put in the Lost Zone."
+const THIRD_EYE_TEXT = 'Draw a card for each card you put in the Lost Zone.';
+
+test("Psychic's Third Eye: draws one card per card in the player's whole Lost Zone", () => {
+  const { state, rng } = setupGame();
+  state.players.p1.flags.lostZoneAtTurnStart = 7; // the old this-turn-only count would draw 0 here
+  for (let i = 0; i < 7; i++) state.players.p1.zones.lostZone.push(createCard({ instanceId: 200 + i, name: 'Lost A', type: 'Trainer' }));
+  for (let i = 0; i < 10; i++) state.players.p1.zones.deck.push(createCard({ instanceId: 300 + i, name: 'Deck Card', type: 'Trainer' }));
+  state.players.p1.zones.hand.push(createCard({
+    instanceId: 80, name: "Psychic's Third Eye", supertype: 'Trainer', trainerType: 'Supporter', text: THIRD_EYE_TEXT,
+  }));
+
+  const res = applyCommand(state, { type: 'playTrainer', payload: { instanceId: 80 }, playerId: 'p1' }, rng);
+
+  assert.equal(res.error, null);
+  assert.equal(res.state.players.p1.zones.hand.length, 7, 'drew 7: the Lost Zone size, none put there this turn');
+  assert.equal(res.state.players.p1.zones.deck.length, 3);
+  assert.equal(res.state.players.p2.zones.hand.length, 0, "opponent's Lost Zone and hand are untouched");
+});
+
+test("Psychic's Third Eye: an empty Lost Zone draws nothing", () => {
+  const { state, rng } = setupGame();
+  state.players.p1.zones.deck.push(createCard({ instanceId: 300, name: 'Deck Card', type: 'Trainer' }));
+  state.players.p1.zones.hand.push(createCard({
+    instanceId: 80, name: "Psychic's Third Eye", supertype: 'Trainer', trainerType: 'Supporter', text: THIRD_EYE_TEXT,
+  }));
+
+  const res = applyCommand(state, { type: 'playTrainer', payload: { instanceId: 80 }, playerId: 'p1' }, rng);
+
+  assert.equal(res.error, null);
+  assert.equal(res.state.players.p1.zones.hand.length, 0);
+  assert.equal(res.state.players.p1.zones.deck.length, 1);
 });

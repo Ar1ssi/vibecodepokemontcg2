@@ -28,7 +28,8 @@ const abilityTextsOf = (card) =>
  * The printed text behind the executor steps being run: the text the entry point threaded into
  * the context (an Ability's own text), else the Pokémon's Ability texts, else the Trainer or
  * Stadium card's text.
- * @param {{effectType?: string, sourceCard?: object|null, context?: object|null}} source
+ * @param {{effectType?: string, sourceCard?: object|null, context?: object|null}} source `sourceCard`
+ *   is the card as it is in play: a Pokémon as its view, not the Basic it is stored under
  * @returns {string}
  */
 export function effectTextFor({ effectType, sourceCard, context } = {}) {

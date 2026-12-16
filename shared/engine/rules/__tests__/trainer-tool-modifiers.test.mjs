@@ -129,6 +129,9 @@ const ATTACKER_SIDE = new Set([
   'Briar',
   'Greedy Dice',
 ]);
+// "Knocked Out by damage from an attack from your opponent's Pokémon": a Poison, Burn or other
+// non-attack Knock Out does not pay the victim-side clause (Luxurious Cape, PR 337).
+const attackKoOnly = (text) => /knocked out by damage from an attack from your opponent['’]s pok[eé]mon, that player/i.test(text);
 const expectedSide = (name, delta) =>
   !delta ? null : ATTACKER_SIDE.has(name) ? 'attacker' : 'victim';
 
@@ -136,7 +139,11 @@ test('parsePrizeModify: corpus prize rows (I131) carry the clause side (I138)', 
   for (const { name, text, delta } of CORPUS_TABLE) {
     assert.deepEqual(
       parsePrizeModify(tool(name, text)),
-      { delta, side: expectedSide(name, delta) },
+      {
+        delta,
+        side: expectedSide(name, delta),
+        ...(delta && attackKoOnly(text) ? { requiresOpponentAttackKo: true } : {}),
+      },
       `${name} should parse delta ${delta}`
     );
   }
@@ -193,7 +200,11 @@ test('parsePrizeModify: clause-only, other wordings stay neutral', () => {
   for (const { name, text, delta } of cases) {
     assert.deepEqual(
       parsePrizeModify(tool(name, text)),
-      { delta, side: expectedSide(name, delta) },
+      {
+        delta,
+        side: expectedSide(name, delta),
+        ...(delta && attackKoOnly(text) ? { requiresOpponentAttackKo: true } : {}),
+      },
       `${name} should parse delta ${delta}`
     );
   }

@@ -39,6 +39,7 @@ import {
   isRuleBoxPokemon,
 } from '../../../../shared/engine/rules/card-classify.mjs';
 import { canRetreat } from '../../../../shared/engine/rules/retreat.mjs';
+import { isActivatedAbility } from '../../../../shared/engine/rules/ability-executors.mjs';
 import {
   attachedEnergyUnits,
   costFulfillment,
@@ -254,24 +255,18 @@ export function dimLevelFor(attacks = []) {
   return attacks.some((a) => a.payable) ? 'none' : 'full';
 }
 
-// Wording that marks an ability as one the player triggers; anything else ("As long as…", "If this
-// Pokémon has no Energy…") is passive. Same phrases listAbilities keys the once-per-turn gate on,
-// plus the engine's "When you play … from your hand" trigger (Mawile Energy Crunch prints no
-// "during your turn").
-const ACTIVATED_ABILITY_TEXT =
-  /once during your turn|during your turn,? you may|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand/i;
-
 /**
  * Whether the engine would accept a retreat right now (turn, already retreated / attacked, and
  * whether the attached Energy covers the cost). The engine reads a numeric `retreatCost`, so the
- * printed symbols are reduced to a count. A gate that throws must not blank the tile.
+ * printed symbols are reduced to a count. A gate that throws must not blank the tile, and must not
+ * advertise a retreat it could not verify, so the tile stays but greys out.
  */
 function retreatGateFor({ card, cost, energyTypes, user, zoneCards, benchCards }) {
   try {
     const verdict = canRetreat(user, { ...card, retreatCost: cost }, energyTypes, zoneCards, benchCards);
     return { allowed: Boolean(verdict.allowed), reason: verdict.reason ?? null };
   } catch {
-    return { allowed: true, reason: null };
+    return { allowed: false, reason: 'Retreat could not be checked.' };
   }
 }
 
@@ -404,8 +399,18 @@ export function buildInspectorModel(card, ctx = {}) {
     readOnly = false,
     abilityUsed = false,
     zone = 'active',
+    // Design 094: the zone the Pokémon plays as. Under Distortion World a Pokémon on the Bench row
+    // is an Active Pokémon and the one in the Active Spot a Benched Pokémon; elsewhere it is `zone`.
+    roleZone = zone,
     attackWindow,
     frameKey = frameKeyFor(card),
+    // The server's own verdict on this Active Pokémon's Retreat and attacks (apply-view.js
+    // getAuthoritativeActionVerdicts): it has every cost reduction the client cannot see.
+    serverVerdicts = null,
+    // The Pokémon's own damage and Special Conditions, for the Abilities gated on them (Charmeleon
+    // Heat Up). null when the caller cannot tell: those gates then stay open.
+    holderDamage = null,
+    holderConditions = null,
   } = ctx;
 
   const name = String(card?.name ?? '');
@@ -484,12 +489,18 @@ export function buildInspectorModel(card, ctx = {}) {
   // A benched Pokémon cannot attack, so its panels are inert — but they are NOT receded and the
   // card does NOT dim. Greying them or dimming the card would report an energy problem that does
   // not exist; the reason is positional, and it says so.
-  const attackable = interactive && zone === 'active';
+  const attackable = interactive && roleZone === 'active';
 
   const attacks = renderedAttacks.map((raw, i) => {
     const { base, printed } = splitDamageLabel(raw?.damage);
     const entry = window[i] ?? byName.get(raw?.name) ?? null;
-    const payable = entry ? Boolean(entry.payable) : true;
+    // A benched Pokémon's verdict counts only where the server allows the attack to the reserve of
+    // a side Distortion World swaps (its role differs from its spot): an attack that "can be used
+    // even if this Pokémon is on the Bench" (R15). A normal Bench ignores verdicts, as before.
+    const judged = serverVerdicts?.attacks?.[i] ?? null;
+    const server = roleZone === 'active' ? judged : roleZone !== zone && judged?.allowed ? judged : null;
+    const usableHere = attackable || Boolean(interactive && server);
+    const payable = server ? Boolean(server.energy) : entry ? Boolean(entry.payable) : true;
     const onceUsed = entry ? Boolean(entry.onceUsed) : false;
 
     // Resolved through the real parser; falls back to the printed label whenever the
@@ -500,15 +511,26 @@ export function buildInspectorModel(card, ctx = {}) {
       defender || {},
       damageCtx
     );
-    const resolved =
+    // The server's own read (action-verdicts.mjs attackDamagePreview) wins: it has the Abilities,
+    // prize counts and turn bonuses the public board lacks. The client parse is the fallback for a
+    // view that sent none.
+    const serverDamage = server?.damage ?? null;
+    const clientResolved =
       parsed?.resolved && isFiniteNumber(parsed.total) ? parsed.total : null;
+    const resolved = serverDamage
+      ? serverDamage.resolved && isFiniteNumber(serverDamage.base) ? serverDamage.base : null
+      : clientResolved;
     const damageLabel = resolved != null ? resolved : (base ?? printed);
     // TCG Live's damage tab (design 074): the outcome against the opponent's Active once the attack's
     // own maths has resolved, else the printed label (the game's "not finished" path).
     const breakdown =
-      resolved != null && typeof ctx.damagePreview === 'function'
-        ? ctx.damagePreview(raw, resolved)
-        : null;
+      resolved == null
+        ? null
+        : serverDamage
+          ? isFiniteNumber(serverDamage.total) ? serverDamage : null
+          : typeof ctx.damagePreview === 'function'
+            ? ctx.damagePreview(raw, resolved)
+            : null;
     const readout = damageReadout(
       raw?.damage ?? '',
       breakdown ? damageOutcome(breakdown, { unmodifiedBase: resolved }) : null
@@ -540,13 +562,14 @@ export function buildInspectorModel(card, ctx = {}) {
       reason:
         // `||` not `??`: listAttacks returns '' when there is nothing to explain, and an empty
         // tooltip is worse than no tooltip.
+        (server && !server.allowed ? server.reason : '') ||
         entry?.reason ||
         statusBlockReason ||
-        (zone === 'bench' ? 'A benched Pokémon cannot attack.' : null),
+        (roleZone === 'bench' ? 'A benched Pokémon cannot attack.' : null),
       // The renderer wires clicks off `usable` alone, so every gate lives here rather than being
       // re-derived in the DOM layer.
-      usable: attackable && payable && !onceUsed && !statusBlockReason,
-      recede: attackable && (onceUsed || !payable),
+      usable: usableHere && payable && !onceUsed && !statusBlockReason && (server ? server.allowed : true),
+      recede: usableHere && (onceUsed || !payable || (server ? !server.allowed : false)),
     };
   });
 
@@ -557,12 +580,13 @@ export function buildInspectorModel(card, ctx = {}) {
   const abilityInfo = rawAbility
     ? (listAbilities(
         { ability: rawAbility },
-        { abilityUsed, rulesEnabled, zone }
+        { abilityUsed, rulesEnabled, zone: roleZone, holderDamage, holderConditions }
       )[0] ?? null)
     : null;
   // Only an ability the player can activate is ever greyed or clickable; a passive one is printed
-  // text with nothing to use, so it stays lit and inert.
-  const activated = ACTIVATED_ABILITY_TEXT.test(String(rawAbility?.text ?? ''));
+  // text with nothing to use, so it stays lit and inert. The engine's own reading decides which
+  // (the server refuses on it), so the menu never draws inert an Ability the server would run.
+  const activated = Boolean(rawAbility) && isActivatedAbility({ abilities: [rawAbility] });
   const ability = abilityInfo
     ? {
         name: abilityInfo.name,
@@ -575,10 +599,18 @@ export function buildInspectorModel(card, ctx = {}) {
       }
     : null;
 
-  const retreatSymbols = normalizeRetreatSymbols(card?.retreatCost);
-  const retreatable = interactive && zone === 'active';
-  const retreatGate = retreatable
-    ? retreatGateFor({
+  const printedRetreat = normalizeRetreatSymbols(card?.retreatCost);
+  const serverRetreat = roleZone === 'active' ? serverVerdicts?.retreat ?? null : null;
+  // The cost after every reduction the server applied (Dark Aura, Float Stone, Abilities…).
+  const retreatSymbols = Number.isInteger(serverRetreat?.cost)
+    ? Array.from({ length: Math.max(0, serverRetreat.cost) }, () => 'Colorless')
+    : printedRetreat;
+  const retreatable = interactive && roleZone === 'active';
+  const retreatGate = !retreatable
+    ? { allowed: true, reason: null }
+    : serverRetreat
+      ? { allowed: Boolean(serverRetreat.allowed), reason: serverRetreat.reason || null }
+      : retreatGateFor({
         card,
         cost: retreatSymbols.length,
         energyTypes,
@@ -586,8 +618,21 @@ export function buildInspectorModel(card, ctx = {}) {
         // Benched team abilities (Latias ex Skyliner) free the Active's retreat.
         zoneCards: ctx.zoneCards ?? [],
         benchCards: ctx.benchCards ?? [],
-      })
-    : { allowed: true, reason: null };
+      });
+
+  // A Fossil played as a Pokémon: "At any time during your turn, you may discard this card from
+  // play." Only the unevolved Fossil carries `fossilOrigin` (an evolution on it is the card shown).
+  const fossilDiscardable = interactive && Boolean(card?.fossilOrigin) && (zone === 'active' || zone === 'bench');
+  const fossilYourTurn = ctx.yourTurn ?? true;
+  const fossilDiscard = fossilDiscardable
+    ? {
+        name: 'Discard from play',
+        text: 'At any time during your turn, you may discard this card from play.',
+        usable: fossilYourTurn,
+        recede: !fossilYourTurn,
+        reason: fossilYourTurn ? null : "It's not your turn.",
+      }
+    : null;
 
   const abilityCount = ability ? 1 : 0;
   // attackZoneBounds returns null for a card with no attacks (E1/E5), so the band has to
@@ -623,6 +668,7 @@ export function buildInspectorModel(card, ctx = {}) {
       typeof card?.evolvesFrom === 'string' ? card.evolvesFrom : null,
     stage: card?.stage != null ? String(card.stage) : null,
     ability,
+    fossilDiscard,
     attacks,
     weakness: typeValueOf(card, 'weakness'),
     resistance: typeValueOf(card, 'resistance'),
@@ -650,9 +696,10 @@ export function buildInspectorModel(card, ctx = {}) {
     bandHeightPct: bounds?.heightPct ?? null,
     footH: frame.footH,
     ...sideInsetsOf(frame),
-    // AttackOverlay.HideAttacksForBenchedPokemon: a Benched Pokémon's overlay lists no attacks.
-    bench: zone === 'bench',
-    dimLevel: readOnly || zone === 'bench' ? 'none' : dimLevelFor(attacks),
+    // AttackOverlay.HideAttacksForBenchedPokemon: a Benched Pokémon's overlay lists no attacks —
+    // unless the server lets it attack from there (R15 under Distortion World).
+    bench: roleZone === 'bench' && !attacks.some((attack) => attack.usable),
+    dimLevel: readOnly || roleZone === 'bench' ? 'none' : dimLevelFor(attacks),
     interactive,
     attackable,
     // Retreat is a positional action: only the Active Spot can retreat, and only when there is
@@ -666,13 +713,14 @@ export function buildInspectorModel(card, ctx = {}) {
     retreatUsable: retreatable && retreatGate.allowed,
     retreatRecede: retreatable && !retreatGate.allowed,
     retreatReason:
-      zone === 'bench'
+      roleZone === 'bench'
         ? 'A benched Pokémon cannot retreat.'
         : (retreatGate.reason ?? null),
     retreatCorner: frame.retreatCorner ?? null,
     retreatInline: Boolean(frame.retreatInline),
     compactStack: Boolean(frame.compactStack),
     zone,
+    roleZone,
     readOnly,
   };
 }

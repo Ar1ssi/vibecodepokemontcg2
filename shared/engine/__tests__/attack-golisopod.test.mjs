@@ -181,7 +181,19 @@ test('First Impression (printed): fizzles with neither a move nor a Knock Out', 
 
 test('A Knock Out on the opponent\'s turn records whether the victim was Active', () => {
   const { state } = board({ defenderExtra: { hp: 10, abilities: [] } });
-  const res = attack(state);
+  let res = attack(state);
+  // Design 075 slice 7 (rulings 817, 244): the Prize choice, then the promotion, resolve before
+  // the turn advances and the record rolls over to "last opponent's turn".
+  assert.equal(res.state.players.p2.flags?.koedOnOppTurnVictims?.[0]?.wasActive, true);
+  while (res.state.pendingChoice) {
+    const pending = res.state.pendingChoice;
+    res = run(res.state, pending.player, {
+      type: 'resolveChoice',
+      payload: { choiceId: pending.choiceId, selection: pending.options.slice(0, pending.min).map((o) => o.instanceId) },
+    });
+    assert.equal(res.error, null);
+  }
+  assert.equal(res.state.turn.player, 'p2');
   const victims = res.state.players.p2.flags?.koedLastOppTurnVictims;
   assert.equal(victims?.[0]?.wasActive, true);
   assert.equal(victims?.[0]?.byAttackDamage, true);

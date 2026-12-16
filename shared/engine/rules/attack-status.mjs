@@ -28,6 +28,7 @@
 import { normalizeAttackText } from './attack-steps.mjs';
 import { classifyAttackEffect } from './attack-effects.mjs';
 import { parseConditionClause } from './attack-conditions.mjs';
+import { optionalCostBonusClause } from './optional-cost-bonus.mjs';
 
 const STATUS_WORDS = {
   asleep: 'Asleep',
@@ -81,11 +82,15 @@ function sentenceGate(sentence) {
   return null;
 }
 
-const SUBJECT = `(?:this pokémon|your opponent's active pokémon)`;
+// Kyogre ex Water Pulse (customhb-546, set.json record) prints "your opponent's Pokémon is now
+// Confused": the Defending Pokémon, like the Active wording.
+const SUBJECT = `(?:this pokémon|your opponent's active pokémon|your opponent's pokémon)`;
 // One or more status nouns joined by "and" / "or" / commas ("Burned, Paralyzed, and Poisoned").
 const STATUS_LIST = `(?:'?(?:${STATUS_RE})'?)(?:\\s*(?:,\\s*(?:and|or)?\\s*|and\\s+|or\\s+)'?(?:${STATUS_RE})'?)*`;
 const BOTH_RE = new RegExp(`both (${SUBJECT}) and (${SUBJECT}) (?:is|are) (?:now|also) (${STATUS_LIST})`);
 const NOW_RE = new RegExp(`(${SUBJECT}) (?:is|are) (?:now|also) (${STATUS_LIST})`);
+// customhb Hattrem Serenity: "This Pokémon and your opponent's Active Pokémon are both Asleep."
+const ARE_BOTH_RE = new RegExp(`(${SUBJECT}) and (${SUBJECT}) are both (${STATUS_LIST})`);
 const BOTH_ACTIVE_RE = new RegExp(`both active pokémon are now (${STATUS_LIST})`);
 // "If your opponent's Active Pokémon is Confused, it is now Paralyzed": inside a conditional
 // sentence the pronoun is the Pokémon the condition names, which in print is always the defender.
@@ -107,6 +112,11 @@ function statusesIn(sentence, { conditional = false } = {}) {
   const both = BOTH_RE.exec(text);
   if (both) {
     const statuses = statusList(both[3]);
+    if (statuses.length > 0) return { target: 'both', statuses };
+  }
+  const areBoth = ARE_BOTH_RE.exec(text);
+  if (areBoth) {
+    const statuses = statusList(areBoth[3]);
     if (statuses.length > 0) return { target: 'both', statuses };
   }
   const bothActive = BOTH_ACTIVE_RE.exec(text);
@@ -159,8 +169,16 @@ function conditionBranch(sentence) {
  * @returns {Array<{when: string|object, target: 'defender'|'attacker'|'both', statuses: string[]}>}
  */
 export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
-  const normalized = normalizeAttackText(text, selfName);
+  // "The new Active/Defending Pokémon is now …" belongs to the switch step (atkApplyCondition
+  // `requiresSwitch`), never to the Pokémon Active when the attack began (compendium 366, 498).
+  const normalized = normalizeAttackText(text, selfName).replace(
+    /(?:^|\s)the new (?:defending|active) pokémon is now [^.]*\./g,
+    ''
+  );
   if (!normalized) return [];
+  // An "If you do" the reducer offers and settles (Flash Ray's self-counters cost) is gated on the
+  // payment, unlike the always-paid "you may" steps below.
+  const paidGated = new Set(optionalCostBonusClause(text, selfName)?.consumed || []);
   const branches = [];
   let sawConditional = false;
   let previousWasOptionalCost = false;
@@ -171,7 +189,7 @@ export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
     // Magcargo Lava Plume: "You may discard the top card of your deck. If you do, the
     // Defending Pokémon is now Burned." — the engine always pays optional "you may" costs
     // (attack-steps.mjs's `optional` executors), so "if you do" after one is unconditional.
-    const doChain = previousWasOptionalCost && /^if you do,\s*/.test(sentence);
+    const doChain = previousWasOptionalCost && /^if you do,\s*/.test(sentence) && !paidGated.has(sentence);
     previousWasOptionalCost = /^you may\b/.test(sentence);
     if (doChain) {
       const body = sentence.replace(/^if you do,\s*/, '');
@@ -274,12 +292,47 @@ export function statusesFromBranches(
   return { defenderConditions: [...defender], attackerConditions: [...attacker] };
 }
 
+// The printed wordings of a stronger Poison, every era (corpus rows in poison-counters.test):
+//   SV/SWSH  "During Pokémon Checkup, put|place N damage counters on that Pokémon instead of 1."
+//   XY–BW    "Put N damage counters instead of 1 on that|the Defending Pokémon between turns."
+//   WotC/EX  "Your opponent now puts N damage counters on it instead of 1 …"
+const POISON_COUNTERS =
+  /\b(?:put|place)s? (\d+) damage counters? (?:on (?:that|the defending|this) pok[eé]mon |on it )?instead of 1\b/;
+// WotC Toxic: "It now takes 20 Poison damage instead of 10 after each player's turn."
+const POISON_DAMAGE = /\btakes (\d+)0 poison damage instead of 10\b/;
+// Nasty Goo Mix-GX: "If this Pokémon has at least 4 extra Energy attached to it (…), put 15 …".
+const POISON_EXTRA_ENERGY =
+  /\bif this pok[eé]mon has at least (\d+) extra (?:\{([a-z])\} )?energy attached to it[^,]*, (?:put|place)s? \d+ damage counters? /;
+
 /**
- * Toxic Sting (Gliscor PAR 092): "During Pokémon Checkup, put 2 damage counters on that Pokémon
- * instead of 1." Returns the counter count the Poison it just applied deals each Checkup, or null.
+ * The Poison an attack applies that deals more than 1 damage counter each Checkup: `{ counters,
+ * requiresExtraEnergy }` (the requirement null unless printed as a gate), or null.
  */
+export function poisonCheckupClause(text) {
+  const t = String(text || '')
+    .toLowerCase()
+    .replace(/[’‘]/g, "'");
+  const counters = POISON_COUNTERS.exec(t)?.[1] ?? POISON_DAMAGE.exec(t)?.[1];
+  if (counters == null) return null;
+  const gate = POISON_EXTRA_ENERGY.exec(t);
+  return {
+    counters: Number(counters),
+    requiresExtraEnergy: gate ? { count: Number(gate[1]), energyType: gate[2] ? gate[2].toUpperCase() : null } : null,
+  };
+}
+
+/** The counter count the Poison an attack applies deals each Checkup, or null (gate ignored). */
 export function poisonCheckupCounters(text) {
-  const m = /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon instead of 1/i.exec(
+  return poisonCheckupClause(text)?.counters ?? null;
+}
+
+/**
+ * customhb Centiskorch V Skorchin Time: "Your opponent's Active Pokémon is now Burned. During
+ * Pokémon Checkup, put 4 damage counters on that Pokémon." — the Burn it just applied deals that
+ * many counters each Checkup instead of 2. Poison's "instead of 1" wording is poisonCheckupCounters'.
+ */
+export function burnCheckupCounters(text) {
+  const m = /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon(?: instead of 2)?(?!\s+instead of 1)/i.exec(
     String(text || '')
   );
   return m ? Number(m[1]) : null;

@@ -52,3 +52,18 @@ test('multiplayerLocksRulesEnabled forces rules on for real multiplayer, exempts
   assert.equal(multiplayerLocksRulesEnabled(false, false), false);
   assert.equal(multiplayerLocksRulesEnabled(false, true), false);
 });
+
+test('stampE2eCard gives the Distortion World fixture its printed Stadium text (design 094)', async () => {
+  const { isRoleSwapStadium } = await import('../../../../../shared/engine/rules/zone-roles.mjs');
+  const card = stampE2eCard({ name: 'Distortion World', type: 'Stadium' });
+  assert.equal(card.trainerType, 'Stadium');
+  assert.deepEqual(card.subtypes, ['Stadium']);
+  assert.match(card.text, /^While this Stadium is in play, each player's Bench is treated as their Active Spot/);
+  assert.equal(isRoleSwapStadium(card), true, 'the server recognizes the fixture as the role-swap Stadium');
+  // out/pkmn-trainer-cards.json, Penny (Paldean Fates 239).
+  const penny = stampE2eCard({ name: 'Penny', type: 'Supporter' });
+  assert.equal(penny.trainerType, 'Supporter');
+  assert.equal(penny.text, 'Put 1 of your Basic Pokémon and all attached cards into your hand.');
+  const other = stampE2eCard({ name: 'E2E Stadium', type: 'Stadium' });
+  assert.equal(other.text, undefined, 'other fixture rows stay untexted');
+});

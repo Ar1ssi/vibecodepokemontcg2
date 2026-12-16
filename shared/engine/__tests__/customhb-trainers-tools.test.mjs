@@ -101,10 +101,11 @@ test('HB 327 Great Potion: "Heal 50 damage from your Active Pokémon ex." heals 
 });
 
 test('HB 531/673/675/674: a Tool naming its holder grants its attack only to that Pokémon', () => {
+  // G Booster (675) named "Genesect-EX" until the set regeneration da2d5701; it now names "Genesect".
   for (const [localId, right, wrong] of [
     ['531', 'Mega Zygarde ex', 'Zygarde'],
     ['673', 'Zygarde', 'Mega Zygarde ex'],
-    ['675', 'Genesect ex', 'Genesect'],
+    ['675', 'Genesect', 'Genesect ex'],
     ['674', 'Genesect', 'Genesect ex'],
   ]) {
     const holder = mon(right);
@@ -116,10 +117,11 @@ test('HB 531/673/675/674: a Tool naming its holder grants its attack only to tha
   }
 });
 
-test('HB 677 Crystal Edge: "If this card is attached to White Kyurem, … do 50 more damage" only for White Kyurem', () => {
+test('HB 677 Crystal Edge: "If this card is attached to White Kyurem, … do N more damage" only for White Kyurem', () => {
+  const bonus = Number(hbCard('677').effect.match(/(\d+) more damage/)[1]);
   const white = mon('White Kyurem');
   const other = mon('Reshiram');
-  assert.equal(activeDamage(attack(game({ p1: [white, hbTrainer('677', white)], p2: [mon('Def')] }))), 110);
+  assert.equal(activeDamage(attack(game({ p1: [white, hbTrainer('677', white)], p2: [mon('Def')] }))), 60 + bonus);
   assert.equal(activeDamage(attack(game({ p1: [other, hbTrainer('677', other)], p2: [mon('Def')] }))), 60);
 });
 
@@ -141,6 +143,67 @@ test('HB 491 Mega Signal: a Basic Energy of 1 of the Mega ex\'s types provides b
     const result = attack(game({ p1: cards, p2: [mon('Def')] }));
     assert.equal(!result.error, withSignal, `Mega Signal attached: ${withSignal}`);
   }
+});
+
+test('HB 491 Mega Signal: 3 Basic Darkness Energy pay Mega Absol Z ex\'s {P}{P}{C} (customhb 757 in the exported log)', () => {
+  const absolZ = mon('Mega Absol Z ex', {
+    types: ['Psychic', 'Darkness'],
+    stage: 'Stage 1',
+    attacks: [{ name: 'Blood-Red Fear', cost: ['Psychic', 'Psychic', 'Colorless'], damage: '100', text: '' }],
+  });
+  const cards = [absolZ, energy('Darkness', absolZ), energy('Darkness', absolZ), energy('Darkness', absolZ), hbTrainer('491', absolZ)];
+  assert.equal(!attack(game({ p1: cards, p2: [mon('Def')] })).error, true);
+});
+
+// customhb 721 is not in the checked-in set.json; its ability text is verbatim from the exported log (ptcg-log 20261123-142340).
+const DARK_SHIELD = { name: 'Dark Shield', type: 'Ability', text: 'As long as this Pokémon is in play, prevent all damage done to your Benched {D} Pokémon.' };
+test('HB 721 Umbreon Dark Shield: "prevent all damage done to your Benched {D} Pokémon" leaves the Active and non-{D} Pokémon alone', () => {
+  const umbreon = () => mon('Umbreon', { types: ['Darkness'], abilities: [DARK_SHIELD] });
+  const hit = (defender, bench) => activeDamage(attack(game({ p1: [mon('Hitter', { attacks: [{ name: 'Hit', cost: [], damage: '40', text: '' }] })], p2: [defender], p2Bench: bench })));
+  assert.equal(hit(mon('Absol', { types: ['Darkness'] }), [umbreon()]), 40, 'Active {D} Pokémon takes damage');
+
+  const sweep = { name: 'Sweep', cost: [], damage: '', text: "This attack does 30 damage to each of your opponent's Benched Pokémon." };
+  const benchDamage = (benched) => {
+    const state = game({ p1: [mon('Sweeper', { attacks: [sweep] })], p2: [mon('Def')], p2Bench: [benched, umbreon()] });
+    return attack(state).state.players.p2.zones.bench.find((c) => c.instanceId === benched.instanceId).damage || 0;
+  };
+  assert.equal(benchDamage(mon('Dark Bench', { types: ['Darkness'] })), 0, 'Benched {D} Pokémon is protected');
+  assert.equal(benchDamage(mon('Fire Bench', { types: ['Fire'] })), 30, 'Benched non-{D} Pokémon is not');
+});
+
+// Source: exported log ptcg-log_public_1_20261130-200741 (Sylveon on an Eevee stack; Fusion Bolt hit Benched {Y} Zacian ex and Diancie).
+test('Sylveon Fairy Shield: an Evolution on the Bench still shields Benched {Y} Pokémon', () => {
+  const eevee = mon('Eevee', { hp: 60 });
+  const sylveon = mon('Sylveon', {
+    stage: 'Stage 1',
+    types: ['Fairy'],
+    attachedTo: eevee.instanceId,
+    abilities: [{ name: 'Fairy Shield', type: 'Ability', text: 'As long as this Pokémon is in play, prevent all damage done to your Benched {Y} Pokémon.' }],
+  });
+  const sweep = { name: 'Sweep', cost: [], damage: '', text: "This attack does 20 damage to each of your opponent's Benched Pokémon." };
+  const benchDamage = (benched) => {
+    const state = game({ p1: [mon('Sweeper', { attacks: [sweep] })], p2: [mon('Def')], p2Bench: [benched, eevee, sylveon] });
+    return attack(state).state.players.p2.zones.bench.find((c) => c.instanceId === benched.instanceId).damage || 0;
+  };
+  assert.equal(benchDamage(mon('Fairy Bench', { types: ['Fairy'] })), 0, 'Benched {Y} Pokémon is protected');
+  assert.equal(benchDamage(mon('Fire Bench', { types: ['Fire'] })), 20, 'Benched non-{Y} Pokémon is not');
+});
+
+// Source: exported log ptcg-log_public_1_20261130-194428 (two Luxurious Capes on an Antique Jaw Fossil -> Tyrunt -> Tyrantrum stack).
+test('Pokémon Tool slots are counted on the stack root, whichever card of the stack the Tool is dropped on', () => {
+  const basic = mon('Tyrunt', { hp: 80 });
+  const stage1 = mon('Tyrantrum', { stage: 'Stage 1', attachedTo: basic.instanceId });
+  const state = game({ p1: [mon('Active')], p1Bench: [basic, stage1] });
+  const cape = () => trainer('Luxurious Cape', 'Pokémon Tool', { text: 'If the Pokémon this card is attached to doesn’t have a Rule Box, it gets +100 HP.' });
+  const [first, second] = [cape(), cape()];
+  state.players.p1.zones.hand.push(first, second);
+  const attach = (st, tool, target) =>
+    applyCommand(st, { type: 'attachCard', playerId: 'p1', payload: { instanceId: tool.instanceId, targetInstanceId: target.instanceId } }, createRng(3));
+  const one = attach(state, first, basic);
+  assert.equal(one.error, null, 'the first Tool attaches');
+  const two = attach(one.state, second, stage1);
+  assert.ok(two.error, 'a second Tool dropped on the Evolution is refused');
+  assert.equal(two.state.players.p1.zones.bench.filter((c) => c.attachedTo === basic.instanceId && c.name === 'Luxurious Cape').length, 1);
 });
 
 test('HB 574 Sky Pillar: {N} Pokémon take 20 less damage only from Pokémon with {W}, {F} or {P} Energy', () => {

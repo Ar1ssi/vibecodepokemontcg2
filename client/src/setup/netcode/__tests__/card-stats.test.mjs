@@ -138,6 +138,7 @@ test('SE1: special Energy sends its effect text and subtypes; basic-shaped Energ
   assert.deepEqual(stats, [
     {
       syncInstance: 0,
+      name: 'Telepathic Psychic Energy',
       text: 'As long as this card is attached to a Pokémon, it provides {P} Energy.',
       subtypes: ['Special'],
     },

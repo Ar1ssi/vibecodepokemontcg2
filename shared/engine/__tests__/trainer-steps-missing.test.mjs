@@ -1053,8 +1053,10 @@ test('toolOrStadiumToLostZone: Lost Vacuum sends a Tool or the Stadium to the Lo
   assert.equal(res.error, null);
   assert.equal(res.pendingChoice.min, 1);
   const afterCost = resolve(game, res, [hand[0].instanceId]);
-  assert.ok(afterCost.pendingChoice, 'the Tool/Stadium choice follows the cost');
-  const done = resolve(game, afterCost, [toolCard.instanceId]);
+  assert.ok(afterCost.pendingChoice, 'the Pokémon/Stadium choice follows the cost');
+  // The Pokémon carrying the Tool is picked; its only Tool goes without a second pick.
+  assert.deepEqual(afterCost.pendingChoice.options.map((o) => o.instanceId), [active.instanceId]);
+  const done = resolve(game, afterCost, [active.instanceId]);
   assert.equal(done.error, null);
   assert.ok(zone(done, 'p1', 'lostZone').some((c) => c.instanceId === toolCard.instanceId));
   assert.ok(!zone(done, 'p1', 'active').some((c) => c.instanceId === toolCard.instanceId));
@@ -1206,8 +1208,12 @@ test('Technical Machine TS-1 Evoluter evolves 1 of your Pokémon from the deck',
   game.p1.zones.deck.push(kirlia);
   const attacked = playTechnicalMachineTs(game, 'Technical Machine TS-1');
   assert.equal(attacked.error, null);
-  assert.deepEqual(attacked.pendingChoice.options.map((c) => c.name), ['Kirlia']);
-  const done = resolve(game, attacked, [kirlia.instanceId]);
+  // Design 075 slice 10: the searchEvolve family picks the target Pokémon first, then the
+  // Evolution card (compendium 342/2054 — attack-borne evolutions bypass the turn bans).
+  assert.deepEqual(attacked.pendingChoice.options.map((c) => c.name), ['Ralts']);
+  const picked = resolve(game, attacked, [game.p1.zones.active[0].instanceId]);
+  assert.deepEqual(picked.pendingChoice.options.map((c) => c.name), ['Kirlia']);
+  const done = resolve(game, picked, [kirlia.instanceId]);
   assert.equal(cardIn(done, kirlia.instanceId).attachedTo, game.p1.zones.active[0].instanceId);
 });
 

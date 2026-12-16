@@ -13,7 +13,9 @@ import { identifyCard } from './click-events.js';
 import { findZoneCardIndex } from './zone-card-lookup.js';
 import { readCardInstanceId } from '../netcode/authoritative-dispatch.js';
 import { appendMessage } from '../chatbox/append-message.js';
-import { retreat } from '../../actions/chat-buttons/chat-buttons.js';
+import { retreat, retreatWith } from '../../actions/chat-buttons/chat-buttons.js';
+import { inPlayRootOf, isZoneSwapped, swappedReserveId } from '../netcode/apply-view.js';
+import { swappedRetreatFor } from '../netcode/zone-roles-view.mjs';
 import { manualDeckActionAllowed } from '/shared/engine/rules/rules-state.mjs';
 import { boardRefuses, playsOntoBoard, zoneOf } from './drop-zone.mjs';
 import { endDragAvatar, startDragAvatar } from './drag-avatar.js';
@@ -50,6 +52,12 @@ export const clearBoardReady = () => {
     doc?.getElementById('board')?.classList.remove(BOARD_READY_CLASS);
   }
 };
+
+// The card being dragged, found by its `.dragging` class across the page and both board mirrors.
+const draggedImageOf = () =>
+  document.querySelector('.dragging') ||
+  selfContainerDocument?.querySelector('.dragging') ||
+  oppContainerDocument?.querySelector('.dragging');
 
 const heldCard = (image) =>
   image.card ?? getZone(mouseClick.cardUser, mouseClick.zoneId)?.array?.[mouseClick.cardIndex];
@@ -88,9 +96,6 @@ export const refuseBoardDrop = () => {
 };
 
 export const dragStart = (event) => {
-  if (systemState.isReplay && !systemState.isTwoPlayer) {
-    return;
-  }
   // View Board only looks; moving a card waits for Back.
   if (isViewingBoard()) {
     event.preventDefault();
@@ -130,9 +135,6 @@ export const dragStart = (event) => {
 };
 
 export const dragOver = (event) => {
-  if (systemState.isReplay && !systemState.isTwoPlayer) {
-    return;
-  }
   event.preventDefault();
   const explicitDrop = explicitDropZoneOf(event.target);
   if (explicitDrop) {
@@ -158,10 +160,9 @@ export const dragOver = (event) => {
     mouseClick.playContainer.style.zIndex = '-1';
     mouseClick.playContainerParent.style.zIndex = '-1';
   }
-  let draggedImage =
-    document.querySelector('.dragging') ||
-    selfContainerDocument.querySelector('.dragging') ||
-    oppContainerDocument.querySelector('.dragging');
+  const draggedImage = draggedImageOf();
+  // A drag that is not a card drag (a file, selected text) or whose card left the DOM mid-drag.
+  if (!draggedImage) return;
 
   if (
     zoneOf(event.target)?.id === 'board' &&
@@ -314,10 +315,8 @@ export const drop = (event) => {
   clearExplicitDropHighlights();
   clearBoardReady();
 
-  let draggedImage =
-    document.querySelector('.dragging') ||
-    selfContainerDocument.querySelector('.dragging') ||
-    oppContainerDocument.querySelector('.dragging');
+  const draggedImage = draggedImageOf();
+  if (!draggedImage) return;
   //reset opacity of attached cards
   draggedImage.parentElement.querySelectorAll('img').forEach((image) => {
     if (image.attached) {
@@ -358,7 +357,7 @@ export const drop = (event) => {
     } else if (
       // if target image exists and it isn't itself
       event.target.tagName === 'IMG' &&
-      event.target !== draggedImage[0] &&
+      event.target !== draggedImage &&
       ['active', 'bench'].includes(zoneOf(event.target)?.id)
     ) {
       dZoneId = zoneOf(event.target)?.id;
@@ -389,6 +388,26 @@ export const drop = (event) => {
       refuseBoardDrop();
       event.stopPropagation();
       return;
+    }
+
+    // Design 094: on a side Distortion World swaps, a fighter dropped on the Active Spot, or the
+    // reserve dropped on the Bench row, is the retreat that exchanges them.
+    if (isZoneSwapped(mouseClick.cardUser)) {
+      const droppedOnCard = event.target.tagName === 'IMG' ? event.target : null;
+      const rootOf = (id) => (id == null ? null : (inPlayRootOf(id).rootId ?? id));
+      const focus = swappedRetreatFor({
+        fromZone: mouseClick.zoneId,
+        toZone: dZoneId,
+        draggedId: rootOf(mouseClick.cardInstanceId),
+        targetId: droppedOnCard ? rootOf(readCardInstanceId(droppedOnCard)) : null,
+        reserveId: swappedReserveId(mouseClick.cardUser),
+        attached: Boolean(draggedImage.attached),
+      });
+      if (focus) {
+        retreatWith(mouseClick.cardUser, focus);
+        event.stopPropagation();
+        return;
+      }
     }
 
     // Dragging the active Pokémon onto the bench is a retreat, not a plain move:

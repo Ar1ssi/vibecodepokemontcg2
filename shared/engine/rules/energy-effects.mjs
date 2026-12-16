@@ -1,24 +1,25 @@
 // Special-energy effect engine (taxonomy Section F, Gap #4).
 //
-// Today the sim only understands an energy's *type* (what it satisfies in an
-// attack cost, via `canPayAttackCost`). The *effect* a special-energy card
-// carries (Double, Double Colorless, Lock, Switching, Buddy-Buddy, letter /
-// named specials that change the attached type, …) is recognized and described
-// here, but NOT executed.
+// Classifies an energy card into an effect family and reads the *type* it counts as for
+// attack and retreat costs (`classifyEnergyEffect`, `resolveAttachedEnergyType`,
+// `rewriteEnergyDescriptor`; server-energy.mjs feeds them to the cost check). The
+// printed effects themselves (damage, HP, status, trigger clauses) are parsed and applied by
+// special-energy-parse.mjs and its callers.
 //
-// This module is pure + DOM-free (node:test friendly). It deliberately matches
-// the project's existing "announce-only / guidance" convention:
+// This module is pure + DOM-free (node:test friendly):
 //   - `classifyEnergyEffect` buckets a card into an effect family (from
 //     TCGdex `subtypes` + `name`, with a name fallback so it works before
 //     async card data loads).
 //   - `describeEnergyEffect` builds a human-readable announcement line.
-//   - `applyEnergyEffect` is an announce-only stub: it returns a result object
-//     and does NOT mutate any game state. Full per-family execution is deferred
-//     pending user confirmation (taxonomy: do not silently build execution).
+//   - `applyEnergyEffect` mutates no game state. It reports the effective type for an
+//     'attach-type' energy (executed: true); every other family is announced only
+//     (executed: false) because those effects run through the readers named above.
 
 import { describeTypedSpecialEnergy } from './special-energy-effects.mjs';
 import { specialEnergyProvision } from './special-energy-parse.mjs';
 import { parseEnergyTypeConversion } from './ability-executors.mjs';
+import { SYMBOL_TO_TYPE, titleTypeForSymbol } from './energy-symbols.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 
@@ -33,20 +34,6 @@ const isBasicNamedEnergy = (name) => BASIC_ENERGY_NAME.test(lower(name).trim());
 // "Rocky Fighting Energy", "Growing Grass Energy", …
 const TYPED_ENERGY_NAME =
   /\b(colorless|grass|fire|water|lightning|psychic|fighting|metal|darkness|dragon|fairy)\s+energy\b/i;
-
-const ENERGY_SYMBOL_TYPES = {
-  c: 'Colorless',
-  g: 'Grass',
-  r: 'Fire',
-  w: 'Water',
-  l: 'Lightning',
-  p: 'Psychic',
-  f: 'Fighting',
-  m: 'Metal',
-  d: 'Darkness',
-  n: 'Dragon',
-  y: 'Fairy',
-};
 
 const normalizeEnergyType = (raw) => {
   const t = String(raw ?? '').trim();
@@ -66,7 +53,7 @@ const typeHintFromEffect = (card) => {
   const text = String(card?.effect ?? card?.text ?? '');
   const sym = text.match(/\{([a-z])\}/i);
   if (!sym) return null;
-  return ENERGY_SYMBOL_TYPES[sym[1].toLowerCase()] || null;
+  return titleTypeForSymbol(sym[1]);
 };
 
 const providesTypedEnergy = (card) => {
@@ -79,11 +66,13 @@ const providesTypedEnergy = (card) => {
 
 const isEnergyCard = (card) => {
   if (!card) return false;
-  if (card.asEnergy && card.attachedTo != null) return true;
+  if (card.asEnergy && isAttached(card)) return true;
   // Trainers named "…Energy…" (Booster Energy Capsules, Energy Retrieval) are never Energy.
   if (card.trainerType || /^(?:trainer|item|supporter|stadium|tool|pokémon tool)$/.test(lower(card.supertype || card.type))) {
     return false;
   }
+  // A Basic Pokémon carries the 'Basic' subtype too; it is never an Energy card.
+  if (/^pok[eé]mon$/.test(lower(card.supertype || card.type))) return false;
   const subs = subtypesOf(card);
   if (
     subs.includes('basic') ||
@@ -235,19 +224,8 @@ export function effectiveEnergyType(card) {
 // Covers every printed energy symbol, Dragon and Fairy included — a missing
 // entry made "Basic {Y} Energy" / "Basic {N} Energy" searches match nothing
 // (audit S&M F1, energyMatchesSearchWhat early-returns on an unmatched symbol).
-export const ENERGY_SYMBOL_TO_TYPE = {
-  c: 'colorless',
-  g: 'grass',
-  r: 'fire',
-  w: 'water',
-  l: 'lightning',
-  p: 'psychic',
-  f: 'fighting',
-  d: 'dark',
-  m: 'metal',
-  n: 'dragon',
-  y: 'fairy',
-};
+// Search filters spell Darkness 'dark'.
+export const ENERGY_SYMBOL_TO_TYPE = { ...SYMBOL_TO_TYPE, d: 'dark' };
 
 function primaryEnergyTypeName(card) {
   const fromEffective = effectiveEnergyType(card);
@@ -261,30 +239,49 @@ function primaryEnergyTypeName(card) {
   return '';
 }
 
+const normalTypeName = (type) => {
+  const value = lower(type);
+  return value === 'darkness' ? 'dark' : value;
+};
+
+/** Whether an attached Energy provides `expected` (a lowercase type name) — its printed provision. */
+export function attachedEnergyProvides(card, expected) {
+  const descriptor = rewriteEnergyDescriptor(
+    { type: resolveAttachedEnergyType(card), family: classifyEnergyEffect(card) },
+    { card }
+  );
+  const tokens = descriptor.provides || [descriptor.type, descriptor.dualType].filter(Boolean);
+  return tokens.some(
+    (token) => token === 'Wildcard' || token === 'Any' || normalTypeName(token) === normalTypeName(expected)
+  );
+}
+
 /** Match deck-search / discard-shuffle filters like "Basic {R} Energy". */
-export function energyMatchesSearchWhat(card, what = '') {
+/**
+ * Design 075 slice 17: a typed Energy filter reads an attached Energy by what it provides
+ * (Rainbow counts as {P}, compendium 1776, 685, 687) and an off-board one by its printed
+ * card type: only a Basic Energy is a "{L} Energy card" in the deck, hand or discard pile
+ * (Speed Lightning Energy TCGdex swsh2-173, compendium 668, 464, 1195).
+ * `inPlay` defaults to whether the card is attached.
+ */
+export function energyMatchesSearchWhat(card, what = '', { inPlay = isAttached(card) } = {}) {
   if (!isEnergyCard(card)) return false;
   const w = lower(what);
   if (/\bspecial\b/.test(w)) return classifyEnergyEffect(card) !== 'basic';
   const sym = w.match(/\{([a-z])\}/);
-  if (sym) {
-    const expected = ENERGY_SYMBOL_TO_TYPE[sym[1]];
-    if (!expected) return false;
-    if (w.includes('basic') && classifyEnergyEffect(card) !== 'basic') return false;
-    const cardType = primaryEnergyTypeName(card);
-    if (cardType === expected) return true;
-    const name = lower(card.name);
-    return name.includes(expected) && name.includes('energy');
-  }
   // Word-form type qualifier ("a Lightning Energy card", "a Water Energy").
   // The printed type word stands in for the {L}/{W} glyph; without this every
   // energy card would match (the branch below only checks "basic").
-  const word = w.match(
-    /\b(grass|fire|water|lightning|psychic|fighting|darkness|dark|metal|dragon|fairy|colorless)\b/
-  );
-  if (word) {
-    const expected = word[1] === 'darkness' ? 'dark' : word[1];
-    if (w.includes('basic') && classifyEnergyEffect(card) !== 'basic') return false;
+  const word = sym
+    ? null
+    : w.match(/\b(grass|fire|water|lightning|psychic|fighting|darkness|dark|metal|dragon|fairy|colorless)\b/);
+  if (sym || word) {
+    const expected = sym ? ENERGY_SYMBOL_TO_TYPE[sym[1]] : word[1] === 'darkness' ? 'dark' : word[1];
+    if (!expected) return false;
+    const basic = classifyEnergyEffect(card) === 'basic';
+    if (w.includes('basic') && !basic) return false;
+    if (inPlay) return attachedEnergyProvides(card, expected);
+    if (!basic) return false;
     if (primaryEnergyTypeName(card) === expected) return true;
     const name = lower(card.name);
     return name.includes(expected) && name.includes('energy');

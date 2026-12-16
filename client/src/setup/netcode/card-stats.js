@@ -34,8 +34,17 @@ function abilityStat(ability) {
   return stat;
 }
 
+// The card's identity rides along so the server can refuse an entry meant for another deck: a
+// batch for a deck the player has since replaced addresses the same syncInstances (I26 follow-up).
+function identityOf(card) {
+  const identity = {};
+  if (typeof card.name === 'string' && card.name) identity.name = card.name;
+  if (typeof card.id === 'string' && card.id) identity.id = card.id;
+  return identity;
+}
+
 function extractStats(card) {
-  const stats = { syncInstance: card.syncInstance };
+  const stats = { syncInstance: card.syncInstance, ...identityOf(card) };
   let hasAny = false;
 
   if (card.hp != null && card.hp !== '') {

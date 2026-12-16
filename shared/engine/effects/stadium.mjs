@@ -11,7 +11,8 @@ import {
   stadiumOnceConditionMet,
 } from '../rules/stadium-effects.mjs';
 import { executeSteps, matchesEnergyTypeFilter, attachToRoot, createPendingChoice } from './executor.mjs';
-import { topPokemonCard } from '../rules/evolved-pokemon.mjs';
+import { benchLimitFor } from '../rules/ability-combat.mjs';
+import { activeOf, isAttached, isRoot, shownName, topPokemonCard } from '../pokemon-in-play.mjs';
 import { isEnergy as isEnergyCard } from '../cards.mjs';
 import { hasCondition } from '../rules/special-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
@@ -21,28 +22,27 @@ import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
  * server. The Supporter conditions read the flags playTrainer sets (Community
  * Center: "if they played a Supporter card from their hand this turn").
  */
-function stadiumServerConditionMet(condition, player, opponent = null) {
+function stadiumServerConditionMet(condition, player, opponent = null, draft = null) {
   if (!condition) return true;
   const inPlay = [
     ...(player.zones.active || []),
     ...(player.zones.bench || []),
-  ].filter((c) => !c.attachedTo);
+  ].filter(isRoot);
   if (condition.type === 'active-asleep') {
-    const active = (player.zones.active || []).find((c) => !c.attachedTo);
+    const active = activeOf(player);
     return !!active && hasCondition(active, 'Asleep');
   }
   if (condition.type === 'six-pokemon-in-play') {
     return inPlay.length >= 6;
   }
   if (condition.type === 'bench-not-full') {
-    const bench = (player.zones.bench || []).filter((c) => !c.attachedTo);
-    return bench.length < 5;
+    const bench = (player.zones.bench || []).filter(isRoot);
+    return bench.length < benchLimitFor(draft, player.playerId);
   }
   if (condition.type === 'no-special-energy-in-discard') {
     return !(player.zones.discard || []).some(
       (c) =>
-        /energy/i.test(String(c?.type || c?.name || '')) &&
-        classifyEnergyEffect(c) !== 'basic'
+        isEnergyCard(c) && classifyEnergyEffect(c) !== 'basic'
     );
   }
   if (condition.type === 'supporter-played' || condition.type === 'named-supporter') {
@@ -55,10 +55,14 @@ function stadiumServerConditionMet(condition, player, opponent = null) {
     return (player.zones.hand || []).some((c) => isEvolutionCard(c));
   }
   if (condition.type === 'opponent-lost-zone') {
-    const lost = (opponent?.zones?.lostZone || []).filter((c) => !c.attachedTo);
+    const lost = (opponent?.zones?.lostZone || []).filter(isRoot);
     return lost.length >= (condition.n || 6);
   }
   return true;
+}
+
+function inPlayRootCount(player) {
+  return [...(player.zones.active || []), ...(player.zones.bench || [])].filter(isRoot).length;
 }
 
 // ── Sky Field (customhb-485): move 1 Energy card from 1 of your {C} Pokémon to another ──
@@ -69,7 +73,7 @@ function typedRoots(player, type) {
   return ['active', 'bench'].flatMap((zoneId) => {
     const zone = player.zones?.[zoneId] || [];
     return zone.filter((root) => {
-      if (root.attachedTo) return false;
+      if (isAttached(root)) return false;
       const top = topPokemonCard(zone, root) || root;
       return (top.types || []).some((t) => String(t).toLowerCase() === type);
     });
@@ -148,7 +152,7 @@ function runTypedEnergyMove(draft, { playerId, player, stadium, opt, memo = { ph
     return askTypedMove(draft, {
       playerId,
       stadium,
-      prompt: `Choose an Energy on ${source.name} to move`,
+      prompt: `Choose an Energy on ${shownName(draft, source)} to move`,
       options: energies,
       memo: { ...opt, phase: 'energy' },
     });
@@ -160,6 +164,17 @@ function runTypedEnergyMove(draft, { playerId, player, stadium, opt, memo = { ph
     options: sources,
     memo: { ...opt, phase: 'source' },
   });
+}
+
+/** The discardCost step that pays a parsed Stadium hand-discard cost. */
+function discardCostStep(parsedCost) {
+  const cost = parsedCost || {};
+  const step = { type: 'discardCost', count: cost.n || 1 };
+  if (cost.type === 'discard-energy') step.energyOnly = true;
+  if (cost.type === 'discard-single-strike') step.tagFilter = 'single-strike';
+  if (cost.basicOnly) step.basicOnly = true;
+  if (Array.isArray(cost.types) && cost.types.length) step.energyTypes = cost.types;
+  return step;
 }
 
 /**
@@ -195,8 +210,6 @@ export function executeStadium(draft, {
   // activation ends the turn even though it re-enters without the preview.
   const preview = parseStadiumOncePerTurn(stadium);
   const turnEndsOnResolve = !!preview?.turnEnds;
-  const isEnergy = (c) =>
-    /energy/i.test(String(c?.type || '') + String(c?.name || ''));
 
   if (resumeToken?.typedMove) {
     return runTypedEnergyMove(draft, {
@@ -239,7 +252,7 @@ export function executeStadium(draft, {
       pendingChoice: null,
       completed: true,
       // Lumiose City only ends the turn if the deck was actually searched.
-      turnEnds: turnEndsOnResolve && (selection?.length ?? 0) > 0,
+      turnEnds: Boolean(result.turnEnds) || (turnEndsOnResolve && (selection?.length ?? 0) > 0),
     };
   }
 
@@ -249,7 +262,7 @@ export function executeStadium(draft, {
   if (
     preview?.cost?.type === 'discard-energy' &&
     !(player.zones.hand || []).some(
-      (c) => isEnergy(c) && matchesEnergyTypeFilter(c, preview.cost.types)
+      (c) => isEnergyCard(c) && matchesEnergyTypeFilter(c, preview.cost.types)
     )
   ) {
     draft.pendingChoice = null;
@@ -285,7 +298,7 @@ export function executeStadium(draft, {
   // Printed conditions ("Active is Asleep", "6 Pokémon in play", "no Special
   // Energy in the discard") gate the whole effect; an unmet condition is a no-op
   // that does not consume the once-per-turn activation.
-  if (!stadiumServerConditionMet(preview?.condition, player, opponent)) {
+  if (!stadiumServerConditionMet(preview?.condition, player, opponent, draft)) {
     draft.pendingChoice = null;
     return { pendingChoice: null, completed: true, turnEnds: false };
   }
@@ -315,8 +328,16 @@ export function executeStadium(draft, {
     };
   }
 
+  // Claude's Dimension Valley: a lone Pokémon in play cannot be moved, so the activation is not spent.
+  if (opt?.kind === 'lost-zone-move-draw' && inPlayRootCount(player) < 2) {
+    draft.pendingChoice = null;
+    return { pendingChoice: null, completed: true, turnEnds: false };
+  }
+
   if (opt) {
-    if (opt.kind === 'search-bench') {
+    if (opt.kind === 'lost-zone-move-draw') {
+      steps.push({ type: 'atkMoveOwnPokemonToLostZoneDraw' });
+    } else if (opt.kind === 'search-bench') {
       steps.push({
         type: 'searchDeck',
         what: opt.searchWhat || 'Basic Pokémon',
@@ -334,10 +355,21 @@ export function executeStadium(draft, {
         count: opt.n || 1,
         ...(opt.searchFilter ? { nameFilter: opt.searchFilter } : {}),
       });
+    } else if (opt.kind === 'energy-to-mega') {
+      steps.push({
+        type: 'searchDeck',
+        what: opt.basicOnly ? 'Basic Energy' : 'Energy',
+        destination: 'attach',
+        attachTarget: 'your mega evolution pokémon ex',
+        count: 1,
+      });
+      // "If they do, they may switch that Pokémon to the Active Spot."
+      if (opt.switchIn) steps.push({ type: 'switchOwn', switchInAttached: true, optional: true });
     } else if (opt.kind === 'search-evolve') {
       steps.push({
         type: 'searchEvolve',
         chainStage2: !!opt.chainStage2,
+        ...(opt.searchWhat ? { what: opt.searchWhat } : {}),
       });
     } else if (opt.kind === 'draw') {
       steps.push({ type: 'draw', count: opt.n || 1 });
@@ -357,28 +389,12 @@ export function executeStadium(draft, {
         ...(opt.types ? { types: opt.types } : {}),
       });
     } else if (opt.kind === 'discard-draw') {
-      const cost = opt.cost || {};
-      const discardStep = { type: 'discardCost', count: cost.n || 1 };
-      if (cost.type === 'discard-energy') discardStep.energyOnly = true;
-      if (cost.type === 'discard-single-strike') {
-        discardStep.tagFilter = 'single-strike';
-      }
-      if (cost.basicOnly) discardStep.basicOnly = true;
-      if (Array.isArray(cost.types) && cost.types.length) {
-        discardStep.energyTypes = cost.types;
-      }
-      steps.push(discardStep);
+      steps.push(discardCostStep(opt.cost));
       steps.push({ type: 'draw', count: opt.n || 1 });
     } else if (opt.kind === 'draw-until-type') {
       // Mystery Garden: pay the Energy cost, then draw until the hand reaches
       // the count of matching Pokémon in play (evaluated at execution time).
-      const cost = opt.cost || {};
-      const discardStep = { type: 'discardCost', count: cost.n || 1 };
-      if (cost.type === 'discard-energy') discardStep.energyOnly = true;
-      if (Array.isArray(cost.types) && cost.types.length) {
-        discardStep.energyTypes = cost.types;
-      }
-      steps.push(discardStep);
+      steps.push(discardCostStep(opt.cost));
       steps.push({
         type: 'drawUntil',
         ...(opt.targetType ? { targetType: opt.targetType } : { target: 5 }),
@@ -386,14 +402,7 @@ export function executeStadium(draft, {
     } else if (opt.kind === 'discard-search') {
       // Giant Hearth / Viridian Forest: pay the hand-discard cost, then search
       // the deck for the printed Energy.
-      const cost = opt.cost || {};
-      const discardStep = { type: 'discardCost', count: cost.n || 1 };
-      if (cost.type === 'discard-energy') discardStep.energyOnly = true;
-      if (cost.basicOnly) discardStep.basicOnly = true;
-      if (Array.isArray(cost.types) && cost.types.length) {
-        discardStep.energyTypes = cost.types;
-      }
-      steps.push(discardStep);
+      steps.push(discardCostStep(opt.cost));
       steps.push({
         type: 'searchDeck',
         what: opt.searchWhat || 'Energy',
@@ -418,6 +427,8 @@ export function executeStadium(draft, {
           : {}),
         ...(opt.basicOnly ? { basicOnly: true } : {}),
       });
+    } else if (opt.kind === 'prize-swap') {
+      steps.push({ type: 'prizeSwap' });
     } else if (opt.kind === 'hand-to-deck-top') {
       steps.push({ type: 'putHandOnTop', count: opt.n || 1 });
     } else if (opt.kind === 'switch-type') {
@@ -579,6 +590,7 @@ export function executeStadium(draft, {
     'search-deck',
     'search',
     'search-evolve',
+    'energy-to-mega',
     'energy',
     'recover-energy',
     'discard-search',
@@ -586,6 +598,7 @@ export function executeStadium(draft, {
   return {
     pendingChoice: null,
     completed: true,
-    turnEnds: turnEndsOnResolve && !SEARCH_KINDS.has(opt?.kind),
+    // An evolution the effect put into play can end the turn itself (Grand Tree onto a Mega).
+    turnEnds: Boolean(result.turnEnds) || (turnEndsOnResolve && !SEARCH_KINDS.has(opt?.kind)),
   };
 }

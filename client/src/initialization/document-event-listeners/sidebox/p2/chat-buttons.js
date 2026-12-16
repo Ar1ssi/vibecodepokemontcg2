@@ -1,14 +1,11 @@
-import { attack, attachAbility, healAbility, pass, retreat, searchAbility, stadiumEffect, switchAbility, energyRedirectAbility } from '../../../../actions/chat-buttons/chat-buttons.js';
-import { abilityPicker } from '../../../../actions/ability-picker.js';
+import { attack, pass, retreat, stadiumEffect } from '../../../../actions/chat-buttons/chat-buttons.js';
 import { wireEndTurnButton } from '../../../../setup/general/end-turn-button.mjs';
 import { systemState } from '../../../../state.js';
 import { appendMessage } from '../../../../setup/chatbox/append-message.js';
 import { determineUsername } from '../../../../setup/general/determine-username.js';
 import { wireButtonCues } from '../../../../setup/netcode/mat-fx/ui-cue.mjs';
 import { rulesState } from '/shared/engine/rules/rules-state.mjs';
-import { getZone } from '../../../../setup/zones/get-zone.js';
-import { getActivePokemonCard } from '/shared/engine/zones/active-pokemon.mjs';
-import { openActiveAttackOverlay } from '../../../../setup/image-logic/click-events.js';
+import { openAttackOverlayFor } from '../../../../setup/image-logic/click-events.js';
 
 export const initializeP2ChatButtons = () => {
   const getP2User = () => (systemState.isTwoPlayer ? systemState.initiator : 'opp');
@@ -18,38 +15,16 @@ export const initializeP2ChatButtons = () => {
     const user = getP2User();
     // Design 074 A3: rules mode opens the same TCG Live AttackOverlay a tap on the Active opens,
     // rather than attacking directly. One surface, one gesture.
-    if (rulesState.enabled) {
-      const active = getActivePokemonCard(getZone(user, 'active'));
-      if (active?.image && openActiveAttackOverlay(active, getP2User())) return;
-    }
+    // (Design 094: under Distortion World that Pokémon is a fighter on the Bench row.)
+    if (rulesState.enabled && openAttackOverlayFor(user, getP2User())) return;
     attack(user);
   });
 
   const p2RetreatButton = document.getElementById('p2RetreatButton');
   p2RetreatButton.addEventListener('click', () => retreat(getP2User()));
 
-  const p2HealButton = document.getElementById('p2HealButton');
-  p2HealButton.addEventListener('click', () => healAbility(getP2User()));
-
-  const p2SwitchButton = document.getElementById('p2SwitchButton');
-  p2SwitchButton.addEventListener('click', () => switchAbility(getP2User()));
-
-  const p2AttachButton = document.getElementById('p2AttachButton');
-  p2AttachButton.addEventListener('click', () => attachAbility(getP2User()));
-
-  const p2SearchButton = document.getElementById('p2SearchButton');
-  p2SearchButton.addEventListener('click', () => searchAbility(getP2User()));
-
-  const p2AbilityButton = document.getElementById('p2AbilityButton');
-  p2AbilityButton.addEventListener('click', () => abilityPicker(getP2User()));
-
   const p2StadiumButton = document.getElementById('p2StadiumButton');
   p2StadiumButton.addEventListener('click', () => stadiumEffect(getP2User()));
-
-  const p2EnergyRedirectButton = document.getElementById('p2EnergyRedirectButton');
-  p2EnergyRedirectButton.addEventListener('click', () =>
-    energyRedirectAbility(getP2User())
-  );
 
   const p2PassButton = document.getElementById('p2PassButton');
   p2PassButton.addEventListener('click', () => pass(getP2User()));
@@ -91,13 +66,7 @@ export const initializeP2ChatButtons = () => {
   wireButtonCues(['p2AttackButton'], { key: 'attack-button' });
   wireButtonCues([
     'p2RetreatButton',
-    'p2HealButton',
-    'p2SwitchButton',
-    'p2AttachButton',
-    'p2SearchButton',
-    'p2AbilityButton',
     'p2StadiumButton',
-    'p2EnergyRedirectButton',
     'p2FREEBUTTON',
   ]);
 };

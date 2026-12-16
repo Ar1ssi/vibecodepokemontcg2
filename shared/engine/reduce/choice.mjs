@@ -4,26 +4,25 @@
  */
 
 import { findCard, discardCardToPlayerZone } from '../state.mjs';
-import { isGxAttack } from '../rules/damage-parser.mjs';
 import { executeTrainer } from '../effects/trainer.mjs';
 import { executeAbility } from '../effects/ability.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
 import { resumeSpecialEnergyTrigger, SPECIAL_ENERGY_EFFECT } from '../effects/special-energy.mjs';
 import { executeStadium } from '../effects/stadium.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
-import { setGameEnded, ensureOncePerGame, isGameConcluded, shuffleDeckWithRng, benchTargets } from './shared.mjs';
+import { setGameEnded, isGameConcluded, shuffleDeckWithRng, benchTargets } from './shared.mjs';
 import {
-  flipAttackCoins, coinCountReader, NINJA_TRICK_EFFECT, resumeNinjaTrick, spendVstarAttack,
-  attackViewFor, resumeCopiedAttack, ninjaTrickSwitch,
+  flipAttackCoins, coinCountReader, NINJA_TRICK_EFFECT, resumeNinjaTrick, spendGxAttack, spendVstarAttack,
+  attackViewFor, resumeCopiedAttack, ninjaTrickSwitch, resumeCopyGate,
 } from './attack.mjs';
-import { attackTargetOptions, distributedPrompt, applyAttackTargets } from './attack-damage.mjs';
+import { attackTargetOptions, distributedPrompt, applyAttackTargets, takeActiveEffectDealt } from './attack-damage.mjs';
 import {
-  buildAttackSearchChoice, discardScaleSelection, discardScalingEnergy, raiseSpreadAttachChoice,
-  attachMilledCards, moveAttachedEnergyToHand, payOptionalCost, discardHandCards,
+  buildAttackSearchChoice, discardScaleSelection, raiseSpreadAttachChoice,
+  attachMilledCards, payOptionalCost, discardHandCards, attachedEnergyCardsFor,
   attackResumeContext, runAttackSteps,
 } from './attack-steps.mjs';
 import {
-  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail,
+  resolveAttackEffectPhase, grantPrizeOnKoBonus, finishAttackTail, settleSuspendedAttackDamage, grantKoExtraTurn,
 } from './attack-effect.mjs';
 import {
   promoteBenchToActive, koEnergyTargets, moveKoEnergy, PRIZE_CHOICE_EFFECT, resolvePrizeChoice,
@@ -31,17 +30,34 @@ import {
   BENCH_LIMIT_EFFECT, resolveBenchLimitTrim,
   PRIZE_BENCH_EFFECT, PRIZE_ATTACH_EFFECT, resumePrizeAttach, resumePrizeToBench,
   PRIZE_TRAINER_EFFECT, resumePrizeTrainer, TOOL_ENERGY_BENCH_EFFECT, moveToolEnergyToBench,
+  ATTACKER_ENERGY_HAND_EFFECT, returnAttackerEnergyToHand,
+  KO_SEARCH_EFFECT, resumeKoSearch,
 } from './knockout.mjs';
-import { resolveCheckup, advanceTurn, endTurnFromEffect } from './turn.mjs';
+import { beginTurnEnd, endTurnFromEffect } from './turn.mjs';
 import { continueRetreat, isExactRetreatPayment, applyRetreatSwap } from './retreat.mjs';
 import {
   GROWTH_ATTACH_EFFECT, resumeGrowthAttach, ENERGY_EVOLUTION_EFFECT, resumeEnergyEvolution,
+  ATTACH_BENCH_SEARCH_EFFECT, resumeAttachBenchSearch,
   STADIUM_EVOLVE_SEARCH_EFFECT, resumeStadiumEvolveSearch,
 } from './attach.mjs';
 import { settleTrainerPrizeWin, endTurnAfterTrainer } from './trainer.mjs';
 import {
   CALL_ENERGY_EFFECT, resumeCallEnergy, endTurnAfterAbility, settleAbilityOutcomes,
 } from './ability.mjs';
+import { activeOf, isRoot } from '../pokemon-in-play.mjs';
+import { ZONE_FOCUS_EFFECT } from './zone-focus.mjs';
+
+/**
+ * The attacker left the Active Spot (or its attack no longer exists) while the attack waited on a
+ * choice: the attack ends here, without damage, and the turn passes.
+ */
+function endAttackWithoutResolving(draft, { playerId, activeRng, events }) {
+  const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+  const resumer = draft.players[playerId];
+  if (!resumer.flags) resumer.flags = {};
+  resumer.flags.attackerAttacked = true;
+  beginTurnEnd(draft, { endingPlayerId: playerId, nextPlayerId: oppId, rng: activeRng, events });
+}
 
 export function resolveChoiceCommand({ draft, playerId, activeRng, events, payload }) {
   const choice = draft.pendingChoice;
@@ -105,6 +121,13 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       resumeToken: token,
       events,
     });
+  } else if (token.effectType === ATTACH_BENCH_SEARCH_EFFECT) {
+    resumeAttachBenchSearch(draft, {
+      selection: payload.selection || [],
+      resumeToken: token,
+      activeRng,
+      events,
+    });
   } else if (token.effectType === ENERGY_EVOLUTION_EFFECT) {
     resumeEnergyEvolution(draft, {
       selection: payload.selection || [],
@@ -129,15 +152,27 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     const wantsReflip = Number(pick) === 2;
     // Victory Star is spent only by a re-flip ("you may"); Glimwood by the offer.
     if (token.reflipSource === 'victoryStar') {
-      if (wantsReflip) resumer.flags.victoryStarUsedThisTurn = true;
+      if (wantsReflip) {
+        resumer.flags.coinRerollAbilitiesUsed = [
+          ...(resumer.flags.coinRerollAbilitiesUsed || []),
+          token.rerollAbilityName,
+        ];
+      }
     } else if (token.reflipSource === 'sabrinasEsp') {
       const espCard = wantsReflip ? findCard(draft, token.reflipCardId)?.card : null;
       if (espCard) espCard.reflipUsed = true;
     } else {
       resumer.flags.glimwoodUsedThisTurn = true;
     }
+    // A copy attack's gate coin, or a re-flip that rewinds to it (compendium 299).
+    if (token.copyGate || (token.rewindToCopyGate && wantsReflip)) {
+      draft.pendingChoice = null;
+      const keptCoin = token.copyGate && !wantsReflip ? token.coinResult?.coin || 'tails' : null;
+      resumeCopyGate(draft, { token, keptCoin, activeRng, events });
+      return;
+    }
     const attackIdx = token.attackIndex ?? 0;
-    const attacker = resumer?.zones?.active?.find((c) => !c.attachedTo);
+    const attacker = activeOf(resumer);
     const attackerView = attackViewFor(draft, attacker);
     const attack = token.copiedAttack ||
       attackerView?.attacks?.[attackIdx] || {
@@ -155,7 +190,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       defender = targetRef?.card;
       if (targetRef?.playerId) defenderPlayerId = targetRef.playerId;
     } else {
-      defender = defenderPlayer?.zones?.active?.find((c) => !c.attachedTo);
+      defender = activeOf(defenderPlayer);
     }
     const coinResult = wantsReflip
       ? flipAttackCoins(attack, activeRng, coinCountReader(draft, { playerId: initiatorPlayerId, attacker, attackerView, targetInstanceId: token.targetInstanceId ?? null }))
@@ -222,42 +257,50 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
             preStepsDone: true,
           });
         } else {
-          // The attacker left the Active Spot before damage: the attack ends here.
-          const resumer = draft.players[initiatorPlayerId];
-          if (!resumer.flags) resumer.flags = {};
-          resumer.flags.attackerAttacked = true;
-          resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: initiatorPlayerId });
-          if (!isGameConcluded(draft)) {
-            advanceTurn(draft, { nextPlayerId: oppOfInitiator, events });
-          }
+          endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
         }
       } else if (cont.tail) {
+        // The resumed tail still belongs to the attack's effect phase: its
+        // damage Knockouts queue and settle at the tail's end (design 075 slice 9).
+        draft.__attackEffectPhase = true;
         finishAttackTail(draft, { tail: cont.tail, activeRng, events });
       }
     }
   } else if (token.effectType === 'attackDiscardScale') {
-    // Discard-to-scale: discard the chosen Energy, then resume the attack's
-    // effect phase with the discarded count driving the damage.
+    // Discard-to-scale: the chosen Energy is PAID AFTER DAMAGE (design 075 slice
+    // 5, rulings 2423/2002) — the cards stay attached while the damage is
+    // computed, then move at once.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
-    if (resumeCtx) {
+    if (!resumeCtx) {
+      endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
+    } else {
       const { selection, allowedIds } = discardScaleSelection(token, payload.selection);
-      const energyDiscarded = discardScalingEnergy(draft, {
-        playerId: initiatorPlayerId,
-        selection,
-        allowedIds,
-        destination: token.destination,
-        activeRng,
-        events,
+      const ids = [...new Set(selection)].filter((id) => allowedIds.includes(id));
+      const deferredCostMoves = [
+        ...(token.deferredCostMoves || []),
+        ...(ids.length > 0
+          ? [{
+              ids,
+              destination: token.destination === 'deck' ? 'deck' : 'discard',
+              reason: 'attack-energy-discard',
+            }]
+          : []),
+      ];
+      resolveAttackEffectPhase(draft, {
+        ...resumeCtx,
+        energyDiscarded: ids.length,
+        deferredCostMoves,
       });
-      resolveAttackEffectPhase(draft, { ...resumeCtx, energyDiscarded });
     }
   } else if (token.effectType === 'attackSelfEnergyDiscard') {
     // "Discard 2 Energy from this Pokémon": record the player's picks for this part, then resume;
     // the discard itself happens after damage.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
-    if (resumeCtx) {
+    if (!resumeCtx) {
+      endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
+    } else {
       const allowed = new Set(token.allowedIds || []);
       const picked = [...new Set((payload.selection || []).map(Number))]
         .filter((id) => allowed.has(id))
@@ -267,23 +310,32 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       resolveAttackEffectPhase(draft, { ...resumeCtx, selfDiscardPicks });
     }
   } else if (token.effectType === 'attackReturnEnergyBonus') {
-    // Ninja Spinner: move the chosen Energy to hand (yes) or keep it (no),
-    // then resume the attack with the bonus decision settled.
+    // Ninja Spinner: the accepted Energy returns to hand only AFTER damage
+    // (ruling 2385); declining keeps it attached.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
-    if (resumeCtx) {
+    if (!resumeCtx) {
+      endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
+    } else {
       const accepted = Number((payload.selection || [])[0]) === 1;
-      const moved =
-        accepted &&
-        moveAttachedEnergyToHand(draft, {
-          playerId: initiatorPlayerId,
-          attacker: resumeCtx.attacker,
-          energyType: token.energyType,
-          events,
-        });
+      const candidates = attachedEnergyCardsFor(
+        draft,
+        initiatorPlayerId,
+        resumeCtx.attacker,
+        token.energyType
+      );
+      const returnedId = accepted ? candidates[0]?.instanceId : undefined;
       resolveAttackEffectPhase(draft, {
         ...resumeCtx,
-        energyReturned: Boolean(moved),
+        energyReturned: returnedId != null,
+        ...(returnedId != null
+          ? {
+              deferredCostMoves: [
+                ...(token.deferredCostMoves || []),
+                { ids: [returnedId], destination: 'hand', reason: 'attack-return-energy' },
+              ],
+            }
+          : {}),
       });
     }
   } else if (token.effectType === 'attackHandDiscardProtector') {
@@ -291,7 +343,9 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     // then the attack re-enters its damage step with the count settled.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
-    if (resumeCtx) {
+    if (!resumeCtx) {
+      endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
+    } else {
       const protectorDiscarded = discardHandCards(draft, {
         playerId: choice.player,
         instanceIds: payload.selection || [],
@@ -312,24 +366,59 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     // Charity: the attack re-enters its damage step with the chosen reduction.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
-    if (resumeCtx) {
+    if (!resumeCtx) {
+      endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
+    } else {
       const pick = Number((payload.selection || [])[0]);
       const charityReduction = (token.charityAmounts || [])[pick - 1] || 0;
       resolveAttackEffectPhase(draft, { ...resumeCtx, ...(token.values || {}), charityReduction });
     }
+  } else if (token.effectType === 'endOfTurnAbility') {
+    // Design 075 slice 8: the end-of-turn window runs the chosen Ability (the
+    // activation gate is open only inside this window), then the sequence
+    // re-offers the rest; an empty selection closes the window.
+    draft.pendingChoice = null;
+    const picked = (payload.selection || []).map(Number).find((id) => id > 0);
+    if (draft.turnEnd) {
+      if (picked == null) draft.turnEnd.eotClosed = true;
+      else draft.turnEnd.eotOffered = [...(draft.turnEnd.eotOffered || []), picked];
+    }
+    if (picked != null) {
+      const ref = findCard(draft, picked);
+      if (ref && (ref.zoneId === 'active' || ref.zoneId === 'bench')) {
+        executeAbility(draft, {
+          card: ref.card,
+          abilityIndex: 0,
+          playerId: initiatorPlayerId,
+          activeRng,
+          events,
+        });
+      }
+    }
   } else if (token.effectType === 'attackOptionalCostBonus') {
-    // "You may <cost>. If you do, …": pay the accepted cost, then resume with the answer.
+    // "You may <cost>. If you do, …": the Energy costs are recorded and paid
+    // after damage (design 075 slice 5); non-energy costs settle immediately.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
-    if (resumeCtx) {
-      const { paid, count } = payOptionalCost(draft, {
+    if (!resumeCtx) {
+      endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
+    } else {
+      const recordOnly = ['discardEnergy', 'returnEnergy', 'shuffleEnergy', 'discardStadium'].includes(token.cost?.kind);
+      const { paid, count, ids, destination, stadiumDiscard } = payOptionalCost(draft, {
         playerId: initiatorPlayerId,
         attacker: resumeCtx.attacker,
         token,
         selection: payload.selection,
         activeRng,
         events,
+        recordOnly,
       });
+      // "If the discarded card is a {R} Energy card, …" (Flareon Burn Booster,
+      // Magcargo Crushing Lava) reads the CHOSEN cards — known at choice time,
+      // even though they move only after damage.
+      if (recordOnly && ids?.length && destination !== 'hand') {
+        draft.attackDiscardedForDamage = [...(draft.attackDiscardedForDamage || []), ...ids];
+      }
       resolveAttackEffectPhase(draft, {
         ...resumeCtx,
         energyDiscarded: token.energyDiscarded,
@@ -337,6 +426,15 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         discardFlipHeads: token.discardFlipHeads,
         optionalCostPaid: paid,
         optionalCostCount: count,
+        ...(ids && ids.length
+          ? {
+              deferredCostMoves: [
+                ...(token.deferredCostMoves || []),
+                { ids, destination, reason: destination === 'hand' ? 'attack-return-energy' : 'attack-energy-discard' },
+              ],
+            }
+          : {}),
+        ...(stadiumDiscard ? { stadiumDiscardDeferred: true } : {}),
         // "If you discard a {R} Energy card in this way, … is now Burned" (Magcargo Crushing
         // Lava) reads the paid cost: re-read the status conditions after paying.
         statusConditionsMet: undefined,
@@ -347,7 +445,9 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     // the opponent shuffles the rest back.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
-    if (resumeCtx) {
+    if (!resumeCtx) {
+      endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
+    } else {
       const oppPlayer = draft.players[resumeCtx.oppId];
       const deck = oppPlayer?.zones?.deck || [];
       let picked = 0;
@@ -377,7 +477,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     const player = draft.players[initiatorPlayerId];
     const pick = (payload.selection || [])[0];
     const root = (player?.zones?.bench || []).find(
-      (c) => !c.attachedTo && c.instanceId === pick
+      (c) => isRoot(c) && c.instanceId === pick
     );
     let remaining = token.remaining;
     if (player && root) {
@@ -409,14 +509,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         },
       });
     if (!asked && !isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else if (token.effectType === 'attackedSwitch') {
     // Emergency Exit: the attacked Pokémon's owner picked the Benched Pokémon; the attack's end follows.
@@ -425,8 +518,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     const picked = benchTargets(side).find((c) => c.instanceId === (payload.selection || [])[0]);
     if (picked) ninjaTrickSwitch(draft, side, picked, events);
     if (!token.extraRemains && !isGameConcluded(draft)) {
-      resolveCheckup(draft, { rng: activeRng, events, endingPlayerId: initiatorPlayerId });
-      if (!isGameConcluded(draft)) advanceTurn(draft, { nextPlayerId: token.oppId, events });
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else if (token.effectType === 'attackAttachMilled') {
     // Raikou: attach the milled Energy to the chosen Pokémon, then end the turn
@@ -437,26 +529,21 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       ...(player?.zones?.active || []),
       ...(player?.zones?.bench || []),
     ].find(
-      (c) => !c.attachedTo && c.instanceId === (payload.selection || [])[0]
+      (c) => isRoot(c) && c.instanceId === (payload.selection || [])[0]
     );
     if (player && root) {
       attachMilledCards(player, token.cardIds || [], root, events);
     }
     if (!isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else if (token.effectType === 'attackMillCount') {
     // Deck mill "up to N" / "you may": option id = count + 1.
     draft.pendingChoice = null;
     const resumeCtx = attackResumeContext(draft, token, { activeRng, events });
-    if (resumeCtx) {
+    if (!resumeCtx) {
+      endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
+    } else {
       const pick = Number((payload.selection || [])[0]);
       const millCount = Number.isInteger(pick) && pick > 0 ? pick - 1 : 0;
       resolveAttackEffectPhase(draft, { ...resumeCtx, millCount });
@@ -482,6 +569,10 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       events,
     });
     draft.pendingChoice = null;
+  } else if (token.effectType === ZONE_FOCUS_EFFECT) {
+    // Design 094: which Active a deferred command means. The suspended choice comes back; the
+    // deferred command itself is re-applied by reduce/zone-focus.mjs, which holds the reducer.
+    draft.pendingChoice = token.suspended ?? null;
   } else if (token.effectType === 'promote') {
     // Active-KO promotion: the player clicked the Benched Pokémon to promote.
     // `settlePromotionChoices` in the command tail continues any prize settlement.
@@ -505,6 +596,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       playerId: initiatorPlayerId,
       selection: payload.selection || [],
       count: token.count || 0,
+      zoneId: token.zoneId,
       events,
     });
   } else if (token.effectType === KO_HAND_DISCARD_EFFECT) {
@@ -545,6 +637,13 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       events,
     });
     draft.__toolEnergyBench = Array.isArray(token.remaining) ? [...token.remaining] : [];
+  } else if (token.effectType === ATTACKER_ENERGY_HAND_EFFECT) {
+    // Silver Sparkle: the holder's owner picked which Energy card goes back to the attacker's hand.
+    draft.pendingChoice = null;
+    returnAttackerEnergyToHand(draft, { move: token.move, energyId: (payload.selection || [])[0], events });
+    draft.__attackerEnergyToHand = Array.isArray(token.remaining) ? [...token.remaining] : [];
+  } else if (token.effectType === KO_SEARCH_EFFECT) {
+    resumeKoSearch(draft, { token, selection: payload.selection, activeRng, events });
   } else if (token.effectType === 'stadium') {
     const result = executeStadium(draft, {
       playerId: initiatorPlayerId,
@@ -576,12 +675,30 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         : [];
       // Tokens from before own-side targets carry no owner ids: the opponent's Pokémon.
       const targetOwnerId = token.targetOwnerId ?? token.oppId;
+      // "Put that Pokémon … in the Lost Zone instead" (Lost Boomerang-GX): the mark set when the
+      // effect phase began is cleared at every command's end, so the token carries it here.
+      if (token.lostZoneKnockouts != null) draft.__attackLostZoneKnockouts = token.lostZoneKnockouts;
       const dealt = applyAttackTargets(draft, {
         selection,
         clause: token.attackTarget,
         defenderPlayerId: targetOwnerId,
         attackerPlayerId: token.creditedId ?? initiatorPlayerId,
         attackName: token.effectiveAttack?.name || '',
+        activeRng,
+        events,
+      });
+      // Design 075 slice 9 (ruling 1925): the defender's on-damage triggers and the
+      // main-damage Knockout that queued while the attack was suspended resolve now,
+      // before the printed clause pays for every Knock Out of this attack.
+      // The picked target may be the Defending Pokémon itself: that damage reaches its triggers too.
+      const pickedDamage = token.damageContext?.defenderId != null
+        ? takeActiveEffectDealt(draft, token.damageContext.defenderId)
+        : 0;
+      settleSuspendedAttackDamage(draft, {
+        damageContext: token.damageContext
+          ? { ...token.damageContext, dmgDealt: token.damageContext.dmgDealt + pickedDamage }
+          : token.damageContext,
+        attackerPlayerId: initiatorPlayerId,
         activeRng,
         events,
       });
@@ -612,6 +729,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
             max: 1,
             resumeToken: {
               ...token,
+              damageContext: null,
               attackTarget: { ...token.attackTarget, remaining },
             },
           });
@@ -621,29 +739,24 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       draft.pendingChoice = null;
       events.push({
         type: 'attackExecuted',
-        attackerId: targetPlayer?.zones?.active?.find((c) => !c.attachedTo)
-          ?.instanceId,
+        attackerId: activeOf(targetPlayer)?.instanceId,
         attackName: token.effectiveAttack?.name,
         damage: token.damage || 0,
         benchDealt: dealt,
         playerId: initiatorPlayerId,
       });
       // The suspended attack was a GX attack; spend the limit on resolution too.
-      if (isGxAttack(token.effectiveAttack)) {
-        const oncePerGame = ensureOncePerGame(draft, initiatorPlayerId);
-        if (oncePerGame && !oncePerGame.gxUsed) {
-          oncePerGame.gxUsed = true;
-          events.push({
-            type: 'gxAttackUsed',
-            playerId: initiatorPlayerId,
-            attackName: token.effectiveAttack?.name,
-          });
-        }
-      }
+      const spender = token.attackerId != null ? findCard(draft, token.attackerId)?.card : null;
       if (token.effectiveAttack) {
+        spendGxAttack(draft, {
+          playerId: initiatorPlayerId,
+          attacker: spender,
+          attack: token.effectiveAttack,
+          events,
+        });
         spendVstarAttack(draft, {
           playerId: initiatorPlayerId,
-          attacker: null,
+          attacker: spender,
           attack: token.effectiveAttack,
           events,
         });
@@ -652,15 +765,9 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         if (!targetPlayer.flags) targetPlayer.flags = {};
         targetPlayer.flags.attackerAttacked = true;
       }
+      grantKoExtraTurn(draft, { attack: token.effectiveAttack, playerId: initiatorPlayerId, oppId: token.oppId, events });
       if (!isGameConcluded(draft)) {
-        resolveCheckup(draft, {
-          rng: activeRng,
-          events,
-          endingPlayerId: initiatorPlayerId,
-        });
-        if (!isGameConcluded(draft)) {
-          advanceTurn(draft, { nextPlayerId: token.oppId, events });
-        }
+        beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
       }
       return;
     }
@@ -682,9 +789,8 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     const attachTarget =
       dest === 'attach'
         ? token.attackerId != null
-          ? findCard(draft, token.attackerId)?.card ||
-            player.zones.active?.find((c) => !c.attachedTo)
-          : player.zones.active?.find((c) => !c.attachedTo)
+          ? findCard(draft, token.attackerId)?.card || activeOf(player)
+          : activeOf(player)
         : null;
 
     const searchedToHand = [];
@@ -711,6 +817,17 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
             instanceId: card.instanceId,
             from: 'deck',
             to: 'bench',
+            playerId: initiatorPlayerId,
+          });
+        } else if (dest === 'lostZone') {
+          // Mew See Off (hgss4-97): the searched Pokémon goes to the Lost Zone, face up.
+          if (!Array.isArray(player.zones.lostZone)) player.zones.lostZone = [];
+          player.zones.lostZone.push(card);
+          events.push({
+            type: 'cardMoved',
+            instanceId: card.instanceId,
+            from: 'deck',
+            to: 'lostZone',
             playerId: initiatorPlayerId,
           });
         } else {
@@ -744,6 +861,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       stages,
       fromIndex: currentIndex + 1,
       reveal: token.reveal === true,
+      damageContext: token.damageContext,
     });
     if (nextChoice) {
       draft.pendingChoice = nextChoice;
@@ -760,15 +878,17 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
 
     draft.pendingChoice = null;
 
+    // Design 075 slice 9 (ruling 1925): the search was the attack's last effect, so the
+    // on-damage triggers and the queued Knockouts settle now, before the turn ends.
+    settleSuspendedAttackDamage(draft, {
+      damageContext: token.damageContext,
+      attackerPlayerId: initiatorPlayerId,
+      activeRng,
+      events,
+    });
+
     if (!isGameConcluded(draft)) {
-      resolveCheckup(draft, {
-        rng: activeRng,
-        events,
-        endingPlayerId: initiatorPlayerId,
-      });
-      if (!isGameConcluded(draft)) {
-        advanceTurn(draft, { nextPlayerId: token.oppId, events });
-      }
+      beginTurnEnd(draft, { endingPlayerId: initiatorPlayerId, nextPlayerId: token.oppId, rng: activeRng, events });
     }
   } else {
     draft.pendingChoice = null;

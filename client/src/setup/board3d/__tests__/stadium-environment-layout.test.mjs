@@ -27,6 +27,7 @@ import {
   VOLCANO_SEAM_GAP_PX,
   VOLCANO_RISE,
   LAVA_PATH,
+  NAME_ONLY_KEYS,
   craterBowl,
   craterInView,
   craterEmblem,
@@ -83,16 +84,43 @@ test('environmentKeyFor gives no board to other sets, other cards, or a card wit
   assert.equal(environmentKeyFor(null), null);
 });
 
-// Homebrew Stadiums nobody has built a board for yet (I282). A Stadium added to the set fails the
-// test below until it has a board or is named here.
+// Homebrew Stadiums nobody has built a board for yet (I282); 27 came with the set regeneration da2d5701.
+// A Stadium added to the set fails the test below until it has a board or is named here.
 const STADIUMS_WITHOUT_A_BOARD = [
+  'Aether Paradise Conservation Area',
   'Altar of the Moone',
   'Altar of the Sunne',
+  'Area Zero Underdepths',
+  'Blizzard Town',
   'Broken Time-Space',
+  'Calamitous Snowy Mountain',
+  'Chaotic Swell',
+  'Cycling Road',
+  'Darkest Day',
+  'Devoured Field',
+  'Dizzying Valley',
+  'Dust Island',
+  'Dyna Tree Hill',
+  'Fossil Quarry',
+  'Galar Mine',
+  'Gravity Mountain',
+  'Lake Acuity',
+  'Lively Stadium',
+  'Lost City',
+  'Martial Arts Dojo',
+  'Moonlit Hill',
+  'Mount Lanakila',
+  'Nighttime Mine',
+  'Pokémon League Headquarters',
+  'Practice Studio',
   'Shrine of Punishment',
   'Sky Field',
   'Sky Pillar',
+  'Slumbering Forest',
   'Temple of Sinnoh',
+  'Tower of Darkness',
+  'Tower of Waters',
+  'Viridian Forest',
 ];
 
 test('every board belongs to exactly one Homebrew Stadium in set.json, and no other card has one', () => {
@@ -100,12 +128,29 @@ test('every board belongs to exactly one Homebrew Stadium in set.json, and no ot
   const stadiums = set.cards.filter((card) => card.trainerType === 'Stadium');
   const keyOf = (card) => environmentKeyFor({ id: card.id, name: card.name });
   const boarded = stadiums.filter(keyOf);
-  assert.deepEqual(boarded.map(keyOf).sort(), [...ENVIRONMENT_KEYS].sort());
+  // A board keyed by name alone (an unreleased card) may be in the set or not yet.
+  const boardedKeys = boarded.map(keyOf);
+  const setKeys = ENVIRONMENT_KEYS.filter((key) => !NAME_ONLY_KEYS.includes(key) || boardedKeys.includes(key));
+  assert.deepEqual(boardedKeys.sort(), setKeys.sort());
   const boardless = stadiums.filter((card) => !keyOf(card)).map((card) => card.name);
   assert.deepEqual(boardless.sort(), STADIUMS_WITHOUT_A_BOARD);
   for (const card of set.cards.filter((each) => each.trainerType !== 'Stadium')) {
     assert.equal(keyOf(card), null, card.name);
   }
+});
+
+test('Distortion World (design 094) has its board by name from any set, and only by its name', () => {
+  assert.ok(ENVIRONMENT_KEYS.includes('distortion-world'));
+  for (const card of [
+    { id: 'e2e-Far-distortion', set: 'e2e', name: 'Distortion World' },
+    { id: 'customhb-999', name: 'Distortion World' },
+    { name: 'distortion world' },
+  ]) {
+    assert.equal(environmentKeyFor(card), 'distortion-world', JSON.stringify(card));
+  }
+  assert.equal(environmentKeyFor({ id: 'e2e-x', set: 'e2e', name: 'Dimension Valley' }), null);
+  assert.equal(environmentKeyFor({ id: 'pl-1', set: 'pl', name: 'Distortion' }), null);
+  assert.equal(environmentKeyFor(null), null);
 });
 
 test('environmentOverride reads the URL first, then storage, and ignores unknown or unreadable values', () => {
@@ -142,8 +187,39 @@ for (const profile of PROFILES) {
 }
 
 test('environmentFootprints of a missing layout is empty', () => {
-  assert.deepEqual(environmentFootprints(null), { slabs: [], flats: [] });
+  assert.deepEqual(environmentFootprints(null), { slabs: [], flats: [], offMat: [] });
 });
+
+// A Lost Zone pile in the table band is not a slab: a board frames its scenery by the slabs, and a
+// pile there stretched every board's frame to the table's edge.
+for (const profile of PROFILES) {
+  for (const half of HALVES) {
+    test(`environmentFootprints (${profile}, ${half.w} px half): an off-mat Lost Zone leaves the slab on the mat's slot`, () => {
+      const layout = layoutOf(profile, half);
+      const { slabs, offMat } = environmentFootprints(layout);
+      const selfSlab = slabs[9];
+      const oppSlab = slabs[19];
+      if (!layout.self.lostZoneSlot) {
+        assert.deepEqual(offMat, []);
+        assertSameRect(selfSlab, drawnRect(pilePose('self', 'lostZone', layout)), 'self Lost Zone slab');
+        return;
+      }
+      assert.equal(offMat.length, 2);
+      assertSameRect(offMat[0], drawnRect(pilePose('self', 'lostZone', layout)), 'self pile');
+      assertSameRect(offMat[1], drawnRect(pilePose('opp', 'lostZone', layout)), 'opp pile');
+      const inside = (slab, slot, label) =>
+        assert.ok(
+          slab.x >= slot.x - 1e-9 && slab.x + slab.w <= slot.x + slot.w + 1e-9 && slab.y >= slot.y - 1e-9 && slab.y + slab.h <= slot.y + slot.h + 1e-9,
+          label
+        );
+      inside(selfSlab, layout.self.lostZoneSlot, 'self slab in the mat slot');
+      inside(oppSlab, layout.opp.lostZoneSlot, 'opp slab in the mat slot');
+      // The piles stand outside the box round the slabs: the frame every board lays out from.
+      const right = Math.max(...slabs.map((rect) => rect.x + rect.w));
+      for (const pile of offMat) assert.ok(pile.x > right, 'pile past the mat cards');
+    });
+  }
+}
 
 for (const profile of PROFILES) {
   for (const half of HALVES) {

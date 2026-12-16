@@ -5,8 +5,9 @@
  * prizes). Spectators see both hands (design 069) but never decks or unrevealed prizes.
  */
 
-import { cloneCard } from './cards.mjs';
+import { cloneCard, isAttached } from './cards.mjs';
 import { choiceForChooser } from './choice-zone-view.mjs';
+import { parseStadiumPrizeReveal } from './rules/stadium-prizes.mjs';
 
 /**
  * Strips all hidden card information, returning only identity.
@@ -67,6 +68,22 @@ function prizeCards(player) {
 }
 
 /**
+ * While a Prize-revealing Stadium is in play (Mount Coronet) both players' Prize cards are face up:
+ * the state the views read carries that as each player's `prizesFaceUp` flag.
+ *
+ * @param {object} state GameState
+ * @returns {object} `state`, or a shallow copy with the flag set
+ */
+function withStadiumPrizesFaceUp(state) {
+  if (!state?.stadium || !parseStadiumPrizeReveal(state.stadium)) return state;
+  const players = {};
+  for (const [id, player] of Object.entries(state.players || {})) {
+    players[id] = { ...player, flags: { ...(player.flags || {}), prizesFaceUp: true } };
+  }
+  return { ...state, players };
+}
+
+/**
  * Redacts a player's zones for the owner ('you').
  *
  * @param {object} player
@@ -101,7 +118,7 @@ function openingSetupHidden(state) {
 
 // A face-down Starting Active keeps `attachedTo` so a rules-off game's attachments still lay out.
 const faceDownInPlay = (card) =>
-  card?.attachedTo != null ? { ...redactCard(card), attachedTo: card.attachedTo } : redactCard(card);
+  isAttached(card) ? { ...redactCard(card), attachedTo: card.attachedTo } : redactCard(card);
 
 /**
  * Redacts a player's zones for the opponent ('them').
@@ -163,14 +180,21 @@ function ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor) {
   const discounts = {};
   for (const zoneId of ['active', 'bench']) {
     for (const card of owner?.zones?.[zoneId] || []) {
-      if (card?.attachedTo != null || card?.instanceId == null) continue;
+      if (isAttached(card) || card?.instanceId == null) continue;
       if (typeof attackExtrasFor === 'function') {
         const attacks = attackExtrasFor(state, card);
         if (attacks.length > 0) extras[card.instanceId] = JSON.parse(JSON.stringify(attacks));
       }
       if (typeof costDiscountsFor === 'function') {
         const reads = costDiscountsFor(state, card);
-        if (reads.length > 0) discounts[card.instanceId] = reads.map(({ count, symbol }) => ({ count, symbol }));
+        if (reads.length > 0) {
+          discounts[card.instanceId] = reads.map(({ count, symbol, ignore, attackName }) => ({
+            count,
+            symbol,
+            ...(ignore ? { ignore } : {}),
+            ...(attackName ? { attackName } : {}),
+          }));
+        }
       }
     }
   }
@@ -192,8 +216,17 @@ function ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor) {
  *   module does not import the reducer (design 049 O2).
  * @returns {object} Redacted view
  */
-export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } = {}) {
+export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor } = {}) {
   if (!state) return null;
+  state = withStadiumPrizesFaceUp(state);
+  // How many Pokémon each player may bench (Eternal Zone, Sky Field…): the board lays the Bench out
+  // for it (board3d bench grid). Injected like the readers above; absent, the view omits it.
+  const benchLimitOf = (id) => (typeof benchLimitFor === 'function' ? { benchLimit: benchLimitFor(state, id) } : {});
+  // The server's verdict on the seat's Retreat and attacks (reduce/action-verdicts.mjs), for its owner.
+  const verdictsOf = (id) => {
+    const verdicts = typeof actionVerdictsFor === 'function' ? actionVerdictsFor(state, id) : null;
+    return verdicts ? { actionVerdicts: verdicts } : {};
+  };
 
   const playerIds = Object.keys(state.players || {});
   const isSpectator = !playerId || !state.players?.[playerId];
@@ -220,6 +253,8 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } =
     winner: state.winner || null,
     winReason: state.winReason || null,
     stadium: sanitizeCard(state.stadium),
+    // Design 094: sides a role-swap Stadium swaps. The zones stay physical; this only says what they mean.
+    zoneRoles: { ...(state.zoneRoles || {}) },
     pendingChoice,
   };
 
@@ -231,6 +266,7 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } =
         username: player.username,
         deckFormat: player.deckFormat,
         flags: playerFlags(player),
+        ...benchLimitOf(id),
         zones: redactSpectatorZones(player),
       };
     }
@@ -255,6 +291,8 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } =
       username: owner.username,
       deckFormat: owner.deckFormat,
       flags: playerFlags(owner),
+      ...benchLimitOf(playerId),
+      ...verdictsOf(playerId),
       zones: redactOwnerZones(owner),
       ...ownerAttackExtras(state, owner, attackExtrasFor, costDiscountsFor),
     },
@@ -264,6 +302,7 @@ export function viewFor(state, playerId, { attackExtrasFor, costDiscountsFor } =
           username: opponent.username,
           deckFormat: opponent.deckFormat,
           flags: playerFlags(opponent),
+          ...benchLimitOf(opponent.playerId),
           zones: redactOpponentZones(opponent, { setupHidden: openingSetupHidden(state) }),
         }
       : null,
@@ -320,13 +359,19 @@ export function deckPeekFor(state, playerId, request = {}) {
  * @param {{ attackExtrasFor?: (state: object, card: object) => object[] }} [options]
  * @returns {object|null} the solo view, or null when `state` is missing or `nearId` is not seated
  */
-export function viewForSolo(state, nearId, { attackExtrasFor, costDiscountsFor } = {}) {
+export function viewForSolo(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor } = {}) {
   if (!state || !nearId || !state.players?.[nearId]) return null;
+  state = withStadiumPrizesFaceUp(state);
 
-  const view = viewFor(state, nearId, { attackExtrasFor, costDiscountsFor });
+  const view = viewFor(state, nearId, { attackExtrasFor, costDiscountsFor, benchLimitFor, actionVerdictsFor });
   const farId = Object.keys(state.players).find((id) => id !== nearId) || null;
   const far = farId ? state.players[farId] : null;
 
+  // The far seat's own Retreat and attack verdicts: one client plays it too.
+  const farVerdicts = () => {
+    const verdicts = farId && typeof actionVerdictsFor === 'function' ? actionVerdictsFor(state, farId) : null;
+    return verdicts ? { actionVerdicts: verdicts } : {};
+  };
   const choice = state.pendingChoice;
   const choiceSeat = choice && state.players[choice.player] ? choice.player : null;
 
@@ -339,6 +384,7 @@ export function viewForSolo(state, nearId, { attackExtrasFor, costDiscountsFor }
       ? {
           ...view.them,
           zones: redactOwnerZones(far),
+          ...farVerdicts(),
           ...ownerAttackExtras(state, far, attackExtrasFor, costDiscountsFor),
         }
       : null,

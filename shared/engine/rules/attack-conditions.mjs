@@ -27,6 +27,8 @@
  */
 
 import { escapeRegExp, normalizeAttackText } from './attack-text.mjs';
+import { prizesTakenFor } from '../formats.mjs';
+import { hybridsPaidByType } from './hybrid-cost.mjs';
 
 const STATUS_WORDS = {
   asleep: 'Asleep',
@@ -148,6 +150,8 @@ export function kindsOf(phrase) {
   const noun = / (pokémon)$/.exec(parts[parts.length - 1])?.[1];
   const kinds = parts
     .map((part, i) => (noun && i < parts.length - 1 && /^(?:an? )?\{[a-z]\}$/.test(part.trim()) ? `${part} ${noun}` : part))
+    // "a Pokémon ex or VMAX": a later part may be the bare suffix, sharing the leading "Pokémon".
+    .map((part, i) => (i > 0 && /^(?:an? )?(?:ex|gx|v|vmax|vstar)$/.test(part.trim()) ? `pokémon ${part.trim().replace(/^an? /, '')}` : part))
     .map(kindOf);
   return kinds.length > 0 && kinds.every(Boolean) ? kinds : null;
 }
@@ -208,7 +212,10 @@ const CLAUSES = [
   [/^you do$/, () => ({ desc: { kind: 'optionalCostPaid' }, printedNegated: false })],
   // ── Stadium ────────────────────────────────────────────────────────────────
   [/^there is no stadium(?: card)? in play$/, () => ({ desc: { kind: 'noStadium' }, printedNegated: false })],
-  [/^there is any stadium card in play$/, () => ({ desc: { kind: 'noStadium' }, printedNegated: true })],
+  [
+    /^(?:there is (?:a|any) stadium(?: card)? in play|a stadium(?: card)? is in play)$/,
+    () => ({ desc: { kind: 'noStadium' }, printedNegated: true }),
+  ],
   [/^you don't have a stadium card in play$/, () => ({ desc: { kind: 'noStadium' }, printedNegated: false })],
 
   // ── Hand size ──────────────────────────────────────────────────────────────
@@ -224,6 +231,11 @@ const CLAUSES = [
     /^you have more cards in your hand than your opponent$/,
     () => ({ desc: { kind: 'handCountVsOpponent', op: 'gt' }, printedNegated: false }),
   ],
+  // customhb Kommo-o GX Punch Up: the opponent's hand is the larger one.
+  [
+    /^your opponent has more cards in (?:their|his or her) hand than you(?: do)?$/,
+    () => ({ desc: { kind: 'handCountVsOpponent', op: 'lt' }, printedNegated: false }),
+  ],
   [
     /^you don't have exactly (\d+) cards? in your hand$/,
     (m) => ({ desc: { kind: 'handCount', op: 'eq', n: Number(m[1]) }, printedNegated: true }),
@@ -233,6 +245,21 @@ const CLAUSES = [
     (m) => ({ desc: { kind: 'handCount', op: 'eq', n: Number(m[1]) }, printedNegated: false }),
   ],
   [/^you have no cards? in your hand$/, () => ({ desc: { kind: 'handCount', op: 'eq', n: 0 }, printedNegated: false })],
+  // customhb Coalossal Tar Cannon (me02.5-120 reworded): "If you don't have 10 cards in the Lost Zone,
+  // this attack does nothing."
+  [
+    /^you don't have (\d+) or more cards? in the lost zone$/,
+    (m) => ({ desc: { kind: 'lostZoneCount', op: 'gte', n: Number(m[1]) }, printedNegated: true }),
+  ],
+  // Hisuian Overqwil Dirty Press (customhb-1208): "If you have at least 5 cards in the Lost Zone".
+  [
+    /^you have (?:at least )?(\d+)(?: or more)? cards? in the lost zone$/,
+    (m) => ({ desc: { kind: 'lostZoneCount', op: 'gte', n: Number(m[1]) }, printedNegated: false }),
+  ],
+  [
+    /^you don't have (\d+) cards? in the lost zone$/,
+    (m) => ({ desc: { kind: 'lostZoneCount', op: 'gte', n: Number(m[1]) }, printedNegated: true }),
+  ],
   [
     /^you don't have (\d+) or more cards? in your hand$/,
     (m) => ({ desc: { kind: 'handCount', op: 'gte', n: Number(m[1]) }, printedNegated: true }),
@@ -420,6 +447,15 @@ const CLAUSES = [
       return names ? { desc: { kind: 'inPlayHasName', names }, printedNegated: true } : null;
     },
   ],
+  // customhb Ninetales 27 Tails: "you have 3 Ninetales in play" counts the Pokémon by name.
+  // The attacker's own printed name reads as "this pokémon" once normalizeAttackText ran.
+  [
+    /^you have (\d+) ([^,]+?) in play$/,
+    (m) => ({
+      desc: { kind: 'inPlayNameCount', n: Number(m[1]), ...(m[2] === 'this pokémon' ? { self: true } : { name: m[2] }) },
+      printedNegated: false,
+    }),
+  ],
   [
     /^you have (.+?) in play$/,
     (m) => {
@@ -488,6 +524,15 @@ const CLAUSES = [
     /^(?:your opponent's active pokémon|the defending pokémon) is a (tera|radiant|mega) pokémon$/,
     (m) => ({ desc: { kind: 'defenderRuleBox', value: m[1] }, printedNegated: false }),
   ],
+  // customhb Eternatus ex Dynamax Cannon, Zacian ex Beheamoth Blade: "has a Rule Box".
+  [
+    new RegExp(`^${DEFENDER} (?:doesn't|does not) have a rule box$`),
+    () => ({ desc: { kind: 'defenderRuleBox', value: 'rulebox' }, printedNegated: true }),
+  ],
+  [
+    new RegExp(`^${DEFENDER} has a rule box$`),
+    () => ({ desc: { kind: 'defenderRuleBox', value: 'rulebox' }, printedNegated: false }),
+  ],
   // Light Machamp Beatdown: the same two tests in the other order.
   [
     new RegExp(`^${DEFENDER} has (\\w+) in its name or is an? \\{([a-z])\\} pokémon$`),
@@ -553,9 +598,15 @@ const CLAUSES = [
     (m) => ({ desc: { kind: 'defenderResistance', type: ENERGY_LETTER_TYPES[m[1]] }, printedNegated: false }),
   ],
   // Tapu Lele Psyshock (customhb): "If your opponent's Active Pokémon is weak to {P}".
+  // Ultra Necrozma GX Photon Geyser (customhb): "is weak to {M} or {P}" — any listed type counts.
   [
-    new RegExp(`^${DEFENDER} (?:is weak to|has (?:a )?weakness to) \\{([a-z])\\}(?: type)?$`),
-    (m) => ({ desc: { kind: 'defenderWeakness', type: ENERGY_LETTER_TYPES[m[1]] }, printedNegated: false }),
+    new RegExp(
+      `^${DEFENDER} (?:is weak to|has (?:a )?weakness to) (\\{[a-z]\\}(?:(?:,| or|, or) \\{[a-z]\\})*)(?: type)?$`
+    ),
+    (m) => ({
+      desc: { kind: 'defenderWeakness', types: [...m[1].matchAll(/\{([a-z])\}/g)].map((t) => ENERGY_LETTER_TYPES[t[1]]) },
+      printedNegated: false,
+    }),
   ],
   // Armaldo ex Vortex Chop: "If the Defending Pokémon has any Resistance".
   [
@@ -590,9 +641,10 @@ const CLAUSES = [
     },
   ],
   // What a before-damage discard found (Torkoal V "If that card is a {R} Energy card", Flareon
-  // "If the discarded card is …", Dracovish V "If you discarded a Pokémon Tool in this way").
+  // "If the discarded card is …", Dracovish V "If you discarded a Pokémon Tool in this way"), or
+  // a before-damage draw drew (Mewtwo & Thanos-GX Titan Crush "If it is a {D} Energy").
   [
-    /^(?:that card|the discarded card) is (not )?(?:an? )?(.+)$/,
+    /^(?:that card|the discarded card|the drawn card|it) is (not )?(?:an? )?(.+)$/,
     (m) => (discardedPhraseMatcher(m[2]) ? { desc: { kind: 'discardedCardIs', phrase: m[2] }, printedNegated: Boolean(m[1]) } : null),
   ],
   [
@@ -741,6 +793,15 @@ const CLAUSES = [
   ],
 
   // ── Prizes ─────────────────────────────────────────────────────────────────
+  // Archeops Undefeated (customcheck-009): "If your opponent has not taken any Prize cards".
+  [
+    /^your opponent has not taken any prize cards?$/,
+    () => ({ desc: { kind: 'opponentPrizesTaken', op: 'eq', n: 0 }, printedNegated: false }),
+  ],
+  [
+    /^your opponent has taken any prize cards?$/,
+    () => ({ desc: { kind: 'opponentPrizesTaken', op: 'gt', n: 0 }, printedNegated: false }),
+  ],
   [
     /^your opponent doesn't have exactly (\d+) or (\d+) prize cards? remaining$/,
     (m) => ({
@@ -777,6 +838,11 @@ const CLAUSES = [
   [
     /^you have (?:exactly|only) (\d+) prize cards? (?:remaining|left)$/,
     (m) => ({ desc: { kind: 'ownPrizes', op: 'eq', n: Number(m[1]) }, printedNegated: false }),
+  ],
+  // customhb Poipole Last Scene: "If each player has exactly 1 Prize card remaining".
+  [
+    /^each player has (?:exactly|only) (\d+) prize cards? (?:remaining|left)$/,
+    (m) => ({ desc: { kind: 'eachPlayerPrizes', op: 'eq', n: Number(m[1]) }, printedNegated: false }),
   ],
   [
     /^you have more prize cards (?:remaining|left) than your opponent$/,
@@ -855,6 +921,11 @@ const CLAUSES = [
     /^(?:your opponent's active pokémon|the defending pokémon) has no energy(?: cards?)? attached(?: to it)?$/,
     () => ({ desc: { kind: 'defenderEnergyCount', op: 'eq', n: 0 }, printedNegated: false }),
   ],
+  // customhb Tapu Lele GX Tapu's Wrath GX: "If your opponent's Active Pokémon has 4 or more Energy attached".
+  [
+    /^(?:your opponent's active pokémon|the defending pokémon) has (\d+) or (more|fewer) energy(?: cards?)? attached(?: to it)?$/,
+    (m) => ({ desc: { kind: 'defenderEnergyCount', op: m[2] === 'more' ? 'gte' : 'lte', n: Number(m[1]) }, printedNegated: false }),
+  ],
   [
     /^you don't have (\d+) or more (basic )?(.+?) energy cards? in your discard pile$/,
     (m) => ({
@@ -922,6 +993,12 @@ const CLAUSES = [
     () => ({ desc: { kind: 'defenderRemainingHpVsAttacker', op: 'lt' }, printedNegated: false }),
   ],
 
+  // Luxray ex Me First (customhb): "has a higher Retreat Cost than this Pokémon" (printed cost).
+  [
+    /^(?:your opponent's active pokémon|the defending pokémon) has a (higher|lower) retreat cost than this pokémon$/,
+    (m) => ({ desc: { kind: 'defenderRetreatVsAttacker', op: m[1] === 'higher' ? 'gt' : 'lt' }, printedNegated: false }),
+  ],
+
   // ── Special Energy on the defender ─────────────────────────────────────────
   [
     /^(?:your opponent's active pokémon|the defending pokémon) has any special energy(?: cards?)? attached(?: to it)?$/,
@@ -976,7 +1053,8 @@ const DOES_NOTHING = /^(?:if )?(.+?),?\s*this attack does nothing\.?$/;
 // polarity is already the state the attack proceeds in, so `negated` keeps it as parsed.
 // Only clauses the CLAUSES table knows produce a gate (Beedrill Destiny Stinger's damage
 // counters today); the other 28 use-only-if wordings stay ungated until added there.
-const USE_ONLY_IF = /^you can use this attack only if (.+)$/;
+// customhb Ninetales 27 Tails prints "You may only use this attack if …".
+const USE_ONLY_IF = /^you (?:can use this attack only if|may only use this attack if) (.+)$/;
 // "Discard a Stadium in play. If you can't, this attack does nothing." — the printed cost the
 // attack's condition names. Read as one gate: the attack proceeds only with a Stadium to discard.
 const DISCARD_STADIUM_GATE = /discard a stadium in play\. if you can't, this attack does nothing/;
@@ -1120,12 +1198,15 @@ function costType(symbol) {
  */
 function extraEnergyCount(ctx, type) {
   const units = list(ctx.attackerEnergyUnits).map((unit) => String(unit).toLowerCase());
-  const cost = list(ctx.attackCost).map(costType);
+  const cost = list(ctx.attackCost).map((symbol) => String(symbol || '').split('|').map(costType));
   if (!type) return units.length - cost.length;
-  const wanted = String(type).toLowerCase() === 'dark' ? 'darkness' : String(type).toLowerCase();
-  const provides = (unit) =>
-    unit.split('|').some((part) => part === wanted || (wanted === 'darkness' && part === 'dark'));
-  return units.filter(provides).length - cost.filter((symbol) => symbol === wanted).length;
+  const wanted = costType(type);
+  const provides = (unit) => unit.split('|').map(costType).includes(wanted);
+  const plain = cost.filter((symbol) => symbol.length === 1 && symbol[0] === wanted).length;
+  // A hybrid symbol ("Fire|Water") spends the counted type only when no other Energy can pay it.
+  const pool = units.map((unit) => (unit === 'wildcard' ? '*' : unit.split('|').map(costType)));
+  const coloured = cost.filter((symbol) => !(symbol.length === 1 && symbol[0] === 'colorless'));
+  return units.filter(provides).length - plain - hybridsPaidByType(wanted, pool, coloured);
 }
 
 const CHECKS = {
@@ -1164,6 +1245,7 @@ const CHECKS = {
     num(cond.what === 'pokemon' ? ctx.opponentHandPokemonCount : ctx.opponentHandEnergyCount) > 0,
   noStadium: (cond, ctx) => !ctx.stadiumInPlay,
   handCount: (cond, ctx) => compare(num(ctx.ownHandCount), cond.op, cond.n),
+  lostZoneCount: (cond, ctx) => compare(list(ctx.ownLostZoneCards).length, cond.op, cond.n),
   handCountVsOpponent: (cond, ctx) => compare(num(ctx.ownHandCount), cond.op, num(ctx.opponentHandCount)),
   sameHandCountAsOpponent: (cond, ctx) => num(ctx.ownHandCount) === num(ctx.opponentHandCount),
   benchCount: (cond, ctx) => compare(benchCount(ctx, cond), cond.op, cond.n),
@@ -1174,9 +1256,17 @@ const CHECKS = {
         (!cond.type || list(list(ctx.benchTypes)[i]).some((t) => sameType(t, cond.type)))
     ),
   benchHasName: (cond, ctx) => list(cond.names).every((name) => list(ctx.benchNames).some((actual) => nameMatches(actual, name))),
+  inPlayNameCount: (cond, ctx) => {
+    const wanted = cond.self ? ctx.attackerName : cond.name;
+    return list(ctx.ownInPlayNames).filter((actual) => nameMatches(actual, wanted)).length >= num(cond.n);
+  },
   inPlayHasName: (cond, ctx) => list(cond.names).every((name) => list(ctx.ownInPlayNames).some((actual) => nameMatches(actual, name))),
   opponentPrizes: (cond, ctx) => compare(num(ctx.opponentPrizes), cond.op, cond.n),
+  opponentPrizesTaken: (cond, ctx) =>
+    compare(prizesTakenFor(ctx.opponentPrizes, ctx.opponentDeckFormat), cond.op, cond.n),
   ownPrizes: (cond, ctx) => compare(num(ctx.ownPrizes), cond.op, cond.n),
+  eachPlayerPrizes: (cond, ctx) =>
+    compare(num(ctx.ownPrizes), cond.op, cond.n) && compare(num(ctx.opponentPrizes), cond.op, cond.n),
   opponentHandCount: (cond, ctx) => compare(num(ctx.opponentHandCount), cond.op, cond.n),
   attackerEnergyType: (cond, ctx) => energyCheck(cond, ctx),
   discardEnergyCount: (cond, ctx) => compare(discardEnergyCount(ctx, cond), cond.op, cond.n),
@@ -1191,6 +1281,7 @@ const CHECKS = {
   defenderMaxHp: (cond, ctx) => compare(num(ctx.defenderMaxHp), cond.op, cond.n),
   defenderRemainingHpVsAttacker: (cond, ctx) =>
     compare(num(ctx.defenderRemainingHp), cond.op, num(ctx.attackerRemainingHp)),
+  defenderRetreatVsAttacker: (cond, ctx) => compare(num(ctx.retreatCostColorless), cond.op, num(ctx.attackerRetreatCost)),
   defenderHasSpecialEnergy: (cond, ctx) => num(ctx.defenderSpecialEnergyCount) > 0,
   defenderAnyStatus: (cond, ctx) => list(ctx.defenderConditions).length > 0,
   attackerAnyStatus: (cond, ctx) => list(ctx.attackerConditions).length > 0,
@@ -1208,7 +1299,9 @@ const CHECKS = {
       (type) => cond.type == null || String(type).toLowerCase() === String(cond.type).toLowerCase()
     ),
   defenderWeakness: (cond, ctx) =>
-    list(ctx.defenderWeaknessTypes).some((type) => String(type).toLowerCase() === String(cond.type).toLowerCase()),
+    list(ctx.defenderWeaknessTypes).some((type) =>
+      cond.types.some((wanted) => String(type).toLowerCase() === String(wanted).toLowerCase())
+    ),
   healedThisTurn: (cond, ctx) => ctx.attackerHealedThisTurn === true,
   healedLastOwnTurn: (cond, ctx) => ctx.attackerHealedLastOwnTurn === true,
   ownHealedThisTurn: (cond, ctx) =>
@@ -1295,6 +1388,7 @@ const DEFENDER_KINDS = new Set([
   'defenderRuleBox',
   'defenderMaxHp',
   'defenderRemainingHpVsAttacker',
+  'defenderRetreatVsAttacker',
   'defenderHasSpecialEnergy',
   'defenderAnyStatus',
   'defenderKindOrName',

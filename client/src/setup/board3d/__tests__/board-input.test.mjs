@@ -266,7 +266,10 @@ const dragSetup = ({ hits: table = {}, state = STATE, perform = () => true } = {
     },
     moveLifted: (x, y) => calls.push(['moveLifted', x, y]),
     dropCard: (id, options) => calls.push(['dropCard', id, options]),
-    setZoneHighlight: (side, zone, on) => calls.push(['zone', side, zone, on]),
+    setZoneHighlight: (side, zone, on, level) => {
+      calls.push(['zone', side, zone, on]);
+      calls.push(['zoneLevel', side, zone, on ? level : null]);
+    },
     setCardHighlight: (id) => calls.push(['card', id]),
   };
   const performed = [];
@@ -441,6 +444,29 @@ test('drag: an Item lights its Trainer board for the whole drag (board-drop-read
   assert.equal(env.of('zone').some((call) => call[2] === 'board' && call[3] === false), false);
   env.release(700, 700);
   assert.deepEqual(env.of('zone').at(-1), ['zone', 'self', 'board', false]);
+});
+
+test('drag: the held Trainer board lights quietly (ready), as the hover light while under the card, then ready again', () => {
+  const env = dragSetup({ hits: { ...dragHits, '200,300': { zone: 'board', side: 'self', instanceId: null, plane: true } } });
+  env.roots.self.getElementById('board').classList.add('board-drop-ready');
+  env.press(100, 100);
+  env.move(110, 100);
+  const boardLevels = () => env.of('zoneLevel').filter((call) => call[2] === 'board').map((call) => call[3]);
+  assert.deepEqual(boardLevels(), ['ready']);
+  env.move(200, 300);
+  assert.equal(boardLevels().at(-1), 'hover');
+  env.move(100, 300);
+  assert.equal(boardLevels().at(-1), 'ready', 'leaving the board falls back to the ready light, not off');
+  env.release(700, 700);
+  assert.equal(boardLevels().at(-1), null);
+});
+
+test('drag: a zone under the held card lights at the hover level', () => {
+  const env = dragSetup({ hits: dragHits });
+  env.press(100, 100);
+  env.move(110, 100);
+  env.move(100, 300);
+  assert.deepEqual(env.of('zoneLevel').at(-1), ['zoneLevel', 'self', 'active', 'hover']);
 });
 
 test('drag: dispose mid-drag drops the card back', () => {

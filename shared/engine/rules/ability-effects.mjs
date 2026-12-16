@@ -22,6 +22,8 @@
 // multi-step-out guidance; this one is card-in / single-family-out, like
 // `classifyEnergyEffect`.
 
+import { cardAbilityText } from './ability-executors.mjs';
+
 // Effect families a Pokémon ability can be classified into.
 export const ABILITY_FAMILIES = [
   'search',           // put a card from deck into hand / play area
@@ -85,16 +87,6 @@ const lower = (v) =>
   String(v ?? '')
     .toLowerCase()
     .replace(/[\u2018\u2019]/g, "'");
-
-const textOf = (card) => {
-  const arrText =
-    Array.isArray(card?.abilities) && card.abilities.length > 0
-      ? (typeof card.abilities[0] === 'string' ? card.abilities[0] : card.abilities[0]?.text)
-      : null;
-  return lower(
-    arrText ?? card?.ability?.text ?? card?.abilityText ?? card?.text ?? card?.effect ?? ''
-  );
-};
 
 const nameOf = (card) => lower(card?.name ?? '');
 
@@ -545,7 +537,7 @@ const FAMILY_ORDER = [
 export function classifyAbility(card) {
   if (!isAbilityCard(card)) return 'unknown';
 
-  const text = textOf(card);
+  const text = cardAbilityText(card);
   const name = nameOf(card);
   // Ability with no readable text (scraper gap): treat as a passive placeholder.
   if (!text) return 'passive';
@@ -561,7 +553,7 @@ export function classifyAbility(card) {
 export function classifyAbilityFamilies(card) {
   if (!isAbilityCard(card)) return ['unknown'];
 
-  const text = textOf(card);
+  const text = cardAbilityText(card);
   const name = nameOf(card);
   if (!text) return ['passive'];
   const t = text || name;
@@ -577,7 +569,7 @@ export function classifyAbilityFamilies(card) {
 // card's text. Returns 'Pokémon' (default), 'Energy', or 'Trainer'.
 export function searchTargetType(card) {
   if (!card) return 'Pokémon';
-  const text = textOf(card);
+  const text = cardAbilityText(card);
   const name = nameOf(card);
   const t = text || name;
 
@@ -716,4 +708,132 @@ export function applyAbilityEffect(card) {
     executed: false,
     message: `✦ ${description} (announce-only — effect execution not yet implemented)`,
   };
+}
+
+// ── Timed activated-Ability effects (design 075 slice 3) ─────────────────────
+//
+// An optional, timed Ability ("you may prevent all damage … until the end of
+// your opponent's next turn") is NOT a passive: the printed text only describes
+// what using it does. When the Ability is used, its effect is recorded on the
+// player (`player.abilityEffects`) and read by the damage/effect shields for as
+// long as it lasts — surviving Bench moves, later Ability locks and the holder
+// leaving play for side-wide effects (compendium 1507, 1506, 1651, 1801).
+// Never shipped to clients (view.mjs whitelists zones/flags).
+
+const foldText = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'");
+
+// Mimikyu V Dummy Doll (BST TG16): "… you may prevent all damage done to this
+// Mimikyu V by attacks from your opponent's Pokémon until the end of your
+// opponent's next turn."
+const TIMED_PREVENT_DAMAGE =
+  /prevent all damage done to [^.,]+ by attacks from your opponent's pok[eé]mon until the end of your opponent's next turn/;
+
+// Espathra Stance (PAR 197) / Garchomp Sonic Slip (BRS 109): "… you may
+// prevent all damage from and effects of attacks from your opponent's Pokémon
+// done to this Pokémon until the end of your opponent's next turn."
+const TIMED_PREVENT_DAMAGE_AND_EFFECTS =
+  /prevent all damage from and effects of attacks from your opponent's pok[eé]mon done to (?:this pok[eé]mon|it) until the end of your opponent's next turn/;
+
+// Zamazenta VSTAR Shield Star (CRZ 099): "During your opponent's next turn,
+// all of your Pokémon take 100 less damage from attacks from your opponent's
+// Pokémon (after applying Weakness and Resistance)."
+const TIMED_SIDE_REDUCE =
+  /during your opponent's next turn, all of your pok[eé]mon take (\d+) less damage from attacks from your opponent's pok[eé]mon(\s*\(after applying weakness and resistance\))?/;
+
+/**
+ * The timed effect an activated Ability's text describes, or null.
+ * @returns {{kind:'preventDamage'|'preventDamageAndEffects'|'reduceDamage',
+ *            scope:'pokemon'|'side', amount?:number, afterWR?:boolean}|null}
+ */
+export function parseTimedAbilityEffect(text) {
+  const t = foldText(text);
+  if (!t) return null;
+  if (TIMED_PREVENT_DAMAGE_AND_EFFECTS.test(t)) {
+    return { kind: 'preventDamageAndEffects', scope: 'pokemon' };
+  }
+  if (TIMED_PREVENT_DAMAGE.test(t)) {
+    return { kind: 'preventDamage', scope: 'pokemon' };
+  }
+  const m = t.match(TIMED_SIDE_REDUCE);
+  if (m) {
+    return {
+      kind: 'reduceDamage',
+      scope: 'side',
+      amount: Number(m[1]) || 0,
+      afterWR: Boolean(m[2]),
+    };
+  }
+  return null;
+}
+
+/**
+ * Records a used Ability's timed effect. `fromTurn` is the turn it was used;
+ * every wording here lasts "until the end of your opponent's next turn", so
+ * `untilTurn = turn + 1`.
+ */
+export function addAbilityEffect(player, effect, { turnNumber, holderId, source } = {}) {
+  if (!player || !effect) return;
+  if (!Array.isArray(player.abilityEffects)) player.abilityEffects = [];
+  player.abilityEffects.push({
+    ...effect,
+    instanceId: holderId ?? null,
+    fromTurn: turnNumber ?? 0,
+    untilTurn: (turnNumber ?? 0) + 1,
+    source: source || 'ability',
+  });
+}
+
+const effectLive = (effect, turnNumber) =>
+  Boolean(effect) && (Number(turnNumber) || 1) <= (effect.untilTurn ?? 0);
+
+/**
+ * What the player's live timed effects say about damage/effects reaching
+ * `defenderId` on `turnNumber`: `{ preventAll, preventEffects }`.
+ * A `pokemon`-scope entry guards only its holder; a `side` entry (Shield Star)
+ * guards every Pokémon the player has.
+ */
+export function abilityEffectPrevention(effects, defenderId, turnNumber) {
+  const out = { preventAll: false, preventEffects: false };
+  for (const effect of Array.isArray(effects) ? effects : []) {
+    if (!effectLive(effect, turnNumber)) continue;
+    if (effect.scope === 'pokemon' && effect.instanceId !== defenderId) continue;
+    if (effect.kind === 'preventDamage') out.preventAll = true;
+    if (effect.kind === 'preventDamageAndEffects') {
+      out.preventAll = true;
+      out.preventEffects = true;
+    }
+  }
+  return out;
+}
+
+/** Live timed reductions split by placement: `{ beforeWR, afterWR }`. */
+export function abilityEffectReduction(effects, turnNumber) {
+  const out = { beforeWR: 0, afterWR: 0 };
+  for (const effect of Array.isArray(effects) ? effects : []) {
+    if (!effectLive(effect, turnNumber) || effect.kind !== 'reduceDamage') continue;
+    if (effect.afterWR) out.afterWR += effect.amount || 0;
+    else out.beforeWR += effect.amount || 0;
+  }
+  return out;
+}
+
+/** Drops effects whose window has closed (called from advanceTurn). */
+export function pruneAbilityEffects(player, turnNumber) {
+  if (!Array.isArray(player?.abilityEffects) || player.abilityEffects.length === 0) return;
+  player.abilityEffects = player.abilityEffects.filter((effect) => effectLive(effect, turnNumber));
+}
+
+/**
+ * Drops `pokemon`-scope entries whose holder left play (side entries survive —
+ * ruling 1801: Shield Star keeps working after Zamazenta VSTAR leaves play).
+ */
+export function dropLeftPlayEffects(player, inPlayIds) {
+  if (!Array.isArray(player?.abilityEffects) || player.abilityEffects.length === 0) return;
+  const ids = inPlayIds instanceof Set ? inPlayIds : new Set(inPlayIds || []);
+  player.abilityEffects = player.abilityEffects.filter(
+    (effect) => effect.scope !== 'pokemon' || ids.has(effect.instanceId)
+  );
 }

@@ -23,6 +23,7 @@
 //   - `bench`     : bonus damage available against a benched Pokémon (0 = none)
 //   - `heal`      : damage counters removed (0 = none)
 //   - `selfDamage`: damage the attack deals to itself (e.g. coin tails)
+//   - `selfDamageUnlessKo`: recoil dealt only when the Defending Pokémon is not Knocked Out
 //   - `resolved`  : true when `total` is final (no pending coin/condition)
 //
 // ctx (all optional, defaulted):
@@ -95,11 +96,6 @@ function amount(text, re) {
 }
 
 /**
- * The whole-attack condition vocabulary (attack-conditions.mjs) read against a server-built
- * ctx (buildServerAttackContext: `benchNames` marks it). One vocabulary for "does nothing"
- * gates and "N more damage" bonuses. null = unread wording or no server ctx.
- */
-/**
  * Tiered coin bonuses → Map(heads → bonus), or null. Reads "If 1 of them is heads" / "If you
  * get 2 heads" / "If all (both) of them are heads" sentences after a "Flip N coins".
  */
@@ -129,6 +125,11 @@ function serverCount(unit, ctx, attacker) {
   return countUnit(normalizeUnit(unit, attacker?.name), ctx);
 }
 
+/**
+ * The whole-attack condition vocabulary (attack-conditions.mjs) read against a server-built
+ * ctx (buildServerAttackContext: `benchNames` marks it). One vocabulary for "does nothing"
+ * gates and "N more damage" bonuses. null = unread wording or no server ctx.
+ */
 function sharedCondition(cond, ctx, attacker) {
   if (!Array.isArray(ctx?.benchNames)) return null;
   const desc = parseConditionClause(normalizeAttackText(cond, attacker?.name));
@@ -327,9 +328,20 @@ function timesAsForEach(text) {
     .map((printed) => {
       // Older prints drop the "more" (Granbull [Neo Genesis 37] Raging Charge: "10 damage plus 10
       // damage for each damage counter on Granbull").
-      const sentence = printed.replace(/plus (\d+) damage for each/, 'plus $1 more damage for each');
+      // customhb Golem ex Dynamic Roll: "This attack does 50 damage and discards a card from the top of
+      // your opponent's deck for each Pokémon discarded in that way." The damage counts the benched
+      // discards; the mill rides on the optional cost (optional-cost-bonus.mjs).
+      const sentence = printed
+        .replace(
+          /does (\d+) damage and discards a card from the top of your opponent's deck for each pokémon discarded in (?:that|this) way/,
+          'does $1 damage for each benched pokémon you discarded in this way'
+        )
+        .replace(/plus (\d+) damage for each/, 'plus $1 more damage for each');
       const unit = /damage times the (?:amount|number) of (.+)/.exec(sentence)?.[1];
-      if (!unit || /\benergy\b/.test(unit)) return sentence;
+      // Magnezone Lost Burn (hgss4-96): "times the number of Energy cards put in the Lost Zone in
+      // this way" counts the cards the attack moved (ctx.lostZoned), not the Energy still attached.
+      const lostZoneCount = /put in the lost zone in this way/.test(unit ?? '');
+      if (!unit || (/\benergy\b/.test(unit) && !lostZoneCount)) return sentence;
       return sentence
         .replace(/plus (\d+) (?:more )?damage times the (?:amount|number) of/, 'plus $1 more damage for each')
         .replace(/(\d+) (more )?damage times the (?:amount|number) of/, '$1 $2damage for each');
@@ -374,6 +386,11 @@ function replacedBase(text, conditionHolds) {
 // Parse the attack text into an effective base damage number + breakdown.
 // See the module header for the shape contract and ctx options.
 const NEW_ACTIVE_DAMAGE = /this attack does (\d+) damage to the new (?:active|defending) pokémon/;
+const CHOSEN_TARGET_ONLY_DAMAGE = /^this attack does (\d+) damage to 1 of your opponent's pokémon\./;
+// Mewtwo ex Photon Bullets (customhb-713, set.json record): the Active takes the first amount with no
+// Bench to snipe, else the second (the Benched share is attackTargetClause's).
+const ACTIVE_OR_SNIPE =
+  /if your opponent has no benched pokémon, this attack does (\d+) damage to your opponent's active pokémon\. otherwise, this attack does (\d+) damage to your opponent's active pokémon and \d+ damage to \d+ of your opponent's benched pokémon/;
 
 export function parseAttackDamage(
   attack,
@@ -431,7 +448,20 @@ export function parseAttackDamage(
 
   // Malamar Drag Off (customhb set.json) prints no number: "This attack does 30 damage to the new
   // Active Pokémon" is the attack's damage, dealt after the switch.
-  let total = base || Number(NEW_ACTIVE_DAMAGE.exec(text)?.[1] ?? 0);
+  // customhb Lycanroc V Rock Throw prints "40" and "This attack does 40 damage to 1 of your opponent's
+  // Pokémon": the header number is the chosen target's damage, not a second hit on the Active Pokémon.
+  const chosenTargetOnly = base > 0 && Number(CHOSEN_TARGET_ONLY_DAMAGE.exec(text)?.[1]) === base;
+  let total = chosenTargetOnly ? 0 : base || Number(NEW_ACTIVE_DAMAGE.exec(text)?.[1] ?? 0);
+  const activeOrSnipe = ACTIVE_OR_SNIPE.exec(text);
+  if (activeOrSnipe) {
+    if (typeof opponentBenchCount === 'number') {
+      total = Number(activeOrSnipe[opponentBenchCount === 0 ? 1 : 2]);
+      components.push('conditional');
+      notes.push(`${total} to the Active Pokémon (${opponentBenchCount === 0 ? 'no' : 'a'} Bench to snipe)`);
+    } else {
+      notes.push('Active damage — resolve whether your opponent has Benched Pokémon');
+    }
+  }
 
   // Raticate Super Fang / Scizor False Swipe ("?" damage): "Does damage … equal to half the
   // Defending Pokémon's remaining HP (rounded up / down to the nearest 10)." Weakness and
@@ -478,7 +508,12 @@ export function parseAttackDamage(
     discardEnergyScaling(attack?.text) &&
     // Electivire Discharge: the discard sets the coin count; the heads scale the damage.
     // (timesAsForEach has already rewritten "times the number of heads" to "for each heads").
-    !/damage (?:times the number of|for each) heads/.test(text)
+    !/damage (?:times the number of|for each) heads/.test(text) &&
+    // Homebrew Dragapult ex Phantom Dive: the discard scales the counters placed, not the
+    // printed 160 (reduce/attack-effect.mjs reads energyDiscarded for the spread).
+    !/for each (?:\{[a-z]\} )?(?:basic )?energy (?:cards? )?discarded in this way, (?:place|put) \d+ damage counters?/i.test(
+      text
+    )
   ) {
     const discarded = ctx.energyDiscarded ?? 0;
     // "does N more damage for each card" (Mega Clefable ex) adds to the base;
@@ -537,7 +572,9 @@ export function parseAttackDamage(
   } else if (
     text &&
     /discarded in this way/.test(text) &&
-    /this attack does \d+ damage for each/.test(text)
+    /this attack does \d+ damage for each/.test(text) &&
+    // Golem ex Dynamic Roll: the Benched discard is an optional cost (ctx.optionalCostCount).
+    !/for each benched pokémon you discarded in this way/.test(text)
   ) {
     // Hand-discard scaling (design 048): "Discard any number of Supporter cards … This attack
     // does 40 damage for each card you discarded in this way." The reducer marks the discard
@@ -547,12 +584,12 @@ export function parseAttackDamage(
     total = per * discarded;
     components.push('per-hand-discarded');
     notes.push(`${per} × ${discarded} cards discarded in this way`);
-  } else if (text && /(?:does \d+ less damage|damage minus \d+ damage) for each/.test(text)) {
+  } else if (text && /(?:does \d+ (?:less damage|damage less)|damage minus \d+ damage) for each/.test(text)) {
     // Reduction scaling ("does 10 less damage for each damage counter on this Pokémon"; older
     // prints "does 100 damage minus 10 damage for each …").
-    const per = amount(text, /(?:does (\d+) less damage|damage minus (\d+) damage) for each/) ||
+    const per = amount(text, /(?:does (\d+) (?:less damage|damage less)|damage minus (\d+) damage) for each/) ||
       amount(text, /damage minus (\d+) damage for each/);
-    const unit = (text.match(/(?:less damage|damage minus \d+ damage) for each (.+)/) || [])[1] || '';
+    const unit = (text.match(/(?:less damage|damage less|damage minus \d+ damage) for each (.+)/) || [])[1] || '';
     const counted = serverCount(unit, ctx, attacker);
     components.push('per-each');
     if (counted) {
@@ -649,6 +686,10 @@ export function parseAttackDamage(
       // (ctx.optionalCostCount, set with ctx.optionalCostPaid by the reducer).
       count = ctx.optionalCostCount;
       label = 'paid for the optional cost';
+    } else if (/special energy (?:card )?attached to this pok[ée]mon/.test(unit)) {
+      // Rayquaza ex Spiral Burst: Special Energy only, so it must precede the all-Energy branch below.
+      count = specialEnergyOnSelfCount;
+      label = 'Special Energy attached to this Pokémon';
     } else if (/energy attached to all of your pok[ée]mon/.test(unit)) {
       count = ownEnergyCount;
       label = 'Energy on all your Pokémon';
@@ -726,9 +767,6 @@ export function parseAttackDamage(
     } else if (/pok[ée]mon in play/.test(unit)) {
       count = ownPokemonInPlayCount;
       label = 'Pokémon in play';
-    } else if (/special energy card attached to this pok[ée]mon/.test(unit)) {
-      count = specialEnergyOnSelfCount;
-      label = 'Special Energy attached to this Pokémon';
     } else if (
       /special condition affecting your opponent's active/.test(unit)
     ) {
@@ -819,11 +857,15 @@ export function parseAttackDamage(
   } else if (
     text &&
     /prize card/.test(text) &&
+    // Scaling needs a damage amount: "Your opponent takes 1 Prize card" (Mewtwo & Thanos-GX Soul Gem) has none.
+    /(\d+) more damage|does (\d+) damage/.test(text) &&
     !/\b(?:or fewer|or more) prize cards?\b/.test(text) &&
     // Prize-count comparisons are conditional bonuses (attack-conditions.mjs), not per-Prize scaling.
     !/\b(?:more|fewer|less) prize cards? remaining than\b/.test(text) &&
     // "If your opponent has exactly 6 Prize cards remaining" (customhb Kartana Divine Paper) is a condition too.
-    !/\b\d+ prize cards? (?:remaining|left)\b/.test(text)
+    !/\b\d+ prize cards? (?:remaining|left)\b/.test(text) &&
+    // "If your opponent has not taken any Prize cards" (Archeops Undefeated) is a condition too.
+    !/\bhas (?:not )?taken any prize cards?\b/.test(text)
   ) {
     const per = amount(text, /(\d+) more damage|does (\d+) damage/);
     total = base + per * opponentPrizes;
@@ -1030,6 +1072,10 @@ export function parseAttackDamage(
   // attack, not just a bonus/self-damage component.
   const tailsFizzles = /if tails, this attack does nothing/.test(text);
   let selfDamage = 0;
+  // Tapu Koko ex Supercell Slam (customhb-126, set.json record): "If this attack does not Knock Out your
+  // opponent's Active Pokémon, this Pokémon also does 80 damage to itself." The recoil needs the
+  // Knock Out result, which only attack-effect knows: it adds this when the Defending Pokémon survives.
+  let selfDamageUnlessKo = 0;
   if (
     (headsBonus > 0 || tailsSelf > 0 || tailsFizzles) &&
     /flip a coin|flip \d+ coins?/.test(text)
@@ -1048,6 +1094,8 @@ export function parseAttackDamage(
         notes.push('coin: tails → attack does nothing');
       } else {
         selfDamage += tailsSelf || amount(text, /do (\d+) damage to yourself/);
+        // High Jump Kick: "If tails, this attack does no damage and this Pokémon does 60 damage to itself."
+        if (/if tails, this attack does no damage/.test(text)) total = 0;
         components.push('coin');
         notes.push(`coin: tails → ${selfDamage} to self`);
       }
@@ -1077,7 +1125,8 @@ export function parseAttackDamage(
     /(?:this pok[ée]mon|it) (?:also )?does (\d+) damage to itself for each damage counter on it/
   );
   if (perCounterSelf > 0) {
-    const counters = ctx.attackerDamage || 0;
+    // The server ctx carries damage points in attackerDamage and counters in attackerDamageCounters.
+    const counters = ctx.attackerDamageCounters ?? ctx.attackerDamage ?? 0;
     selfDamage += perCounterSelf * counters;
     if (!components.includes('self-damage')) components.push('self-damage');
     notes.push(
@@ -1095,7 +1144,9 @@ export function parseAttackDamage(
     // Alolan Golem Electromagnetic Catapult (customhb): "Flip 4 coins. … This Pokémon does 70
     // damage to itself for each tails."
     const perTails = /does \d+ damage to itself for each tails/.test(selfSentence);
-    if (
+    if (directSelfDamage > 0 && /^if this attack does not knock out your opponent's active pok[ée]mon,/.test(selfSentence)) {
+      selfDamageUnlessKo = directSelfDamage;
+    } else if (
       directSelfDamage > 0 &&
       !declinedRecoil &&
       !perTails &&
@@ -1111,11 +1162,19 @@ export function parseAttackDamage(
   // Beldum Metal Charge / Gengar V Pain Explosion: "Put 3 damage counters on this Pokémon."
   const selfCounters = /(?:^|\. )put (\d+) damage counters? on this pok[ée]mon\./.exec(text);
   if (selfCounters) selfDamage += Number(selfCounters[1]) * 10;
+  // customhb Hisuian Arcanine V Head Smash: "Flip a coin. If heads, put 6 damage counters on this Pokémon."
+  const headsSelfCounters = /(?:^|\. )if heads, put (\d+) damage counters? on this pok[ée]mon\./.exec(text);
+  if (headsSelfCounters && ctx.coin === 'heads') selfDamage += Number(headsSelfCounters[1]) * 10;
   // Lt. Surge's Raticate Focus Energy doubles the next Double-edge's recoil (attack-damage-context.mjs).
   if (ctx.selfDamageDoubled) selfDamage *= 2;
+  if (ctx.selfDamageDoubled) selfDamageUnlessKo *= 2;
   if (selfDamage > 0) {
     if (!components.includes('self-damage')) components.push('self-damage');
     notes.push(`${selfDamage} damage to self`);
+  }
+  if (selfDamageUnlessKo > 0) {
+    if (!components.includes('self-damage')) components.push('self-damage');
+    notes.push(`${selfDamageUnlessKo} damage to self unless the Defending Pokémon is Knocked Out`);
   }
 
   // ── Side effects (reported, never executed) ──
@@ -1135,7 +1194,8 @@ export function parseAttackDamage(
   // counter(s)" removes N × 10. The target (attacker / defender / all) is resolved
   // separately by healTarget().
   const healRe = /(?:heal|remove) (?:up to )?(\d+) damage( counters?)?/;
-  const healMatch = text ? healRe.exec(text) : null;
+  // "At the end of your next turn, heal 100 damage …" (Jirachi Wish) is atkDeferredActiveHeal.
+  const healMatch = text && !/\bat the end of your next turn, heal \d+ damage/.test(text) ? healRe.exec(text) : null;
   if (healMatch) {
     heal = amount(text, healRe) * (healMatch[2] ? 10 : 1);
     if (heal > 0) components.push('heal');
@@ -1153,6 +1213,7 @@ export function parseAttackDamage(
     bench,
     heal,
     selfDamage,
+    selfDamageUnlessKo,
     resolved,
   };
 }
@@ -1714,7 +1775,8 @@ function benchSpreadClauses(attackText) {
   const re = /(\d+)\s*damage\s+to\s+(?:each|every|all)\b([^.;()]*?)benched pok[ée]mon(\s*\(both yours and your opponent's\))?/gi;
   for (const m of text.matchAll(re)) {
     const owner = m[2].toLowerCase();
-    const both = Boolean(m[3]);
+    // Aggron V Earthquake (customhb-147, set.json record): "each of your and your opponent's Benched Pokémon".
+    const both = Boolean(m[3]) || /\byour and your opponent's\b/.test(owner);
     const own = both || (/\byour\b/.test(owner) && !owner.includes("opponent's"));
     clauses.push({ amount: Math.max(0, parseInt(m[1], 10)), own, opponent: both || !own });
   }
@@ -1763,11 +1825,16 @@ export function eachPokemonDamage(attackText) {
     };
     return { amount: Number(amount), activeOnly: false, filter, bothSides: true };
   }
-  const m = /(?:^|\.\s+)(?:if (heads|tails), )?(for each energy (?:card )?you discard(?:ed)?(?: in this way)?, )?(?:this attack )?does (\d+) damage to each (of your opponent's pokémon|defending pokémon|pokémon)([^.(]*)(\(both yours and your opponent's\))?/.exec(
+  const m = /(?:^|\.\s+)(?:if (heads|tails), )?(for each energy (?:card )?you discard(?:ed)?(?: in this way)?, )?(?:this attack )?(?:also )?does (\d+) damage to each (of your opponent's pokémon|defending pokémon|pokémon)([^.(]*)(\(both yours and your opponent's\))?/.exec(
     text
   );
   if (!m) return null;
-  const [, gate, perDiscard, amount, scope, rawTail, both] = m;
+  const [, gate, leadingPerDiscard, amount, scope, fullTail, both] = m;
+  // customhb Tapu Lele GX Expanding Force: "… does 20 damage to each of your opponent's Pokémon for
+  // each Energy you discard in this way." The per-discard phrase after the target, as Surf's before it.
+  const trailing = /\s+for each (?:\{[a-z]\} )?(?:basic )?energy (?:card )?you discard(?:ed)?(?: in this way)?\s*$/.exec(fullTail);
+  const perDiscard = leadingPerDiscard || trailing;
+  const rawTail = trailing ? fullTail.slice(0, trailing.index) : fullTail;
   const gated = { ...(gate ? { gate } : {}), ...(perDiscard ? { perDiscard: true } : {}) };
   const tail = rawTail.trimEnd();
   if (scope === 'defending pokémon') return tail ? null : { amount: Number(amount), activeOnly: true, filter: {}, ...gated };
@@ -1778,6 +1845,18 @@ export function eachPokemonDamage(attackText) {
   return filter === undefined
     ? null
     : { amount: Number(amount), activeOnly: false, filter, ...(bothSides ? { bothSides } : {}), ...gated };
+}
+
+/**
+ * Hisuian Samurott V Slice and Dice (customhb-1198): "This attack does 70 damage to each of your
+ * opponent's Pokémon. This attack does 10 less damage for each Pokémon on your opponent's Bench."
+ * The reduction is read off the each-damage amount (the printed header has no number to reduce).
+ * @returns {{ per: number, unit: string }|null}
+ */
+export function eachDamageReduction(attackText) {
+  const text = String(attackText || '').replace(/[‘’]/g, "'").toLowerCase();
+  const m = /this attack does (\d+) less damage for each ([^.(]+)/.exec(text);
+  return m ? { per: Number(m[1]), unit: m[2].trim() } : null;
 }
 
 // Damage the attack also does to each of the ATTACKER's own Benched Pokémon (recoil). Pure.
@@ -1951,7 +2030,7 @@ export function attackTargetClause(attackText) {
   }
   // Excadrill ex Piercing Drill: "… to 1 of your opponent's Benched Pokémon that has any damage
   // counters on it" — only a damaged Pokémon may be chosen.
-  const m = /does (\d+) damage to (\d+) of your opponent's (benched )?pok[ée]mon( that has any damage counters on it)?/i.exec(
+  const m = /(?:does|and) (\d+) damage to (\d+) of your opponent's (benched )?pok[ée]mon( that has any damage counters on it)?/i.exec(
     t
   );
   if (!m) return null;
@@ -2114,6 +2193,9 @@ export function discardEnergyScaling(attackText) {
 
 function discardEnergyScalingClause(attackText) {
   const text = String(attackText || '').replace(/[‘’]/g, "'");
+  // Tapu Bulu GX Guardian of Alola GX: the discard count sets how many Energy are attached from
+  // the deck (atkDiscardOppEnergyAttachFromDeck); it never scales the printed damage.
+  if (/for each energy cards? discarded, search your deck and attach/i.test(text)) return null;
   // Blastoise-GX Rocket Splash shuffles the Energy into the deck instead ("for each card
   // you shuffled into your deck in this way"): destination 'deck'.
   const shuffled = /for each (?:energy )?card you shuffled into your deck/i.test(text);
@@ -2177,6 +2259,21 @@ function discardEnergyScalingClause(attackText) {
       source: discardSourceOf(attached[3]),
       energyType: energyTypeOf(attached[2]),
       basicOnly: Boolean(attached[1]),
+    };
+  }
+
+  // Homebrew Dragapult ex Phantom Dive: "Discard as many Energy cards as you like from this
+  // Pokémon." (the "as you like" follows the noun, unlike the "attached to" prints above).
+  const asManyFrom =
+    /discard\s+as\s+(?:many|much)\s+(basic\s+)?(?:\{([A-Z])\}\s+)?Energy(?:\s+cards?)?\s+as\s+you\s+like\s+from\s+(this\s+Pok[ée]mon|(?:among\s+)?your\s+Benched\s+Pok[ée]mon|(?:among\s+)?your\s+Pok[ée]mon)/i.exec(
+      text
+    );
+  if (asManyFrom) {
+    return {
+      max: Infinity,
+      source: discardSourceOf(asManyFrom[3]),
+      energyType: energyTypeOf(asManyFrom[2]),
+      basicOnly: Boolean(asManyFrom[1]),
     };
   }
 

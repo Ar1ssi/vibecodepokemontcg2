@@ -16,7 +16,8 @@ export const SPECIAL_CONDITIONS = [
   'Poisoned',
 ];
 
-export const PROTOCOL_VERSION = '2.3.0';
+// 2.4.0: cardStats entries carry the card's name and id (D269); older tabs must reload to send them.
+export const PROTOCOL_VERSION = '2.4.0';
 
 /** Design 074 D7: the seats a solo room's one socket may name on a command (`cmd.seat`). */
 export const COMMAND_SEATS = ['p1', 'p2'];
@@ -332,6 +333,10 @@ export const COMMAND_SCHEMAS = {
       ) {
         return { valid: false, reason: 'targetInstanceId must be an integer' };
       }
+      // Design 094: the attacking Pokémon, when a side has several Active Pokémon.
+      if (payload?.attackerInstanceId != null && !Number.isInteger(payload.attackerInstanceId)) {
+        return { valid: false, reason: 'attackerInstanceId must be an integer' };
+      }
       return { valid: true };
     },
   },
@@ -444,6 +449,20 @@ export const COMMAND_SCHEMAS = {
         typeof payload.instanceId !== 'number' ||
         !Number.isInteger(payload.instanceId)
       ) {
+        return { valid: false, reason: 'instanceId must be an integer' };
+      }
+      return { valid: true };
+    },
+  },
+
+  // A Fossil's "At any time during your turn, you may discard this card from play."
+  discardFossil: {
+    type: 'discardFossil',
+    validate(payload) {
+      if (!payload || typeof payload !== 'object') {
+        return { valid: false, reason: 'Payload must be an object' };
+      }
+      if (!Number.isInteger(payload.instanceId)) {
         return { valid: false, reason: 'instanceId must be an integer' };
       }
       return { valid: true };
@@ -1006,6 +1025,11 @@ export const COMMAND_SCHEMAS = {
               'each stats entry needs a non-negative integer syncInstance',
           };
         }
+        for (const field of ['name', 'id']) {
+          if (entry[field] !== undefined && typeof entry[field] !== 'string') {
+            return { valid: false, reason: `stats entry ${field} must be a string` };
+          }
+        }
       }
       return { valid: true };
     },
@@ -1064,7 +1088,18 @@ export function validateCommandShape(command) {
   }
 
   const payload = command.payload ?? {};
+  const focusError = focusFieldError(payload);
+  if (focusError) return { valid: false, reason: focusError };
   return schema.validate(payload);
+}
+
+// Design 094: optional on every command, which of a side's several Active Pokémon it means.
+const FOCUS_FIELDS = ['ownActiveId', 'opponentActiveId'];
+
+function focusFieldError(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const bad = FOCUS_FIELDS.find((field) => payload[field] != null && !Number.isInteger(payload[field]));
+  return bad ? `${bad} must be an integer` : null;
 }
 
 /**

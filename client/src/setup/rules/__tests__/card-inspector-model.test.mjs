@@ -436,6 +436,60 @@ test('model: ability.passive marks printed-only abilities, not ones the player t
   assert.equal(activated.ability.passive, false);
 });
 
+// customhb-074 Charmeleon as the user's published set prints it (game log 854d7223-ptcg-log_public_1_20261214-204232):
+// the menu drew Heat Up as a passive, so the tap sent nothing.
+const HEAT_UP_CHARMELEON = {
+  ...CHARMANDER,
+  instanceId: 244,
+  name: 'Charmeleon',
+  hp: 90,
+  ability: {
+    name: 'Heat Up',
+    text: "You can use this Ability only if this Pokémon has any damage counters on it. Your opponent's Active Pokémon is now Burned.",
+  },
+};
+
+test('model: Heat Up is an Ability the player uses, lit while the Pokémon has damage', () => {
+  const m = buildInspectorModel({ ...HEAT_UP_CHARMELEON, damage: 20 }, { holderDamage: 20, holderConditions: [] });
+  assert.equal(m.ability.passive, false);
+  assert.equal(m.ability.usable, true);
+  assert.equal(m.damage, 20);
+});
+
+test('model: Heat Up is greyed with the server\'s reason while the Pokémon has no damage', () => {
+  const m = buildInspectorModel({ ...HEAT_UP_CHARMELEON, damage: 0 }, { holderDamage: 0, holderConditions: [] });
+  assert.equal(m.ability.passive, false);
+  assert.equal(m.ability.usable, false);
+  assert.equal(m.ability.recede, true);
+  assert.equal(m.ability.reason, 'This Pokémon has no damage counters on it.');
+});
+
+// One reading of "can the player use this": the engine's, which the server refuses on. Every
+// Ability of the homebrew set (client/src/assets/custom-sets/customhb/set.json) must be drawn
+// usable exactly when the engine would run it — Mega Absol Z ex Mercy Killing, Orthworm Earth
+// Eater and Thwackey Jungle Opener were drawn passive by the menu's own shorter wording list.
+test('model: the menu and the engine agree on which Abilities are activated', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { isActivatedAbility } = await import('../../../../../shared/engine/rules/ability-executors.mjs');
+  const set = JSON.parse(
+    readFileSync(new URL('../../../assets/custom-sets/customhb/set.json', import.meta.url), 'utf8')
+  );
+  const disagreements = [];
+  let checked = 0;
+  for (const card of set.cards) {
+    for (const printed of card.abilities || []) {
+      const text = printed.text || printed.effect;
+      if (!text) continue;
+      const ability = { name: printed.name, type: 'Ability', text };
+      const m = buildInspectorModel({ ...CHARMANDER, name: card.name, ability: undefined, abilities: [ability] }, {});
+      checked += 1;
+      if (m.ability.passive === isActivatedAbility({ abilities: [ability] })) disagreements.push(`${card.id} ${printed.name}`);
+    }
+  }
+  assert.ok(checked > 200, `only ${checked} Abilities read`);
+  assert.deepEqual(disagreements, []);
+});
+
 // customhb Mawile (set.json customhb-160): the printed text has no "during your turn".
 test('model: a "When you play … onto your Bench" ability is activatable from the Bench', () => {
   const m = buildInspectorModel(
@@ -661,6 +715,79 @@ test('model: a read-only (opponent) card is not retreatable (E7)', () => {
     readOnly: true,
   });
   assert.equal(m.retreatable, false);
+});
+
+// ── the server's verdicts (reduce/action-verdicts.mjs) ──────────────────────
+// The client cannot see every cost reduction (Dark Aura, Float Stone, Aura Break's Energy), so
+// when the server sent its verdict for this Active Pokémon the tiles follow it.
+
+test('model: a server Retreat verdict at a reduced cost makes the tile usable with less Energy', () => {
+  const oneFire = [{ type: 'Fire' }];
+  const guessed = buildInspectorModel(ARCANINE, { energyTypes: oneFire });
+  assert.equal(guessed.retreatUsable, false, 'the printed cost of 3 is not covered by 1 Energy');
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: oneFire,
+    serverVerdicts: { retreat: { allowed: true, cost: 1 }, attacks: [] },
+  });
+  assert.equal(m.retreatUsable, true);
+  assert.deepEqual(m.retreat, ['Colorless']);
+  assert.equal(m.retreatCount.needed, 1);
+});
+
+test("model: a server Retreat refusal greys the tile with the server's reason", () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    serverVerdicts: { retreat: { allowed: false, reason: "The Defending Pokémon can't retreat.", cost: 3 }, attacks: [] },
+  });
+  assert.equal(m.retreatUsable, false);
+  assert.match(m.retreatReason, /can't retreat/);
+});
+
+test('model: server attack verdicts decide payability, by attack index', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: [],
+    serverVerdicts: {
+      retreat: { allowed: true, cost: 0 },
+      attacks: [{ allowed: true, energy: true }, { allowed: false, reason: 'Not enough energy attached.', energy: false }],
+    },
+  });
+  assert.equal(m.attacks[0].payable, true);
+  assert.equal(m.attacks[0].usable, true);
+  assert.equal(m.attacks[1].payable, false);
+  assert.equal(m.attacks[1].usable, false);
+});
+
+test("model: the damage tab reads the server's damage, not the client's board read", () => {
+  // Arcanine ex with 2 counters: the client parse reads 50 and a plain Bright Flame 250. The server
+  // adds a Benched Ability's +20 and the Defending Pokémon's Weakness, which the client cannot see.
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    damageCtx: { attackerDamage: 20 },
+    damagePreview: () => ({ total: 999, multiplier: 1, flat: 0, resistance: 0 }),
+    serverVerdicts: {
+      retreat: { allowed: true, cost: 3 },
+      attacks: [
+        { allowed: true, energy: true, damage: { resolved: true, base: 70, total: 140, multiplier: 2, flat: 0, resistance: 0, prevented: false } },
+        { allowed: true, energy: true, damage: { resolved: false, base: 250 } },
+      ],
+    },
+  });
+  assert.equal(m.attacks[0].damageLabel, 70);
+  assert.equal(m.attacks[0].readout.text, '140');
+  assert.equal(m.attacks[0].readout.tone, 'weakness');
+  // Unresolved on the server (a coin, a choice): the printed label, untinted.
+  assert.equal(m.attacks[1].readout.text, '250');
+  assert.equal(m.attacks[1].readout.tone, 'plain');
+});
+
+test('model: server verdicts are ignored off the Active Spot', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    zone: 'bench',
+    serverVerdicts: { retreat: { allowed: true, cost: 0 }, attacks: [{ allowed: true, energy: true }] },
+  });
+  assert.equal(m.retreatable, false);
+  assert.deepEqual(m.retreat, ARCANINE.retreatCost);
 });
 
 // ── positional abilities (design 015) ──────────────────────────────────────
@@ -999,4 +1126,110 @@ test('formatWeakResist: nothing printed means no modifier text', () => {
   assert.equal(formatWeakResist('resistance', undefined), '');
   assert.equal(formatWeakResist('weakness', { type: 'Water', value: 0 }), '');
   assert.equal(formatWeakResist('weakness', { type: 'Water', value: NaN }), '');
+});
+
+// Antique Plume Fossil (corpus out/pkmn-trainer-cards.json, White Flare 079): "At any time during
+// your turn, you may discard this card from play." The server card carries `fossilOrigin` in play.
+const PLUME_FOSSIL_IN_PLAY = {
+  name: 'Antique Plume Fossil',
+  supertype: 'Pokémon',
+  stage: 'Basic',
+  hp: 60,
+  types: ['Colorless'],
+  attacks: [],
+  retreatCost: [],
+  fossilOrigin: { supertype: 'Trainer', type: 'Item' },
+};
+
+test('fossil: a Fossil of yours in play offers Discard from play, greyed off your turn', () => {
+  const bench = buildInspectorModel(PLUME_FOSSIL_IN_PLAY, { zone: 'bench', yourTurn: true, attackWindow: [] });
+  assert.equal(bench.fossilDiscard?.usable, true);
+  const offTurn = buildInspectorModel(PLUME_FOSSIL_IN_PLAY, { zone: 'active', yourTurn: false, attackWindow: [] });
+  assert.equal(offTurn.fossilDiscard.usable, false);
+  assert.equal(offTurn.fossilDiscard.recede, true);
+});
+
+test('fossil: no Discard row for an opponent’s Fossil, with rules off, or on a non-Fossil', () => {
+  assert.equal(buildInspectorModel(PLUME_FOSSIL_IN_PLAY, { readOnly: true, attackWindow: [] }).fossilDiscard, null);
+  assert.equal(buildInspectorModel(PLUME_FOSSIL_IN_PLAY, { rulesEnabled: false, attackWindow: [] }).fossilDiscard, null);
+  const { fossilOrigin, ...plain } = PLUME_FOSSIL_IN_PLAY;
+  assert.ok(fossilOrigin);
+  assert.equal(buildInspectorModel(plain, { attackWindow: [] }).fossilDiscard, null);
+});
+
+// ── Distortion World (design 094): the role, not the spot, decides ─────────────────────────────
+// A swapped side's Pokémon on the Bench row is an Active Pokémon (a fighter); the one in the Active
+// Spot is its Benched Pokémon (the reserve). `zone` stays physical, `roleZone` is the role.
+
+test('model: a fighter on the Bench row gets live attacks and Retreat from its own verdict (094)', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: [],
+    zone: 'bench',
+    roleZone: 'active',
+    serverVerdicts: {
+      activeId: 7,
+      retreat: { allowed: true, cost: 1 },
+      attacks: [{ allowed: true, energy: true }, { allowed: false, reason: 'Not enough energy attached.', energy: false }],
+    },
+  });
+  assert.equal(m.attackable, true);
+  assert.equal(m.attacks[0].usable, true);
+  assert.equal(m.attacks[1].usable, false);
+  assert.equal(m.retreatable, true);
+  assert.equal(m.retreatUsable, true);
+  assert.equal(m.bench, false);
+  assert.equal(m.roleZone, 'active');
+});
+
+test('model: the reserve in the Active Spot has no attacks and no Retreat (094)', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    zone: 'active',
+    roleZone: 'bench',
+    serverVerdicts: {
+      activeId: 3,
+      retreat: { allowed: false, reason: "A Benched Pokémon can't retreat.", cost: 3 },
+      attacks: [{ allowed: false, reason: "A Benched Pokémon can't attack.", energy: true }, { allowed: false, reason: "A Benched Pokémon can't attack.", energy: true }],
+    },
+  });
+  assert.equal(m.attackable, false);
+  assert.ok(m.attacks.every((attack) => !attack.usable));
+  assert.equal(m.retreatable, false);
+  assert.equal(m.bench, true);
+  assert.equal(m.dimLevel, 'none');
+});
+
+test('model: the reserve may use an attack the server allows from the Bench (R15, Alakazam ex Paldean Fates 215)', () => {
+  // Alakazam ex, Paldean Fates 215 — Dimensional Hand: "This attack can be used even if this Pokémon is on the Bench."
+  const alakazam = {
+    name: 'Alakazam ex',
+    supertype: 'Pokémon',
+    types: ['Psychic'],
+    hp: 310,
+    attacks: [{ name: 'Mind Jack', cost: ['Psychic'], damage: '90+', text: '' }, { name: 'Dimensional Hand', cost: ['Psychic', 'Psychic'], damage: 120, text: 'This attack can be used even if this Pokémon is on the Bench.' }],
+  };
+  const m = buildInspectorModel(alakazam, {
+    energyTypes: ['Psychic', 'Psychic'],
+    zone: 'active',
+    roleZone: 'bench',
+    serverVerdicts: {
+      activeId: 3,
+      retreat: { allowed: false, reason: "A Benched Pokémon can't retreat.", cost: 0 },
+      attacks: [{ allowed: false, reason: "A Benched Pokémon can't attack.", energy: true }, { allowed: true, energy: true }],
+    },
+  });
+  assert.equal(m.attacks[0].usable, false);
+  assert.equal(m.attacks[1].usable, true);
+  assert.equal(m.bench, false, 'a usable attack lifts the Bench stamp');
+  assert.equal(m.retreatable, false);
+});
+
+test('model: on a normal Bench an allowed verdict is still ignored (094 leaves the normal board alone)', () => {
+  const m = buildInspectorModel(ARCANINE, {
+    energyTypes: THREE_FIRE,
+    zone: 'bench',
+    serverVerdicts: { retreat: { allowed: true, cost: 0 }, attacks: [{ allowed: true, energy: true }, { allowed: true, energy: true }] },
+  });
+  assert.ok(m.attacks.every((attack) => !attack.usable));
+  assert.equal(m.roleZone, 'bench');
 });

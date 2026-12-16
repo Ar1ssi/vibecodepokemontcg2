@@ -91,6 +91,51 @@ test('a frame just after contact records back, front and top runs; the entry end
   assert.equal(frameAt(scene, 1900 + 760 + 1001).keep, false);
 });
 
+/** frameAt with an element emitter attached (as fx-layer attaches the real one): the emits by kind and pass layer. */
+const litFrameAt = (scene, ms) => {
+  const canvas = createGpuCanvas({ triangulate, debug: () => {} });
+  const emits = [];
+  canvas.ctx.fxElements = { live: false, emit: (kind, params) => (emits.push({ kind, params }), true) };
+  scene.clock.t = 5000 + ms;
+  scene.entries[0].frame(scene.clock.now(), canvas);
+  return { emits, recording: canvas.recording() };
+};
+
+test('design 095: with element kits live the cards are lit, not ringed: lights replace the rim and heat', () => {
+  const scene = fakeScene();
+  const rims = [];
+  scene.cardFx = (id, options) => rims.push({ id, options });
+  playMoveInScene({ scene, spec: fireBlast, attackerId: 1, defenderId: 2, seed: 7 });
+  assert.equal(rims.length, 0, 'no rim twin round the attacker');
+  // Charging: the attacker's glow is light over its own card.
+  const charge = litFrameAt(scene, 700);
+  const chargeLights = charge.emits.filter((e) => e.kind === 'light').map((e) => e.params);
+  assert.ok(chargeLights.some((l) => Math.abs(l.at.x - 0) < 1e-9 && Math.abs(l.at.y + 100) < 60), 'a light over the attacker');
+  // Just after contact: the hit lights the struck card, above it.
+  const hit = litFrameAt(scene, 1060 + HIT_STOP_MS[3]);
+  const hitLights = hit.emits.filter((e) => e.kind === 'light').map((e) => e.params);
+  const overDefender = hitLights.filter((l) => Math.abs(l.at.y + 500) < 80);
+  assert.ok(overDefender.length > 0 && overDefender.every((l) => l.at.z > 0));
+  // The rim and heat are no longer drawn as paths: the 2D-only scene draws more in its back pass.
+  const flat = frameAt(scene, 1060 + HIT_STOP_MS[3]).recording;
+  const backOf = (recording) => recording.runs.filter((run) => run.layer === 'back' && run.depthTest).reduce((n, run) => n + run.count, 0);
+  assert.ok(backOf(hit.recording) < backOf(flat), 'rims drawn only without element kits');
+});
+
+test('design 095: a lifted card shadows the lights (an occluder at its lift); a resting one does not', () => {
+  const scene = fakeScene();
+  // Hurricane floats the struck card up off the cloth (defender motion 'float', lift 0.22).
+  playMoveInScene({ scene, spec: SPECS.hurricane, attackerId: 1, defenderId: 2, seed: 7 });
+  const rest = litFrameAt(scene, 0).emits.filter((e) => e.kind === 'occluder');
+  assert.equal(rest.length, 0);
+  const lifted = [...Array(60).keys()].map((i) => litFrameAt(scene, i * 40)).flatMap((f) => f.emits.filter((e) => e.kind === 'occluder'));
+  assert.ok(lifted.length > 0, 'the floated card casts');
+  for (const o of lifted) {
+    assert.equal(o.params.corners.length, 4);
+    assert.ok(o.params.z >= 0.5);
+  }
+});
+
 test('design 078: a cast pass lays the move on the cloth first, as shadow and light pools', () => {
   const scene = fakeScene();
   playMoveInScene({ scene, spec: fireBlast, attackerId: 1, defenderId: 2, seed: 7 });

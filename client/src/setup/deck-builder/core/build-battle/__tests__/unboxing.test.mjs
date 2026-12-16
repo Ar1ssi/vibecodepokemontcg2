@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
 import { createRng } from '../../../../../../../shared/engine/rng.mjs';
-import { voicesFor } from '../../../../netcode/mat-fx/fx-audio.mjs';
 import { BOX_FACE_TEXTURES, boxFaceTexture, packArtSrc } from '../box-textures.mjs';
 import { hydrateBoxData, loadBoxData } from '../box-data.mjs';
 import { openBox } from '../pack-opening.mjs';
@@ -398,16 +397,12 @@ test('unboxingTimeline staggers reveals and lets a hit play alone', () => {
 });
 
 // ── Sound ────────────────────────────────────────────────────────────────────
-test('every beat names a voice the palette has, and the hit chime climbs with the tier', () => {
+test('every beat names its sound effect, and the hit effect climbs with the tier', () => {
   const events = ['tearWrap', 'tearPack', 'openLid', 'unwrapDeck', 'finish'];
-  for (const event of events) {
-    const effect = unboxingVoiceFor(event);
-    assert.ok(voicesFor(effect).length > 0, `${event} → ${effect}`);
-  }
+  for (const event of events) assert.match(unboxingVoiceFor(event), /^unbox-/, event);
   assert.equal(unboxingVoiceFor('revealCard', 0), 'unbox-flip');
   assert.equal(unboxingVoiceFor('revealCard', 1), 'unbox-hit-1');
   assert.equal(unboxingVoiceFor('revealCard', 3), 'unbox-hit-3');
-  assert.ok(voicesFor('unbox-hit-3').length >= 2);
   assert.equal(unboxingVoiceFor('revealAll'), null, 'reveal all sounds per card');
   assert.equal(unboxingVoiceFor('toString'), null);
 });
@@ -727,11 +722,8 @@ test('packSpreadSlot fits nine packs to the stage width; the number form is unch
   assert.deepEqual(packSpreadSlot(3, 1, 200, 9), packSpreadSlot(3, 1, 200));
 });
 
-test('the ETB props name voices the palette has', () => {
+test('the ETB props name their sound effects', () => {
   assert.equal(unboxingVoiceFor('dice'), 'unbox-dice');
   assert.equal(unboxingVoiceFor('coin'), 'unbox-coin');
   assert.equal(unboxingVoiceFor('sleeves'), 'unbox-unwrap');
-  for (const event of ['dice', 'coin', 'sleeves']) {
-    assert.ok(voicesFor(unboxingVoiceFor(event)).length >= 1, event);
-  }
 });

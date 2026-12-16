@@ -400,7 +400,8 @@ test('ability: Stance Change swaps the evolved Aegislash for the hand copy, keep
   assert.equal(zones.active.find((c) => c.instanceId === 60).damage, 40);
   assert.equal(zones.active.find((c) => c.instanceId === 61).attachedTo, 60);
   assert.deepEqual(ids(zones.hand).sort(), [70, 81]);
-  assert.equal(zones.hand.find((c) => c.instanceId === 70).abilityUsed, false);
+  // design 075 slice 4: the off-board sweep deletes abilityUsed (ruling 1707).
+  assert.ok(!zones.hand.find((c) => c.instanceId === 70).abilityUsed);
 });
 
 test('ability: Schooling swaps an unevolved Wishiwashi, moving counters, Energy and conditions', () => {
@@ -564,7 +565,7 @@ test('ability: Buzzap Thunder Knocks Out Electrode, gives Prizes, and attaches i
 });
 
 test('ability: an Electrode attached as Energy pays an attack cost and is not the top Pokémon', async () => {
-  const { topPokemonCard } = await import('../rules/evolved-pokemon.mjs');
+  const { topPokemonCard } = await import('../pokemon-in-play.mjs');
   const { serverEnergyDescriptor } = await import('../rules/server-energy.mjs');
   const { expandEnergyEntries } = await import('../rules/attack-engine.mjs');
   const root = mon(72, 'Zapdos', { types: ['Lightning'] });
@@ -1113,7 +1114,7 @@ test('ability: Victory Star offers a re-flip of an attack\'s coins once per turn
   const res2 = resolveWith(res1, [2], rng);
   assert.equal(res2.error, null);
   assert.ok(res2.events.some((e) => e.type === 'attackCoinFlipped' && e.reflip === true));
-  assert.equal(res2.state.players.p1.flags.victoryStarUsedThisTurn, true);
+  assert.deepEqual(res2.state.players.p1.flags.coinRerollAbilitiesUsed, ["victory star"]);
 });
 
 // ── setup / Prize placement ─────────────────────────────────────────────

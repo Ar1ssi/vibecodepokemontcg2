@@ -37,15 +37,18 @@ export function isViewingBoard(doc = globalThis.document) {
 
 const IN_PLAY_ZONES = new Set(['active', 'bench']);
 
+const PILE_ZONES = new Set(['discard', 'lostZone']);
+
 /**
  * What a board click does while viewing: only looks, never acts.
  * @param {{ zoneId?: string }} click
- * @returns {'pile'|'stack'|'preview'|'none'} the discard viewer, the read-only stack view, the
- *   floating card zoom, or nothing (hand, deck, Prizes: hidden or private cards)
+ * @returns {'pile'|'stack'|'preview'|'none'} the pile's carousel (discard pile, Lost Zone), the
+ *   read-only stack view, the floating card zoom, or nothing (hand, deck, Prizes: hidden or
+ *   private cards)
  */
 export function viewBoardTapRoute({ zoneId } = {}) {
-  if (zoneId === 'discard') return 'pile';
+  if (PILE_ZONES.has(zoneId)) return 'pile';
   if (IN_PLAY_ZONES.has(zoneId)) return 'stack';
-  if (['stadium', 'attachedCards', 'board', 'lostZone'].includes(zoneId)) return 'preview';
+  if (['stadium', 'attachedCards', 'board'].includes(zoneId)) return 'preview';
   return 'none';
 }

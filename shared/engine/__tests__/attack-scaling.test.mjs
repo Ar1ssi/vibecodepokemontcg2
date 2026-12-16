@@ -148,13 +148,25 @@ test('spread damage knocks out benched Pokémon and owes the attacker their priz
 
   const res = attack(state);
 
-  // Both 60 HP benched Pokémon are gone, and the attacker's prize entitlement (2 prizes,
-  // one per KO) is settled before the command returns.
+  // Both 60 HP benched Pokémon are gone; the attacker's prize entitlement (2
+  // prizes, one per KO) settles by the Prize choice (D46) — design 075 slice 7:
+  // the choice pends before the turn advances, and resolving it settles.
   assert.equal(res.state.players.p2.zones.bench.length, 0);
   assert.equal(res.state.players.p2.zones.discard.length, 2);
   assert.equal(eventsOfType(res, 'pokemonKnockedOut').length, 2);
-  assert.equal(res.state.players.p1.zones.prizes.length, 4);
-  assert.equal(res.state.players.p1.flags.prizesOwed, undefined);
+  const prizeChoice = res.state.pendingChoice;
+  assert.equal(prizeChoice?.player, 'p1', 'the 2-Prize choice pends (D46)');
+  const paid = applyCommand(res.state, {
+    type: 'resolveChoice',
+    payload: {
+      choiceId: prizeChoice.choiceId,
+      selection: prizeChoice.options.slice(0, prizeChoice.min).map((o) => o.instanceId),
+    },
+    playerId: 'p1',
+  });
+  assert.equal(paid.error, null);
+  assert.equal(paid.state.players.p1.zones.prizes.length, 4);
+  assert.equal(paid.state.players.p1.flags.prizesOwed, undefined);
 });
 
 test('bench damage with an empty bench fizzles instead of throwing', () => {
@@ -379,10 +391,19 @@ test('recoil self-damage lands on the attacker and can knock it out', () => {
 
   const res = attack(state);
 
-  // Attacker had 150 HP and took 200 recoil: KO'd, and p2 collects the prize for it.
+  // Attacker had 150 HP and took 200 recoil: KO'd, and p2 is owed the prize for
+  // it — settled by p2's Prize choice (design 075 slice 7, D46).
   assert.equal(res.state.players.p1.zones.discard.some((c) => c.instanceId === 1), true);
-  assert.equal(res.state.players.p2.zones.prizes.length, 5);
-  assert.equal(damageOf(res.state, 'p2', 'active', 20), 200);
+  const prizeChoice = res.state.pendingChoice;
+  assert.equal(prizeChoice?.player, 'p2');
+  const paid = applyCommand(res.state, {
+    type: 'resolveChoice',
+    payload: { choiceId: prizeChoice.choiceId, selection: [prizeChoice.options[0].instanceId] },
+    playerId: 'p2',
+  });
+  assert.equal(paid.error, null);
+  assert.equal(paid.state.players.p2.zones.prizes.length, 5);
+  assert.equal(damageOf(paid.state, 'p2', 'active', 20), 200);
 });
 
 test('a scaling attack with no defender still ends the turn without error', () => {

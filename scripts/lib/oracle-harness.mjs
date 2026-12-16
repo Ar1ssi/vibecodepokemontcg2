@@ -4,7 +4,7 @@
 // damage the attack dealt. The gate (oracle-gate.mjs) decides whether that counts as executed.
 import { splitCard } from './split-card-text.mjs';
 import { parseAbility } from '../../shared/engine/rules/abilities.mjs';
-import { isHandActivatedAbility } from '../../shared/engine/rules/ability-executors.mjs';
+import { isDiscardActivatedAbility, isHandActivatedAbility } from '../../shared/engine/rules/ability-executors.mjs';
 import { classifyAbility } from '../../shared/engine/rules/ability-effects.mjs';
 import { classifyAttackEffect } from '../../shared/engine/rules/attack-effects.mjs';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../../shared/engine/state.mjs';
 import { createCard } from '../../shared/engine/cards.mjs';
 import { createRng } from '../../shared/engine/rng.mjs';
+import { normalizeAttackText } from '../../shared/engine/rules/attack-text.mjs';
 import { applyCommand } from '../../shared/engine/reduce.mjs';
 
 export const DEFAULT_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -52,6 +53,16 @@ const energy = (t, attachedTo = null) =>
     type: 'Energy',
     attachedTo,
   });
+const specialEnergy = (attachedTo = null) =>
+  mk({ name: 'Probe Special Energy', supertype: 'Energy', subtypes: ['Special'], type: 'Energy', attachedTo });
+
+// Arceus Power Blast (customhb-1167): "Put a Special Energy attached to this card into the Lost Zone"
+// finds nothing on a holder that carries only Basic Energy, so it reads as a dropped clause.
+const SPECIAL_ENERGY_ON_SELF = /special energy(?: cards?)? attached to this (?:pokémon|pokemon|card)/i;
+const holderNeedsSpecialEnergy = (card) =>
+  [...(card?.attacks || []), ...(card?.abilities || [])].some((entry) =>
+    SPECIAL_ENERGY_ON_SELF.test(`${entry?.text || ''} ${entry?.effect || ''}`)
+  );
 const trainer = (name, subtype) =>
   mk({ name, supertype: 'Trainer', subtypes: [subtype], type: subtype });
 const tool = (name, attachedTo = null) =>
@@ -109,9 +120,52 @@ function deckFor(pfx) {
     tool('Tool Card')
   );
   out.push(energy('Fire'), energy('Water'), energy('Lightning'));
+  // "Search your deck for a Special Energy card" (Primal Turbo): a Basic Energy never answers it.
+  // Last in the deck so the cards drawn from the top do not move.
+  out.push(
+    mk({ name: 'Probe Special Energy', supertype: 'Energy', subtypes: ['Special'], type: 'Energy' }),
+    mk({ name: 'Probe Special Energy', supertype: 'Energy', subtypes: ['Special'], type: 'Energy' })
+  );
   return out;
 }
 
+const NAMED_ITEM_SEARCH = /\bitem(?: cards?)? (?:that has|that have|with)\s*(?:the word )?["“”]([^"“”]+)["“”] in (?:its|their) names?/i;
+
+/** The quoted name word of an Item search in the holder's Ability text, or null. */
+function namedItemWord(card) {
+  const text = (card?.abilities || []).map((a) => a?.text || '').join(' ');
+  return NAMED_ITEM_SEARCH.exec(text)?.[1]?.trim() || null;
+}
+
+/**
+ * Stages the matching Evolution for one printed search-evolve clause. Row-level: only the
+ * replayed attack / Ability's own text stages a card, so no other row's board changes.
+ * @param {object} state The built state (stages into p1's deck/bench)
+ * @param {string} text The clause's printed text
+ * @param {string} holderName The card under test's printed name
+ * @param {string[]} [holderTypes] The card under test's printed types
+ */
+export function stageSearchEvolveText(state, text, holderName, holderTypes = []) {
+  const norm = normalizeAttackText(text || '', holderName || '');
+  if (!/evolves from (?:this|that|1 of your)/.test(norm) && !/for each of your benched/.test(norm)) return;
+  const deck = state.players.p1.zones.deck;
+  const typed = /\{([a-z])\} pok/.exec(norm)?.[1];
+  const letterTypes = { g: 'Grass', r: 'Fire', w: 'Water', l: 'Lightning', p: 'Psychic', f: 'Fighting', d: 'Darkness', m: 'Metal', n: 'Dragon', y: 'Fairy' };
+  if (/for each of your benched/.test(norm)) {
+    const target = state.players.p1.zones.bench.find((c) => !c.attachedTo);
+    if (target) {
+      deck.push(mon(`${target.name} Evolved`, { stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: target.name, hp: 240 }));
+    }
+    return;
+  }
+  if (typed && !(holderTypes || []).some((t) => String(t).toLowerCase() === letterTypes[typed])) {
+    const basic = mon('Staged Basic', { types: [letterTypes[typed] || 'Colorless'] });
+    state.players.p1.zones.bench.push(basic);
+    deck.push(mon('Staged Evolved', { stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: 'Staged Basic', hp: 240 }));
+    return;
+  }
+  deck.push(mon(`${holderName} Evolved`, { stage: 'Stage 1', subtypes: ['Stage 1'], evolvesFrom: holderName, hp: 240 }));
+}
 /**
  * Turn 5, p1 to act. Each side: damaged Active with 8 Energy + a Tool, 3 damaged Benched Pokémon
  * with 1 Energy each, a stocked deck, hand, discard and 6 Prizes. `holder()` builds the card under
@@ -162,6 +216,7 @@ export function buildState(holder, holderZone) {
       ].map((t) => energy(t, active.instanceId))
     );
     z.active.push(tool('Held Tool', active.instanceId));
+    if (own && holderZone === 'active' && holderNeedsSpecialEnergy(active)) z.active.push(specialEnergy(active.instanceId));
     for (let b = 0; b < 3; b++) {
       const benched =
         own && holderZone === 'bench' && b === 0
@@ -175,6 +230,9 @@ export function buildState(holder, holderZone) {
       // One own Psychic off the Active: "{P} Energy attached to all of your Pokémon" counts 2,
       // not the 1 that makes correct damage equal the printed base (Mega Symphonia, Wonder Storm).
       z.bench.push(energy(own && b === 1 ? 'Psychic' : 'Grass', benched.instanceId));
+      if (own && holderZone === 'bench' && b === 0 && holderNeedsSpecialEnergy(benched)) {
+        z.bench.push(specialEnergy(benched.instanceId));
+      }
     }
     z.deck.push(...deckFor(pid));
     // "Search your deck for a Cynthia's Pokémon" (Cynthia's Gabite), "a Team Aqua Pokémon"
@@ -182,6 +240,12 @@ export function buildState(holder, holderZone) {
     // its filtered search finds nothing and the row reads as a dropped clause.
     const owner = own ? String(holder().name || '').match(/^(.+?)'s /)?.[1] : null;
     if (owner) z.deck.push(mon(`${owner}'s Deckmate`));
+    // "an Item that has “Antique” in its name" (Relicanth Antique Search, customhb-890): the same
+    // for a name-word Item search the stock deck cannot meet (Great Ball already meets "Ball").
+    const itemWord = own ? namedItemWord(holder()) : null;
+    if (itemWord && !z.deck.some((c) => c.name.toLowerCase().includes(itemWord.toLowerCase()))) {
+      z.deck.push(trainer(`${itemWord} Deckmate`, 'Item'));
+    }
     z.hand.push(
       energy('Fire'),
       trainer('Hand Item', 'Item'),
@@ -207,6 +271,8 @@ export function buildState(holder, holderZone) {
     for (let i = 0; i < 6; i++) z.prizes.push(mon(`${pid}Prize${i}`));
     // A hand-activated Ability (Luxray Swelling Flash) is used from the hand.
     if (own && holderZone === 'hand') z.hand.unshift(holder());
+    // A discard-activated Ability (Darkrai-GX Restoration) is used from the discard pile.
+    if (own && holderZone === 'discard') z.discard.unshift(holder());
   }
   return state;
 }
@@ -245,6 +311,7 @@ export function snapshot(state) {
             c.cannotAttackAttackName,
             c.attackMarkers,
             c.attackLockedWhileActive,
+            c.mustUseAttack,
             c.asEnergy,
           ]),
         });
@@ -261,12 +328,16 @@ export function snapshot(state) {
       (state.players[pid]?.zones?.deck || []).map((c) => c.instanceId).join(',')
     ),
     winner: state.winner,
+    stadiumId: state.stadium?.instanceId ?? null,
     // Player-scoped effects no card carries, so a per-card diff alone cannot see them: play
     // locks ("can't play Item cards"), Iron Rule attack locks, Bench traps, forced-tails coins.
     playerLocks: ['p1', 'p2'].map((pid) => {
       const p = state.players[pid] || {};
       return JSON.stringify([p.playLocks, p.attackLockUntilTurn, p.benchTraps, p.coinsTailsTurn]);
     }),
+    // An activated Ability's lasting effect lives on the player too (design 075 slice 3:
+    // Dummy Doll, Sonic Slip, Enthusiastic Dance).
+    abilityEffects: ['p1', 'p2'].map((pid) => JSON.stringify(state.players[pid]?.abilityEffects ?? [])),
   };
 }
 
@@ -298,10 +369,14 @@ export function diffTags(before, after, events) {
   ['p1', 'p2'].forEach((pid, i) => {
     if ((before.playerLocks?.[i] ?? '') !== (after.playerLocks?.[i] ?? ''))
       tags.add(`${role(pid)}:play-lock`);
+    if ((before.abilityEffects?.[i] ?? '[]') !== (after.abilityEffects?.[i] ?? '[]'))
+      tags.add(`${role(pid)}:ability-effect`);
   });
   for (const e of events) {
     if (/coin|flip/i.test(e.type)) tags.add('coin');
     if (/shuffle/i.test(e.type)) tags.add('shuffle');
+    // A search-evolve ("put it onto this Pokémon to evolve it") proves itself by evolving.
+    if (e.type === 'pokemonEvolved') tags.add(`${role(e.playerId)}:evolved`);
     // A hand reveal changes no zone but is the whole effect of "reveal their hand" cards.
     // Only cards still in the opponent's hand count: a search's own reveal proves nothing.
     if (
@@ -315,6 +390,8 @@ export function diffTags(before, after, events) {
     if (/knock|KO/i.test(e.type)) tags.add('ko');
     if (e.type === 'effectStepSkipped') tags.add(`skipped:${e.reason}`);
     if (e.type === 'abilityUsed') tags.add('ability-used');
+    if (e.type === 'deferredHealScheduled') tags.add(`${role(e.playerId)}:deferred-heal`);
+    if (e.type === 'deferredConditionScheduled') tags.add(`${role(e.playerId)}:deferred-status`);
     // A turn-scoped damage boost lives on the turn flags, not on any card.
     if (e.type === 'turnDamageBonus') tags.add(`${role(e.playerId)}:turn-bonus`);
   }
@@ -328,6 +405,7 @@ export function diffTags(before, after, events) {
       tags.add(`${role(pid)}:deck-reordered`);
     }
   });
+  if (before.stadiumId !== after.stadiumId) tags.add('stadium-changed');
   if (after.winner && !before.winner) tags.add('game-won');
   return tags;
 }
@@ -355,8 +433,9 @@ export function printedBase(damageText) {
  * Returns `{ tags, eventTypes, dealt }` (dealt = attackExecuted damage, null when none fired)
  * or `{ error }` when the engine throws or rejects the command.
  */
-export function runOnce(buildCmd, holder, holderZone, seed) {
+export function runOnce(buildCmd, holder, holderZone, seed, mutate) {
   let state = buildState(holder, holderZone);
+  mutate?.(state);
   const before = snapshot(state);
   const events = [];
   let res;
@@ -398,14 +477,14 @@ export function runOnce(buildCmd, holder, holderZone, seed) {
 }
 
 /** Unions runOnce over the seeds; `dealt`/`deltas` keep one entry per successful seed. */
-export function runAll(buildCmd, holder, holderZone, seeds = DEFAULT_SEEDS) {
+export function runAll(buildCmd, holder, holderZone, seeds = DEFAULT_SEEDS, mutate) {
   const tags = new Set();
   const errors = new Set();
   const eventTypes = new Set();
   const dealt = [];
   const deltas = [];
   for (const seed of seeds) {
-    const r = runOnce(buildCmd, holder, holderZone, seed);
+    const r = runOnce(buildCmd, holder, holderZone, seed, mutate);
     if (r.error) {
       errors.add(r.error);
       continue;
@@ -475,7 +554,7 @@ export function oracleCorpus(
           text: entry.text,
           family: safe(() => classifyAttackEffect(attacks[idx]), 'ERR'),
           printedBase: printedBase(attacks[idx].damage),
-          ...runAll(attackCmd, holder, 'active', seeds),
+          ...runAll(attackCmd, holder, 'active', seeds, (st) => stageSearchEvolveText(st, entry.text, card.name, card.types)),
         });
         continue;
       }
@@ -492,10 +571,12 @@ export function oracleCorpus(
       // The ability is used from wherever it is legal: the hand for a hand-activated one,
       // else the Active Spot and the Bench.
       const fromHand = isHandActivatedAbility({ abilities: [abilities[aIdx]] });
-      const fromActive = runAll(useFrom(fromHand ? 'hand' : 'active'), holder, fromHand ? 'hand' : 'active', seeds);
-      const fromBench = fromHand
+      const fromDiscard = isDiscardActivatedAbility({ abilities: [abilities[aIdx]] });
+      const homeZone = fromHand ? 'hand' : fromDiscard ? 'discard' : 'active';
+      const fromActive = runAll(useFrom(homeZone), holder, homeZone, seeds, (st) => stageSearchEvolveText(st, entry.text, card.name, card.types));
+      const fromBench = fromHand || fromDiscard
         ? { tags: [], errors: [], eventTypes: [] }
-        : runAll(useFrom('bench'), holder, 'bench', seeds);
+        : runAll(useFrom('bench'), holder, 'bench', seeds, (st) => stageSearchEvolveText(st, entry.text, card.name, card.types));
       rows.push({
         kind: 'ability',
         ...where,

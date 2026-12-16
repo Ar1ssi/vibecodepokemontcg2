@@ -2,11 +2,17 @@
 // Mysterious, Claw, Root, Helix, Dome, Skull, Armor Fossils and Old Amber. In play the card is a
 // Pokémon (so it can evolve and be targeted as one); anywhere else it is the Item again.
 
+import { unguarded } from '../stack-guard.mjs';
+import { isAttached } from '../pokemon-in-play.mjs';
+
 // "Play this card as if it were a 60-HP Basic {C} Pokémon" / "… a 60-HP Colorless Basic Pokémon"
 // (TCGdex) / "Play Skull Fossil as if it were a Colorless Basic Pokémon" / "… a Basic Pokémon".
 const PLAY_AS_POKEMON =
   /play (?:this card|[^.]{1,40}?) as if it were an? (?:(\d+)[- ]hp )?(?:(?:\{c\}|colorless) )?basic (?:(?:\{c\}|colorless) )?pok[eé]mon/i;
 const NO_CONDITIONS = /can[’']t be (?:affected by (?:any )?special conditions|asleep, confused, paralyzed, or poisoned)/i;
+// Lillie's Poké Doll: "If this Pokémon is Knocked Out by damage from an opponent's
+// attack, the opponent can't take any Prize cards for it." (ruling 336)
+export const NO_PRIZE_ON_KO = /can[’']t take any prize cards? for it/i;
 
 const DEFAULT_FOSSIL_HP = 60;
 
@@ -67,7 +73,8 @@ export function becomeFossilPokemon(card, { hp = null, turnNumber = null } = {})
   if (!card.fossilOrigin) {
     card.fossilOrigin = Object.fromEntries(ORIGIN_FIELDS.map((f) => [f, card[f] ?? null]));
   }
-  const printedHp = parseFossilPlay(cardText(card))?.hp;
+  const printedText = cardText(card);
+  const printedHp = parseFossilPlay(printedText)?.hp;
   Object.assign(card, {
     type: 'Pokémon',
     supertype: 'Pokémon',
@@ -80,7 +87,8 @@ export function becomeFossilPokemon(card, { hp = null, turnNumber = null } = {})
     playedAsPokemon: true,
     fossilCantRetreat: true,
   });
-  if (NO_CONDITIONS.test(cardText(card))) card.fossilNoConditions = true;
+  if (NO_CONDITIONS.test(printedText)) card.fossilNoConditions = true;
+  if (NO_PRIZE_ON_KO.test(printedText)) card.noPrizeOnKo = true;
   if (turnNumber != null) card.enteredPlayTurn = turnNumber;
   return card;
 }
@@ -96,6 +104,26 @@ export function revertFossilPokemon(card) {
   return card;
 }
 
+const hasEvolvedFrom = (zoneCards, card) =>
+  zoneCards.some((c) => c !== card && c.attachedTo === card.instanceId && (c.stage || c.evolvesFrom));
+
+/**
+ * Why `card` cannot be discarded by its own "At any time during your turn, you may discard this
+ * card from play" clause, or null. Once something has evolved from it, only the evolution's text
+ * applies, so the clause is gone.
+ *
+ * @param {object[]} zoneCards the zone the card sits in (attached cards included)
+ */
+export function fossilDiscardBlockReason(zoneCards, card) {
+  if (!card?.fossilOrigin || isAttached(card)) {
+    return 'Only a Fossil played as a Pokémon can be discarded from play this way.';
+  }
+  if (hasEvolvedFrom(zoneCards || [], card)) {
+    return 'An evolved Fossil can no longer be discarded from play.';
+  }
+  return null;
+}
+
 /**
  * Post-command sweep: a fossil that left play (discarded, Knocked Out, returned to hand or
  * deck) is the Item again, and its own "can't retreat / no Special Conditions" clauses only
@@ -107,17 +135,17 @@ export function settleFossilCards(state) {
       if (!Array.isArray(zone)) continue;
       for (const card of zone) {
         if (!card?.fossilOrigin) continue;
-        if (!IN_PLAY_ZONES.has(zoneId) || card.attachedTo != null) {
+        if (!IN_PLAY_ZONES.has(zoneId) || isAttached(card)) {
           revertFossilPokemon(card);
           continue;
         }
-        // A printed-stats resync (room.mjs cardStats) can write the Item text back.
-        if (card.text && !card.fossilOrigin.text) card.fossilOrigin.text = card.text;
+        // A printed-stats resync (room.mjs cardStats) can write the Item text back. The text is this
+        // stored card's own (the Fossil Item it was played as), whatever has evolved from it since.
+        const itemText = unguarded(() => card.text);
+        if (itemText && !card.fossilOrigin.text) card.fossilOrigin.text = itemText;
         card.text = null;
         card.effect = null;
-        const evolved = zone.some(
-          (c) => c !== card && c.attachedTo === card.instanceId && (c.stage || c.evolvesFrom)
-        );
+        const evolved = hasEvolvedFrom(zone, card);
         card.fossilCantRetreat = !evolved;
         if (evolved) delete card.fossilNoConditions;
         else if (NO_CONDITIONS.test(cardText(card))) card.fossilNoConditions = true;

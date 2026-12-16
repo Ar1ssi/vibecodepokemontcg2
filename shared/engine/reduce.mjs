@@ -6,42 +6,54 @@
 
 import {
   clearDetachedCardMarkers,
+  clearOffBoardAbilityUse,
   cloneGameState,
   findCard,
   createGameState,
   returnOffBoardCardsToOwners,
 } from './state.mjs';
+import { dropLeftPlayEffects } from './rules/ability-effects.mjs';
+import { settleHandBenchTriggers } from './reduce/board.mjs';
+import { continueTurnEnd, settleKnockouts } from './reduce/turn.mjs';
 import { validateCommandShape } from './commands.mjs';
+import { guardStacks, watchStacks } from './pokemon-in-play.mjs';
+import {
+  eventFrameReader, frameState, hasSwappedSide, translateCommandZones, translateEventZones, unframeDraft,
+} from './zone-roles.mjs';
+import { applyWithFocus, focusFromPayload } from './reduce/zone-focus.mjs';
 import { createRng, withForcedCoin, withForcedCoinOnce } from './rng.mjs';
-import { abilityForcesOpponentTails } from './rules/ability-combat.mjs';
+import { abilityForcesOpponentTails, syncStadiumNegation } from './rules/ability-combat.mjs';
+import { isPutIntoPlayAutoTrigger } from './rules/ability-executors.mjs';
 import { settleFossilCards } from './rules/fossil.mjs';
 import { settleRevealedHandCards } from './rules/revealed-hand.mjs';
 import { settleOpeningDraw } from './rules/opening-draw.mjs';
 import { stampRevealedArt } from './rules/reveal-picks.mjs';
+import { stampShownPokemonNames } from './rules/shown-pokemon.mjs';
 import { settleSpecialEnergyPassives } from './effects/special-energy.mjs';
 import { abilitySideContext, setGameEnded } from './reduce/shared.mjs';
 import { TIME_OUT_REASON } from './homebrew-clock.mjs';
 import { validateReferences, validateLegality } from './reduce/legality.mjs';
 import { attackCommand } from './reduce/attack.mjs';
 import {
-  settlePromotionChoices, stampHealedPokemon, stampActivePromotions, settleKoEnergyMoves, settleToolEnergyBenchMoves,
-  settleKoHandDiscards,
+  markStadiumHpLossKnockouts,
+  settleHealDraws, stampHealedPokemon, stampActivePromotions,
   settleBenchLimits,
-  settleKoToolCounters,
-  settlePrizeEntitlements, resolveDamageCounterKnockouts, takePrizesCommand,
+  bindDraftRng,
+  resolveDamageCounterKnockouts, takePrizesCommand,
   takePrizesByIndexCommand, promoteCommand,
 } from './reduce/knockout.mjs';
 import {
-  discardBenchedAttachedTrainers, setupCommand, takeTurnCommand, loadDeckCommand, cardStatsCommand,
+  discardBenchedAttachedTrainers, discardEvolutionHeldTools, setupCommand, takeTurnCommand, loadDeckCommand, cardStatsCommand,
   applyAbilitySleepLocks,
   applyAbilityStatusImmunity,
   trackEnergyDiscards,
   applyStadiumStatusImmunity,
 } from './reduce/turn.mjs';
 import { retreatCommand } from './reduce/retreat.mjs';
-import { attachCardCommand } from './reduce/attach.mjs';
+import { attachCardCommand, settleAttachCounters, settleQueuedStadiumEvolves, settleHandAttachTriggers } from './reduce/attach.mjs';
+import { settlePrizeStadium } from './rules/stadium-prizes.mjs';
 import { promoteTrainerPlay, playTrainerCommand, stadiumEffectCommand } from './reduce/trainer.mjs';
-import { promoteSelfAttachDrop, useAbilityCommand, useVStarGXCommand } from './reduce/ability.mjs';
+import { promoteSelfAttachDrop, useAbilityCommand, useVStarGXCommand, settleLockOrder } from './reduce/ability.mjs';
 import {
   clearFaceDownOffBoard, moveCardCommand, drawCommand, addDamageCounterCommand,
   updateDamageCounterCommand, removeDamageCounterCommand, addSpecialConditionCommand,
@@ -52,14 +64,17 @@ import {
   discardAndDrawCommand, shuffleAndDrawCommand, shuffleBottomAndDrawCommand,
   shufflePrizesToDeckBottomCommand, revealShortcutCommand, hideShortcutCommand, revealCardsCommand,
   hideCardsCommand, discardBoardCommand, handBoardCommand, shuffleBoardCommand,
-  lostZoneBoardCommand,
+  lostZoneBoardCommand, discardFossilCommand,
 } from './reduce/board.mjs';
 import { resolveChoiceCommand } from './reduce/choice.mjs';
+import { recordPrizesTakenFromEvents } from './rules/prize-history.mjs';
 
-// The engine's public surface: applyCommand (below), validateLegality and attackExtrasFor.
+// The engine's public surface: applyCommand (below), validateLegality, attackExtrasFor, costDiscountsFor
+// and actionVerdictsFor (the view's Retreat / attack verdicts).
 export { validateLegality };
 export { attackExtrasFor } from './reduce/attack.mjs';
 export { costDiscountsFor } from './reduce/legality.mjs';
+export { actionVerdictsFor } from './reduce/action-verdicts.mjs';
 
 // undo (design 002 slice 3.4e / D6, I16): deterministic commandLog replay minus tail,
 // rebuilt from a fresh seeded state. Returns directly — the replayed state already carries
@@ -130,7 +145,68 @@ function timeOutCommand({ draft, playerId, events }) {
   setGameEnded(draft, { winner, reason: TIME_OUT_REASON, events });
 }
 
+// reduce/attack-effect.mjs stamps `effectiveRetreatCost` on the defending side's roots for
+// Bronzong Heavy Potential, and every attack resume re-stamps it. Left in place, the value goes
+// stale as soon as a Tool, Energy or Stadium changes and shows a wrong cost in state and logs.
+function clearRetreatCostStamps(draft) {
+  for (const player of Object.values(draft.players || {})) {
+    for (const zoneId of ['active', 'bench']) {
+      for (const card of player?.zones?.[zoneId] || []) {
+        if (card && 'effectiveRetreatCost' in card) delete card.effectiveRetreatCost;
+      }
+    }
+  }
+}
+
+// "When this Pokémon is put into play, you may …" (customhb Larvesta Carry The Flame): the Bench play
+// runs the Ability through the same gate and executor as the Ability button, so a locked, empty or
+// out-of-window Ability stays quiet.
+function runPutIntoPlayAbility({ draft, payload, playerId, activeRng, events }) {
+  if (!draft.rulesEnabled || payload.from !== 'hand' || payload.to !== 'bench') return;
+  const ref = findCard(draft, payload.instanceId);
+  if (!ref || ref.zoneId !== 'bench' || !isPutIntoPlayAutoTrigger(ref.card)) return;
+  const command = { type: 'useAbility', payload: { instanceId: payload.instanceId, abilityIndex: 0 }, playerId };
+  if (!validateLegality(draft, command).allowed) return;
+  useAbilityCommand({ draft, payload: command.payload, playerId, activeRng, events });
+}
+
 export function applyCommand(state, command, rng = null) {
+  // In a test run a printed field read off the Basic under an evolved Pokémon throws (design 093).
+  return guardStacks(state, () => applyWithFocus(state, command, rng, runFramed));
+}
+
+/**
+ * Design 094 role frame: a side swapped by a role-swap Stadium has its `active` and `bench` arrays
+ * exchanged for the command, so the engine reads roles; zone names are translated at the boundary
+ * (payload in, events and the logged command out) and the returned state is physical; the payload's
+ * focus fields pick which Active "the Active Pokémon" means for the command. No swapped
+ * side and no Stadium arriving → exactly `applyCommandToState`. `undo` never frames: its replay
+ * re-enters `applyCommand` per logged command.
+ */
+function runFramed(state, command, rng) {
+  if (command?.type === 'undo') return applyCommandToState(state, command, rng);
+  const swapped = hasSwappedSide(state);
+  const framed = swapped ? frameState(state) : state;
+  const translated = swapped ? translateCommandZones(command, state) : command;
+  if (swapped) focusFromPayload(framed, translated);
+  const result = applyCommandToState(framed, translated, rng);
+  if (result.error) return swapped ? { ...result, state } : result;
+  if (!result.state?.zoneFrame) return result;
+  return unframeResult(state, framed, result);
+}
+
+// The logged command goes back to physical zone names too, so a replay frames it the same way.
+function unframeResult(state, framed, result) {
+  const draft = result.state;
+  const sidesAtEmit = eventFrameReader(framed.zoneFrame, draft.zoneFrameFlips, draft);
+  const events = translateEventZones(result.events, sidesAtEmit);
+  const last = draft.commandLog.length - 1;
+  if (last >= 0) draft.commandLog[last] = translateCommandZones(draft.commandLog[last], state);
+  unframeDraft(draft);
+  return { ...result, events };
+}
+
+function applyCommandToState(state, command, rng) {
   if (!state || typeof state !== 'object') {
     return {
       state: null,
@@ -268,6 +344,7 @@ export function applyCommand(state, command, rng = null) {
 
   // Step 5: Apply to cloned draft
   const draft = cloneGameState(state);
+  watchStacks(draft);
   let activeRng = rng || createRng(state.seed || 0);
   if (state.rngCursor && !rng) {
     while (activeRng.cursor < state.rngCursor) {
@@ -298,11 +375,13 @@ export function applyCommand(state, command, rng = null) {
     activeRng = withForcedCoinOnce(activeRng, draft.players[willPlayerId].flags.willFirstCoin);
     willCoinUsed = activeRng.forcedCoinUsed;
   }
+  bindDraftRng(draft, activeRng);
   const events = [];
 
   switch (type) {
     case 'moveCard':
       moveCardCommand({ payload, draft, playerId, events, activeRng });
+      runPutIntoPlayAbility({ draft, payload, playerId, activeRng, events });
       break;
     case 'draw':
       drawCommand({ payload, draft, playerId, events });
@@ -372,6 +451,9 @@ export function applyCommand(state, command, rng = null) {
       break;
     case 'stadium-effect':
       stadiumEffectCommand({ draft, playerId, activeRng, events });
+      break;
+    case 'discardFossil':
+      discardFossilCommand({ draft, playerId, payload, events });
       break;
     case 'useVStarGX':
       useVStarGXCommand({ draft, command, playerId, events, payload });
@@ -462,35 +544,71 @@ export function applyCommand(state, command, rng = null) {
   }
 
   if (draft.rulesEnabled) {
+    // Design 075 slice 15: effect-driven hand attaches and hand→Bench plays fire the
+    // same triggers as the manual ones, before the counter-KO sweep below.
+    settleHandAttachTriggers(draft, events);
+    settleHandBenchTriggers(draft, events, activeRng);
     settleSpecialEnergyPassives(draft, { events });
     applyAbilitySleepLocks(draft, { events });
     applyAbilityStatusImmunity(draft, { events });
     trackEnergyDiscards(draft);
     applyStadiumStatusImmunity(draft, { events });
     discardBenchedAttachedTrainers(draft, { events });
+    discardEvolutionHeldTools(draft, { events });
+    settleAttachCounters(draft, { events });
   }
+  // Stadium evolve hooks an effect queued (Rare Candy, Salvatore): their damage counts for the KO checks below.
+  if (draft.rulesEnabled) settleQueuedStadiumEvolves(draft, { phase: 'triggers', events });
+  if (draft.rulesEnabled) markStadiumHpLossKnockouts(draft, { events });
   resolveDamageCounterKnockouts(draft, { events });
-  // Knock Out effects (Energy moves) resolve before the replacement Active is promoted.
-  settleKoEnergyMoves(draft, { events });
-  settleToolEnergyBenchMoves(draft);
-  settlePromotionChoices(draft, { events });
-  settleKoHandDiscards(draft, { events });
-  settleKoToolCounters(draft);
-  settlePrizeEntitlements(draft, { events });
+  settleKnockouts(draft, { events });
+  // Damage a promoted Pokémon took on arrival (Stone Axe) can Knock it Out in turn.
+  resolveDamageCounterKnockouts(draft, { events });
+  settleKnockouts(draft, { events });
+  // The turn-end sequence resumes or advances once this command's Knockouts are settled
+  // (design 075 slice 7). Its own end-of-turn effects and Checkup can Knock Out again.
+  if (draft.turnEnd) {
+    continueTurnEnd(draft, { rng: activeRng, events });
+    resolveDamageCounterKnockouts(draft, { events });
+    settleKnockouts(draft, { events });
+  }
+  // Prizes this command took after any turn change; advanceTurn logs the earlier ones.
+  recordPrizesTakenFromEvents(draft, events);
+  // Forest of Vitality's offer for those evolves: after any promotion or Prize choice.
+  if (draft.rulesEnabled) settleQueuedStadiumEvolves(draft, { phase: 'offers', events });
   if (draft.rulesEnabled) settleBenchLimits(draft);
   stampActivePromotions(state, draft);
+  settleHealDraws(state, draft, { events });
   stampHealedPokemon(state, draft);
   clearFaceDownOffBoard(draft);
   clearDetachedCardMarkers(draft);
+  syncStadiumNegation(draft);
+  settlePrizeStadium(draft, { rng: activeRng, events });
   returnOffBoardCardsToOwners(draft);
+  clearOffBoardAbilityUse(draft);
+  // Timed activated-Ability effects whose holder left play (side-wide ones
+  // survive — ruling 1801) (design 075 slice 3).
+  for (const player of Object.values(draft.players || {})) {
+    const inPlayIds = new Set(
+      [...(player.zones?.active || []), ...(player.zones?.bench || [])].map((c) => c.instanceId)
+    );
+    dropLeftPlayEffects(player, inPlayIds);
+  }
   settleFossilCards(draft);
   settleOpeningDraw(draft, { events });
   settleRevealedHandCards(state, draft, events, findCard);
+  // Design 075 slice 16: the order ability locks came into effect (rulings 1674, 1824).
+  if (draft.rulesEnabled) settleLockOrder(draft);
   delete draft.__attackEffectPhase;
   delete draft.__attackLostZoneKnockouts;
+  delete draft.__attackActiveDealt;
+  if (!draft.pendingChoice) clearRetreatCostStamps(draft);
+  // A suspended attack's queued Knockouts survive until it resumes (slice 9).
+  if (!draft.pendingChoice) delete draft.__pendingAttackKos;
   // Design 059: a public reveal carries each card's art, so the opponent can draw a card
   // their view still shows face down (the revealed card is in its owner's hand).
   stampRevealedArt(events, (instanceId) => findCard(draft, instanceId)?.card?.src);
+  stampShownPokemonNames(state, draft, events);
 
   // Will is consumed by the first flip; clear the marker once it fired.
   if (willPlayerId && willCoinUsed?.value) {
