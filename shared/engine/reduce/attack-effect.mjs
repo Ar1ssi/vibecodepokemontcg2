@@ -1288,7 +1288,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // Homebrew Burning Icicles: "If this Pokémon has any {R} Energy attached to it, this attack
       // does 20 damage to 2 of your opponent's Benched Pokémon." No such Energy, no snipe.
       const energyGate =
-        /^if this pok[eé]mon has any \{([a-z])\} energy attached(?: to it)?, this attack does/i.exec(
+        /^if this pok[eé]mon has any \{([a-z])\} energy attached(?: to it)?, this attack (?:also )?does/i.exec(
           normalizeAttackText(attack.text, attackerView?.name)
         );
       const energyGateClosed =

@@ -707,6 +707,12 @@ const TEMPLATES = [
     /^move any number of damage counters on your opponent's pokémon to their other pokémon in any way you like$/,
     () => ({ type: 'atkMoveOppCountersAnyWay' }),
   ],
+  // customhb Lycanroc GX Bite Marks GX (set.json record customhb-1242, from cardback): one placement
+  // per counter on the opponent's Pokémon, each optional.
+  [
+    /^for each damage counter on your opponent's pokémon, you may (?:put|place) (\d+|a|an) damage counters? on any of your opponent's benched pokémon$/,
+    (m) => ({ type: 'atkCountersPerCounter', count: countOf(m[1]) }),
+  ],
   // Masquerain Surprising Pattern (sm7-16) / Skarmory Metallic Sound (sm1-88, both sides).
   [
     /^discard all special energy from each of your opponent's pokémon$/,

@@ -3162,6 +3162,37 @@ function atkCountersOnChosen(ctx) {
   });
 }
 
+// customhb Lycanroc GX Bite Marks GX: "For each damage counter on your opponent's Pokémon, you may
+// place 1 damage counter on any of your opponent's Benched Pokémon." The count is read once, before
+// any counter lands; the player places them one at a time (the same Pokémon may take several)
+// and may stop with Done.
+function atkCountersPerCounter(ctx) {
+  const { opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const pool = benchRootsOf(opponent);
+  let remaining = ctx.memo?.remaining;
+  if (remaining == null) {
+    remaining = rootsOf(opponent).reduce((sum, c) => sum + Math.floor((c.damage || 0) / 10), 0);
+    if (remaining <= 0) return skip(ctx, 'no_damage_counters');
+    if (pool.length === 0) return skip(ctx, 'no_target');
+  } else {
+    const chosen = ctx.selection?.[0];
+    if (chosen === ATTACK_NO) return null;
+    const target = pool.find((c) => c.instanceId === chosen);
+    if (!target) return null;
+    placeCounters(ctx, target, opponent.playerId, (step.count || 1) * 10);
+    remaining -= 1;
+  }
+  if (remaining <= 0 || pool.length === 0) return null;
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Place a damage counter on which Benched Pokémon? (${remaining} left)`,
+    options: [...pool, { instanceId: ATTACK_NO, name: 'Done', type: 'option' }],
+    min: 1,
+    max: 1,
+    memo: { remaining },
+  });
+}
+
 // Design 036 A9: filtered and both-sides counter spread. Targets are picked before any
 // counter lands, so a "has damage counters" filter reads the board as the attack began.
 function atkCountersEachFiltered(ctx) {
@@ -5837,6 +5868,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkSourceFromDiscardToBench,
   atkLostZoneSourceAndOppTopSupporter,
   atkCountersOnChosen,
+  atkCountersPerCounter,
   evolveSelfFromHand,
   abilityStage2OntoBasic,
   abilityEnergyTypeThisTurn,
