@@ -35,7 +35,7 @@ const webpSize = (url) => {
 
 test('sleeve catalog: the database dump, with TCG Live scans where TCG Live has the same sleeve', () => {
   const sleeves = getSleeves();
-  assert.equal(sleeves.length, 451);
+  assert.equal(sleeves.length, 869);
 
   const ids = new Set();
   for (const sleeve of sleeves) {
@@ -51,6 +51,21 @@ test('sleeve catalog: the database dump, with TCG Live scans where TCG Live has 
     }
   }
   assert.equal(sleeves.filter((sleeve) => sleeve.id.startsWith('cs_')).length, 106);
+});
+
+test('Pokémon Center and Japan sleeves added from the database are hot-linked, one id per image', () => {
+  const deoxys = getSleeveById('9104769e-e392-4d35-ae05-a774c4bf136c');
+  assert.equal(deoxys?.name, 'Deoxys Pokémon Center');
+  assert.equal(deoxys.region, 'Japan');
+  assert.equal(deoxys.category, 'Pokémon Center');
+  assert.equal(deoxys.releaseDate, 'July 2022');
+  assert.equal(
+    deoxys.image,
+    'https://pokemon-sleeve-database.com/images/sleeves/japan/pokemon-center/9104769e-e392-4d35-ae05-a774c4bf136c.jpg',
+  );
+  for (const sleeve of getSleeves().filter((entry) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(entry.id))) {
+    assert.ok(sleeve.image.endsWith(`/${sleeve.id}.jpg`), `image does not match its id: ${sleeve.id}`);
+  }
 });
 
 test('every TCG Live sleeve on disk is in the catalog', () => {
