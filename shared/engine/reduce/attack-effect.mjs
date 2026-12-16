@@ -1711,9 +1711,13 @@ function searchBenchGateOpen(attack, draft, playerId) {
 
 // The discard-to-scale prompt names what each card is worth as printed: "N (more) damage for each"
 // (Genesect-EX Rapid Blaster +20), "do N damage to it" (Bronzong BREAK Metal Rain), else the
-// printed damage.
+// printed damage. A per-card clause aimed elsewhere ("10 damage to your opponent's Benched Pokémon for
+// each Energy discarded", Kyurem VMAX Max Hailstorm customhb-1312) names that target.
 function discardScalePrompt(attack, discardScaling) {
   const text = String(attack?.text || '');
+  const verb = discardScaling.destination === 'deck' ? 'shuffle into your deck' : 'discard';
+  const aimed = /(\d+) (?:more )?damage to ([^.]*?) for each/i.exec(text);
+  if (aimed) return `${attack.name}: choose Energy to ${verb} (${aimed[1]} damage each to ${aimed[2]}).`;
   const per =
     /(\d+) (?:more )?damage (?:for each|times)/i.exec(text)?.[1] ||
     /do (\d+) damage to it/i.exec(text)?.[1] ||
@@ -1721,7 +1725,6 @@ function discardScalePrompt(attack, discardScaling) {
     /for each energy[^,.]* discard(?:ed)?[^,.]*, this attack does (\d+) damage/i.exec(text)?.[1] ||
     parseInt(attack?.damage, 10) ||
     0;
-  const verb = discardScaling.destination === 'deck' ? 'shuffle into your deck' : 'discard';
   return `${attack.name}: choose Energy to ${verb} (${per} damage each).`;
 }
 
