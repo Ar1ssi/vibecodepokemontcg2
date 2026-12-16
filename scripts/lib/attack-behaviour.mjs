@@ -269,6 +269,13 @@ export function attackBoardFor(text) {
       });
     });
   }
+  // "You can use this attack only if you go second, and only during your first turn" (Scream Tail ex
+  // Scream): the rich board is turn 5, where the printed gate refuses the attack and its effect never shows.
+  if (/only if you go second/i.test(t)) {
+    steps.push((state) => {
+      state.turn.number = 2;
+    });
+  }
   // "If your opponent's Active Pokémon is Asleep, heal 20 damage" (customhb Haunter Dream Eater): the
   // stock Defending Pokémon has no Special Condition, so the gated effect never shows.
   const defenderStatus = /if your opponent['’]s active pok[eé]mon is (asleep|burned|confused|paralyzed|poisoned), heal \d+ damage/i.exec(t);

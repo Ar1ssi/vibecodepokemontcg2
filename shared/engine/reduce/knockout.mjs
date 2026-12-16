@@ -1962,7 +1962,7 @@ export function settleKoToolCounters(draft, { events } = {}) {
 /** Aftermath: the counters go on the target's Active Pokémon; lethal counters Knock it Out here. */
 function placeCountersOnActive(draft, entry, events) {
   const target = draft.players?.[entry.targetPlayerId];
-  const active = rootsIn(target?.zones?.active || [])[0];
+  const active = activeOf(target);
   if (!active || !(entry.remaining > 0)) return;
   active.damage = (active.damage || 0) + entry.remaining * 10;
   const koHp = cardEffectiveHp(draft, active, entry.targetPlayerId);

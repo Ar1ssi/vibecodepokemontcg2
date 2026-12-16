@@ -137,6 +137,21 @@ function namedItemWord(card) {
   return NAMED_ITEM_SEARCH.exec(text)?.[1]?.trim() || null;
 }
 
+const HAND_TOOL_CLAUSE = /pok[ée]mon tool cards? from your hand/i;
+
+const STADIUM_IN_PLAY_CLAUSE = /if you have a stadium in play/i;
+
+/** Whether the holder's Ability text is gated on a Stadium being in play (Heatran VMAX Magma Gain). */
+function needsStadiumInPlay(card) {
+  return (card?.abilities || []).some((entry) => STADIUM_IN_PLAY_CLAUSE.test(entry?.text || ''));
+}
+
+/** Whether the holder's attack or Ability text names a Pokémon Tool in the hand. */
+function needsHandTool(card) {
+  const texts = [...(card?.abilities || []), ...(card?.attacks || [])].map((entry) => entry?.text || '');
+  return texts.some((text) => HAND_TOOL_CLAUSE.test(text));
+}
+
 /**
  * Stages the matching Evolution for one printed search-evolve clause. Row-level: only the
  * replayed attack / Ability's own text stages a card, so no other row's board changes.
@@ -251,14 +266,17 @@ export function buildState(holder, holderZone) {
       trainer('Hand Item', 'Item'),
       mon(`${pid}HandMon`),
       trainer('Hand Sup', 'Supporter'),
-      // "a Pokémon Tool card from your hand" (Lampent Lost And Found, customhb-1172).
-      tool('Hand Tool'),
       mon(`${pid}HandEvo`, {
         stage: 'Stage 1',
         subtypes: ['Stage 1'],
         evolvesFrom: `${pid}Active`,
       })
     );
+    // "a Pokémon Tool card from your hand" (Lampent Lost And Found, customhb-1172). Staged only for a
+    // holder that names one: a sixth hand card would stop every "7 or more cards in your hand" play
+    // and every "draw until N" row on the stock board.
+    if (own && needsHandTool(holder())) z.hand.push(tool('Hand Tool'));
+    if (own && needsStadiumInPlay(holder())) state.stadium = trainer('Stadium In Play', 'Stadium');
     z.discard.push(
       ...ALL_TYPES.slice(0, 10).map((t) => energy(t)),
       energy('Fire'),
