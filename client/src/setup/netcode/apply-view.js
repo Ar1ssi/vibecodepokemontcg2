@@ -2709,6 +2709,13 @@ function renderAuthoritativeView(view, events, options) {
   const crowdState = bedStateFor([view.you, view.them]);
   const crowdKey = `${crowdState.bed}/${crowdState.crazy}`;
   if (crowdKey !== lastCrowdState) {
+    // Prize piles gone after a battle: a new game in this room. The last game's game-over halt
+    // must not keep the status loops silent for the rest of the room (crowd.mjs re-arms alike).
+    if (!crowdState.bed) {
+      const resetAmbience =
+        options.resetStatusAmbience || (() => loadFxAudio().then((m) => m.resetStatusAmbience()).catch(() => {}));
+      resetAmbience();
+    }
     lastCrowdState = crowdKey;
     const syncCrowd =
       options.syncCrowdBed || ((state) => loadFxAudio().then((m) => m.syncCrowdBed(state)).catch(() => {}));

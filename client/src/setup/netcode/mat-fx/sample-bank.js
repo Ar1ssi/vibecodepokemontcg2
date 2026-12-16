@@ -53,6 +53,22 @@ export function createSampleBank(deps = {}) {
   const lastPick = new Map();
   const active = new Map(); // key -> running one-shot count
   const loops = new Set();
+  // Told when a cue may have become startable (manifest read, a cue decoded): a loop that could
+  // not start yet is retried then, not only when the board next changes.
+  const readyListeners = new Set();
+  const notifyReady = () => {
+    for (const listener of [...readyListeners]) {
+      try {
+        listener();
+      } catch {
+        /* a listener's failure stays its own */
+      }
+    }
+  };
+  const onCueReady = (listener) => {
+    readyListeners.add(listener);
+    return () => readyListeners.delete(listener);
+  };
 
   const busNode = (bus) => {
     const name = Object.hasOwn(BUS_GAIN, bus) ? bus : 'sfx';
@@ -89,8 +105,12 @@ export function createSampleBank(deps = {}) {
       }),
     ).then(() => {
       const decoded = entries.filter((entry) => entry.buffer);
-      if (decoded.length === 0) dead.add(key);
-      else files.set(key, decoded);
+      if (decoded.length === 0) {
+        dead.add(key);
+        return;
+      }
+      files.set(key, decoded);
+      notifyReady();
     });
     loading.set(key, job);
     return job;
@@ -124,6 +144,7 @@ export function createSampleBank(deps = {}) {
     master = masterGain;
     cues = await readManifest();
     ready = true;
+    notifyReady();
     if (ctx.state === 'running') return preload();
     return new Promise((resolve) => {
       const onState = () => {
@@ -258,13 +279,33 @@ export function createSampleBank(deps = {}) {
     element.loop = true;
     const level = ctx.createGain();
     level.gain.value = finiteGain(gain);
-    ctx.createMediaElementSource(element).connect(level);
+    const feed = ctx.createMediaElementSource(element);
+    feed.connect(level);
     level.connect(busNode(bus));
-    element.play?.()?.catch?.(() => {});
+    let stopped = false;
+    // Before the first gesture the browser refuses play() (autoplay policy) and the bed would stay
+    // silent for good: it plays once the context runs, i.e. after that gesture.
+    const playWhenRunning = () => {
+      if (stopped || ctx.state !== 'running') return;
+      ctx.removeEventListener?.('statechange', playWhenRunning);
+      element.play?.()?.catch?.(() => {});
+    };
+    element.play?.()?.catch?.(() => {
+      if (stopped) return;
+      ctx.addEventListener?.('statechange', playWhenRunning);
+      playWhenRunning();
+    });
     // The element keeps playing under the fade and is paused once it has run.
     return {
       level,
-      stop: (when) => setTimeout(() => element.pause?.(), Math.max(0, (when - ctx.currentTime) * 1000)),
+      stop: (when) => {
+        stopped = true;
+        ctx.removeEventListener?.('statechange', playWhenRunning);
+        setTimeout(() => {
+          element.pause?.();
+          disconnectAll(feed, level);
+        }, Math.max(0, (when - ctx.currentTime) * 1000));
+      },
     };
   };
 
@@ -281,6 +322,7 @@ export function createSampleBank(deps = {}) {
     level.gain.value = finiteGain(gain);
     source.connect(level);
     level.connect(busNode(bus));
+    source.onended = () => disconnectAll(source, level);
     source.start();
     return { level, stop: (when) => source.stop(when) };
   };
@@ -309,7 +351,18 @@ export function createSampleBank(deps = {}) {
     for (const loop of [...loops]) stopLoopNow(loop);
   };
 
-  return { init, hasSample, warmSample, playSample, playReaction, playSequence, startLoop, stopAllLoops };
+  return { init, hasSample, warmSample, playSample, playReaction, playSequence, startLoop, stopAllLoops, onCueReady };
+}
+
+// A stopped loop's nodes leave the graph, so a long game does not pile them up on the bus.
+function disconnectAll(...nodes) {
+  for (const node of nodes) {
+    try {
+      node?.disconnect?.();
+    } catch {
+      /* already torn down */
+    }
+  }
 }
 
 const bank = createSampleBank();
@@ -329,3 +382,4 @@ export const playReaction = bank.playReaction;
 export const playSequence = bank.playSequence;
 export const startLoop = bank.startLoop;
 export const stopAllLoops = bank.stopAllLoops;
+export const onCueReady = bank.onCueReady;
