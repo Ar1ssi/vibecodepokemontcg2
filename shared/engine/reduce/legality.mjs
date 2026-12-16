@@ -1569,7 +1569,9 @@ export function validateLegality(state, command) {
         };
       }
       // WotC Leer / Freeze (I227): a lock marker the opponent put on this Pokémon.
-      if (activeAttackMarkers(state, playerId, active).some((m) => m.kind === 'cantAttack')) {
+      // Deoxys Taunt (`noDamageOnly`) locks only the attacks that print no damage.
+      const doesDamage = /\d/.test(String(attack?.damage ?? ''));
+      if (activeAttackMarkers(state, playerId, active).some((m) => m.kind === 'cantAttack' && !(m.noDamageOnly && doesDamage))) {
         return { allowed: false, reason: "This Pokémon can't attack during this turn." };
       }
       // Encore / Amnesia (design 033): attack locks the opponent put on this Pokémon.

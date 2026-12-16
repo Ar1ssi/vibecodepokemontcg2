@@ -649,11 +649,19 @@ function withIfYouDoHalves(lower, parsed) {
 
   // Mega Heatran ex Burning Bargain (customhb-1190): "you may put a card from your hand into the
   // Lost Zone. If you do, …" — any hand card pays, and the effect after it only runs if one was put.
-  const lostAnyCard = lower.match(/you may put (a|an|\d+) cards? from your hand (?:in|into) the lost zone\. if you do/);
+  // Lampent Lost And Found / Mega Heatran ex (published text): "a Pokémon Tool card", "an Energy card".
+  const lostAnyCard = lower.match(/you may put (a|an|\d+) (energy |pokémon tool |item |trainer |supporter )?cards? from your hand (?:in|into) the lost zone\. if you do/);
   if (lostAnyCard && !lostCost) {
     const count = /^\d+$/.test(lostAnyCard[1]) ? Number(lostAnyCard[1]) : 1;
+    const kind = lostAnyCard[2]?.trim();
     steps = [
-      { type: 'lostZoneCost', count, cost: true, guidance: 'Put a card from your hand in the Lost Zone (cost).' },
+      {
+        type: 'lostZoneCost',
+        count,
+        ...(kind ? { kind } : {}),
+        cost: true,
+        guidance: `Put ${kind ? `a ${kind} card` : 'a card'} from your hand in the Lost Zone (cost).`,
+      },
       ...steps,
     ];
   }

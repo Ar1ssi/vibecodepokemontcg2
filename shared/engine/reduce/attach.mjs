@@ -16,6 +16,7 @@ import {
   parseAlphaGrowthAttach, parseAttachBenchSearch, parseAttachSelfCounters,
 } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
+import { drawCards } from '../effects/trainer-steps.mjs';
 import { isSpecialEnergyCard } from '../rules/special-energy-parse.mjs';
 import { runSpecialEnergyTriggers } from '../effects/special-energy.mjs';
 import { applyAutomaticEvolveAbility } from '../effects/ability.mjs';
@@ -218,7 +219,8 @@ export function settleAttachCounters(draft, { events }) {
  */
 function applyAttachAbilityEffects(draft, { host, energy, playerId, events }) {
   const effects = parseOnEnergyAttachAbilities(host, energy, abilitySideContext(draft, playerId));
-  for (const { target, recover, heal, source } of effects) {
+  for (const { target, recover, heal, draw, source } of effects) {
+    if (draw > 0) drawCards(draft.players[playerId], draw, events);
     if (recover) {
       for (const condition of listConditions(target)) {
         if (!removeCondition(target, condition)) continue;

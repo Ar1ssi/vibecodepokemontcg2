@@ -340,7 +340,7 @@ function timesAsForEach(text) {
       const unit = /damage times the (?:amount|number) of (.+)/.exec(sentence)?.[1];
       // Magnezone Lost Burn (hgss4-96): "times the number of Energy cards put in the Lost Zone in
       // this way" counts the cards the attack moved (ctx.lostZoned), not the Energy still attached.
-      const lostZoneCount = /put in the lost zone in this way/.test(unit ?? '');
+      const lostZoneCount = /put (?:in|into) the lost zone in this way/.test(unit ?? '');
       if (!unit || (/\benergy\b/.test(unit) && !lostZoneCount)) return sentence;
       return sentence
         .replace(/plus (\d+) (?:more )?damage times the (?:amount|number) of/, 'plus $1 more damage for each')
@@ -693,7 +693,7 @@ export function parseAttackDamage(
     } else if (/energy attached to all of your pok[ée]mon/.test(unit)) {
       count = ownEnergyCount;
       label = 'Energy on all your Pokémon';
-    } else if (/^(?:energy )?cards? (?:you )?put in the lost zone in this way/.test(unit)) {
+    } else if (/^(?:energy )?cards? (?:you )?put (?:in|into) the lost zone in this way/.test(unit)) {
       // Rotom V Scrap Short / Blacephalon-GX Mind Blown: the cards the attack's own
       // before-damage step moved (ctx.lostZoned, set by the reducer).
       count = ctx.lostZoned;
@@ -1005,6 +1005,17 @@ export function parseAttackDamage(
       notes.push(`+ ${bonus} (condition met: ${cond.trim()})`);
     } else {
       notes.push(`+ ${bonus} not applied (condition not met: ${cond.trim()})`);
+    }
+  }
+
+  // Archaludon Extended Arms: holding the damage this turn (the bonus is next turn's marker).
+  const holdOffer = text ? optionalCostBonusClause(attack?.text, attacker?.name) : null;
+  if (holdOffer?.cost?.kind === 'holdDamage') {
+    notes.splice(0, notes.length, ...notes.filter((n) => !/conditional \+\d+ bonus/.test(n)));
+    if (ctx.optionalCostPaid === true) {
+      total = 0;
+      components.push('held');
+      notes.push('no damage this turn (held for next turn)');
     }
   }
 
@@ -1887,6 +1898,8 @@ export function attackTargetClause(attackText) {
   const t = String(attackText || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
   // Gardevoir Telekinesis: the snipe and its Energy move are one step (atkSnipeMoveEnergy).
   if (/damage to 1 of your opponent's pok[ée]mon\. move an energy from that pok[ée]mon to another of their pok[ée]mon/i.test(t)) return null;
+  // Aerodactyl GX Ancient Power GX: one pick per devolved Pokémon is the step's (atkDevolveBenchDamage).
+  if (/for each pok[ée]mon you devolved in this way, this attack does \d+ damage to 1 of your opponent's pok[ée]mon/i.test(t)) return null;
   const withFilter = (clause, phrase) => {
     const described = targetFilter(phrase);
     if (!described) return null;
@@ -2081,6 +2094,10 @@ export function computedCounterClause(attackText, selfName = '') {
   if (m) return { unit: m[3], per: Number(m[2]), base: Number(m[1]), target: 'active', cap };
   m = /put (\d+) damage counters? on (your opponent's active pokémon|that pokémon) for each ([^.]+)\./.exec(t);
   if (m) return { unit: m[3], per: Number(m[1]), base: 0, target: targetOf(m[2]), cap };
+  // Lycanroc GX Bite Marks GX (customhb-1242): "For each damage counter on your opponent's Pokémon, you may place 1 damage
+  // counter on any of your opponent's Benched Pokémon." Placed one at a time on the Bench.
+  m = /^for each (damage counter on your opponent's pokémon), you may (?:place|put) 1 damage counter on any of your opponent's benched pokémon\./.exec(t);
+  if (m) return { unit: m[1], per: 1, base: 0, target: 'benchSpread', cap };
   m = /put (\d+) damage counters on your opponent's active pokémon\. then, count the number of ([^.]+?) and put that many damage counters on your opponent's active pokémon/.exec(t);
   if (m) return { unit: m[2], per: 1, base: Number(m[1]), target: 'active', cap };
   return null;

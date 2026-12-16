@@ -18,7 +18,7 @@ import { isAbilitySuppressed, sideContextFor, benchLimitOfSide, benchLimitFor, a
 import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
 import {
-  abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent,
+  abilityPrizeModify, abilityPrizeToBench, abilityPrizesToLostZone, abilityKnockoutsToLostZone, abilityKoDiscardsOpponentHand, abilityKoConfusesAttacker, abilityKoCountersOnOpponent, abilityKoCountersOnOpponentActive, abilityAllKnockoutsToLostZone,
   abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
 import { inPlayEntries, parseOnKoAbilities, parseVictimKoAbility } from '../rules/ability-triggers.mjs';
@@ -557,7 +557,8 @@ export function handleKnockout(
     isStadiumLostCity(draft.stadium?.card || draft.stadium) || opponentActiveLostZonesKnockouts(draft, victimPlayerId);
   const lostCityCard = (c) =>
     c.instanceId === victim.instanceId || (isPokemon(c) && !isAttachedAsEnergy(c) && !isAttachedAsTool(c));
-  const attackLostZone = isLostZoneKnockout(draft, victimPlayerId);
+  // Decidueye Ghostly Gambit: the Pokémon and its attached cards all go to the Lost Zone.
+  const attackLostZone = isLostZoneKnockout(draft, victimPlayerId) || activeSendsAllKnockoutsToLostZone(draft);
 
   // Ability energy-move-on-KO: record the victim's Energy an Ability may move
   // before the stack below is discarded (target chosen/executed at the tail).
@@ -1295,6 +1296,14 @@ export function resumeKoSearch(draft, { token, selection, activeRng, events }) {
   if (Array.isArray(token.obligations) && token.obligations.length > 0) draft.__koSearches = [...token.obligations];
 }
 
+/** Decidueye Ghostly Gambit: either player's Active Pokémon sends every Knocked Out Pokémon and its cards to the Lost Zone. */
+function activeSendsAllKnockoutsToLostZone(draft) {
+  return Object.values(draft.players || {}).some((side) => {
+    const ctx = abilitySideContext(draft, side.playerId);
+    return rootsIn(side.zones?.active || []).some((root) => abilityAllKnockoutsToLostZone(inPlayView(draft, root), ctx));
+  });
+}
+
 /**
  * Gengar Catastrophe: the victim's opponent has an Active Pokémon whose Poké-Body puts its
  * opponent's Knocked Out Pokémon in the Lost Zone.
@@ -1779,6 +1788,16 @@ function applyKnockoutHolderAbilities(draft, { victim, victimPlayerId, wasActive
     ];
   }
 
+  // Aftermath: every counter on the opponent's Active Pokémon, after any Knock Out of the holder.
+  const activeCounters = abilityKoCountersOnOpponentActive(holder, ctx);
+  if (activeCounters > 0) {
+    const opponentId = Object.keys(draft.players).find((id) => id !== victimPlayerId);
+    draft.__koToolCounters = [
+      ...(draft.__koToolCounters || []),
+      { playerId: victimPlayerId, targetPlayerId: opponentId, remaining: activeCounters, perPick: activeCounters, activeOnly: true, source: holder.name },
+    ];
+  }
+
   // The printed wording says "if this Pokémon is your Active Pokémon", so the Active check is here.
   if (wasActive && koByOpponentAttack && attackerActive && abilityKoConfusesAttacker(holder, ctx)) {
     for (const condition of ['Confused', 'Poisoned']) {
@@ -1914,7 +1933,7 @@ export function settleKoToolCounters(draft) {
   while (queue.length > 0) {
     const entry = queue[0];
     const target = draft.players?.[entry.targetPlayerId];
-    const options = rootsIn([...(target?.zones?.active || []), ...(target?.zones?.bench || [])]);
+    const options = rootsIn([...(target?.zones?.active || []), ...(entry.activeOnly ? [] : target?.zones?.bench || [])]);
     if (!draft.players?.[entry.playerId] || options.length === 0 || !(entry.remaining > 0)) {
       queue.shift();
       continue;
@@ -1922,7 +1941,9 @@ export function settleKoToolCounters(draft) {
     draft.pendingChoice = createPendingChoice({
       player: entry.playerId,
       source: entry.source,
-      prompt: entry.perPick
+      prompt: entry.activeOnly
+        ? `${entry.source}: put ${entry.perPick} damage counters on your opponent's Active Pokémon`
+        : entry.perPick
         ? `${entry.source}: put ${entry.perPick} damage counters on 1 of your opponent's Pokémon`
         : `${entry.source}: put a damage counter on 1 of your opponent's Pokémon (${entry.remaining} left)`,
       options,
@@ -1947,7 +1968,7 @@ export function resolveKoToolCounter(draft, { playerId, targetPlayerId, selectio
   const entry = queue[0];
   if (!entry) return;
   const ref = findCard(draft, (selection || [])[0]);
-  if (ref && ref.playerId === targetPlayerId && (ref.zoneId === 'active' || ref.zoneId === 'bench') && isRoot(ref.card)) {
+  if (ref && ref.playerId === targetPlayerId && (ref.zoneId === 'active' || (!entry.activeOnly && ref.zoneId === 'bench')) && isRoot(ref.card)) {
     const placed = Math.min(entry.perPick || 1, entry.remaining);
     ref.card.damage = (ref.card.damage || 0) + placed * 10;
     events.push({

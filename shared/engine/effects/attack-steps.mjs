@@ -881,6 +881,11 @@ function opponentRootsInScope(opponent, scope) {
 function discardChosen(ctx, cards, options) {
   const { step } = ctx;
   const removeAll = (picked) => {
+    // Hoopa GX Wormhole GX / Decidueye Poltergeist (customhb): the cards go to their owner's Lost Zone.
+    if (options.toOwnerLostZone) {
+      moveToLostZone(ctx, options.toOwnerLostZone, picked);
+      return null;
+    }
     for (const card of picked) {
       if (options.toOwnerHand) moveToZone(options.toOwnerHand, card, 'hand', 'inPlay', ctx.events);
       else if (options.toOwnerDeck) moveToZone(options.toOwnerDeck, card, 'deck', 'inPlay', ctx.events);
@@ -898,7 +903,9 @@ function discardChosen(ctx, cards, options) {
     ? "return to your opponent's hand"
     : options.toOwnerDeck
       ? "shuffle into your opponent's deck"
-      : 'discard';
+      : options.toOwnerLostZone
+        ? 'put in the Lost Zone'
+        : 'discard';
   return ctx.ask({
     ...(options.chooser ? { player: options.chooser.playerId } : {}),
     prompt: `${attackName(ctx)}: Choose ${step.upTo ? 'up to ' : ''}${max} ${options.label} to ${verb}`,
@@ -950,6 +957,7 @@ function atkDiscardOppEnergy(ctx) {
     label: energyLabel(step),
     toOwnerHand: step.toHand ? opponent : null,
     toOwnerDeck: step.toDeck ? opponent : null,
+    toOwnerLostZone: step.toLostZone ? opponent : null,
     chooser: step.chooser === 'opponent' ? opponent : null,
   });
 }
@@ -1105,7 +1113,7 @@ function atkDiscardOppTools(ctx) {
   const tools = opponentRootsInScope(opponent, step.scope)
     .flatMap((root) => attachedCards(opponent, root.instanceId))
     .filter(isToolCard);
-  return discardChosen(ctx, tools, { label: 'Pokémon Tool' });
+  return discardChosen(ctx, tools, { label: 'Pokémon Tool', toOwnerLostZone: ctx.step.toLostZone ? ctx.opponent : null });
 }
 
 // Electivire LV.X Pulse Barrier: "Discard all of your opponent's Pokémon Tool cards and Stadium
@@ -1470,7 +1478,7 @@ function atkMillAttachMatching(ctx) {
       discardCards(player, taken, ctx.events);
     }
     pending = taken
-      .filter((c) => isEnergy(c) && (!step.energyType || energyMatches(c, { energyType: step.energyType })))
+      .filter((c) => isEnergy(c) && (!step.basic || isBasicEnergy(c)) && (!step.energyType || energyMatches(c, { energyType: step.energyType })))
       .map((c) => c.instanceId);
   }
   const heldAt = (id) => (holder.zones[fromOpponent ? 'deck' : 'discard'] || []).find((c) => c.instanceId === id);
@@ -1485,6 +1493,24 @@ function atkMillAttachMatching(ctx) {
       const card = heldAt(id);
       if (card) attachPending(card, ref.card);
     }
+    return null;
+  }
+  // Archaludon Gathering Storm (customhb-1320): "attach them to 1 of your Benched {N} Pokémon" — all to one Pokémon.
+  if (step.target === 'oneBenched') {
+    const benched = benchRootsOf(player).filter((c) => !step.pokemonType || pokemonHasType(topCardOf(player, c) || c, step.pokemonType));
+    const cards = pending.map(heldAt).filter(Boolean);
+    if (cards.length === 0 || benched.length === 0) return null;
+    const chosen = ctx.memo?.pending && ctx.selection ? benched.find((c) => c.instanceId === ctx.selection[0]) : benched.length === 1 ? benched[0] : null;
+    if (!chosen) {
+      return ctx.ask({
+        prompt: `${attackName(ctx)}: Attach the Energy to which Benched Pokémon?`,
+        options: benched,
+        min: 1,
+        max: 1,
+        memo: { pending },
+      });
+    }
+    for (const card of cards) attachPending(card, chosen);
     return null;
   }
   const targets = rootsOf(player);
@@ -1929,6 +1955,89 @@ function atkMirrorHeal(ctx) {
 }
 
 // ── look at the top of the deck ─────────────────────────────────────────────
+
+// Slowbro Open Book (customhb-1306): "Reveal all of your remaining Prize cards." Both players see them; they stay Prizes.
+function atkRevealOwnPrizes(ctx) {
+  const prizes = ctx.player.zones.prizes;
+  if (prizes.length === 0) return skip(ctx, 'no_prizes');
+  ctx.events.push({ type: 'cardsRevealed', playerId: ctx.player.playerId, cards: prizes.map(revealedCard) });
+  return null;
+}
+
+// Defense Forme Deoxys Adaptation (customhb-581): "Put the top card of your opponent's deck face down as a Prize card."
+function atkOppDeckTopToPrize(ctx) {
+  const { opponent } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const top = opponent.zones.deck[0];
+  if (!top) return skip(ctx, 'empty_deck');
+  removeFromZones(opponent, top);
+  top.attachedTo = null;
+  opponent.zones.prizes.push(top);
+  ctx.events.push({ type: 'cardMoved', instanceId: top.instanceId, from: 'deck', to: 'prizes', playerId: opponent.playerId });
+  return null;
+}
+
+// Wailord ex Gulp (customhb-1288): "Move all attached Energy and Pokémon Tools from 1 of your Benched Pokémon to this
+// Pokémon. Then, discard that Pokémon." Its other attached cards (the Pokémon it evolved from) go with it.
+function atkGulpBench(ctx) {
+  const { player } = ctx;
+  const attacker = attackerRef(ctx)?.card;
+  if (!attacker) return skip(ctx, 'attacker_left_play');
+  const bench = benchRootsOf(player);
+  if (bench.length === 0) return skip(ctx, 'no_bench');
+  const chosen = ctx.selection ? bench.find((c) => c.instanceId === ctx.selection[0]) : bench.length === 1 ? bench[0] : null;
+  if (!chosen) {
+    return ctx.ask({ prompt: `${attackName(ctx)}: Choose a Benched Pokémon`, options: bench, min: 1, max: 1 });
+  }
+  const attached = attachedCards(player, chosen.instanceId);
+  for (const card of attached.filter((c) => isEnergy(c) || isToolCard(c))) attachTo(player, card, attacker, ctx.events);
+  discardCards(player, [chosen, ...attachedCards(player, chosen.instanceId)], ctx.events);
+  return null;
+}
+
+// Mimikyu GX Copycat GX (customhb-1309): "Choose 1 of your opponent's Benched Pokémon. You may move all cards attached to
+// that Pokémon to 1 of your Benched Pokémon." Attached cards are its Energy and Tools (not the cards it evolved from),
+// moved the way G-Max Swallow Up moves the opponent's Energy.
+function atkTakeOppBenchAttachments(ctx) {
+  const { player, opponent } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const theirs = benchRootsOf(opponent);
+  const mine = benchRootsOf(player);
+  if (theirs.length === 0) return skip(ctx, 'no_opponent_bench');
+  const memo = ctx.memo || {};
+  if (memo.stage === 'to') {
+    const from = theirs.find((c) => c.instanceId === memo.fromId);
+    const to = mine.find((c) => c.instanceId === ctx.selection?.[0]);
+    if (!from || !to) return null;
+    for (const card of attachedCards(opponent, from.instanceId).filter((c) => isEnergy(c) || isToolCard(c))) {
+      removeFromZones(opponent, card);
+      attachTo(player, card, to, ctx.events);
+    }
+    return null;
+  }
+  const from = memo.stage === 'from' ? theirs.find((c) => c.instanceId === ctx.selection?.[0]) : null;
+  if (!from) {
+    return ctx.ask({ prompt: `${attackName(ctx)}: Choose 1 of your opponent's Benched Pokémon`, options: theirs, min: 1, max: 1, memo: { stage: 'from' } });
+  }
+  const movable = attachedCards(opponent, from.instanceId).filter((c) => isEnergy(c) || isToolCard(c));
+  if (movable.length === 0 || mine.length === 0) return null;
+  // "You may move": choosing none of your Benched Pokémon declines.
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Move the cards attached to ${from.name} to which of your Benched Pokémon?`,
+    options: mine,
+    min: 0,
+    max: 1,
+    memo: { stage: 'to', fromId: from.instanceId },
+  });
+}
+
+// Drilbur Dig Up (customhb-076): "Put the bottom card of your deck into your hand."
+function atkDeckBottomToHand(ctx) {
+  const deck = ctx.player.zones.deck;
+  if (deck.length === 0) return skip(ctx, 'empty_deck');
+  moveToZone(ctx.player, deck[deck.length - 1], 'hand', 'deck', ctx.events);
+  return null;
+}
 
 // The cards an `atkLookTopTake` looks at: the top `look`, or the top and bottom cards
 // (`look: 'topAndBottom'`; one card when the deck holds one).
@@ -2786,6 +2895,30 @@ function atkBenchDiscardDamageEach(ctx) {
     min: 0,
     max: cap,
   });
+}
+
+// Aerodactyl GX Ancient Power GX (customhb-1267): "You may devolve any number of your Benched Pokémon by putting their top
+// card into the Lost Zone. For each Pokémon you devolved in this way, this attack does 100 damage to 1 of your opponent's
+// Pokémon." Each picked Pokémon loses one Stage; then one damage pick per devolve (Dragon Launcher's picks).
+function atkDevolveBenchDamage(ctx) {
+  const { player, opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  if (ctx.memo?.picksLeft != null) return damageOnePick(ctx, ctx.memo);
+  const evolved = benchRootsOf(player).filter((root) => topCardOf(player, root) !== root);
+  if (!ctx.selection) {
+    if (evolved.length === 0) return skip(ctx, 'no_evolved_pokemon');
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Choose any number of your Benched Pokémon to devolve (their top card goes to the Lost Zone)`,
+      options: evolved,
+      min: 0,
+      max: evolved.length,
+    });
+  }
+  const picked = pickById(evolved, ctx.selection);
+  let devolved = 0;
+  for (const root of picked) if (devolveRoot(ctx, player, root, step.to || 'lostZone')) devolved++;
+  const picks = Math.min(devolved, rootsOf(opponent).length);
+  return picks > 0 ? askOpposingDamageTarget(ctx, picks, []) : null;
 }
 
 function discardChosenBench(ctx, candidates) {
@@ -3789,7 +3922,10 @@ function devolveRoot(ctx, owner, root, to) {
   if (!top || top === root) return false;
   removeFromZones(owner, top);
   top.attachedTo = null;
-  (to === 'deck' ? owner.zones.deck : owner.zones.hand).push(top);
+  if (to === 'lostZone') {
+    if (!owner.zones.lostZone) owner.zones.lostZone = [];
+    owner.zones.lostZone.push(top);
+  } else (to === 'deck' ? owner.zones.deck : owner.zones.hand).push(top);
   clearConditions(root);
   ctx.events.push({
     type: 'pokemonDevolved',
@@ -5746,6 +5882,12 @@ export const ATTACK_STEP_HANDLERS = {
   atkCureSelf,
   atkMirrorHeal,
   atkLookTopTake,
+  atkDeckBottomToHand,
+  atkDevolveBenchDamage,
+  atkTakeOppBenchAttachments,
+  atkGulpBench,
+  atkOppDeckTopToPrize,
+  atkRevealOwnPrizes,
   atkShuffleOppBench,
   atkOppHandRandomToDeck,
   atkRevealOppHand,

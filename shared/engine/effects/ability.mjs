@@ -11,6 +11,8 @@ import { parseAbilityEffectSteps, resolveCoinGates } from '../rules/attack-steps
 import { executeSteps, isExecutableStepType } from './executor.mjs';
 import { flipCoin } from '../rng.mjs';
 import { parseTimedAbilityEffect, addAbilityEffect } from '../rules/ability-effects.mjs';
+import { drawCards } from './trainer-steps.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 
 /**
  * Executes a Pokemon ability or resumes a suspended ability choice.
@@ -209,7 +211,23 @@ export function executeAbility(draft, {
  * Runs an evolve-played Ability that has no "you may" (automaticEvolveSteps) as the evolve lands.
  * Activation is blocked for these (ability-combat abilityActivationBlockReason), so it runs once.
  */
+const COMES_INTO_PLAY_DRAW = /when this pok[eé]mon comes into play, draw (\d+) cards? for each prize card your opponent has taken/;
+
+/**
+ * Mega Slowbro ex Slow Start (customhb-1292): "When this Pokémon comes into play, draw 2 cards for each Prize card your
+ * opponent has taken." Runs as it enters play: played to the Bench from the hand, or evolved into.
+ */
+export function applyComesIntoPlayDraw(draft, { card, playerId, events }) {
+  const m = COMES_INTO_PLAY_DRAW.exec(String(cardAbilityText(card) || '').toLowerCase().replace(/[‘’]/g, "'"));
+  const player = draft.players?.[playerId];
+  if (!m || !player) return;
+  const opponent = Object.values(draft.players).find((p) => p.playerId !== playerId);
+  const taken = prizesTakenBy(opponent);
+  if (taken > 0) drawCards(player, Number(m[1]) * taken, events);
+}
+
 export function applyAutomaticEvolveAbility(draft, { evolvedCard, playerId, events }) {
+  applyComesIntoPlayDraw(draft, { card: evolvedCard, playerId, events });
   const steps = automaticEvolveSteps(cardAbilityText(evolvedCard));
   if (steps.length === 0) return;
   executeSteps(draft, { steps, effectType: 'ability', sourceCard: evolvedCard, playerId, events, context: {} });
@@ -300,7 +318,9 @@ export function resolveAbilitySteps(rawText, { selfName } = {}) {
   const templateReadsMore =
     (templateSteps.length > actionable.length ||
       actionable.some((step) => step.type === 'lookAtTopAbility' || step.templateOwned) ||
-      templateSteps.some((step) => step.type === 'atkLookBottomAttachElseHand')) &&
+      templateSteps.some((step) => step.type === 'atkLookBottomAttachElseHand') ||
+      // Kyurem VMAX Glaciated World: the parser reads only a bare attach; the template reads the mill that decides it.
+      (templateSteps.some((step) => step.type === 'atkMillAttachMatching') && actionable.every((step) => step.type === 'attachAbility'))) &&
     !/vstar power|^when you play/i.test(String(text || '').trim());
   if ((parserFallsShort || templateReadsMore) && templateSteps.length > 0) {
     return { source: 'template', steps: templateSteps, holderZone, parsedSteps: steps };

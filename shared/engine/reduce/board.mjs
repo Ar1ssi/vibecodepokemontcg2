@@ -20,6 +20,7 @@ import { attachedCards, discardCard } from '../effects/trainer-steps.mjs';
 import { fossilDiscardBlockReason } from '../rules/fossil.mjs';
 import { isAttached, pokemonOf } from '../pokemon-in-play.mjs';
 import { applyBenchPlayStadium } from './attach.mjs';
+import { applyComesIntoPlayDraw } from '../effects/ability.mjs';
 
 const IN_PLAY_ZONES = ['active', 'bench'];
 
@@ -147,6 +148,7 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
         // Risky Ruins (design 075 slice 12): benching a Basic non-{D} Pokémon costs counters.
         applyBenchPlayStadium(draft, { card, playerId, events });
         applyBenchStadiumTriggers(draft, { card, playerId, rng: activeRng, events });
+        applyComesIntoPlayDraw(draft, { card, playerId, events });
         // Torterra Land Shake (effects/attack-steps.mjs atkOppBenchTrap).
         const turnNumber = draft.turn.number;
         for (const trap of draft.players[playerId].benchTraps || []) {

@@ -232,6 +232,10 @@ function inPlayCount(unit, ctx) {
   if (/^trainer cards? your opponent has in play$/.test(unit) && typeof ctx.opponentTrainersInPlay === 'number') {
     return { count: ctx.opponentTrainersInPlay, label: "opponent's Trainer cards in play" };
   }
+  // Tauros Stampede (customhb-460): "for each Pokémon with "Tauros" in its name in play" counts both sides.
+  if ((m = /^(.+?) in play$/.exec(unit)) && !/\byou(?:r)?\b/.test(unit)) {
+    return count([...own, ...opp], m[1], `${m[1]} in play`);
+  }
   // Gardevoir Psyshock: "for each Pokémon ex your opponent has in play".
   if ((m = /^(.+?) your opponent has in play$/.exec(unit))) return count(opp, m[1], `opponent's ${m[1]} in play`);
   return null;
@@ -377,7 +381,7 @@ function counterCount(unit, ctx) {
     return { count: total, label: `damage counters on your Benched ${m[1]}` };
   }
   // Honchkrow Raven's Claw (sm2-79), Chandelure Vortex of Pain (sm8-103).
-  if (/^damage counters? on all (?:of )?your opponent's pokémon$/.test(unit) && Array.isArray(ctx.opponentPokemon)) {
+  if (/^damage counters? on (?:all (?:of )?)?your opponent's pokémon$/.test(unit) && Array.isArray(ctx.opponentPokemon)) {
     return {
       count: ctx.opponentPokemon.reduce((sum, e) => sum + (e.counters || 0), 0),
       label: "damage counters on all of your opponent's Pokémon",
@@ -422,6 +426,16 @@ function counterCount(unit, ctx) {
       label: `${step} more maximum HP than this Pokémon`,
     };
   }
+  // Aggron V Heavy Slam (customhb-147) prints the reverse, with a stray "your": "for each 10 more maximum HP
+  // your this Pokémon has than your opponent's Active Pokémon".
+  if ((m = /^(\d+) more maximum hp (?:your )?this pokémon has than your opponent's active pokémon$/.exec(unit))) {
+    const step = Number(m[1]);
+    if (!(step > 0) || !Number.isFinite(ctx.attackerHp) || !Number.isFinite(ctx.defenderMaxHp)) return null;
+    return {
+      count: Math.max(0, Math.floor((ctx.attackerHp - ctx.defenderMaxHp) / step)),
+      label: `${step} more maximum HP than your opponent's Active Pokémon`,
+    };
+  }
   // Azelf LV.X Deep Balance.
   if (/^energy attached to all of your opponent's pokémon$/.test(unit) && typeof ctx.opponentAllEnergyCount === 'number') {
     return { count: ctx.opponentAllEnergyCount, label: "Energy on your opponent's Pokémon" };
@@ -454,6 +468,12 @@ function handCount(unit, ctx) {
   }
   if (/^cards? in your opponent's hand$/.test(unit) && typeof ctx.opponentHandCount === 'number') {
     return { count: ctx.opponentHandCount, label: "cards in your opponent's hand" };
+  }
+  // Slowbro Open Book (customhb-1306): "for each {P} Energy card you revealed in this way" (the Prize cards).
+  const revealed = /^\{([a-z])\} energy cards? you revealed in this way$/.exec(unit);
+  if (revealed && Array.isArray(ctx.ownPrizeEnergyTypes)) {
+    const type = LETTER_TYPES[revealed[1]];
+    return { count: ctx.ownPrizeEnergyTypes.filter((t) => sameType(t, type)).length, label: `${type} Energy among your Prize cards` };
   }
   // Gengar Poltergeist: "Trainer, Supporter, and Stadium cards" — every Trainer card.
   if (

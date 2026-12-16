@@ -520,6 +520,14 @@ const MARKER_BODIES = [
     null,
     () => ({ kind: 'cantAttack', whileSourceActive: true }),
   ],
+  // Normal Forme Deoxys Taunt (customhb-579): "Your opponent's Active Pokémon can't use any attacks that do no damage
+  // during your opponent's next turn." An attack with printed damage stays usable (legality.mjs).
+  [
+    /^your opponent's active pokémon can't use any attacks that do no damage$/,
+    'opponentActive',
+    null,
+    () => ({ kind: 'cantAttack', noDamageOnly: true }),
+  ],
   // Lunala-GX Moongeist Beam: "The Defending Pokémon can't be healed during your opponent's next turn."
   [/^your opponent's active pokémon can't be healed$/, 'opponentActive', null, () => ({ kind: 'healLock' })],
   // Shiftry Seal Off: "The Defending Pokémon can't use any Poké-Powers or Poké-Bodies …";

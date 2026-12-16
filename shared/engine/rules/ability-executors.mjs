@@ -282,7 +282,7 @@ export function isPutIntoPlayAutoTrigger(card) {
 // Out…", "Whenever your opponent attaches…") that must never run from the ability button.
 // Checked over the full corpus (S266): every non-matching text is a passive or trigger.
 const ACTIVATED_ABILITY_CLAUSE =
-  /once during your turn|during your (?:first )?turn\b[^.]*?\byou may\b|at any time during your turn|once during a game on your turn|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand|you may move [^.]*energy[^.]*from your opponent's active pok[eé]mon to this pok[eé]mon|when this pok[eé]mon is put into play, you may|you can use this ability only/;
+  /once during your turn|during your (?:first )?turn\b[^.]*?\byou may\b|at any time during your turn|once during a game on your turn|you may use this ability|as often as you like|once per turn|when you play [^.]*?from your hand|you may move [^.]*energy[^.]*from your opponent's active pok[eé]mon to this pok[eé]mon|when this pok[eé]mon is put into play, you may|you can use this ability only|^if this pok[eé]mon's (?:remaining )?hp is less than \d+, you may/;
 
 export function isActivatedAbility(card, abilityIndex = 0) {
   const ability = Array.isArray(card?.abilities) ? card.abilities[abilityIndex] : null;
@@ -992,7 +992,8 @@ function retreatPerEachCount(unit, card, board) {
  * must hold on `board` (`zoneCards`, `stadium`) — an unrecognised one fails closed.
  */
 function selfRetreatModifier(card, board = {}) {
-  const t = selfFolded(card);
+  // Mega Lucario Z ex Nimble (customhb-756) prints no comma: "If this Pokémon has any Energy attached it has no Retreat Cost."
+  const t = selfFolded(card).replace(/\b(if this pok[eé]mon has [^,.]*? attached(?: to it)?) it has no retreat cost/g, '$1, it has no retreat cost');
   if (!/retreat/.test(t)) return { delta: 0 };
   for (const sentence of t.split(/(?<=\.)\s+/)) {
     const self =

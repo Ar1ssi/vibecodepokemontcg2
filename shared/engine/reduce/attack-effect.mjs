@@ -2204,8 +2204,10 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
               : cards.slice(0, attackTarget.count).map((c) => c.instanceId);
           // Probopass Metal Bomber: "Choose a number … UP TO N" always lets the player pick,
           // including fewer than the candidates on the board — never auto-applied to all of them.
+          // An optional spread ("you may place") always asks, so the player can decline.
           if (
             !attackTarget.upTo &&
+            !attackTarget.optional &&
             (attackTarget.scope === 'active' ||
               candidates.length <= (distributable ? 1 : attackTarget.count))
           ) {
@@ -2230,7 +2232,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
                   ? `${attack.name}: Choose up to ${attackTarget.count} of ${ownSide ? 'your' : "your opponent's"} ${attackTarget.scope === 'bench' ? 'Benched ' : ''}Pokémon to take damage`
                   : `${attack.name}: Choose ${attackTarget.count} of ${ownSide ? 'your' : "your opponent's"} ${attackTarget.scope === 'bench' ? 'Benched ' : ''}Pokémon to take damage`,
               options: candidates,
-              min: distributable ? 1 : attackTarget.upTo ? 0 : attackTarget.count,
+              min: distributable ? (attackTarget.optional ? 0 : 1) : attackTarget.upTo ? 0 : attackTarget.count,
               max: distributable ? 1 : attackTarget.count,
               resumeToken: {
                 effectType: 'attack',

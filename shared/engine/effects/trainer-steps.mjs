@@ -3511,7 +3511,10 @@ function discardOwnBenchPokemon(ctx) {
 function lostZoneCost(ctx) {
   const { player, step } = ctx;
   const wanted = String(step.energyType || '').toLowerCase();
-  const hand = (player.zones.hand || []).filter((card) => !wanted || (isEnergy(card) && energyKindMatches(card, wanted)));
+  // `kind` (customhb Lampent "a Pokémon Tool card", Mega Heatran ex "an Energy card"): only that kind of card pays.
+  const hand = (player.zones.hand || []).filter(
+    (card) => (!wanted || (isEnergy(card) && energyKindMatches(card, wanted))) && (!step.kind || matchesSearch(card, step.kind))
+  );
   const count = step.count || 1;
 
   if (ctx.selection) {

@@ -572,6 +572,14 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
         : null;
     case 'drawback':
       return yesNo(`do ${bonus} more damage (${cost.text.replace(/\.$/, '')})`);
+    case 'holdDamage':
+      return {
+        prompt: `${attack.name}: deal no damage this turn, so this attack does ${cost.nextTurnBonus} more damage next turn?`,
+        options: YES_NO_OPTIONS(`No damage now, +${cost.nextTurnBonus} next turn`),
+        min: 1,
+        max: 1,
+        allowedIds: [],
+      };
     case 'selfCounters':
       if (cost.exactly && clause.benchSpread) {
         const { amount } = clause.benchSpread;
@@ -887,6 +895,20 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
         type: 'cardsRevealed',
         playerId,
         cards: hand.map((c) => ({ instanceId: c.instanceId, name: c.name })),
+      });
+      return { paid: true, count: 0 };
+    }
+    case 'holdDamage': {
+      if (!yes || !attacker) return declined;
+      const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
+      const marker = { kind: 'nextTurnBonus', amount: cost.nextTurnBonus, attackName: String(token.attackName || '').toLowerCase() };
+      runAttackSteps(draft, {
+        steps: [{ type: 'atkAddMarker', target: 'self', window: 'yourNextTurn', marker }],
+        attackerId: attacker.instanceId,
+        playerId,
+        oppId,
+        activeRng,
+        events,
       });
       return { paid: true, count: 0 };
     }

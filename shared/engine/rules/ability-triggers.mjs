@@ -311,6 +311,9 @@ function attachEffect(clause, ref) {
     `^(?:${ref} recovers from all special conditions|remove all special conditions (?:from|affecting) ${ref})$`
   );
   if (recover.test(clause)) return { recover: true, heal: 0 };
+  // Charmeleon Heat Up (customhb-074): "When you attach a {R} Energy card from your hand to this Pokémon, draw a card."
+  const draw = clause.match(/^draw (a card|\d+ cards?)$/);
+  if (draw) return { recover: false, heal: 0, draw: draw[1] === 'a card' ? 1 : Number(draw[1].match(/\d+/)[0]) };
   const heal = clause.match(new RegExp(`^heal (\\d+) damage from ${ref}$`));
   if (heal) return { recover: false, heal: Number(heal[1]) };
   const counters = clause.match(

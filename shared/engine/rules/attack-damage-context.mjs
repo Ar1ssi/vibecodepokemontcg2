@@ -384,6 +384,10 @@ export function buildServerAttackContext(
     // arrays; `ownInPlayNames` covers "…in play" clauses.
     stadiumInPlay: Boolean(stadiumCard),
     ownPrizes: zoneOf(own, 'prizes').length,
+    // Slowbro Open Book (customhb-1306) reveals the Prizes and counts the Energy of a type among them.
+    ownPrizeEnergyTypes: zoneOf(own, 'prizes')
+      .filter((card) => isEnergy(card) && !isTrainer(card))
+      .map((card) => String(serverEnergyDescriptor(card).type || '').toLowerCase()),
     attackerConditions: listConditions(attacker),
     attackerEnergyTypes: [...new Set(energyOn(own, attacker, { stadiumCard, opponent }))],
     attackerEnergyNames: attachedEnergyCards(own, attacker).map((card) => card.name || ''),

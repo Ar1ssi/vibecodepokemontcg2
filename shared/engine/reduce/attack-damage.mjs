@@ -711,6 +711,9 @@ export function computedCounterTarget(draft, clause, { attackerPlayerId, defende
   let counters = clause.base + clause.per * counted.count;
   if (clause.cap != null) counters = Math.min(counters, clause.cap);
   if (counters <= 0) return null;
+  if (clause.target === 'benchSpread') {
+    return { kind: 'counters', amount: 10, count: 1, scope: 'bench', distributable: true, remaining: counters, optional: true };
+  }
   return { kind: 'counters', amount: counters * 10, count: 1, scope: clause.target === 'active' ? 'active' : 'any' };
 }
 
