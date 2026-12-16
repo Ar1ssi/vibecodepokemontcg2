@@ -4311,6 +4311,12 @@ function opponentHasStage2(ctx) {
 
 // False for a switch step with nothing on the Bench it may switch in (Serena's gust takes only a
 // Benched Pokémon V). Every other step counts as able to resolve.
+// A hybrid Tool's attach mode (hybrid-trainer.mjs) needs a Pokémon with no Tool.
+function toolHasTarget(ctx, step) {
+  if (step.type !== 'attachTool') return true;
+  return rootsOf(ctx.player).some((root) => !attachedCards(ctx.player, root.instanceId).some(isToolCard));
+}
+
 function switchHasTarget(ctx, step) {
   const benched = (who) => (who?.zones.bench || []).filter(isRoot);
   if (step.type === 'switchOwn') return step.afterOpponentSwitch || benched(ctx.player).length > 0;
@@ -6234,7 +6240,7 @@ function chooseMode(ctx) {
   if (modes.length === 0) return skip(ctx, 'no_modes');
   const offered = modes
     .map((mode, i) => ({ mode, n: i + 1 }))
-    .filter(({ mode }) => mode.steps.every((s) => switchHasTarget(ctx, s)));
+    .filter(({ mode }) => mode.steps.every((s) => switchHasTarget(ctx, s) && toolHasTarget(ctx, s)));
   if (offered.length === 0) return skip(ctx, 'no_legal_mode');
   if (ctx.selection) {
     const legal = new Set(offered.map(({ n }) => n));

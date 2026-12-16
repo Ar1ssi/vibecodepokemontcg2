@@ -7,6 +7,7 @@ import { cardHasEffect } from './play-effect.mjs';
 import { hasCondition } from './special-conditions.mjs';
 import { normalizeStage } from './evolution.mjs';
 import { cardPrintedText } from './trainer-card-text.mjs';
+import { hybridItemText } from './hybrid-trainer.mjs';
 
 function kindText(card) {
   const subtypes = Array.isArray(card?.subtypes) ? card.subtypes.join(' ') : card?.subtypes || '';
@@ -149,7 +150,8 @@ export function trainerPlayBlockReason({
   ) {
     return 'Opponent has no Benched Pokémon to switch.';
   }
-  if (isToolTrainer(card) && toolTargetCount === 0) {
+  // A hybrid Tool can still be played as its Item (hybrid-trainer.mjs).
+  if (isToolTrainer(card) && toolTargetCount === 0 && !hybridItemText(card)) {
     return 'No Pokémon to attach this Tool to.';
   }
   const evolvesStage2 = effectSteps.some((step) => step.type === 'evolveStage2');
