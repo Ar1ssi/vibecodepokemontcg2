@@ -458,6 +458,24 @@ export function getAuthoritativeActionVerdicts(instanceId) {
 }
 
 /**
+ * The server's HP read of an in-play Pokémon whose HP is not its printed HP
+ * (reduce/hp-modifiers.mjs): `{ base, total, parts: [{ kind, name, amount }] }`, `parts` the
+ * Stadium, Special Energy, Tool and Ability modifiers behind the difference. Either side's.
+ * null when the Pokémon has no modifier or the view carries none (legacy mode, an older server).
+ *
+ * @param {number} instanceId any card of the Pokémon (its root or its top Evolution)
+ * @returns {{ base: number, total: number, parts: Array<{ kind: string, name: string, amount: number }> }|null}
+ */
+export function getAuthoritativeHpModifiers(instanceId) {
+  for (const side of ['you', 'them']) {
+    const mods = lastAppliedView?.[side]?.hpModifiers;
+    const rootId = mods ? pokemonRootId(side, instanceId) : null;
+    if (rootId != null && mods[rootId]) return mods[rootId];
+  }
+  return null;
+}
+
+/**
  * The server's verdicts for one side's Pokémon (`actionVerdicts`), or null.
  *
  * @param {'self'|'opp'} user

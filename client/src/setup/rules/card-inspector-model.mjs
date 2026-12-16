@@ -411,6 +411,9 @@ export function buildInspectorModel(card, ctx = {}) {
     // Heat Up). null when the caller cannot tell: those gates then stay open.
     holderDamage = null,
     holderConditions = null,
+    // The server's HP read when this Pokémon's HP is not its printed HP (apply-view.js
+    // getAuthoritativeHpModifiers): `{ total, parts }`.
+    hpModifiers = null,
   } = ctx;
 
   const name = String(card?.name ?? '');
@@ -656,11 +659,15 @@ export function buildInspectorModel(card, ctx = {}) {
         blockTopPct
       : null;
 
+  const hpModified = hp != null && Number.isFinite(hpModifiers?.total) && hpModifiers.total !== hp;
   return {
     kind: 'pokemon',
     finish: finishFor(card),
     name,
-    hp,
+    // What the Pokémon is judged by in play; `hpPrinted` and `hpParts` say how it differs.
+    hp: hpModified ? hpModifiers.total : hp,
+    hpPrinted: hp,
+    hpParts: hpModified && Array.isArray(hpModifiers.parts) ? hpModifiers.parts : [],
     types: typesOf(card),
     type: typesOf(card)[0] ?? null,
     damage: Number.isFinite(Number(card?.damage)) ? Number(card.damage) : 0,

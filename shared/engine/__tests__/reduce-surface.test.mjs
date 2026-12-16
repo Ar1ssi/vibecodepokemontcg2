@@ -7,8 +7,8 @@ import { validateLegality } from '../reduce/legality.mjs';
 import { attackExtrasFor } from '../reduce/attack.mjs';
 import { actionVerdictsFor } from '../reduce/action-verdicts.mjs';
 
-test('reduce.mjs exports exactly applyCommand, actionVerdictsFor, costDiscountsFor, validateLegality and attackExtrasFor', () => {
-  assert.deepEqual(Object.keys(reduce).sort(), ['actionVerdictsFor', 'applyCommand', 'attackExtrasFor', 'costDiscountsFor', 'validateLegality']);
+test('reduce.mjs exports exactly applyCommand, actionVerdictsFor, costDiscountsFor, hpModifiersFor, validateLegality and attackExtrasFor', () => {
+  assert.deepEqual(Object.keys(reduce).sort(), ['actionVerdictsFor', 'applyCommand', 'attackExtrasFor', 'costDiscountsFor', 'hpModifiersFor', 'validateLegality']);
 });
 
 test('the re-exports are the domain modules’ own functions, with unchanged arity', () => {

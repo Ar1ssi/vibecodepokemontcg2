@@ -1251,19 +1251,26 @@ function conditionMet(condition, pokemon, zoneArray) {
   }
 }
 
-/** Sum of +HP modifiers from attached special energies (Growing/Heat …). */
-export function getSpecialEnergyHpBonus(pokemonCard, zoneArray = [], stadium = null) {
-  let total = 0;
+/** The +HP modifiers of attached special energies (Growing/Heat …), one `{ name, amount }` per card. */
+export function getSpecialEnergyHpParts(pokemonCard, zoneArray = [], stadium = null) {
+  const parts = [];
   for (const energy of effectiveSpecialEnergies(pokemonCard, zoneArray, stadium)) {
     const parsed = parseSpecialEnergyEffects(energy);
     if (!parsed) continue;
+    let amount = 0;
     for (const step of parsed.steps) {
       if (step.type === 'hpBonus' && conditionMet(step.condition ?? (step.hostType ? `host:${step.hostType}` : null), pokemonCard, zoneArray)) {
-        total += step.amount;
+        amount += step.amount;
       }
     }
+    if (amount) parts.push({ name: String(energy?.name ?? ''), amount });
   }
-  return total;
+  return parts;
+}
+
+/** Sum of +HP modifiers from attached special energies (Growing/Heat …). */
+export function getSpecialEnergyHpBonus(pokemonCard, zoneArray = [], stadium = null) {
+  return getSpecialEnergyHpParts(pokemonCard, zoneArray, stadium).reduce((sum, part) => sum + part.amount, 0);
 }
 
 /** Attack-damage bonus from the attacker's attached special energies. */
