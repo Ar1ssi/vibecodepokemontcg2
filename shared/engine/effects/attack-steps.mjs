@@ -1990,7 +1990,15 @@ function atkGulpBench(ctx) {
     return ctx.ask({ prompt: `${attackName(ctx)}: Choose a Benched Pokémon`, options: bench, min: 1, max: 1 });
   }
   const attached = attachedCards(player, chosen.instanceId);
-  for (const card of attached.filter((c) => isEnergy(c) || isToolCard(c))) attachTo(player, card, attacker, ctx.events);
+  // A Pokémon holds 1 Tool: with one already on this Pokémon, the moved Tool stays and is discarded with its Pokémon.
+  let hasTool = attachedCards(player, attacker.instanceId).some(isToolCard);
+  for (const card of attached.filter((c) => isEnergy(c) || isToolCard(c))) {
+    if (isToolCard(card)) {
+      if (hasTool) continue;
+      hasTool = true;
+    }
+    attachTo(player, card, attacker, ctx.events);
+  }
   discardCards(player, [chosen, ...attachedCards(player, chosen.instanceId)], ctx.events);
   return null;
 }
@@ -2009,7 +2017,13 @@ function atkTakeOppBenchAttachments(ctx) {
     const from = theirs.find((c) => c.instanceId === memo.fromId);
     const to = mine.find((c) => c.instanceId === ctx.selection?.[0]);
     if (!from || !to) return null;
+    // A Pokémon holds 1 Tool: a Tool the target can't take stays where it is.
+    let hasTool = attachedCards(player, to.instanceId).some(isToolCard);
     for (const card of attachedCards(opponent, from.instanceId).filter((c) => isEnergy(c) || isToolCard(c))) {
+      if (isToolCard(card)) {
+        if (hasTool) continue;
+        hasTool = true;
+      }
       removeFromZones(opponent, card);
       attachTo(player, card, to, ctx.events);
     }
@@ -2899,11 +2913,28 @@ function atkBenchDiscardDamageEach(ctx) {
 
 // Aerodactyl GX Ancient Power GX (customhb-1267): "You may devolve any number of your Benched Pokémon by putting their top
 // card into the Lost Zone. For each Pokémon you devolved in this way, this attack does 100 damage to 1 of your opponent's
-// Pokémon." Each picked Pokémon loses one Stage; then one damage pick per devolve (Dragon Launcher's picks).
+// Pokémon." Each picked Pokémon loses one Stage; then one damage pick per devolve, applied as attack damage.
 function atkDevolveBenchDamage(ctx) {
   const { player, opponent, step } = ctx;
   if (!opponent) return skip(ctx, 'no_opponent');
-  if (ctx.memo?.picksLeft != null) return damageOnePick(ctx, ctx.memo);
+  // The text never asks for different Pokémon, so a Pokémon may take several of the hits.
+  const askHit = (picksLeft, hits) =>
+    ctx.ask({
+      prompt: `${attackName(ctx)}: Choose 1 of your opponent's Pokémon to do ${step.amount} damage to (${picksLeft} left)`,
+      options: rootsOf(opponent),
+      min: 1,
+      max: 1,
+      memo: { picksLeft, hits },
+    });
+  if (ctx.memo?.picksLeft != null) {
+    const target = rootsOf(opponent).find((c) => c.instanceId === ctx.selection?.[0]);
+    const hits = target ? [...ctx.memo.hits, target.instanceId] : ctx.memo.hits;
+    if (ctx.memo.picksLeft > 1) return askHit(ctx.memo.picksLeft - 1, hits);
+    for (const instanceId of hits) {
+      ctx.events.push({ type: 'attackDamageRequest', instanceId, victimPlayerId: opponent.playerId, amount: step.amount, immunity: null, attackName: attackName(ctx) });
+    }
+    return null;
+  }
   const evolved = benchRootsOf(player).filter((root) => topCardOf(player, root) !== root);
   if (!ctx.selection) {
     if (evolved.length === 0) return skip(ctx, 'no_evolved_pokemon');
@@ -2917,8 +2948,7 @@ function atkDevolveBenchDamage(ctx) {
   const picked = pickById(evolved, ctx.selection);
   let devolved = 0;
   for (const root of picked) if (devolveRoot(ctx, player, root, step.to || 'lostZone')) devolved++;
-  const picks = Math.min(devolved, rootsOf(opponent).length);
-  return picks > 0 ? askOpposingDamageTarget(ctx, picks, []) : null;
+  return devolved > 0 && rootsOf(opponent).length > 0 ? askHit(devolved, []) : null;
 }
 
 function discardChosenBench(ctx, candidates) {

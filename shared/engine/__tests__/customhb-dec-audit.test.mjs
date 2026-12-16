@@ -141,6 +141,16 @@ test('HB 1267 Aerodactyl GX Ancient Power GX: devolved Benched Pokémon top card
   );
   assert.deepEqual(names(zone(res.state, 'p1', 'lostZone')), ['Rockstar']);
   assert.equal(damageOf(res.state, target), 100);
+  // Two devolves, both hits on the same Pokémon (the text never asks for different ones).
+  const b1 = mon('Rock A');
+  const e1 = mon('Rock A2', { stage: 'Stage 1', attachedTo: b1.instanceId });
+  const b2 = mon('Rock B');
+  const e2 = mon('Rock B2', { stage: 'Stage 1', attachedTo: b2.instanceId });
+  const lone = mon('Lone', { hp: 400 });
+  const twice = resolveAll(attack(game({ p1: [hb('1267')], p1Bench: [b1, e1, b2, e2], p2Bench: [lone] }), 1), (pc) =>
+    pc.options.some((o) => o.name === 'Lone') ? [lone.instanceId] : pc.options.map((o) => o.instanceId)
+  );
+  assert.equal(damageOf(twice.state, lone), 200);
 });
 
 test('HB 1273 Coalossal VMAX Eruption Shot: up to 4 top cards to the Lost Zone, 30 each', () => {
@@ -338,6 +348,14 @@ test('HB 1288 Wailord ex Gulp: Energy and Tools of a Benched Pokémon move here,
   const res = resolveAll(attack(state));
   assert.deepEqual(names(attachedTo(res.state, 'p1', wailord)).sort(), ['Basic Water Energy', 'Choice Band']);
   assert.ok(zone(res.state, 'p1', 'discard').some((c) => c.instanceId === bench.instanceId));
+  // Wailord already holds a Tool: the Benched Pokémon's Tool is discarded with it, not doubled up.
+  const holder = hb('1288');
+  const ownTool = trainer('Rocky Helmet', 'Pokémon Tool', { attachedTo: holder.instanceId });
+  const snack = mon('Snack');
+  const extra = trainer('Choice Band', 'Pokémon Tool', { attachedTo: snack.instanceId });
+  const full = resolveAll(attack(game({ p1: [holder, ownTool], p1Bench: [snack, extra] })));
+  assert.deepEqual(names(attachedTo(full.state, 'p1', holder)), ['Rocky Helmet']);
+  assert.ok(zone(full.state, 'p1', 'discard').some((c) => c.instanceId === extra.instanceId));
 });
 
 // ── Abilities ───────────────────────────────────────────────────────────────────────────────────
@@ -528,6 +546,17 @@ test('HB 1292 Mega Slowbro ex Slow Start: evolving into it draws 2 per Prize the
   const res = resolveAll(run(state, 'attachCard', 'p1', { instanceId: slowbro.instanceId, targetInstanceId: slowpoke.instanceId }));
   assert.equal(res.error ?? null, null);
   assert.equal(zone(res.state, 'p1', 'hand').length, 3 + 4);
+  // Under an Ability lock (Galarian Weezing Neutralizing Gas, HB 406 text) nothing is drawn.
+  const gas = mon('Galarian Weezing', {
+    abilities: [{ type: 'Ability', name: 'Neutralizing Gas', text: "As long as this Pokémon is in your Active slot, your opponent's Pokémon have no Abilities." }],
+  });
+  const lockedBase = mon('Slowpoke', { hp: 70 });
+  const lockedEvo = hb('1292');
+  const locked = game({ p1: [lockedBase], p2: [gas] });
+  locked.players.p2.zones.prizes.splice(0, 2);
+  locked.players.p1.zones.hand.push(lockedEvo);
+  const quiet = resolveAll(run(locked, 'attachCard', 'p1', { instanceId: lockedEvo.instanceId, targetInstanceId: lockedBase.instanceId }));
+  assert.equal(zone(quiet.state, 'p1', 'hand').length, 3);
 });
 
 test('HB 1289 Slowbro Suspicious Tail: heads count as tails and tails as heads', () => {

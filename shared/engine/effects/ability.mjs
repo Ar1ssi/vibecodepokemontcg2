@@ -12,6 +12,7 @@ import { executeSteps, isExecutableStepType } from './executor.mjs';
 import { flipCoin } from '../rng.mjs';
 import { parseTimedAbilityEffect, addAbilityEffect } from '../rules/ability-effects.mjs';
 import { drawCards } from './trainer-steps.mjs';
+import { isAbilitySuppressed, sideContextFor } from '../rules/ability-combat.mjs';
 import { prizesTakenBy } from '../formats.mjs';
 
 /**
@@ -221,6 +222,9 @@ export function applyComesIntoPlayDraw(draft, { card, playerId, events }) {
   const m = COMES_INTO_PLAY_DRAW.exec(String(cardAbilityText(card) || '').toLowerCase().replace(/[‘’]/g, "'"));
   const player = draft.players?.[playerId];
   if (!m || !player) return;
+  // Setup placements are not the card coming into play during the game; a locked Ability does nothing.
+  if (draft.turn?.phase === 'setup' || !(Number(draft.turn?.number) >= 1)) return;
+  if (isAbilitySuppressed(card, sideContextFor(draft, playerId))) return;
   const opponent = Object.values(draft.players).find((p) => p.playerId !== playerId);
   const taken = prizesTakenBy(opponent);
   if (taken > 0) drawCards(player, Number(m[1]) * taken, events);

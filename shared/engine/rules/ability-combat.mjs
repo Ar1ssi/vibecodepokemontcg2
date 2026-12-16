@@ -81,7 +81,7 @@ import { cardPrintedText } from './trainer-card-text.mjs';
 import { isSpecialEnergyCard } from './special-energy-parse.mjs';
 import { parseAbility, isAncientTraitAbility, automaticEvolveSteps, PLAY_LOCK_CLAUSE, EACH_PLAYER_LOCK } from './abilities.mjs';
 import { isAbilityCard, parseTimedAbilityEffect, abilityEffectPrevention, abilityEffectReduction } from './ability-effects.mjs';
-import { evolvedView, isAttached, isRoot, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
+import { activeOf, evolvedView, isAttached, isRoot, topPokemonCard, unattachedIn } from '../pokemon-in-play.mjs';
 import { isAncientCard, isFutureCard } from './paradox-tags.mjs';
 import { legacyPowerStopCondition, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
 import { normalizeStage } from './evolution.mjs';
@@ -2407,7 +2407,7 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   // or less." Read from the printed HP of the card on top less the counters; the Knock Out step re-checks it.
   const oppHpAtMost = /you can use this ability only if your opponent's active pok[eé]mon has (\d+) hp or less/.exec(lower(cardAbilityText(card)));
   if (rulesEnabled && oppHpAtMost && Array.isArray(ctx.opponentActive) && ctx.opponentActive.length) {
-    const root = ctx.opponentActive.find(isRoot);
+    const root = activeOf({ zones: { active: ctx.opponentActive } });
     const top = (root && topPokemonCard(ctx.opponentActive, root)) || root;
     const left = (Number(top?.hp) || 0) - (Number(root?.damage) || 0);
     if (left > Number(oppHpAtMost[1])) {
