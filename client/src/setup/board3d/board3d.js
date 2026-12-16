@@ -4,6 +4,7 @@
 import { cameraFromCssTilt, cameraTcgLive } from './board-camera.mjs';
 import { boardWidthFrac, flatLayout, halfFromViewport, withBenchCapacity } from './board-layout.mjs';
 import { CARD_ZONES } from './board-model.mjs';
+import { boardDeckLists, createDeckArtPreload, deckImageSources } from './deck-art-preload.mjs';
 import { createPerfHud, perfHudWanted } from './perf-hud.js';
 import { environmentKeyFor, environmentOverride } from './stadium-environment-layout.mjs';
 import { withBenchOverlays } from '../sizing/mat-spec.mjs';
@@ -270,6 +271,23 @@ async function startBoard3d({
   };
   let environmentShown = false;
 
+  /** A side's card back as the board model draws it; '' when it cannot be resolved. */
+  const cardBackSrc = (side) => {
+    try {
+      return modules.cardBackSrcFor?.(side) ?? '';
+    } catch {
+      return '';
+    }
+  };
+
+  /** Every card image of both decks (and both backs, and whatever a view showed) kept loaded. */
+  const syncDeckArt = () => {
+    if (!session?.artPreload) return;
+    const deckSrcs = boardDeckLists(systemState).flatMap(deckImageSources);
+    deckSrcs.push(cardBackSrc('self'), cardBackSrc('opp'));
+    session.artPreload.sync(deckSrcs, [...current.cards.values()].map((card) => card.src));
+  };
+
   // The mirror's rects follow the scene: after each model, each relayout and every frame in which
   // a card moved (plus the frame it settled on), coalesced to one write per task.
   // A trailing sync once every tween has settled covers a page that draws no frames (a hidden or
@@ -385,6 +403,7 @@ async function startBoard3d({
         return;
       }
       if (current.model) session.scene.applyModel(current.model);
+      syncDeckArt();
       applyMat();
       relayout();
     });
@@ -425,7 +444,8 @@ async function startBoard3d({
     });
     if (impactHost) scene.fx.setImpacts(impactHost);
     syncStadiumEnvironment(scene, { animate: false });
-    Object.assign(session, { canvas, gl, textures, clock, scene, input: createInput(canvas, scene) });
+    const artPreload = createDeckArtPreload({ textures });
+    Object.assign(session, { canvas, gl, textures, artPreload, clock, scene, input: createInput(canvas, scene) });
     if (doc.visibilityState !== 'hidden') clock.start();
     return true;
   }
@@ -443,10 +463,11 @@ async function startBoard3d({
 
   function teardownGraphics() {
     session.input?.dispose();
+    session.artPreload?.dispose();
     session.scene?.dispose();
     session.clock?.dispose();
     session.gl?.dispose();
-    Object.assign(session, { gl: null, textures: null, clock: null, scene: null, input: null });
+    Object.assign(session, { gl: null, textures: null, artPreload: null, clock: null, scene: null, input: null });
   }
 
   const initialCanvas = host.querySelector('canvas') ?? host.appendChild(doc.createElement('canvas'));
@@ -504,13 +525,7 @@ async function startBoard3d({
     current.cards = cardsOfView(view);
     current.model = modules.boardModelFrom(view, {
       selfPlayerId: view.you?.playerId || null,
-      cardBackSrcFor: (side) => {
-        try {
-          return modules.cardBackSrcFor?.(side) ?? '';
-        } catch {
-          return '';
-        }
-      },
+      cardBackSrcFor: cardBackSrc,
       uiState: mirror?.uiState(),
       previous: current.model,
       // The hand fans in the order the page renders it (the deck-list sort, apply-view.js).
@@ -528,6 +543,7 @@ async function startBoard3d({
       applyMat();
     }
     session.scene.applyModel(current.model);
+    syncDeckArt();
     // The first view this board shows snaps to its Stadium (a join or reconnect mid-game).
     syncStadiumEnvironment(session.scene, { animate: environmentShown });
     environmentShown = true;
