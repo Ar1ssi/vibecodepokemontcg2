@@ -198,6 +198,29 @@ function hasRuleBoxKind(player, root, kind) {
   return Boolean(RULE_BOX_SUFFIX[kind]?.test(name));
 }
 
+// An attachFromDiscard step's printed Energy ("a {W} Energy card") and the Pokémon it may go onto
+// ("1 of your Pokémon V"), before an Ability's own self/other limits and a repeated attach's progress.
+const discardEnergyFits = (card, step) =>
+  String(card.name || '').toLowerCase().includes('energy') &&
+  matchesSearch(card, step.energy || 'Basic Energy') &&
+  matchesEnergyTypeFilter(card, step.energyType ? [step.energyType] : null);
+
+const attachFromDiscardTargets = (player, step) =>
+  rootsOf(player).filter(
+    (root) =>
+      rootMatchesTarget(player, root, step.target) &&
+      !(step.excludeKinds || []).some((kind) => hasRuleBoxKind(player, root, kind))
+  );
+
+/** Whether an attachFromDiscard step has an Energy to attach and a Pokémon to take it (Melony). */
+export function canAttachFromDiscard(player, step) {
+  if (!player || !step) return true;
+  return (
+    (player.zones?.discard || []).some((card) => discardEnergyFits(card, step)) &&
+    attachFromDiscardTargets(player, step).length > 0
+  );
+}
+
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
 
 // "up to 2 Basic Pokémon or 1 Evolution Pokémon": keep only the picks that fit the branch the
@@ -471,12 +494,24 @@ export function executeSteps(draft, {
   let currentSelection = selection;
   // A `cost` step ("… you may discard X. If you do, …") that skipped stops the rest of the effect.
   let costEventsFrom = null;
+  // Where the step before this one began in `events`: a `requiresPrevious` step ("If you do, draw
+  // 3 cards", Melony) runs only when that step did not skip. Kept on the context, so a step that
+  // resumes after a choice keeps the answer it had when it first ran.
+  let stepEventsFrom = null;
 
   for (let idx = fromStepIndex; idx < steps.length; idx++) {
     if (costEventsFrom != null && events.slice(costEventsFrom).some((e) => e.type === 'effectStepSkipped')) {
       return { pendingChoice: null, completed: true };
     }
     costEventsFrom = steps[idx]?.cost ? events.length : null;
+    if (stepEventsFrom != null) {
+      context.previousStepSkipped = events.slice(stepEventsFrom).some((e) => e.type === 'effectStepSkipped');
+    }
+    stepEventsFrom = events.length;
+    if (steps[idx]?.requiresPrevious && context.previousStepSkipped) {
+      events.push({ type: 'effectStepSkipped', reason: 'previous_step_skipped', step: steps[idx].type });
+      continue;
+    }
     budget.count++;
     // Edge Case 15: Step budget check to prevent infinite loops
     if (budget.count > MAX_EFFECT_STEPS) {
@@ -2589,13 +2624,11 @@ export function executeSteps(draft, {
         // (`sameTarget`, Milotic Energy Grace), one each onto different Pokémon
         // (`distinctTargets`, Tapu Koko Prism Star), or in any way (Electrode-GX).
         const progress = context[memoKey] || {};
-        const targets = rootsOf(player).filter(
+        const targets = attachFromDiscardTargets(player, step).filter(
           (c) =>
-            rootMatchesTarget(player, c, step.target) &&
             // `excludeSelf`: the Ability's Pokémon is Knocked Out by the same Ability (Milotic).
             !(step.selfOnly && c.instanceId !== selfRootId) &&
             !(step.excludeSelf && c.instanceId === selfRootId) &&
-            !(step.excludeKinds || []).some((kind) => hasRuleBoxKind(player, c, kind)) &&
             !(progress.lockedTargetId != null && c.instanceId !== progress.lockedTargetId) &&
             !(progress.usedTargetIds || []).includes(c.instanceId)
         );
@@ -2636,10 +2669,7 @@ export function executeSteps(draft, {
             damage: target.damage,
           });
         };
-        const attachableEnergy = (c) =>
-          String(c.name || '').toLowerCase().includes('energy') &&
-          matchesSearch(c, step.energy || 'Basic Energy') &&
-          matchesEnergyTypeFilter(c, step.energyType ? [step.energyType] : null);
+        const attachableEnergy = (c) => discardEnergyFits(c, step);
         const energyCandidates = discard.filter(attachableEnergy);
         // Recorded here, not only from the events array: a resume carries fresh events, so an
         // "if you attached any Energy" draw after a declined second pick would miss the first attach.

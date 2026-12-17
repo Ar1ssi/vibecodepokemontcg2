@@ -88,6 +88,12 @@ export function isHomebrewVCard(card = {}) {
   return isVCard(card) && isHomebrewCard(card);
 }
 
+// The mirror, by the user's ruling (2026-12-17): a homebrew Pokémon ex is a "Pokémon V" to a Trainer that
+// targets one (customhb Melony onto customhb Kyogre ex). It stays an ex for every other rule.
+export function isHomebrewExCard(card = {}) {
+  return isExCard(card) && isHomebrewCard(card);
+}
+
 export function isExCard(card = {}) {
   if (hasSubtype(card, 'ex')) return true;
   if (isHomebrewVmaxCard(card) || isHomebrewVstarCard(card) || isHomebrewGxCard(card)) return true;

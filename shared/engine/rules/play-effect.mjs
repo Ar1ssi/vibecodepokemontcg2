@@ -17,6 +17,7 @@
 //   evolvableTargets (Pokémon a Trainer may evolve this turn),
 //   evolvableIfJustPlayed (the same with the just-played gate lifted: Wally, Salvatore),
 //   inPlayNameCopies: { lowercased in-play Pokémon name: public copies of that name },
+//   canAttachFromDiscard(step): the executor's own Energy and target filters (the server sets it),
 // }
 
 import { isEnergy, isPokemon, isTrainer, isBasicPokemon } from '../cards.mjs';
@@ -119,6 +120,9 @@ const STEP_CAN_CHANGE = {
   // An Ability's "you may discard … If you do, draw" discards as its effect, not as a
   // cost: usable with an empty deck while the hand has a card (the design's MATCH row).
   discardCostAbility: (step, facts) => hasAny(facts.handCount),
+  // Melony with no Pokémon V, or no {W} Energy in the discard pile: nothing to attach.
+  attachFromDiscard: (step, facts) =>
+    typeof facts.canAttachFromDiscard === 'function' ? facts.canAttachFromDiscard(step) : true,
 };
 
 /**

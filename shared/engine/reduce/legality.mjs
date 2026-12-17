@@ -32,6 +32,7 @@ import {
 } from '../rules/ability-combat.mjs';
 import { handEnergyForDiscard, handCardsForLostZone } from '../effects/attack-steps.mjs';
 import { legacyAttachTargets } from '../effects/trainer-steps.mjs';
+import { canAttachFromDiscard } from '../effects/executor.mjs';
 import { parseAttackSteps } from '../rules/attack-steps.mjs';
 import {
   isSpecialEnergyCard, failedSpecialEnergyRestriction, hasSpecialEnergyCannotRetreat,
@@ -1883,7 +1884,10 @@ export function validateLegality(state, command) {
           abilitySideContext(state, playerId)
         );
         if (playLock) return { allowed: false, reason: playLock.reason };
-        const noEffect = noEffectPlayReason(cardRef.card, buildBoardFacts(state, playerId));
+        const noEffect = noEffectPlayReason(cardRef.card, {
+          ...buildBoardFacts(state, playerId),
+          canAttachFromDiscard: (step) => canAttachFromDiscard(state.players[playerId], step),
+        });
         if (noEffect) return { allowed: false, reason: noEffect };
       }
       return { allowed: true };

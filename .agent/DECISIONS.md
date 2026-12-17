@@ -6,8 +6,9 @@
 # Pruned, folded or shortened lines, verbatim: .agent/archive/DECISIONS-pruned-2026-11-13.md, DECISIONS-pruned-2026-10-15.md (grep the D-number).
 # Full pre-2026-09-24 wording of every line: .agent/archive/DECISIONS-full-2026-09-24.md (grep it).
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
-#   Next id = highest D number in this file and the archives + 1 (next: D286).
+#   Next id = highest D number in this file and the archives + 1 (next: D287).
 
+- D286 2026-12-17 [rules] A homebrew Pokémon ex is a Pokémon V to a Trainer's target (customhb Melony onto Kyogre ex; user's ruling), as homebrew V is an ex (isHomebrewExCard). Printed ex never; other rules keep it ex.
 - D285 2026-12-16 [rules] Card families ("Ranger's", "Team Rocket's") are read from the name's owner prefix for searches, counts and Energy restrictions, not a card field (design 091): no schema change.
 - D284 2026-12-15 [rules] Homebrew VSTAR is coded like VMAX: a `vstar` layout stamps stage VSTARHB, which goes onto any same-species Pokémon, counts as ex, takes 2 Prizes; printed VSTAR unchanged.
 - D283 2026-12-15 [rules] Homebrew (customhb) GX attacks and VSTAR Powers share one once-per-game use: either spends both flags and locks the other; printed cards stay independent (App. 9/19).
