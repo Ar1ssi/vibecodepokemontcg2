@@ -38,3 +38,27 @@ test('homebrew VMAX does not evolve onto a different name, and a printed VMAX ke
   assert.equal(evolveState({ name: 'Rapid Strike Urshifu V', stage: 'Basic', id: 'swsh5-086' }, vmax('customhb-601')).allowed, false);
   assert.equal(evolveState({ name: 'Single Strike Urshifu', stage: 'Basic', id: 'swsh5-085' }, vmax('swsh5-088')).allowed, false);
 });
+
+// Deoxys VMAX (customhb-1286, evolvesFrom "Deoxys V") refused Speed Forme Deoxys (customhb-582) with
+// "Deoxys VMAX evolves from Deoxys V, not Speed Forme Deoxys." in ptcg-log_public_1_20261217-223138 (game 14, n=95).
+const deoxysVmax = { name: 'Deoxys VMAX', stage: 'VMAXHB', id: 'customhb-1286', evolvesFrom: 'Deoxys V' };
+
+test('Deoxys VMAX evolves onto Deoxys V and every Deoxys forme', () => {
+  for (const name of [
+    'Deoxys V',
+    'Deoxys',
+    'Normal Forme Deoxys',
+    'Attack Forme Deoxys',
+    'Defense Forme Deoxys',
+    'Speed Forme Deoxys',
+    'Deoxys (Speed Forme)',
+  ]) {
+    assert.equal(evolveState({ name, stage: 'Basic', id: 'customhb-582' }, deoxysVmax).allowed, true, name);
+  }
+});
+
+test('Deoxys VMAX does not evolve onto another species', () => {
+  for (const name of ['Latias V', 'Speed Forme Zygarde', 'Origin Forme Dialga V']) {
+    assert.equal(evolveState({ name, stage: 'Basic', id: 'customhb-1' }, deoxysVmax).allowed, false, name);
+  }
+});

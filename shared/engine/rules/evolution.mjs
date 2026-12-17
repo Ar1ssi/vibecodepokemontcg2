@@ -407,11 +407,19 @@ export async function canEvolve(
 // Homebrew VMAX and VSTAR (card-classify.mjs) evolve from any Pokémon in play that shares their name
 // once the V/VMAX/VSTAR/ex/GX suffix is dropped: Single Strike Urshifu VMAX goes onto any Single Strike
 // Urshifu (plain, V, ex or VMAX). It skips the stage chain; the turn gates still apply.
-const speciesKey = (card) =>
-  String(card?.name ?? '')
+//
+// Deoxys's four formes are separate Basic cards (plain "Deoxys", "Speed Forme Deoxys"…) that all
+// count as Deoxys for its V line: ptcg-log_public_1_20261217-223138 (game 14, n=95/96) refused
+// Deoxys VMAX (customhb-1286) onto Speed Forme Deoxys (customhb-582).
+const DEOXYS_FORME = /^(?:(?:normal|attack|defense|speed)\s+forme\s+)?deoxys(?:\s+\(?(?:normal|attack|defense|speed)\s+forme\)?)?$/;
+
+const speciesKey = (card) => {
+  const species = String(card?.name ?? '')
     .trim()
     .toLowerCase()
     .replace(/\s+(?:vmax|vstar|v|ex|gx)$/, '');
+  return DEOXYS_FORME.test(species) ? 'deoxys' : species;
+};
 
 export function isSameNameHomebrewEvolution(evolutionCard, baseCard) {
   if (!isHomebrewVmaxCard(evolutionCard) && !isHomebrewVstarCard(evolutionCard)) return false;
