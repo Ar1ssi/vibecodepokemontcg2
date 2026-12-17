@@ -1448,8 +1448,9 @@ export function parseStadiumDamageReduction(card) {
   return m ? parseInt(m[1], 10) : 0;
 }
 
-// MEGAHB lower-cased: the stage a homebrew Mega card is stamped with (evolution.mjs).
-const HOMEBREW_STAGE_3 = 'megahb';
+// The homebrew stages above Stage 2, lower-cased as stamped on the set's cards (evolution.mjs): Mega (the
+// set's Stage 3), Tera, VMAX, VSTAR. A Stage 2-only Stadium text takes them as Stage 2 Pokémon.
+const HOMEBREW_STAGE_3_PLUS = new Set(['megahb', 'terahb', 'vmaxhb', 'vstarhb']);
 
 /** Whether a Pokémon matches a stadium's printed name/type filter (e.g. {M}, Hop's). */
 export function stadiumFilterMatches(card, stadiumCard) {
@@ -1463,9 +1464,9 @@ export function stadiumFilterMatches(card, stadiumCard) {
     const wants2 = /stage 2/.test(t);
     const is1 = stage === 'stage1' || stage === 'vmax' || stage === 'vstar';
     // A Stage 2-only text ("Each Stage 2 Pokémon … -30 HP", Gravity Mountain) also takes the homebrew
-    // Stage 3 (MEGAHB, the set's Mega stage; user request 2026-12-17).
+    // Mega/Tera/VMAX/VSTAR stages (user request 2026-12-17).
     const is2 = stage === 'stage2';
-    const is2Only = is2 || stage === HOMEBREW_STAGE_3;
+    const is2Only = is2 || HOMEBREW_STAGE_3_PLUS.has(stage);
     if ((wants1 && !is1) && (wants2 && !is2)) return false;
     if (wants1 && !wants2 && !is1) return false;
     if (wants2 && !wants1 && !is2Only) return false;
@@ -1499,7 +1500,7 @@ export function stadiumFilterMatches(card, stadiumCard) {
   // "Stage 1 and Stage 2" wordings are handled by the combined stage filter above.
   if (/stage 2 pokémon/.test(t) && !/stage 1/.test(t)) {
     const stage = lower(card?.stage || '').replace(/[^a-z0-9]/g, '');
-    if (stage && stage !== 'stage2' && stage !== HOMEBREW_STAGE_3) return false;
+    if (stage && stage !== 'stage2' && !HOMEBREW_STAGE_3_PLUS.has(stage)) return false;
   }
   if (/basic (?:\{[a-z]\} )?pokémon/.test(t)) {
     const stage = lower(card?.stage || '').replace(/[^a-z0-9]/g, '');

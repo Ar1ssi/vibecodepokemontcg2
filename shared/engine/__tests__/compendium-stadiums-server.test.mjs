@@ -153,12 +153,12 @@ test('Training Center (corpus FFI 102): each Stage 1 Pokémon gets +30 HP', () =
 
 // ── Gravity Mountain (SSP 177) ──────────────────────────────────────────────
 // Corpus Surging Sparks 177 prints the text below; homebrew customhb-952 carries it with a straight
-// apostrophe (ptcg-log_public_1_20261217-223445). The set's Stage 3 is the MEGAHB stage (a Mega
-// evolution), which a Stage 2 filter takes as one more Stage: -30 HP, like the Stage 2 Pokémon.
+// apostrophe (ptcg-log_public_1_20261217-223445). The set's stages above Stage 2 (Mega = MEGAHB, Tera,
+// VMAX, VSTAR) count as Stage 2 Pokémon for it: -30 HP, like the Stage 2 Pokémon.
 
 const GRAVITY_MOUNTAIN = 'Each Stage 2 Pokémon in play (both yours and your opponent’s) gets -30 HP.';
 
-test('Gravity Mountain (corpus SSP 177): Stage 2 and homebrew Stage 3 (MEGAHB) lose 30 HP, others keep theirs', () => {
+test('Gravity Mountain (corpus SSP 177): Stage 2 and homebrew Mega/Tera/VMAX/VSTAR lose 30 HP, others keep theirs', () => {
   for (const text of [GRAVITY_MOUNTAIN, GRAVITY_MOUNTAIN.replace('’', "'")]) {
     const b = board({ stadiumCard: stadium('Gravity Mountain', text) });
     const hpOf = (stage) => {
@@ -167,7 +167,7 @@ test('Gravity Mountain (corpus SSP 177): Stage 2 and homebrew Stage 3 (MEGAHB) l
       return cardEffectiveHp(b.state, card, 'p2');
     };
     assert.equal(hpOf('Stage2'), 190, 'Stage 2');
-    assert.equal(hpOf('MEGAHB'), 190, 'Stage 3 (MEGAHB)');
+    for (const stage of ['MEGAHB', 'TERAHB', 'VMAXHB', 'VSTARHB']) assert.equal(hpOf(stage), 190, stage);
     assert.equal(hpOf('Stage1'), 220, 'Stage 1');
     assert.equal(hpOf('Basic'), 220, 'Basic');
   }
