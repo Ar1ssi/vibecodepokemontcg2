@@ -377,3 +377,57 @@ test('an aligned cue starts from its manifest peak; a cue without peaks ignores 
     ]
   );
 });
+
+test('onCueReady fires once the manifest is read and again when a lazy cue decodes', async () => {
+  const bank = createSampleBank({
+    fetch: fakeFetch({
+      [manifestUrl]: { json: manifest({ 'crowd-crazy': cue('z.dddddddd.ogg') }) },
+      [fileUrl('z.dddddddd.ogg')]: {},
+    }),
+  });
+  let calls = 0;
+  bank.onCueReady(() => calls++);
+  const { ctx, sources } = fakeContext();
+  await bank.init(ctx, master);
+  assert.equal(calls, 1, 'manifest read');
+  assert.equal(bank.startLoop('crowd-crazy', { bus: 'crowd' }), null, 'not decoded yet');
+  await tick();
+  await tick();
+  assert.equal(calls, 2, 'the cue it started loading decoded');
+  assert.ok(bank.startLoop('crowd-crazy', { bus: 'crowd' }), 'startable now');
+  assert.equal(sources.length, 1);
+});
+
+test('a streamed loop the browser refused before the first gesture plays once the context runs', async () => {
+  const elements = [];
+  class RefusedAudio {
+    constructor(url) {
+      this.url = url;
+      this.plays = 0;
+      elements.push(this);
+    }
+    play() {
+      this.plays += 1;
+      return this.plays === 1 ? Promise.reject(new Error('NotAllowedError')) : Promise.resolve();
+    }
+    pause() {}
+  }
+  const { bank, ctx } = await crowdBank({ MediaCtor: RefusedAudio });
+  ctx.createMediaElementSource = () => ({ connect() {}, disconnect() {} });
+  ctx.state = 'suspended';
+  ctx.listeners.length = 0;
+  bank.startLoop('crowd-amb-small', { bus: 'crowd' });
+  await tick();
+  assert.equal(elements[0].plays, 1, 'refused, waits for the context');
+  ctx.state = 'running';
+  for (const fn of [...ctx.listeners]) fn();
+  assert.equal(elements[0].plays, 2, 'plays after the gesture resumed the context');
+
+  const stopped = bank.startLoop('crowd-amb-small', { bus: 'crowd' });
+  ctx.state = 'suspended';
+  await tick();
+  stopped.stop();
+  ctx.state = 'running';
+  for (const fn of [...ctx.listeners]) fn();
+  assert.equal(elements[1].plays, 1, 'a loop stopped meanwhile is not started');
+});

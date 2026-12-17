@@ -13,7 +13,7 @@ import { ambienceDisabled, crowdDisabled, fxVolume, soundDisabled } from '../../
 import { onFxSettingsChanged } from '../../image-logic/fx-settings.js';
 import { clampGain } from './fx-audio.mjs';
 import { CUES, UI_CUES, cuesFor } from './sfx-cues.mjs';
-import { initSampleBank, playReaction, playSample, playSequence, startLoop, stopAllLoops } from './sample-bank.js';
+import { initSampleBank, onCueReady, playReaction, playSample, playSequence, startLoop, stopAllLoops } from './sample-bank.js';
 import { createCrowdBed, crowdReactionFor } from './crowd.mjs';
 import { createStatusAmbience } from './status-ambience.mjs';
 
@@ -28,6 +28,13 @@ const crowdBed = createCrowdBed({
   startLoop,
   playSample,
   enabled: () => !soundDisabled() && !crowdDisabled(),
+});
+
+// A loop asked for before its cue could start (manifest still loading, crowd cues not preloaded)
+// starts as soon as the cue can: the crowd bed is otherwise synced only when the prize piles change.
+onCueReady(() => {
+  statusAmbience.refresh();
+  crowdBed.refresh();
 });
 
 let context = null;

@@ -2728,6 +2728,36 @@ test('design 064 O7: the crowd bed follows prize piles and syncs only when its s
   resetRenderState();
 });
 
+test('a new game in the same room (prize piles gone after a battle) re-arms the status loops', () => {
+  resetRenderState();
+  const { doc, mockGetZone } = setupMockDom();
+  let resets = 0;
+  const opts = {
+    document: doc,
+    getZone: mockGetZone,
+    syncCrowdBed: () => {},
+    resetStatusAmbience: () => resets++,
+  };
+  const pile = (n) => Array.from({ length: n }, (_, i) => ({ instanceId: 950 + i, name: 'Prize', src: 'p.png' }));
+  const view = (stateVersion, prizes) => ({
+    stateVersion,
+    turn: { number: 2 },
+    you: { playerId: 'p1', zones: { hand: [], active: [], prizes: pile(prizes) } },
+    them: { playerId: 'p2', zones: { hand: [], active: [], prizes: pile(prizes) } },
+  });
+
+  applyView(view(1, 0), [], opts);
+  assert.equal(resets, 0, 'the first setup view: nothing to re-arm');
+  applyView(view(2, 6), [], opts);
+  applyView(view(3, 1), [], opts);
+  assert.equal(resets, 0, 'mid-game');
+  applyView(view(4, 0), [], opts);
+  assert.equal(resets, 1, 'the game reset: the game-over halt is lifted');
+  applyView(view(5, 0), [], opts);
+  assert.equal(resets, 1, 'once per new game');
+  resetRenderState();
+});
+
 // --- Design 069: spectator perspectives ---
 
 const spectatorRawView = (overrides = {}) => ({
