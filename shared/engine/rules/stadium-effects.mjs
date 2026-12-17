@@ -1448,9 +1448,13 @@ export function parseStadiumDamageReduction(card) {
   return m ? parseInt(m[1], 10) : 0;
 }
 
-// The homebrew stages above Stage 2, lower-cased as stamped on the set's cards (evolution.mjs): Mega (the
-// set's Stage 3), Tera, VMAX, VSTAR. A Stage 2-only Stadium text takes them as Stage 2 Pokémon.
-const HOMEBREW_STAGE_3_PLUS = new Set(['megahb', 'terahb', 'vmaxhb', 'vstarhb']);
+// The stage a Stadium's "Stage 1" / "Stage 2" text reads off a Pokémon: the level its stack stands at
+// (`stageLevel` on an evolved view, pokemon-in-play.mjs: a homebrew VMAX on a Basic is Stage 1, on a
+// Stage 1 Stage 2, on a Stage 2 Stage 3). A card with no stack to read is placed by its own stage.
+function stadiumStageLevel(card) {
+  if (Number.isInteger(card?.stageLevel)) return card.stageLevel;
+  return STAGE_RANK[normalizeStage(card?.stage) || 'Basic'] ?? 0;
+}
 
 /** Whether a Pokémon matches a stadium's printed name/type filter (e.g. {M}, Hop's). */
 export function stadiumFilterMatches(card, stadiumCard) {
@@ -1459,17 +1463,14 @@ export function stadiumFilterMatches(card, stadiumCard) {
   if (!name) return false;
   // Stage filters (design 075 slice 12: Training Center "Stage 1 and Stage 2").
   if (/stage 1/.test(t) || /stage 2/.test(t)) {
-    const stage = lower(card?.stage || '').replace(/[^a-z0-9]/g, '');
+    const level = stadiumStageLevel(card);
     const wants1 = /stage 1/.test(t);
     const wants2 = /stage 2/.test(t);
-    const is1 = stage === 'stage1' || stage === 'vmax' || stage === 'vstar';
-    // A Stage 2-only text ("Each Stage 2 Pokémon … -30 HP", Gravity Mountain) also takes the homebrew
-    // Mega/Tera/VMAX/VSTAR stages (user request 2026-12-17).
-    const is2 = stage === 'stage2';
-    const is2Only = is2 || HOMEBREW_STAGE_3_PLUS.has(stage);
-    if ((wants1 && !is1) && (wants2 && !is2)) return false;
-    if (wants1 && !wants2 && !is1) return false;
-    if (wants2 && !wants1 && !is2Only) return false;
+    // "Stage 1 and Stage 2" is those two; a Stage 2-only text ("Each Stage 2 Pokémon … -30 HP", Gravity
+    // Mountain) also takes Stage 3 (user request 2026-12-17).
+    if (wants1 && wants2 && level !== 1 && level !== 2) return false;
+    if (wants1 && !wants2 && level !== 1) return false;
+    if (wants2 && !wants1 && level < 2) return false;
   }
   // Path to the Peak (corpus Astral Radiance 213): only Pokémon with a Rule Box (design 075 slice 16).
   if (/pokémon with a rule box/.test(t) && !isRuleBoxPokemon(card)) return false;
@@ -1496,11 +1497,6 @@ export function stadiumFilterMatches(card, stadiumCard) {
     if (wanted.length && types.length && !wanted.some((w) => types.includes(w))) {
       return false;
     }
-  }
-  // "Stage 1 and Stage 2" wordings are handled by the combined stage filter above.
-  if (/stage 2 pokémon/.test(t) && !/stage 1/.test(t)) {
-    const stage = lower(card?.stage || '').replace(/[^a-z0-9]/g, '');
-    if (stage && stage !== 'stage2' && !HOMEBREW_STAGE_3_PLUS.has(stage)) return false;
   }
   if (/basic (?:\{[a-z]\} )?pokémon/.test(t)) {
     const stage = lower(card?.stage || '').replace(/[^a-z0-9]/g, '');
