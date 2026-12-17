@@ -153,23 +153,53 @@ test('Training Center (corpus FFI 102): each Stage 1 Pokémon gets +30 HP', () =
 
 // ── Gravity Mountain (SSP 177) ──────────────────────────────────────────────
 // Corpus Surging Sparks 177 prints the text below; homebrew customhb-952 carries it with a straight
-// apostrophe (ptcg-log_public_1_20261217-223445). The set's stages above Stage 2 (Mega = MEGAHB, Tera,
-// VMAX, VSTAR) count as Stage 2 Pokémon for it: -30 HP, like the Stage 2 Pokémon.
+// apostrophe (ptcg-log_public_1_20261217-223445). "Stage 2" is the stage the Pokémon stands at: the
+// set's Mega, Tera, VMAX and VSTAR cards go onto any stage, so each stands one above what is under it
+// (a VMAX on a Basic is Stage 1, on a Stage 1 Stage 2, on a Stage 2 Stage 3).
 
 const GRAVITY_MOUNTAIN = 'Each Stage 2 Pokémon in play (both yours and your opponent’s) gets -30 HP.';
 
-test('Gravity Mountain (corpus SSP 177): Stage 2 and homebrew Mega/Tera/VMAX/VSTAR lose 30 HP, others keep theirs', () => {
+/** A Basic with `stages` stacked on it (each `[stage, hp]`), benched for p2; returns the root. */
+function stackOnBench(b, stages) {
+  const root = mon('Stack Root', { hp: 100 });
+  b.p2.zones.bench.push(root);
+  for (const stage of stages) {
+    b.p2.zones.bench.push(evo(`${stage} Top`, 'Stack Root', { stage, hp: 220, attachedTo: root.instanceId }));
+  }
+  return root;
+}
+
+const STACKS = [
+  { label: 'Basic', stages: [], hp: 100 },
+  { label: 'Stage 1', stages: ['Stage1'], hp: 220 },
+  { label: 'Stage 2', stages: ['Stage1', 'Stage2'], hp: 190 },
+  { label: 'Stage 2 by Rare Candy', stages: ['Stage2'], hp: 190 },
+  { label: 'VMAX on a Basic (Stage 1)', stages: ['VMAXHB'], hp: 220 },
+  { label: 'VMAX on a Stage 1 (Stage 2)', stages: ['Stage1', 'VMAXHB'], hp: 190 },
+  { label: 'Mega on a Stage 2 (Stage 3)', stages: ['Stage1', 'Stage2', 'MEGAHB'], hp: 190 },
+  { label: 'Tera on a Stage 2 (Stage 3)', stages: ['Stage1', 'Stage2', 'TERAHB'], hp: 190 },
+  { label: 'VMAX on a Stage 2 (Stage 3)', stages: ['Stage1', 'Stage2', 'VMAXHB'], hp: 190 },
+  { label: 'VSTAR on a Stage 2 (Stage 3)', stages: ['Stage1', 'Stage2', 'VSTARHB'], hp: 190 },
+];
+
+test('Gravity Mountain (corpus SSP 177): Stage 2 and Stage 3 lose 30 HP, by the stage the stack stands at', () => {
   for (const text of [GRAVITY_MOUNTAIN, GRAVITY_MOUNTAIN.replace('’', "'")]) {
-    const b = board({ stadiumCard: stadium('Gravity Mountain', text) });
-    const hpOf = (stage) => {
-      const card = evo(`${stage} Prey`, 'Defender', { stage });
-      b.p2.zones.active.push(card);
-      return cardEffectiveHp(b.state, card, 'p2');
-    };
-    assert.equal(hpOf('Stage2'), 190, 'Stage 2');
-    for (const stage of ['MEGAHB', 'TERAHB', 'VMAXHB', 'VSTARHB']) assert.equal(hpOf(stage), 190, stage);
-    assert.equal(hpOf('Stage1'), 220, 'Stage 1');
-    assert.equal(hpOf('Basic'), 220, 'Basic');
+    for (const { label, stages, hp } of STACKS) {
+      const b = board({ stadiumCard: stadium('Gravity Mountain', text) });
+      assert.equal(cardEffectiveHp(b.state, stackOnBench(b, stages), 'p2'), hp, label);
+    }
+  }
+});
+
+test('Training Center (corpus FFI 102): a VMAX on a Basic or a Stage 1 gets +30 HP, a Stage 3 does not', () => {
+  const text = 'Each Stage 1 and Stage 2 Pokémon in play (both yours and your opponent’s) gets +30 HP.';
+  for (const { stages, hp } of [
+    { stages: ['VMAXHB'], hp: 250 },
+    { stages: ['Stage1', 'VMAXHB'], hp: 250 },
+    { stages: ['Stage1', 'Stage2', 'VMAXHB'], hp: 220 },
+  ]) {
+    const b = board({ stadiumCard: stadium('Training Center', text) });
+    assert.equal(cardEffectiveHp(b.state, stackOnBench(b, stages), 'p2'), hp, stages.join(' > '));
   }
 });
 

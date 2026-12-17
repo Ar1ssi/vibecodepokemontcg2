@@ -154,6 +154,23 @@ function evolutionCardsOn(zoneCards, root) {
 }
 
 /**
+ * The stage a Pokémon in play stands at: 0 Basic, 1 Stage 1, 2 Stage 2, 3 Stage 3. A numbered card
+ * is its own stage whatever it was put on (Rare Candy); a card that goes onto any stage (the
+ * homebrew Mega, Tera, VMAX, VSTAR, BREAK, LV.X: rank 3) stands one above what is under it, so a
+ * homebrew VMAX is Stage 1 on a Basic, Stage 2 on a Stage 1 and Stage 3 on a Stage 2.
+ * @param {object[]} zoneCards Cards in the zone holding the root (active or bench)
+ * @param {object} root The in-play Pokémon (a card with no attachedTo)
+ * @returns {number}
+ */
+export function stageLevelOf(zoneCards, root) {
+  return unguarded(() =>
+    evolutionCardsOn(zoneCards, root)
+      .sort((a, b) => stageRank(a) - stageRank(b))
+      .reduce((level, card) => (stageRank(card) >= 3 ? level + 1 : Math.max(level, stageRank(card))), 0)
+  );
+}
+
+/**
  * @param {object[]} zoneCards Cards in the zone holding the root (active or bench)
  * @param {object} root The in-play Pokémon (a card with no attachedTo)
  * @returns {object} The highest-stage Pokémon card in the stack; the root when unevolved
@@ -260,7 +277,7 @@ function withGrantedAbilities(view, root) {
 }
 
 function evolvedViewOf(zoneCards, root, top) {
-  const view = { ...root };
+  const view = { ...root, stageLevel: stageLevelOf(zoneCards, root) };
   const loaded = top.hp != null;
   for (const field of PRINTED_FIELDS) {
     if (top[field] !== undefined && top[field] !== null) view[field] = top[field];
