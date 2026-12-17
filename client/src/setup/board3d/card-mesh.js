@@ -428,7 +428,9 @@ export function createCardMeshPool({
     let front = back;
     if (wearsFoil) front = card.foil.material;
     else if (card.front?.state === 'ready') front = card.front.material;
-    if (card.dim && !burning) front = dimmedFront(card, front);
+    // A front with no image (the plain back before its sleeve loads) has nothing to dim: an art copy
+    // of it would be a blank white see-through face.
+    if (card.dim && !burning && front.map) front = dimmedFront(card, front);
     else if (card.dimFront) dropDimmedFront(card);
     const uv = wearsFoil ? foilUv() : PLAIN_UV;
     if (card.geometry.key !== `${widthKeyOf(card.widthPx)}|${uvKeyOf(uv)}`) {

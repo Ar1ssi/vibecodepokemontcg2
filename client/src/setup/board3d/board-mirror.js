@@ -352,13 +352,17 @@ export function createBoardMirror({ hostSelf, hostOpp, doc = globalThis.document
 
   const uiState = () => {
     const state = { selected: new Set(), glows: new Map(), matPick: new Map(), hidden: new Set() };
+    const shown = new Set();
     for (const img of cardImages()) {
       const id = instanceIdOf(img);
       if (id === null) continue;
+      shown.add(id);
       const card = stateOf(id);
       const before = known.get(id);
-      // `pending` does not ride on the model, so the scene still learns it from a report.
-      const next = { ...card, pending: before?.pending ?? false };
+      // `pending` does not ride on the model, so the scene learns it from the report below. It is
+      // read off the DOM like the rest: a view that replaced the <img> wearing `.cmd-pending` lets
+      // no mutation say the class went, and the card would stay see-through.
+      const next = card;
       known.set(id, next);
       // The scene keeps what it was last told per card and that outranks the model, so a card it
       // was told about must hear the change too: else a card drawn, put back and drawn again keeps
@@ -368,6 +372,13 @@ export function createBoardMirror({ hostSelf, hostOpp, doc = globalThis.document
       if (card.glow !== null) state.glows.set(id, card.glow);
       if (card.matPick !== null) state.matPick.set(id, card.matPick);
       if (card.hidden) state.hidden.add(id);
+    }
+    // A card that left the mirror while its command was in flight (into a pile) is no longer pending.
+    for (const [id, before] of known) {
+      if (shown.has(id) || !before.pending) continue;
+      const next = { ...before, pending: false };
+      known.set(id, next);
+      for (const listener of listeners) listener(id, next);
     }
     return state;
   };

@@ -242,3 +242,22 @@ test('the FX layer compiles its meshes on the FX layer, the prepass, the bloom c
   layer.warmShaders(stand);
   assert.equal(renderer.compiles.length, 5, 'a disposed layer warms nothing');
 });
+
+test('a pending card whose images have not loaded keeps its opaque plain back, not a white see-through face', async () => {
+  const pool = createCardMeshPool({
+    group: new three.Group(),
+    three,
+    textures: { acquire: () => new Promise(() => {}), release() {} },
+    clock: { now: () => 0 },
+    viewOrigin: () => ({ left: 0, top: 0 }),
+  });
+  pool.setCamera(cameraFromCssTilt({ viewportW: 1920, viewportH: 1080 }));
+  pool.acquire(1, { widthPx: 90 });
+  pool.setPose(1, { x: 100, y: 300, z: 0, yawDeg: 0, widthPx: 90 }, 0);
+  pool.setFaces(1, { src: 'front.png', backSrc: 'back.png', face: 'front' });
+  const plainBack = pool.meshOf(1).material[1];
+  pool.setDim(1, true);
+  const front = pool.meshOf(1).material[0];
+  assert.equal(front, plainBack, 'the front shows the plain back');
+  assert.equal(front.transparent, false);
+});

@@ -172,6 +172,37 @@ describe('createBoardMirror', () => {
     assert.deepEqual(calls.map((call) => call.patch.pending), [true, false]);
   });
 
+  it('a view that replaced the pending <img> clears pending at its snapshot (no stuck see-through card)', async () => {
+    const { doc, mirror } = setup();
+    const hand = mirror.zoneElement('self', 'hand');
+    const { img } = addCard(doc, hand, 10);
+    const { calls } = recorder(mirror);
+    img.classList.add('cmd-pending');
+    await flush();
+    // The next view re-renders the card in play; clearInFlightAffordances then strips a detached node.
+    img.remove();
+    await flush();
+    addCard(doc, mirror.zoneElement('self', 'active'), 10);
+    img.classList.remove('cmd-pending');
+    mirror.uiState();
+    await flush();
+    assert.deepEqual(calls.map((call) => call.patch.pending), [true, false]);
+  });
+
+  it('a pending card that left the mirror (into a pile) is reported no longer pending', async () => {
+    const { doc, mirror } = setup();
+    const { img } = addCard(doc, mirror.zoneElement('self', 'hand'), 11);
+    const { calls } = recorder(mirror);
+    img.classList.add('cmd-pending');
+    await flush();
+    img.remove();
+    await flush();
+    mirror.uiState();
+    assert.deepEqual(calls.map((call) => [call.id, call.patch.pending]), [[11, true], [11, false]]);
+    mirror.uiState();
+    assert.equal(calls.length, 2, 'reported once');
+  });
+
   it('maps data-mat-pick to idle and the green outline to picked', async () => {
     const { doc, mirror } = setup();
     const { img } = addCard(doc, mirror.zoneElement('self', 'bench'), 5);
