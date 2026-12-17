@@ -1221,6 +1221,20 @@ test('ability: Energy Rain puts the counter on the attach target, not the holder
   assert.equal(find(70).damage || 0, 0);
 });
 
+test('ability: Energy Rain counters that reach the HP Knock Out the target at once', () => {
+  const { state, rng } = setupGame();
+  holder(state, ENERGY_RAIN, { types: ['Water'] });
+  state.players.p1.zones.bench.push(mon(72, 'Bench', { damage: 90 }), mon(73, 'Other'));
+  state.players.p1.zones.hand.push(basicEnergy(80, 'Water'));
+  state.players.p2.zones.prizes.push(card(200), card(201));
+  const res3 = resolveWith(resolveWith(use70(state, rng), [80], rng), [72], rng);
+  assert.equal(res3.error, null);
+  const own = res3.state.players.p1.zones;
+  assert.ok(!own.bench.some((c) => c.instanceId === 72), 'the Knocked Out Pokémon left the Bench');
+  assert.ok(own.discard.some((c) => c.instanceId === 72), 'and sits in the discard pile');
+  assert.equal(res3.state.players.p2.flags.prizesOwed, 1, 'the opponent is owed a Prize for it');
+});
+
 test('ability: Energy Rain with no {W} Energy in hand places no counter', () => {
   const { state, rng } = setupGame();
   holder(state, ENERGY_RAIN, { types: ['Water'] });

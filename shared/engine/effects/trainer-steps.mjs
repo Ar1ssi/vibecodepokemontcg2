@@ -543,6 +543,7 @@ function attachFromHand(ctx) {
     if (cards.length > 0 && step.damage > 0) {
       root.damage = (root.damage || 0) + step.damage * 10;
       ctx.events.push({ type: 'damageUpdated', instanceId: root.instanceId, damage: root.damage });
+      ctx.events.push({ type: 'damageCountersPlaced', instanceId: root.instanceId, damage: root.damage });
     }
   };
   const askTarget = (energyIds) => {
