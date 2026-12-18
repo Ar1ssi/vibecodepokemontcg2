@@ -1050,6 +1050,7 @@ export function executeSteps(draft, {
           if (searched.length > 0 && step.attachDamage > 0) {
             root.damage = (root.damage || 0) + step.attachDamage * 10;
             events.push({ type: 'damageUpdated', instanceId: root.instanceId, damage: root.damage });
+            events.push({ type: 'damageCountersPlaced', instanceId: root.instanceId, damage: root.damage });
           }
           const remaining = step.attachEach
             ? pendingIds.slice(1).filter((id) => deck.some((c) => c.instanceId === id))
@@ -1089,6 +1090,7 @@ export function executeSteps(draft, {
             if (step.attachDamage > 0) {
               roots[0].damage = (roots[0].damage || 0) + step.attachDamage * 10;
               events.push({ type: 'damageUpdated', instanceId: roots[0].instanceId, damage: roots[0].damage });
+              events.push({ type: 'damageCountersPlaced', instanceId: roots[0].instanceId, damage: roots[0].damage });
             }
             finishSearch();
             break;
@@ -2665,6 +2667,11 @@ export function executeSteps(draft, {
           target.damage = (target.damage || 0) + step.damage * 10;
           events.push({
             type: 'damageUpdated',
+            instanceId: target.instanceId,
+            damage: target.damage,
+          });
+          events.push({
+            type: 'damageCountersPlaced',
             instanceId: target.instanceId,
             damage: target.damage,
           });

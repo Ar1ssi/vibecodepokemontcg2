@@ -1187,6 +1187,24 @@ test('stadium: Magma Basin attaches a {R} Energy from discard then damages it', 
   assert.equal(target.damage, 20);
 });
 
+test('stadium: Magma Basin counters that reach the HP Knock Out the attached Pokémon at once', () => {
+  const { state, rng } = setupGame();
+  state.stadium = stadiumWith(
+    76,
+    'Magma Basin',
+    "Once during each player's turn, that player may attach a {R} Energy card from their discard pile to 1 of their Benched {R} Pokémon. If a player attached Energy to a Pokémon in this way, put 2 damage counters on that Pokémon."
+  );
+  state.players.p1.zones.active.push(basicMon(80, 'Charmander', ['Fire']));
+  state.players.p1.zones.bench.push({ ...basicMon(81, 'Charmeleon', ['Fire']), damage: basicMon(81, 'x', ['Fire']).hp - 10 });
+  state.players.p1.zones.discard.push(energyCard(90, 'Fire Energy', ['Fire']));
+  state.players.p2.zones.prizes.push(trainerStub(200, 'P'), trainerStub(201, 'P'));
+
+  const res2 = resolveChoice(activate(state, rng), [90], rng);
+  assert.equal(res2.error, null);
+  assert.ok(!res2.state.players.p1.zones.bench.some((c) => c.instanceId === 81), 'left the Bench');
+  assert.ok(res2.state.players.p1.zones.discard.some((c) => c.instanceId === 81), 'is in the discard pile');
+});
+
 test('stadium: Primordial Altar offers to discard the top card', () => {
   const { state, rng } = setupGame();
   state.stadium = stadiumWith(
