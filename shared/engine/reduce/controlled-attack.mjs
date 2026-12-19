@@ -109,6 +109,7 @@ export function applyControlledAttack(draft, { userId, ownerId, targetId, attack
       trainerIgnoresDefenderEffects(draft, ownerId, abilityReads.attacker),
     ignoreAttackerBoosts: abilityReads.ignoresAttackerBoosts,
     abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
+    abilityDamageMultiplier: abilityReads.abilityDamageMultiplier,
     abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
     abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
     abilityAttackerReductionBeforeWR: abilityReads.abilityAttackerReductionBeforeWR,

@@ -9,6 +9,7 @@ import { createCard, isPokemon } from '../../shared/engine/cards.mjs';
 import { addCondition } from '../../shared/engine/rules/special-conditions.mjs';
 import {
   abilityDamageBonus,
+  abilityDamageMultiplier,
   abilityDamageReduction,
   abilityDamagePrevention,
   abilityLegacyDamageModifiers,
@@ -102,6 +103,7 @@ import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/
 import { evolvedView } from '../../shared/engine/pokemon-in-play.mjs';
 import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
 import { settleHealDraws } from '../../shared/engine/reduce/knockout.mjs';
+import { comesIntoPlayDrawCount } from '../../shared/engine/effects/ability.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
 
 // One of each basic Energy, attached from the hand to the holder (energy-attach triggers).
@@ -313,6 +315,10 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       // Zweilous Hostility: "If your opponent's Active Pokémon has a Special Condition".
       ask(`damageBonus:defenderStatus:${card.name}`, () =>
         abilityDamageBonus(card, { ...p2Active, specialCondition: 'Asleep' }, ctx)
+      );
+      // Hisuian Overqwil Merciless: "If your opponent's Active Pokémon is Poisoned, … double damage to it".
+      ask(`damageMultiplier:poisoned:${card.name}`, () =>
+        abilityDamageMultiplier(card, { ...p2Active, specialCondition: 'Poisoned' }, ctx)
       );
       // Scizor GX Danger Perception: "If this Pokémon's remaining HP is 70 or less, …" needs a nearly KO'd holder.
       ask(`damageBonusLowHp:${card.name}`, () => abilityDamageBonus({ ...card, damage: Math.max(0, (card.hp || 0) - 10) }, p2Active, ctx));
@@ -665,6 +671,8 @@ export function passiveReads(text, { name = 'Probe Holder', abilityName = 'Probe
   if (parseAttackBorrowAbility(text)) reads.push('attackBorrow');
   // "After you attack, …" runs its steps at the end of the holder's attack (reduce/attack-effect.mjs).
   if (afterYouAttackStepsOf(text, name).steps.length > 0) reads.push('afterYouAttack');
+  // "When this Pokémon comes into play, draw N cards for each Prize card …" runs as it enters play (effects/ability.mjs).
+  if (comesIntoPlayDrawCount(text) > 0) reads.push('comesIntoPlayDraw');
   return reads.sort();
 }
 

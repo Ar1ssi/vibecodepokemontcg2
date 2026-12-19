@@ -237,6 +237,11 @@ const TEMPLATES = [
     /^during your opponent's next turn, if they attach any energy(?: cards?)? to their active pokémon, that pokémon is now (asleep|burned|confused|paralyzed|poisoned)$/,
     (m) => ({ type: 'atkOppAttachTrap', status: m[1][0].toUpperCase() + m[1].slice(1) }),
   ],
+  // Max Flare's second sentence rides the first one's window: Energy attached to a Benched Pokémon leaves counters on it.
+  [
+    /^if they attach any energy(?: cards?)? to their benched pokémon, put (\d+) damage counters? on that pokémon$/,
+    (m) => ({ type: 'atkOppAttachTrap', count: Number(m[1]), zone: 'bench' }),
+  ],
   // Torterra Land Shake.
   [
     /^during your opponent's next turn, when your opponent puts a basic pokémon from their hand onto their bench, put (\d+) damage counters on that pokémon$/,
@@ -509,10 +514,11 @@ const TEMPLATES = [
     (m) => ({ type: 'atkShuffleFromDiscard', ...attachCount(m[1]), what: 'Pokémon or Basic Energy' }),
   ],
   [
-    new RegExp(String.raw`^shuffle (up to \d+|\d+|an?) ((?:basic )?(?:\{[a-z]\} )?(?:basic )?energy|item|trainer|pokémon)?\s?cards? from your discard pile into your deck$`),
+    // customhb Snorlax VMAX G-Max Replenish: "Shuffle any 4 cards from your discard pile back into your deck."
+    new RegExp(String.raw`^shuffle (up to \d+|(?:any )?\d+|an?) ((?:basic )?(?:\{[a-z]\} )?(?:basic )?energy|item|trainer|pokémon)?\s?cards? from your discard pile (?:back )?into your deck$`),
     (m, s) => ({
       type: 'atkShuffleFromDiscard',
-      ...attachCount(m[1]),
+      ...attachCount(m[1].replace(/^any /, '')),
       ...(m[2] && /energy/.test(m[2]) ? { what: 'energy', ...energyFilter(/\{([a-z])\}/.exec(m[2])?.[1], s) } : {}),
       ...(m[2] && !/energy/.test(m[2]) ? { what: recoverWhat(m[2]) } : {}),
     }),
@@ -921,6 +927,12 @@ const TEMPLATES = [
   [
     /^for each (plasma) energy attached to this pokémon, discard the top card of your opponent's deck$/,
     (m) => ({ type: 'atkMill', side: 'opponent', perAttachedEnergy: m[1] }),
+  ],
+  // customhb Hisuian Avalugg Crush (swsh10-048, set.json record customhb-1205): "For every 2 cards in your
+  // opponent's hand, discard the top card of their deck."
+  [
+    /^for every (\d+) cards in your opponent's hand, discard the top card of their deck$/,
+    (m) => ({ type: 'atkMill', side: 'opponent', perOpponentHandCards: Number(m[1]) }),
   ],
   // customhb Centiskorch Flamethrower (swsh1-39): "For each {R} Energy attached to this Pokémon,
   // discard the top card of your opponent's deck."
@@ -2235,6 +2247,8 @@ const BLOCKS = [
       ...(m[1] ? { optional: true } : {}),
     }),
   ],
+  // Hisuian Basculin Swim (customhb-1201, set.json record from cardback): the drawn card goes onto the attacker when it is an Energy card.
+  [/draw a card\. if it(?:'s| is) an energy card, attach it to this pokémon\./g, () => ({ type: 'atkDrawAttachIfEnergy' })],
   // Excadrill Excavation (customhb-1194): look at the deck bottom; a matching Energy is attached to
   // one of your Pokémon, any other card goes to the hand. One block so neither sentence is read alone.
   [
@@ -2539,8 +2553,14 @@ const BLOCKS = [
 
 // Read after BLOCKS, which take their coin gate from the sentence start (see gatedBlock).
 const SEARCH_ATTACH_BLOCK = [
-  /(?:(if heads|for each heads|for each energy card in it), )?(you may )?search your deck for [^.]*? and attach (?:it|them) to [^.]*\.(?: then,? shuffle your deck\.)?/g,
-  (m) => searchAttachStep(m[0], m[1], Boolean(m[2])),
+  /(?:(if heads|for each heads|for each energy card in it), )?(you may )?search your deck for [^.]*? and attach (?:it|them) to [^.]*\.(?: then,? shuffle your deck\.)?(?: then,? heal (?:that pokémon for (\d+) hp|(\d+) damage from that pokémon)\.)?/g,
+  (m) => {
+    const heal = m[3] ?? m[4];
+    const search = searchAttachStep(heal ? m[0].replace(/ then,? heal [^.]*\.$/, '') : m[0], m[1], Boolean(m[2]));
+    // customhb Alcremie VMAX Adornment: "Then, heal that Pokémon for 30 HP." follows the attach it names.
+    if (!search || !heal) return search;
+    return [...[].concat(search), { type: 'heal', amount: Number(heal), target: 'attached Pokémon', requiresAttach: true }];
+  },
 ];
 
 const BLOCK_GATES = { 'if heads': { gate: 'heads' }, 'if tails': { gate: 'tails' }, 'for each heads': { perHeads: true } };

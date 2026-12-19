@@ -218,7 +218,11 @@ export function parseDamageImmunity(text) {
     ignoreResistance: bypassAll || clauses.some((c) => /\bresistance\b/.test(c)),
     ignoreDefenderEffects: bypassAll || clauses.some((c) => /\beffects on\b/.test(c)),
     ...(bypassAll ? { ignoreStadiumProtection: true } : {}),
-    ...(clauses.some((c) => /\babilities\b/.test(c)) ? { ignoreAbilities: true } : {}),
+    ...(clauses.some((c) => /\babilities\b/.test(c) && !/opponent's active/.test(c)) ? { ignoreAbilities: true } : {}),
+    // "… Abilities … attached to your opponent's Active Pokémon" skips only the Defending Pokémon's own.
+    ...(clauses.some((c) => /\babilities\b/.test(c) && /opponent's active/.test(c)) ? { ignoreDefenderAbilities: true } : {}),
+    // customhb Rillaboom VMAX G-Max Drum Solo: "ignores Abilities, Resistance, and Pokémon Tools attached to your opponent's Active Pokémon."
+    ...(clauses.some((c) => /\bpokémon tools?\b/.test(c)) ? { ignoreDefenderTools: true } : {}),
   };
   return Object.values(immunity).some(Boolean) ? immunity : null;
 }
@@ -411,8 +415,9 @@ const MARKER_BODIES = [
     'whileActive',
     (m) => [{ kind: 'nextTurnBonus', amount: Number(m[1]), attackName: null }, incomingReduce(m[2]), { kind: 'freeRetreat' }],
   ],
+  // customhb Rayquaza VMAX Max Wyrmwind drops the word "attack": "this Pokémon's Max Wyrmwind does 30 more damage".
   [
-    /^this pokémon's (.+?) attack does (\d+) more damage$/,
+    /^this pokémon's (.+?)(?: attack)? does (\d+) more damage$/,
     'self',
     'yourNextTurn',
     (m) => ({ kind: 'nextTurnBonus', amount: Number(m[2]), attackName: m[1] }),

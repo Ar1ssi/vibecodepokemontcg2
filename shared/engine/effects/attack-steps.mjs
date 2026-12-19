@@ -1286,7 +1286,9 @@ function atkMill(ctx) {
       ? attached.filter((c) => energyMatches(c, step.perAttachedEnergyOf)).length
       : step.perAttachedThisEffect
         ? ctx.attachedThisEffect || 0
-        : step.count || 1;
+        : step.perOpponentHandCards
+          ? Math.floor((opponent?.zones?.hand || []).length / step.perOpponentHandCards)
+          : step.count || 1;
   if (count === 0) return skip(ctx, 'nothing_to_mill');
   let milled = 0;
   for (const side of sides.filter(Boolean)) {
@@ -1447,6 +1449,19 @@ function atkMillAttachIfEnergy(ctx) {
     min: 1,
     max: 1,
   });
+}
+
+// Hisuian Basculin Swim (customhb-1201): draw the top card; an Energy card drawn is attached to the attacker.
+function atkDrawAttachIfEnergy(ctx) {
+  const { player } = ctx;
+  const top = (player.zones.deck || [])[0];
+  if (!top) return skip(ctx, 'nothing_to_draw');
+  drawCards(player, 1, ctx.events);
+  if (!player.zones.hand.includes(top) || !isEnergy(top) || isTrainer(top)) return null;
+  const self = attackerRef(ctx)?.card;
+  if (!self) return skip(ctx, 'attacker_gone');
+  attachTo(player, top, self, ctx.events);
+  return null;
 }
 
 // Excadrill Excavation (customhb-1194): look at the bottom card of the deck; the printed Energy
@@ -5308,6 +5323,7 @@ function atkOppAttachTrap(ctx) {
     ...(opponent.attachTraps || []).filter((trap) => trap.untilTurn >= turn - 1),
     {
       ...(step.status ? { status: step.status } : { count: step.count }),
+      ...(step.zone ? { zone: step.zone } : {}),
       fromTurn: turn,
       untilTurn: turn,
       source: attackName(ctx),
@@ -5950,6 +5966,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkLookBottomAttachElseHand,
   atkMillAttachIfEnergy: optional(atkMillAttachIfEnergy, () => 'Discard the top card of your deck'),
   atkDeckBottomAttachIfEnergy,
+  atkDrawAttachIfEnergy,
   atkMillAttachMatching,
   atkTakeOppDeckTop,
   atkBottomToHand,

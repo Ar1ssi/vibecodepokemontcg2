@@ -189,6 +189,8 @@ export function settleAttachCounters(draft, { events }) {
         }
         continue;
       }
+      // Max Flare's Bench sentence: only Energy attached to a Benched Pokémon leaves counters.
+      if (trap.zone && hostRef.zoneId !== trap.zone) continue;
       placeAttachCounters(draft, {
         target: hostRef.card,
         targetPlayerId: hostRef.playerId,

@@ -46,8 +46,9 @@ export function attackKey(name, text) {
   return `${normalizeAttackText(name) || '(unnamed)'}#${hash.toString(36)}`;
 }
 
-// "Discard the top N cards of your deck. If any of those cards are Energy cards, attach them …".
-const MILL_ATTACHES = /discard the top (?:\d+ cards?|card) of your deck\. if [^.]*\battach (?:it|them)\b/;
+// "Discard the top N cards of your deck. If any of those cards are Energy cards, attach them …"; Hisuian Basculin
+// Swim (customhb-1201) draws the card instead: "Draw a card. If it's an Energy card, attach it to this Pokémon."
+const MILL_ATTACHES = /(?:discard the top (?:\d+ cards?|card) of your deck|draw a card)\. if [^.]*\battach (?:it|them)\b/;
 const MILL_ATTACHED = /^own:deck->(?:discard|attached)$/;
 
 // Sentence mechanics with the state tag that proves each one ran (S279 probe's cross-check).
