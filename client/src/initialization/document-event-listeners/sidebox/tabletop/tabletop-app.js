@@ -39,6 +39,9 @@ import {
   summarySlot,
   wrapperSpot,
 } from '../../../../setup/deck-builder/core/build-battle/tabletop/layout.mjs';
+
+// About the share of a 412px-tall landscape phone the hint and buttons cover at the foot of the view.
+const LANDSCAPE_PHONE_DOCK = 0.28;
 import {
   packStack,
   poolCardsBefore,
@@ -439,7 +442,11 @@ async function buildTabletopApp(options, life) {
   };
 
   // ── Poses in the world ──────────────────────────────────────────────────
+  const isLandscapePhone = () =>
+    Boolean(globalThis.matchMedia?.('(max-height: 500px) and (pointer: coarse)').matches);
   const aspect = () => stage.size.width / stage.size.height;
+  // A phone held sideways has too little height: the hint and buttons cover the foot of the view.
+  const pose = (name) => cameraPose(name, aspect(), { dock: isLandscapePhone() ? LANDSCAPE_PHONE_DOCK : 0 });
   const handDistance = (halfWidth, halfHeight, base) =>
     Math.max(base, fitDistance(halfWidth, halfHeight, camera.fov, aspect()));
   const handPose = ({ x = 0, y = 0, z = null, tiltXDeg = HAND.tiltXDeg, halfWidth = 48, halfHeight = 72 } = {}) => {
@@ -670,7 +677,7 @@ async function buildTabletopApp(options, life) {
   const frameTable = () => {
     if (tableFramed) return Promise.resolve();
     tableFramed = true;
-    return stage.blendCamera(cameraPose('table', aspect()), 1500);
+    return stage.blendCamera(pose('table'), 1500);
   };
 
   function settle() {
@@ -698,7 +705,7 @@ async function buildTabletopApp(options, life) {
     }
 
     // The camera first: a pack held in hand is placed in front of it.
-    stage.applyCamera(cameraPose(framingFor(v), aspect()));
+    stage.applyCamera(pose(framingFor(v)));
     boxModel.setLidAngle(v.lidOpen ? LID_OPEN_DEG : 0);
     if (v.wrapOn) {
       resetFilm(boxModel.film.uniforms);
@@ -1029,7 +1036,7 @@ async function buildTabletopApp(options, life) {
   async function openLid(fromDeg = 0) {
     if (!send({ type: 'openLid' })) return;
     const span = LID_OPEN_DEG - fromDeg;
-    const cameraMove = stage.blendCamera(cameraPose('open', aspect()), 1200);
+    const cameraMove = stage.blendCamera(pose('open'), 1200);
     const fromRest = fromDeg <= 0;
     await stage.animate({
       durationMs: (fromRest ? 1150 : 1000) * Math.max(0.35, span / LID_OPEN_DEG),
@@ -1956,7 +1963,7 @@ async function buildTabletopApp(options, life) {
   host.addEventListener('keydown', onKeyDown);
   const offResize = stage.onResize(() => {
     if (busy || hand || carry) return;
-    stage.applyCamera(cameraPose(framingFor(view()), aspect()));
+    stage.applyCamera(pose(framingFor(view())));
   });
 
   // A reload mid-pack: the cards in hand show their faces before the loading screen lifts (a front

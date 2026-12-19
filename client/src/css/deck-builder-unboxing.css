@@ -1644,3 +1644,55 @@ body.fx-off:is(.build-battle-window, .etb-host) .db-live .bb-pack__top::after {
     gap: 6px;
   }
 }
+
+/* Touch has no hover: the pack's tear line is always faintly shown. */
+@media (hover: none) {
+  :is(.build-battle-window, .etb-host) .db-live .bb-pack__top:not(:disabled)::after {
+    opacity: 0.8;
+  }
+}
+
+/* Phone: the vh text sizes read 7-9px sideways. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  :is(.build-battle-window, .etb-host) .db-live .bb-hint,
+  :is(.build-battle-window, .etb-host) .db-live .bb-scene--stage .bb-hint {
+    font-size: 14px;
+    padding: 2px 12px;
+    border-radius: 999px;
+    background: rgba(8, 10, 16, 0.6);
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-tray__label {
+    font-size: 12px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-dock {
+    gap: 6px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-scene--stage .bb-dock {
+    bottom: 8px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-scene--stage .bb-controls .bb-secondary,
+  :is(.build-battle-window, .etb-host) .db-live .bb-scene--stage .bb-controls .bb-primary {
+    min-height: 40px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-prop {
+    font-size: 10px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-prop strong {
+    font-size: 11px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-pocket__count,
+  :is(.build-battle-window, .etb-host) .db-live .bb-card-fallback__name {
+    font-size: 12px;
+  }
+}
+
+/* Phone held sideways: 412px of height cannot hold the box at its stage scale, the hint and the dock. */
+@media (max-height: 500px) and (pointer: coarse) {
+  :is(.build-battle-window, .etb-host) .db-live .bb-box,
+  :is(.build-battle-window, .etb-host) .db-live .bb-scene--stage[data-stage='sealed'] .bb-box {
+    --bb-m-t: -44px;
+    --bb-m-x: -40px;
+    --bb-m-b: -44px;
+    --bb-box-scale: 0.7;
+  }
+}

@@ -179,3 +179,25 @@ test('a portrait screen frames the box tighter than the wide frame would', () =>
   assert.ok(lookDown > 55, 'the table is seen more from above on a phone');
 });
 
+
+test('the table pose on a phone held upright keeps the outermost things in view', () => {
+  const tanV = Math.tan((CAMERA_FOV_DEG / 2) * (Math.PI / 180));
+  for (const aspect of [0.46, 0.56, 0.75]) {
+    const pose = cameraPose('table', aspect);
+    const { target, position } = pose;
+    const distance = Math.hypot(position.x - target.x, position.y - target.y, position.z - target.z);
+    const visibleHalfWidth = distance * tanV * aspect;
+    // The extras at x 238 (a card half-width past it) and the wrapper heap at x -244.
+    assert.ok(visibleHalfWidth >= 280, `aspect ${aspect}: sees ${visibleHalfWidth.toFixed(0)} mm either side`);
+  }
+});
+
+test('a dock lifts the framed region above the foot of the view and backs the camera off', () => {
+  const plain = cameraPose('box', 2.0);
+  const docked = cameraPose('box', 2.0, { dock: 0.28 });
+  const dist = (p) => Math.hypot(p.position.x - p.target.x, p.position.y - p.target.y, p.position.z - p.target.z);
+  assert.ok(dist(docked) > dist(plain), 'fits the region into the upper part, so it steps back');
+  assert.ok(docked.target.y < plain.target.y, 'the eye looks lower, so the region rides up in the view');
+  assert.deepEqual(cameraPose('box', 2.0, { dock: 0 }), plain);
+  assert.deepEqual(cameraPose('box', 2.0, { dock: Number.NaN }), plain);
+});

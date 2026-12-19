@@ -229,3 +229,7 @@ export function stopCoinDrift(el) {
   const stop = activeDrifts.get(el);
   if (stop) stop();
 }
+
+/** The preview's instruction: a finger drags over the coin, a mouse just moves over it. */
+export const coinTiltHint = (touch) =>
+  touch ? 'Drag a finger over the coin to tilt it' : 'Move the pointer over the coin to tilt it';

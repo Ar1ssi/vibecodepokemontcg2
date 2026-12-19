@@ -803,3 +803,14 @@ body.fx-off.etb-host .db-live .etb-packs .etb-packs__fan {
   text-transform: uppercase;
   pointer-events: none;
 }
+
+/* Phone held sideways: the lift-lid box must leave room for the hint and the dock under it. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .etb-host .db-live .bb-scene--stage[data-lid='lift'] .bb-box,
+  .etb-host .db-live .bb-scene--stage[data-lid='lift'][data-stage='sealed'] .bb-box {
+    --bb-m-t: -44px;
+    --bb-m-x: -40px;
+    --bb-m-b: -44px;
+    --bb-box-scale: 0.82;
+  }
+}
