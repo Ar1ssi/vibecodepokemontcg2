@@ -358,3 +358,35 @@
   mask: none;
 }
 .tcgl-stack__status-text { flex: 1 1 auto; text-align: center; }
+
+/* Phones (touch HUD, design 097): the close button leaves the corner the menu gear owns; the labels the
+   1920 x 1080 scale shrinks below reading size stay at 11 px; the status button's hit area reaches 41 px. An
+   upright phone stacks the card over the info panel in an 800-unit-wide reference. */
+body.touch-hud .tcgl-stack__close {
+  right: auto;
+  left: calc(12px + env(safe-area-inset-left));
+  top: calc(12px + env(safe-area-inset-top));
+}
+body.touch-hud .tcgl-stack__attached-title { font-size: max(11px, calc(var(--pu) * 28)); }
+body.touch-hud .tcgl-stack__status-text { font-size: max(11px, calc(var(--pu) * 28)); }
+body.touch-hud .tcgl-stack .tcgl-retreat__label { font-size: max(10px, calc(var(--tu) * 0.25)); }
+body.touch-hud .tcgl-stack .tcgl-wr__label { font-size: max(9px, calc(var(--tu) * 0.2)); }
+body.touch-hud .tcgl-stack .tcgl-opt__name { font-size: max(11px, calc(var(--ru) * 0.34)); }
+/* The button is 21 px tall at a phone's scale: an invisible rim brings the hit area to 41 px. */
+body.touch-hud .tcgl-stack__status::after {
+  content: '';
+  position: absolute;
+  inset: -10px 0;
+}
+body.touch-hud.hud-portrait .tcgl-stack {
+  --pu: min(calc(100vw / 800), calc(100dvh / 1750));
+}
+body.touch-hud.hud-portrait .tcgl-stack__layout {
+  width: calc(var(--pu) * 800);
+  height: calc(var(--pu) * 1750);
+  grid-template-columns: 1fr;
+  grid-template-rows: calc(var(--pu) * 830) 1fr;
+}
+body.touch-hud.hud-portrait .tcgl-stack__panel {
+  margin: calc(var(--pu) * 10) calc(var(--pu) * 10) 0;
+}

@@ -20,6 +20,9 @@ const CARD_MESH_HEIGHT = 8.9;
 const CARD_ANCHOR_X = -8;
 const MAX_WIDTH_FRACTION = 0.9;
 const EDGE_MARGIN_PX = 16;
+// The touch HUD draws the focus card this much larger: the TCG Live scale leaves a sideways phone's card
+// 250 px tall, its attack rows 7 px type. Never taller than the screen less its margins.
+export const TOUCH_FOCUS_FILL = 1.35;
 
 const ZERO_RECT = Object.freeze({ left: 0, top: 0, width: 0, height: 0 });
 const isPositive = (n) => Number.isFinite(n) && n > 0;
@@ -38,13 +41,14 @@ const shiftIntoMargin = (start, size, viewport) => {
   return Math.min(Math.max(start, min), max);
 };
 
-export const focusRect = (viewport) => {
+export const focusRect = (viewport, { fill = 1 } = {}) => {
   const { width: vw, height: vh } = viewport || {};
   if (!isPositive(vw) || !isPositive(vh)) return { ...ZERO_RECT };
 
   const visibleHeight = 2 * FOCUS_DISTANCE * halfFovTan();
   const visibleWidth = (visibleHeight * vw) / vh;
-  let height = ((CARD_MESH_HEIGHT * OBJECT_SCALE) / visibleHeight) * vh;
+  let height = ((CARD_MESH_HEIGHT * OBJECT_SCALE) / visibleHeight) * vh * fill;
+  if (fill > 1) height = Math.min(height, vh - 2 * EDGE_MARGIN_PX);
   let width = (height * CARD_MESH_WIDTH) / CARD_MESH_HEIGHT;
 
   const maxWidth = MAX_WIDTH_FRACTION * vw;

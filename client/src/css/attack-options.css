@@ -656,3 +656,8 @@
 }
 .tcgl-retreat--usable { cursor: pointer; }
 .tcgl-retreat--usable:hover .tcgl-retreat__content { filter: brightness(1.12) saturate(1.08); }
+
+/* Phones (touch HUD, design 097): the focus card's rows keep a readable floor under the card's own scale. */
+body.touch-hud .card-focus .tcgl-opt__name { font-size: max(11px, calc(var(--ru) * 0.34)); }
+body.touch-hud .card-focus .tcgl-wr__label { font-size: max(9px, calc(var(--tu) * 0.2)); }
+body.touch-hud .card-focus .tcgl-retreat__label { font-size: max(10px, calc(var(--tu) * 0.25)); }

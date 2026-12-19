@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COLLAPSED_FRACTION,
+  TOUCH_FOCUS_FILL,
   FOV_DEG,
   FLIGHT_MS,
   EXPAND_MS,
@@ -167,3 +168,23 @@ describe('tiltFromPointer', () => {
     assert.deepEqual(tiltFromPointer(rect, NaN, 250, 6), flat);
   });
 });
+
+describe('touch fill', () => {
+  it('fill 1 is the TCG Live pose, unchanged', () => {
+    assert.deepEqual(focusRect({ width: 839, height: 412 }, { fill: 1 }), focusRect({ width: 839, height: 412 }));
+  });
+
+  it('a sideways phone gets a taller card, still inside the edge margins', () => {
+    const base = focusRect({ width: 839, height: 412 });
+    const big = focusRect({ width: 839, height: 412 }, { fill: TOUCH_FOCUS_FILL });
+    assert.ok(big.height > base.height * 1.3);
+    assert.ok(big.top >= 16 && big.top + big.height <= 412 - 16 + 0.001);
+    near(big.width / big.height, base.width / base.height, 0.001, 'aspect');
+  });
+
+  it('an upright phone stays bound by 90 % of the width', () => {
+    const big = focusRect({ width: 412, height: 915 }, { fill: TOUCH_FOCUS_FILL });
+    assert.ok(big.width <= 412 * 0.9 + 0.001);
+  });
+});
+

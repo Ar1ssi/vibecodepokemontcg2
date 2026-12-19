@@ -542,3 +542,36 @@ body.touch-hud .card-picker-browse .card-picker-stack {
 body.touch-hud .card-picker-browse .card-picker-action-bar {
   bottom: calc(8px + env(safe-area-inset-bottom));
 }
+
+/* The card menu (a held card, design 097 D3): finger-sized rows, never taller than the screen, and a
+   submenu that opens inline under its row instead of off the right edge. */
+body.touch-hud .card-context-menu {
+  width: 220px;
+  max-height: calc(100dvh - 8px);
+  overflow-y: auto;
+  font-size: 15px;
+}
+body.touch-hud .card-context-menu > ul > li {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+}
+body.touch-hud .card-context-menu > ul > li > ul > li {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+}
+body.touch-hud .card-context-menu .card-sub-menu {
+  position: static;
+  width: auto;
+  margin: 8px -16px -12px;
+  box-shadow: none;
+  border-width: 1px 0 0;
+}
+
+/* The game-over modal: a margin from the screen edge on an upright phone. */
+body.touch-hud .game-end-modal-container {
+  width: min(calc(100vw - 24px), 480px);
+  box-sizing: border-box;
+}
+

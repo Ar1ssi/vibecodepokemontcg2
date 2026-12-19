@@ -21,7 +21,7 @@ import {
 import { suppressHoverPreview } from '../image-logic/hover-preview-bus.mjs';
 import { stackViewModelFor } from './card-inspector.mjs';
 import { buildStackInfoPanel } from './stack-view-panel.mjs';
-import { el, OVERLAY_CLOSE_EVENTS } from './overlay-chrome.mjs';
+import { el, isGhostClick, OVERLAY_CLOSE_EVENTS } from './overlay-chrome.mjs';
 import { closeStatusPopup, isStatusPopupOpen, openStatusPopup } from './status-popup.mjs';
 
 
@@ -129,8 +129,11 @@ export function openStackView({
     root.appendChild(layout);
     root.appendChild(roundButton('tcgl-stack__close', 'Close', closeImmediately));
     // The dimmed table around the layout closes it; clicks on the layout itself stay inside.
+    const openedAt = performance.now();
     root.addEventListener('click', (event) => {
       event.stopPropagation();
+      const touchHud = document.body.classList.contains('touch-hud');
+      if (isGhostClick({ openedAt, now: performance.now(), touchHud })) return;
       if (event.target === root || event.target === layout) closeStackView();
     });
     state.root = root;
