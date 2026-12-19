@@ -13,6 +13,7 @@ import {
   saveCustomSetToStorage,
   serializeCustomSet,
 } from '../../../setup/deck-builder/core/custom-set.mjs';
+import { isPhoneLayout } from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
 import { escapeHtml } from './native-deck-builder-shared-logic.js';
 
 const tileHtml = (card, index) => {
@@ -60,7 +61,8 @@ const downloadJson = (text, fileName) => {
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
+  // Safari (iOS) may still be reading the blob when click() returns.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 /**
@@ -68,8 +70,10 @@ const downloadJson = (text, fileName) => {
  * @param {HTMLElement} options.panelEl
  * @param {Storage} options.storage where the set is saved (localStorage in the builder tab)
  * @param {(card: object) => void} options.onAddToDeck adds a card from the set to the open deck
+ * @param {() => boolean} [options.isPhone] the phone layout: a tap adds at once and double-tap removal is off
+ *   (phones zoom on a double tap; the × removes)
  */
-export const initializeNativeDeckBuilderCustomSet = ({ panelEl, storage, onAddToDeck }) => {
+export const initializeNativeDeckBuilderCustomSet = ({ panelEl, storage, onAddToDeck, isPhone = isPhoneLayout }) => {
   let customSet = loadCustomSetFromStorage(storage);
   let statusMessage = '';
   let statusIsError = false;
@@ -136,6 +140,10 @@ export const initializeNativeDeckBuilderCustomSet = ({ panelEl, storage, onAddTo
     if (addButton) {
       const card = customSet.cards[Number(addButton.dataset.customSetAdd)];
       cancelPendingAdd();
+      if (isPhone()) {
+        if (card) onAddToDeck(card);
+        return;
+      }
       pendingAddTimer = setTimeout(() => {
         pendingAddTimer = null;
         onAddToDeck(card);
@@ -167,6 +175,7 @@ export const initializeNativeDeckBuilderCustomSet = ({ panelEl, storage, onAddTo
   });
 
   panelEl.addEventListener('dblclick', (event) => {
+    if (isPhone()) return;
     const tile = event.target.closest('[data-custom-set-index]');
     // The × already removed the card on its first click.
     if (!tile || event.target.closest('[data-custom-set-remove]')) return;

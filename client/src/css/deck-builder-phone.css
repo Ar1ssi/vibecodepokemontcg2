@@ -474,6 +474,9 @@
   body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-name { font-size: 16px; min-width: 0; }
   body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-actions button { min-height: 34px; padding: 4px 12px; font-size: 13px; }
   body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-grid { max-height: 200px; }
+  /* A tap adds to the deck at once; the × removes (no double-tap on phones). */
+  body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-tile { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-remove { min-width: 32px; min-height: 32px; font-size: 18px; }
   body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-search-select { font-size: 16px; }
   body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-set-browser-tab-count { font-size: 11px; }
   body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-set-browser-series-tag { min-height: 32px; }

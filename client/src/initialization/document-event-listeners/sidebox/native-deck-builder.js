@@ -1916,7 +1916,8 @@ const tabCustomize = document.getElementById('nativeDeckBuilderTabCustomize');
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
-    URL.revokeObjectURL(url);
+    // Safari (iOS) may still be reading the blob when click() returns.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   exportCsvButton.addEventListener('click', () => {

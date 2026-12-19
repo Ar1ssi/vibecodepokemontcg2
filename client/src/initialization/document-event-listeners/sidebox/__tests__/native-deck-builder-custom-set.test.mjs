@@ -167,3 +167,19 @@ test('importing a file that is not a set export shows the reason and changes not
   assert.equal(status(), 'This file is not a custom set export.');
   assert.equal(storage.raw.has(CUSTOM_SET_STORAGE_KEY), false);
 });
+
+// Phones zoom on a double tap, so on the phone layout a tap adds at once and only the × removes.
+test('phone layout: one tap sends the card to the deck at once; a double tap never removes it', () => {
+  const storage = memoryStorage();
+  const sent = [];
+  const dom = new JSDOM('<div id="panel" hidden></div>');
+  const panelEl = dom.window.document.getElementById('panel');
+  const controller = initializeNativeDeckBuilderCustomSet({ panelEl, storage, onAddToDeck: (picked) => sent.push(picked.id), isPhone: () => true });
+  controller.addFromSearch(card('a'));
+  controller.addFromSearch(card('b'));
+  const tile = panelEl.querySelectorAll('[data-custom-set-add]')[1];
+  tile.click();
+  assert.deepEqual(sent, ['b'], 'no double-click wait');
+  tile.dispatchEvent(new dom.window.MouseEvent('dblclick', { bubbles: true }));
+  assert.deepEqual(savedSet(storage).cards.map((c) => c.id), ['a', 'b'], 'the set keeps the card');
+});
