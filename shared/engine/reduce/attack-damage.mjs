@@ -25,6 +25,7 @@ import {
   abilityIgnoresResistance, abilityIgnoresWeakness, abilityIgnoresDefenderAbilities, abilityIgnoresAttackerBoosts, abilityFlipPreventsAttackDamage, abilityDisguiseHolds,
   abilityEnergyAttackerShield, healBlockedByAbility, benchShieldTypeLetters, stadiumEffectsPrevented,
   abilityRetreatCostDamageBonus,
+  abilityDamageMultiplier,
 } from '../rules/ability-combat.mjs';
 import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import {
@@ -905,6 +906,7 @@ export function defendingPokemonDamage(draft, { playerId, defenderPlayerId, atta
     // Gyarados Dragon DNA: a borrowed Basic attack does 30 more to the Defending Pokémon
     // (design 049). computeAttackDamage drops every bonus when the attack does no damage.
     abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR + (Number(attack?.bonusBeforeWR) || 0),
+    abilityDamageMultiplier: abilityReads.abilityDamageMultiplier,
     abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
     abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
     abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
@@ -961,6 +963,7 @@ function activeTargetDamage(draft, { ref, clause, attackerPlayerId, attackName }
       ignoreResistance: Boolean(clause.immunity?.ignoreResistance) || abilityReads.ignoreResistance,
       ignoreAttackerBoosts: abilityReads.ignoresAttackerBoosts,
       abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
+      abilityDamageMultiplier: abilityReads.abilityDamageMultiplier,
       abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
       abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
       abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,
@@ -1054,6 +1057,8 @@ export function attackAbilityReads(
     abilityBonusBeforeWR:
       (ignoresAttackerBoosts ? 0 : abilityDamageBonus(attackerView, defender, attackerCtx)) + retreatBonus.beforeWR,
     abilityBonusAfterWR: retreatBonus.afterWR,
+    // Hisuian Overqwil Merciless: doubles the pre-Weakness damage against a Poisoned Active.
+    abilityDamageMultiplier: ignoresAttackerBoosts ? 1 : abilityDamageMultiplier(attackerView, defender, { ...attackerCtx, defenderIsActive }),
     abilityReductionBeforeWR: reduction.beforeWR,
     abilityReductionAfterWR: reduction.afterWR,
     abilityAttackerReductionBeforeWR: reduction.attackerScoped.beforeWR,
@@ -1186,6 +1191,7 @@ function retaliationAttackDamage(draft, { marker, striker, strikerView, strikerP
       ignoreDefenderEffects: abilityReads.ignoreDefenderEffects,
       ignoreResistance: abilityReads.ignoreResistance,
       abilityBonusBeforeWR: abilityReads.abilityBonusBeforeWR,
+      abilityDamageMultiplier: abilityReads.abilityDamageMultiplier,
       abilityBonusAfterWR: abilityReads.abilityBonusAfterWR,
       abilityReductionBeforeWR: abilityReads.abilityReductionBeforeWR,
       abilityReductionAfterWR: abilityReads.abilityReductionAfterWR,

@@ -730,6 +730,22 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
   return total + inPlayEnergyBonus(attacker, ctx) - toolGatedAttackPenalty(attacker, ctx);
 }
 
+// customhb Hisuian Overqwil Merciless: "If your opponent's Active Pokémon is Poisoned, this Pokémon's
+// attacks do double damage to it (Before applying Weakness and Resistance.)"
+const DOUBLE_DAMAGE_VS_POISONED =
+  /if your opponent's active pok[eé]mon is poisoned, this pok[eé]mon's attacks do double damage to it/;
+
+/**
+ * The factor the attacker's own Ability multiplies its pre-Weakness damage by (1 when none applies):
+ * 2 for Merciless against a Poisoned Active Pokémon. `ctx.defenderIsActive` is false for Bench hits.
+ */
+export function abilityDamageMultiplier(attacker, defender, ctx = {}) {
+  if (!attacker || !defender || ctx.defenderIsActive === false) return 1;
+  if (!DOUBLE_DAMAGE_VS_POISONED.test(selfNamedText(attacker).replace(/[’‘]/g, "'"))) return 1;
+  if (isAbilitySuppressed(attacker, ctx)) return 1;
+  return defender.poisoned === true || defender.specialCondition === 'Poisoned' ? 2 : 1;
+}
+
 /**
  * Drednaw V Strong Jaw (customhb): "This Pokémon's attacks do 10 more damage for each {C} in your
  * opponent's Active Pokémon's Retreat Cost. (after applying Weakness and Resistance)." `ctx.
@@ -1169,7 +1185,18 @@ function toolPreventsAttackEffects(defender, ctx) {
 //   "If you have Solrock in play, prevent all effects of any Stadium done to your Pokémon in play." (Lunatone)
 // Groups: holder condition, played kind, other source, target.
 const CARD_EFFECT_SHIELD =
-  /^(?:(as long as this pok[eé]mon [^,]+|if [^,]+), )?(?:whenever your opponent plays (an item or supporter card|an item card|a supporter card|a trainer card \(excluding pok[eé]mon tools and stadium cards\))(?: from (?:their|his or her) hand)?, prevent all effects of that card|prevent all effects of (your opponent's pok[eé]mon's abilities|any stadium)) done to ([^.]+)/;
+  /^(?:(as long as this pok[eé]mon [^,]+|if [^,]+), )?(?:whenever your opponent plays (an item or supporter card|an item card|a supporter card|a trainer card \(excluding pok[eé]mon tools and stadium cards\))(?: from (?:their|his or her) hand)?, prevent all effects of that card|prevent all effects of (your opponent's pok[eé]mon's abilities|any stadium|your opponent's (?:trainer cards|stadium cards|abilities)(?:(?:,| and|, and) (?:trainer cards|stadium cards|abilities))*)) done to ([^.]+)/;
+
+// customhb Melmetal VMAX Max Coat, Hisuian Avalugg Massive Ice: "your opponent's Trainer cards, Stadium cards, and Abilities".
+const SHIELD_LIST_SOURCES = { 'trainer cards': ['Item', 'Supporter'], 'stadium cards': ['Stadium'], abilities: ['Ability'] };
+
+function shieldSourcesFor(kind) {
+  const key = kind.replace('pokemon', 'pokémon');
+  if (SHIELD_SOURCES[key]) return SHIELD_SOURCES[key];
+  const list = key.match(/^your opponent's (.+)$/);
+  if (!list) return [];
+  return list[1].split(/,\s*(?:and\s+)?|\s+and\s+/).flatMap((word) => SHIELD_LIST_SOURCES[word] || []);
+}
 
 const SHIELD_SOURCES = {
   'an item or supporter card': ['Item', 'Supporter'],
@@ -1206,7 +1233,7 @@ function cardEffectShields(holder) {
     for (const sentence of text.replace(/[’‘]/g, "'").split(/(?<=\.)\s+/)) {
       const m = sentence.trim().match(CARD_EFFECT_SHIELD);
       if (m) {
-        shields.push({ condition: m[1], sources: SHIELD_SOURCES[(m[2] || m[3]).replace('pokemon', 'pokémon')] || [], target: m[4] });
+        shields.push({ condition: m[1], sources: shieldSourcesFor(m[2] || m[3]), target: m[4] });
         continue;
       }
       const affected = sentence.trim().match(AFFECTED_BY_SHIELD);

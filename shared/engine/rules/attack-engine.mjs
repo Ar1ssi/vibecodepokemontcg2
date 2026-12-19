@@ -109,6 +109,8 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     abilityBonusBeforeWR: readBonusBeforeWR = 0,
     // Strong Jaw: an Ability bonus printed "after applying Weakness and Resistance".
     abilityBonusAfterWR: readBonusAfterWR = 0,
+    // Merciless: the attacker's Ability doubles its damage before Weakness and Resistance.
+    abilityDamageMultiplier: readDamageMultiplier = 1,
     abilityReductionBeforeWR: readReductionBeforeWR,
     abilityReductionAfterWR: readReductionAfterWR,
     // The part of the two reductions above that is an effect on the attacking Pokémon
@@ -225,13 +227,15 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     ? 0
     : getSpecialEnergyDamageReduction(defender, defenderZoneCards, { attacker, afterWR: false }, defenderStadium);
 
-  const damageBeforeWR = Math.max(
+  const abilityMultiplier = ignoreAbilities || ignoreAttackerBoosts ? 1 : readDamageMultiplier || 1;
+  const damageBeforeMultiplier = Math.max(
     0,
     base + attackerBonus + specialEnergyBonus + turnBonus + stadiumBonus + markerBonus + incomingBonusBeforeWR +
       (ignoreAttackerBoosts ? 0 : abilityBonusBeforeWR) - specialEnergyPenalty - markerReductionBeforeWR -
       specialEnergyReductionBeforeWR -
       (ignoreDefenderEffects ? abilityAttackerReductionBeforeWR : abilityReductionBeforeWR || 0)
   );
+  const damageBeforeWR = damageBeforeMultiplier * abilityMultiplier;
 
   // Continuous Stadium modifiers to Weakness/Resistance (taxonomy §E): some
   // Stadiums nullify Weakness for a filtered set of Pokémon, force Weakness to

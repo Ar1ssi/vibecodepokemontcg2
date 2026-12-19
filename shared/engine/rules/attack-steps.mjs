@@ -509,10 +509,11 @@ const TEMPLATES = [
     (m) => ({ type: 'atkShuffleFromDiscard', ...attachCount(m[1]), what: 'Pokémon or Basic Energy' }),
   ],
   [
-    new RegExp(String.raw`^shuffle (up to \d+|\d+|an?) ((?:basic )?(?:\{[a-z]\} )?(?:basic )?energy|item|trainer|pokémon)?\s?cards? from your discard pile into your deck$`),
+    // customhb Snorlax VMAX G-Max Replenish: "Shuffle any 4 cards from your discard pile back into your deck."
+    new RegExp(String.raw`^shuffle (up to \d+|(?:any )?\d+|an?) ((?:basic )?(?:\{[a-z]\} )?(?:basic )?energy|item|trainer|pokémon)?\s?cards? from your discard pile (?:back )?into your deck$`),
     (m, s) => ({
       type: 'atkShuffleFromDiscard',
-      ...attachCount(m[1]),
+      ...attachCount(m[1].replace(/^any /, '')),
       ...(m[2] && /energy/.test(m[2]) ? { what: 'energy', ...energyFilter(/\{([a-z])\}/.exec(m[2])?.[1], s) } : {}),
       ...(m[2] && !/energy/.test(m[2]) ? { what: recoverWhat(m[2]) } : {}),
     }),
