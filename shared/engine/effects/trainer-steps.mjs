@@ -6617,6 +6617,62 @@ function opponentPrizesReshuffle(ctx) {
 
 // Misty's Wish gym2-108: look at 1 Prize, then the opponent decides whether it may be switched
 // with a card from the player's hand; a refusal lets the player draw a card.
+// Sordward & Shielbert swsh5-135: "Choose a Trainer card from your discard pile. Then, ask your
+// opponent if you may put it into your hand. If yes, … If no, draw 3 cards." The pick is public
+// (the discard pile is), so the opponent's question names the card. With no opponent seated
+// nobody can refuse, so the card goes to the hand.
+function discardTrainerBargain(ctx) {
+  const { player, opponent, step } = ctx;
+  const discard = player.zones.discard || [];
+  const memo = ctx.memo || {};
+  const chosen = () => discard.find((c) => c.instanceId === memo.cardId);
+  const takeToHand = (card, agreed) => {
+    removeFromZones(player, card);
+    player.zones.hand.push(card);
+    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'discard', to: 'hand', playerId: player.playerId });
+    ctx.events.push({ type: 'trainerBargainAnswered', playerId: player.playerId, instanceId: card.instanceId, name: card.name, agreed });
+    return null;
+  };
+
+  if (memo.phase === 'answer') {
+    const card = chosen();
+    if (!card) return skip(ctx, 'target_not_found');
+    if (ctx.selection?.[0] === BARGAIN_YES) return takeToHand(card, true);
+    ctx.events.push({ type: 'trainerBargainAnswered', playerId: player.playerId, instanceId: card.instanceId, name: card.name, agreed: false });
+    drawCards(player, step.drawCount || 3, ctx.events);
+    return null;
+  }
+  if (memo.phase === 'pick') {
+    const [card] = pickById(eligibleBargainTrainers(player), ctx.selection);
+    if (!card) return skip(ctx, 'target_not_found');
+    if (!opponent) return takeToHand(card, true);
+    const drawCount = step.drawCount || 3;
+    return ctx.ask({
+      player: opponent.playerId,
+      prompt: `${sourceName(ctx, 'Trainer')}: May your opponent put ${card.name} from their discard pile into their hand? (No: they draw ${drawCount} card${drawCount === 1 ? '' : 's'})`,
+      options: [
+        { instanceId: BARGAIN_YES, name: 'Yes — they may put it into their hand' },
+        { instanceId: BARGAIN_NO, name: `No — they draw ${drawCount} card${drawCount === 1 ? '' : 's'}` },
+      ],
+      min: 1,
+      max: 1,
+      memo: { phase: 'answer', cardId: card.instanceId },
+    });
+  }
+  const options = eligibleBargainTrainers(player);
+  if (options.length === 0) return skip(ctx, 'no_trainer_in_discard');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose a Trainer card from your discard pile`,
+    options,
+    min: 1,
+    max: 1,
+    memo: { phase: 'pick' },
+  });
+}
+
+const eligibleBargainTrainers = (player) =>
+  (player.zones.discard || []).filter((c) => isTrainerCard(c) && canLeaveDiscardTo(c, 'hand'));
+
 function prizeWishSwap(ctx) {
   const { player, opponent } = ctx;
   const prizes = player.zones.prizes || [];
@@ -7264,6 +7320,7 @@ export const EXTRA_STEP_HANDLERS = {
   revealTopSameName,
   alternatingFlipDamage,
   opponentPrizesReshuffle,
+  discardTrainerBargain,
   prizeWishSwap,
   useOpponentDiscardTrainer,
   flipReturnActiveEnergy,

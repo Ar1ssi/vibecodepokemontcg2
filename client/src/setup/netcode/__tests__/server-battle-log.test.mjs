@@ -264,3 +264,14 @@ test('069: with seat names, lines name the player instead of You/Your opponent',
   // Without names and without a seat there is still nothing to say.
   assert.deepEqual(serverBattleLogLines({ type: 'cardsDrawn', playerId: OTHER, count: 2 }, null), []);
 });
+
+test('trainerBargainAnswered says who got the card, or that the opponent refused', () => {
+  assert.deepEqual(
+    lines({ type: 'trainerBargainAnswered', playerId: SELF, instanceId: 4, name: 'Dive Ball', agreed: true }),
+    ['You put Dive Ball into your hand — the opponent agreed.']
+  );
+  assert.deepEqual(
+    lines({ type: 'trainerBargainAnswered', playerId: OTHER, instanceId: 4, name: 'Dive Ball', agreed: false }),
+    ['Dive Ball stays in the discard pile — the opponent said no.']
+  );
+});
