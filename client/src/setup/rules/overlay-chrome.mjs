@@ -11,3 +11,13 @@ export const el = (tag, className, text) => {
   if (text != null) node.textContent = String(text);
   return node;
 };
+
+/**
+ * A tap on the 3D board opens an overlay from the synthetic click at pointer-up; the browser's own click
+ * for that same touch then lands on whatever is under the finger, the new overlay's backdrop. On a phone
+ * that click arrives within this long of the overlay opening and must not count as "tap outside to close".
+ */
+export const GHOST_CLICK_MS = 400;
+
+export const isGhostClick = ({ openedAt, now, touchHud }) => Boolean(touchHud) && now - openedAt < GHOST_CLICK_MS;
+

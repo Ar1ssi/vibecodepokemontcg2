@@ -11,7 +11,8 @@ import {
 } from '../deck-builder/core/holo.mjs';
 import { createViewBoardButton } from './view-board-toggle.mjs';
 import { boardWidthFrac } from '../board3d/board-layout.mjs';
-import { chooseCardHeight } from './card-picker-layout.mjs';
+import { chooseCardHeight, chooseCardWidth, touchPeekCounts } from './card-picker-layout.mjs';
+import { isTouchHud } from '../sizing/touch-hud.mjs';
 import { closeCardPreview } from './full-view.js';
 import {
   MAX_TAP_DURATION_MS,
@@ -331,7 +332,8 @@ const countAvailableAround = (state) => {
 };
 
 const getChoosePeekCounts = (state) => {
-  const { ahead, behind } = countAvailableAround(state);
+  const around = countAvailableAround(state);
+  const { ahead, behind } = isTouchHud(document.body.classList) ? touchPeekCounts(around) : around;
   const total = ahead + behind + 1;
   if (total <= CHOOSE_PEEK_MAX + 1) {
     return { ahead, behind };
@@ -423,7 +425,12 @@ const syncChooseLayout = (state) => {
 
   const maxCardH = chooseCardHeight(vh);
   const cardWFromH = maxCardH / CARD_ASPECT;
-  const cardW = Math.min(playmat.width * 0.28, 220, cardWFromH);
+  const cardW = chooseCardWidth({
+    playmatW: playmat.width,
+    cardWFromH,
+    touchHud: isTouchHud(document.body.classList),
+    hasTrigger,
+  });
   const cardH = cardW * CARD_ASPECT;
 
   const peeks = getChoosePeekCounts(state);

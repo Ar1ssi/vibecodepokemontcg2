@@ -434,3 +434,17 @@
   font-size: calc(var(--u) * 11.5);
   border-width: calc(var(--u) * 1.2);
 }
+
+/* Phones (touch HUD, design 097): the HUD buttons stand clear of the card instead of half over it, and an
+   upright phone's card fills the width, so they lie in a row above it. */
+body.touch-hud .card-focus__hud {
+  left: calc(var(--focus-left) - var(--hud-b) - 14px);
+}
+body.touch-hud.hud-portrait .card-focus__hud {
+  left: var(--focus-left);
+  top: calc(var(--focus-top) - 14px);
+  flex-direction: row;
+  gap: calc(var(--hud-px) * 22);
+}
+/* The Close button's face is icn_Close itself; its mask-less icon span painted a dark box over the X. */
+body.touch-hud .card-focus__close .card-focus__btn-icon { display: none; }

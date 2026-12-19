@@ -46,12 +46,14 @@ import {
   expandDurationMs,
   flightTransform,
   focusRect,
+  TOUCH_FOCUS_FILL,
   perspectiveFor,
 } from './card-focus-geometry.mjs';
 import { suppressHoverPreview } from '../image-logic/hover-preview-bus.mjs';
 import { flightEase, focusMeshId, focusMeshPose, reversed } from './card-focus-mesh.mjs';
 import { closeStatusPopup, openStatusPopup } from './status-popup.mjs';
 import { el, OVERLAY_CLOSE_EVENTS } from './overlay-chrome.mjs';
+import { isTouchHud } from '../sizing/touch-hud.mjs';
 import { isEnergy } from '../../../../shared/engine/cards.mjs';
 
 const HAND_LOWERED_CLASS = 'hand-lowered';
@@ -249,11 +251,15 @@ const buildEnergyRow = (card) => {
   return row.childElementCount > 0 ? row : null;
 };
 
+const focusOptions = () => ({
+  fill: isTouchHud(document.body.classList) ? TOUCH_FOCUS_FILL : 1,
+});
+
 const onResize = () => {
   const state = focusState;
   if (!state || state.closing) return;
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  const rect = focusRect(viewport);
+  const rect = focusRect(viewport, focusOptions());
   if (!(rect.width > 0)) return;
   state.to = rect;
   state.stage.style.perspective = `${perspectiveFor(viewport.height)}px`;
@@ -316,7 +322,7 @@ export function openCardFocus({
   if (!sourceImg?.isConnected) return false;
 
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  const to = focusRect(viewport);
+  const to = focusRect(viewport, focusOptions());
   if (!(to.width > 0)) return false;
   suppressHoverPreview('modal');
   const from = viewportRectOf(sourceImg);
