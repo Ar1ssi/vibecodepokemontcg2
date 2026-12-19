@@ -1,7 +1,7 @@
 // Design 097 D2: the drawer rules (chat panel choice, close-after ids) and the DOM wiring (rows 6, 9, 23).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOSE_AFTER_IDS, chatPanelFor, closesDrawer } from '../hud-drawer.mjs';
+import { CLOSE_AFTER_IDS, CLOSE_SELECTOR, chatPanelFor } from '../hud-drawer.mjs';
 
 test('chatPanelFor: the room chat in a two-player room, the Solo tab otherwise', () => {
   assert.deepEqual(chatPanelFor({ isTwoPlayer: true, solo: false }), { panelId: 'p2Box', buttonId: 'p2Button' });
@@ -10,11 +10,11 @@ test('chatPanelFor: the room chat in a two-player room, the Solo tab otherwise',
   assert.deepEqual(chatPanelFor(), { panelId: 'p1Box', buttonId: 'p1Button' });
 });
 
-test('closesDrawer: setup/reset/restart/join buttons close it, the action pills do not', () => {
-  for (const id of CLOSE_AFTER_IDS) assert.equal(closesDrawer(id), true, id);
-  assert.equal(closesDrawer('setupButton'), true);
-  assert.equal(closesDrawer('attackButton'), false);
-  assert.equal(closesDrawer(undefined), false);
+test('CLOSE_SELECTOR: setup/reset/restart/join buttons close it, the action pills do not', () => {
+  const ids = CLOSE_SELECTOR.split(',');
+  assert.deepEqual(ids, CLOSE_AFTER_IDS.map((id) => `#${id}`));
+  assert.ok(ids.includes('#setupButton'));
+  assert.ok(!ids.includes('#attackButton'));
 });
 
 function fakePage({ classes = [] } = {}) {
@@ -94,7 +94,7 @@ test('initHudDrawer: Escape closes; a setup click closes after it runs, an attac
   const click = (id) =>
     page.doc.listeners.click.forEach(({ fn, capture }) => {
       assert.equal(capture, true);
-      fn({ target: { closest: () => ({ id }) } });
+      fn({ target: { closest: (selector) => (selector.split(',').includes(`#${id}`) ? { id } : null) } });
     });
   page.names.add('hud-drawer-open');
   click('attackButton');
@@ -139,4 +139,24 @@ test('hud-drawer.js: never calls the side-menu toggle (row 9)', async () => {
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('../hud-drawer.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /side-menu|sideMenu/);
+});
+
+// Review of design 097: with the HUD on at boot the drawer starts open (the Solo tab is where a deck gets loaded)
+// and the injected controls are visible; with it off they stay hidden and the drawer shut.
+test('initHudDrawer: the HUD on at boot starts the drawer open with its controls shown', async () => {
+  const { drawer } = await freshDrawer();
+  const page = fakePage({ classes: ['touch-hud'] });
+  drawer.initHudDrawer({ doc: page.doc, readHud: () => ({ touch: true, orientation: 'portrait' }) });
+  assert.ok(page.names.has('hud-drawer-open'));
+  for (const id of ['hudMenuButton', 'hudLogButton', 'hudDrawerScrim']) assert.equal(page.doc.byId.get(id).hidden, false, id);
+  page.doc.byId.get('hudMenuButton').listeners.click();
+  assert.ok(!page.names.has('hud-drawer-open'), 'the gear closes it');
+});
+
+test('initHudDrawer: the HUD off at boot hides the controls and leaves the drawer shut', async () => {
+  const { drawer } = await freshDrawer();
+  const page = fakePage();
+  drawer.initHudDrawer({ doc: page.doc, readHud: () => ({ touch: false, orientation: 'landscape' }) });
+  assert.ok(!page.names.has('hud-drawer-open'));
+  for (const id of ['hudMenuButton', 'hudLogButton', 'hudDrawerScrim']) assert.equal(page.doc.byId.get(id).hidden, true, id);
 });

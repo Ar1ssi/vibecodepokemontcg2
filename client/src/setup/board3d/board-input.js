@@ -16,6 +16,7 @@ import {
   mirrorSelectorFor,
   tapEventFor,
 } from './input-gestures.mjs';
+import { TOUCH_HUD_CLASS } from '../sizing/touch-hud.mjs';
 import { isViewingBoard } from '../image-logic/view-board-toggle.mjs';
 
 const MOUSE_INIT_KEYS = ['clientX', 'clientY', 'screenX', 'screenY', 'ctrlKey', 'shiftKey', 'altKey', 'metaKey'];
@@ -57,10 +58,11 @@ export function createBoardInput({
   if (!canvas || !scene) throw new Error('board input needs a canvas and a scene');
   const view = doc.defaultView ?? globalThis;
   const tracker = createClickTracker({ slopPx: MOUSE_DRAG_SLOP_PX });
-  /** The pending touch long press: its timer and the pointerdown it will open the menu at. */
+  /** The pending touch long press: `{ timer }` (the timer closes over the pointerdown it opens the menu at). */
   let longPress = null;
-  // The last pointerdown's type: Android follows a touch long press with its own contextmenu.
-  let lastPointerType = 'mouse';
+  // The last pointerdown was a primary touch/pen press, whose menu the long-press timer owns: Android follows a
+  // long press with its own contextmenu. A pen's barrel button (button 2) keeps the native menu, as a mouse's does.
+  let longPressOwnsMenu = false;
   let last = null;
   let hoverEl = null;
   // Set when a release landed on a card or ended a drag: the browser's own click on the canvas
@@ -274,7 +276,7 @@ export function createBoardInput({
   const onPointerDown = (event) => {
     swallowNativeClick = false;
     cancelledPress = false;
-    lastPointerType = event.pointerType ?? 'mouse';
+    longPressOwnsMenu = event.pointerType !== 'mouse' && event.button === PRIMARY_BUTTON;
     // A second finger cancels the press in progress; it does not start a long press of its own.
     const secondPointer = longPress !== null;
     cancelLongPress();
@@ -323,7 +325,7 @@ export function createBoardInput({
     const clickEl = elementFor(clickHitFor(hit)) ?? el;
     const tapEvent = tapEventFor({
       pointerType: event.pointerType,
-      touchHud: Boolean(doc.body?.classList.contains('touch-hud')),
+      touchHud: Boolean(doc.body?.classList.contains(TOUCH_HUD_CLASS)),
       zoneId: hit?.zone,
       ownerIsSelf: hit?.side === 'self',
     });
@@ -394,8 +396,8 @@ export function createBoardInput({
   // A right-click while a card is held cancels the drag and opens nothing.
   const onContextMenu = (event) => {
     event.preventDefault();
-    // After a touch press the long-press timer owns the menu; Android's own contextmenu would open it twice.
-    if (lastPointerType !== 'mouse') {
+    // After a primary touch press the long-press timer owns the menu; Android's own contextmenu would open it twice.
+    if (longPressOwnsMenu) {
       event.stopPropagation();
       return;
     }

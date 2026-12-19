@@ -38,9 +38,6 @@ export function normalizeVolume(value) {
 export const normalizeCameraPreset = (value, fallback = DEFAULT_CAMERA_PRESET) =>
   CAMERA_PRESETS.includes(value) ? value : fallback;
 
-/** Whether the page wears the phone battle screen (design 097 D1 `touch-hud` on <body>); false off the DOM. */
-export const touchHudOn = (doc = globalThis.document) => Boolean(doc?.body?.classList?.contains?.('touch-hud'));
-
 const readKey = (storage, key) => {
   try {
     return storage?.getItem?.(key) ?? null;
@@ -50,11 +47,11 @@ const readKey = (storage, key) => {
 };
 
 /**
- * @param {{ touchHud?: boolean }} [options] `touchHud`: the phone battle screen, whose unset camera is 'tcgl'
- *   (default: read off the page).
+ * @param {{ touchHud?: boolean }} [options] `touchHud`: the phone battle screen (design 097), whose unset camera is
+ *   'tcgl'; callers that read the camera pass it (fx-settings.js, board3d.js).
  * @returns {{fxOff:boolean, sfxOff:boolean, volume:number, ambienceOff:boolean, crowdOff:boolean, hoverPreviewOff:boolean, stadiumBoardsOff:boolean, holoShapesOff:boolean, cameraPreset:'tilt12'|'tcgl'}} defaults when unreadable.
  */
-export function readSettings(storage, { touchHud = touchHudOn() } = {}) {
+export function readSettings(storage, { touchHud = false } = {}) {
   return {
     fxOff: readKey(storage, FX_OFF_KEY) === '1',
     sfxOff: readKey(storage, SFX_OFF_KEY) === '1',

@@ -14,8 +14,11 @@ export const STADIUM_SELECTOR = '#stadium img';
 /** Movement past which a press is a drag, not a click: a mouse is exact, a fingertip is not. */
 export const MOUSE_DRAG_SLOP_PX = 6;
 export const TOUCH_DRAG_SLOP_PX = 10;
-/** How long a non-mouse press on a card holds before it opens the card menu (touch long press). */
-export const LONG_PRESS_MS = 450;
+/**
+ * How long a non-mouse press on a card holds before it opens the card menu (touch long press). Equal to the click
+ * tracker's `clickMs`, so every still press is either a tap or a hold, never neither.
+ */
+export const LONG_PRESS_MS = 400;
 
 /** @param {string|undefined} pointerType a PointerEvent's `pointerType` */
 export function dragSlopFor(pointerType) {

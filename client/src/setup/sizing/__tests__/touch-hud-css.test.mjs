@@ -26,6 +26,10 @@ test('touch-hud.css: the drawer is open or shut by body.hud-drawer-open alone (r
   assert.ok(selectors.includes('body.touch-hud.hud-drawer-open .sidebox'));
   assert.ok(selectors.includes('body.touch-hud:not(.hud-drawer-open) .sidebox'));
   assert.ok(selectors.every((selector) => !selector.includes('side-menu-collapsed')));
+  // A stored desktop collapse styles #deckImport by id (index.css), which beats `.sidebox`: the drawer names it too.
+  assert.match(read('../../../css/index.css'), /body\.side-menu-collapsed #deckImport/);
+  assert.ok(selectors.includes('body.touch-hud.hud-drawer-open #deckImport'));
+  assert.ok(selectors.includes('body.touch-hud:not(.hud-drawer-open) #deckImport'));
 });
 
 test('touch-hud.css: the button bar beats the saved drag position with !important (row 8)', () => {
@@ -61,8 +65,8 @@ test('index.css: touch-hud.css is the last @import; the board column var drives 
 test('board-buttons.js starts no bar drag on the phone HUD (row 8)', () => {
   const source = read('../../../initialization/document-event-listeners/table/board-buttons.js');
   const handler = source.slice(source.indexOf("addEventListener('pointerdown'"), source.indexOf("addEventListener('pointermove'"));
-  assert.match(handler, /classList\.contains\('touch-hud'\)\) return;/);
-  assert.ok(handler.indexOf('touch-hud') < handler.indexOf('setPointerCapture'));
+  assert.match(handler, /classList\.contains\(TOUCH_HUD_CLASS\)\) return;/);
+  assert.ok(handler.indexOf('TOUCH_HUD_CLASS') < handler.indexOf('setPointerCapture'));
 });
 
 test('append-message.js toasts announcements inside the replay guard (row 12)', () => {

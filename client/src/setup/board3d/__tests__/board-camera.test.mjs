@@ -232,3 +232,9 @@ test('cameraPortrait: straight down at the seam, table px land 1:1 on a 390 x 84
   close(at(0, depth - 422).y, 844, 'depth - H/2 is the bottom edge', 0.01);
   close(at(0, depth + 422).y, 0, 'depth + H/2 is the top edge', 0.01);
 });
+
+test('cameraPortrait: a zero or NaN screen still gives a finite camera', () => {
+  const camera = cameraPortrait({ viewportW: 0, viewportH: NaN, depth: undefined });
+  assert.ok(Number.isFinite(camera.aspect) && Number.isFinite(camera.position[2]));
+  assert.deepEqual(camera.target, [0, 0, 0]);
+});

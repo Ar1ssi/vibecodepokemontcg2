@@ -554,7 +554,7 @@ test('touch long press: a held press on a card opens its menu once at the press 
   const onPage = env.record(env.doc, ['click']);
   env.fire('pointerdown', { x: 100, y: 100, buttons: 1, ...touch });
   assert.equal(env.timers.length, 1);
-  assert.equal(env.timers[0].ms, 450);
+  assert.equal(env.timers[0].ms, 400);
   env.elapse();
   assert.deepEqual(onImg.map((entry) => entry.type), ['contextmenu']);
   assert.equal(onImg[0].event.button, 2);
@@ -652,6 +652,18 @@ test('the native contextmenu after a touch press is swallowed; a mouse contextme
   env.fire('pointerup', { x: 100, y: 100, button: 2 });
   env.fire('contextmenu', { x: 100, y: 100, button: 2 });
   assert.equal(onImg.length, 1);
+});
+
+// Review of design 097: a pen's barrel button is a right-click; only a primary touch/pen press hands the menu to
+// the long-press timer.
+test("a pen's barrel-button press keeps the native card menu", () => {
+  const env = setup({ hits });
+  const onImg = env.record(env.roots.self.querySelector('img'), ['contextmenu']);
+  env.fire('pointerdown', { x: 100, y: 100, button: 2, buttons: 2, pointerType: 'pen' });
+  env.fire('pointerup', { x: 100, y: 100, button: 2, pointerType: 'pen' });
+  env.fire('contextmenu', { x: 100, y: 100, button: 2, pointerType: 'pen' });
+  assert.equal(onImg.length, 1);
+  assert.equal(env.timers.length, 0, 'a barrel press arms no long press');
 });
 
 test('on the touch HUD a tap on your own hand card is a dblclick (big card); everything else stays a click', () => {

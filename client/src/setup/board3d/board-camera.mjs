@@ -257,6 +257,10 @@ export function cameraTcgLive({ viewportW, viewportH, nearHalf, cardHeightPx }) 
  * @param {{ viewportW: number, viewportH: number, depth: number }} params `depth` = one field's depth in table px
  */
 export function cameraPortrait({ viewportW, viewportH, depth }) {
+  // A zero or unknown size (a hidden tab) still yields a finite camera; relayout skips those anyway.
+  viewportW = Number.isFinite(viewportW) && viewportW > 0 ? viewportW : 1;
+  viewportH = Number.isFinite(viewportH) && viewportH > 0 ? viewportH : 1;
+  depth = Number.isFinite(depth) ? depth : 0;
   const tanHalfFov = Math.tan((TCGL_FOV_DEG * DEG) / 2);
   const distance = viewportH / 2 / tanHalfFov;
   const principalPoint = { x: viewportW / 2, y: viewportH / 2 };

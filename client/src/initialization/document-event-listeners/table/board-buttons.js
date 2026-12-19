@@ -3,6 +3,7 @@ import { flipCoin } from '../../../actions/general/flip-coin.js';
 import { systemState } from '../../../state.js';
 import { refreshBoardImages } from '../../../setup/sizing/refresh-board.js';
 import { wireButtonCues } from '../../../setup/netcode/mat-fx/ui-cue.mjs';
+import { TOUCH_HUD_CLASS } from '../../../setup/sizing/touch-hud.mjs';
 import { notifyMatResized } from './mat-resize.js';
 
 // Lets the player drag the Pass/Coin/Flip/Refresh/Fullscreen row anywhere
@@ -76,7 +77,7 @@ const initializeBoardButtonDrag = () => {
   container.addEventListener('pointerdown', (event) => {
     if (event.target.closest('button')) return;
     // Design 097: on the phone HUD the bar is pinned beside the board, never dragged.
-    if (document.body.classList.contains('touch-hud')) return;
+    if (document.body.classList.contains(TOUCH_HUD_CLASS)) return;
 
     dragging = true;
     const rect = container.getBoundingClientRect();

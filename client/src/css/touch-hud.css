@@ -13,6 +13,8 @@
 html.touch-hud,
 body.touch-hud {
   height: 100dvh;
+  /* Panning only: no pinch or double-tap zoom of the page (the board canvas takes none at all). */
+  touch-action: pan-x pan-y;
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -110,15 +112,19 @@ body.touch-hud #deckImport {
   padding-right: calc(8px + env(safe-area-inset-right));
   z-index: 3000;
 }
+/* #deckImport by id too: index.css's `body.side-menu-collapsed #deckImport` (a stored desktop collapse) out-ranks
+   the class selector and would keep the Deck panel off-screen. */
 body.touch-hud:not(.hud-drawer-open) #topButtonContainer,
 body.touch-hud:not(.hud-drawer-open) #greyFiller,
-body.touch-hud:not(.hud-drawer-open) .sidebox {
+body.touch-hud:not(.hud-drawer-open) .sidebox,
+body.touch-hud:not(.hud-drawer-open) #deckImport {
   transform: translateX(105%);
   pointer-events: none;
 }
 body.touch-hud.hud-drawer-open #topButtonContainer,
 body.touch-hud.hud-drawer-open #greyFiller,
-body.touch-hud.hud-drawer-open .sidebox {
+body.touch-hud.hud-drawer-open .sidebox,
+body.touch-hud.hud-drawer-open #deckImport {
   transform: none;
 }
 body.touch-hud #sideMenuToggle {
@@ -182,16 +188,16 @@ body.touch-hud .sidebox #undoButton {
   min-height: 40px;
 }
 
-/* Button bar: End Turn big and near-white at TCG Live's 33.1% line, the small actions a row of 32 px circles above
+/* Button bar: End Turn big and near-white at TCG Live's 33.1% line, the small actions a row of 40 px circles above
    it (below, they would cover the off-mat Lost Zone counts and the log button). The saved drag position is an
    inline style, so the placement needs !important; the stored value is left alone for desktop. */
 body.touch-hud #boardButtonContainer {
   left: auto !important;
-  top: calc(33.1dvh - 42px + env(safe-area-inset-top)) !important;
+  top: calc(33.1dvh - 50px + env(safe-area-inset-top)) !important;
   right: calc(6.4dvh + env(safe-area-inset-right)) !important;
   transform: none !important;
   display: grid;
-  grid-template-columns: repeat(4, 32px);
+  grid-template-columns: repeat(4, 40px);
   justify-content: end;
   justify-items: center;
   align-items: center;
@@ -230,8 +236,8 @@ body.touch-hud #boardButtonContainer .tooltip {
   margin: 0;
 }
 body.touch-hud #boardButtonContainer .tooltip button {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   margin: 0;
   padding: 0;
   border-radius: 50%;
@@ -256,7 +262,7 @@ body.touch-hud.hud-portrait #boardButtonContainer {
   top: auto !important;
   bottom: calc(var(--hud-hand-clear) + 8px) !important;
   right: calc(12px + env(safe-area-inset-right)) !important;
-  grid-template-columns: repeat(4, 32px) auto;
+  grid-template-columns: repeat(4, 40px) auto;
 }
 body.touch-hud.hud-portrait #boardButtonContainer #endTurnButton {
   grid-column: 5;
@@ -296,7 +302,8 @@ body.touch-hud.hud-portrait #deckImport {
 }
 body.touch-hud.hud-portrait:not(.hud-drawer-open) #topButtonContainer,
 body.touch-hud.hud-portrait:not(.hud-drawer-open) #greyFiller,
-body.touch-hud.hud-portrait:not(.hud-drawer-open) .sidebox {
+body.touch-hud.hud-portrait:not(.hud-drawer-open) .sidebox,
+body.touch-hud.hud-portrait:not(.hud-drawer-open) #deckImport {
   transform: translateY(100dvh);
 }
 
@@ -318,7 +325,8 @@ body.touch-hud #hudToast {
   cursor: pointer;
   user-select: none;
 }
-body.touch-hud #hudToast[hidden] {
+body.touch-hud #hudToast[hidden],
+body.touch-hud.hud-drawer-open #hudToast {
   display: none;
 }
 

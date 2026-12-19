@@ -358,7 +358,6 @@ for (const profileId of ['sim', 'one-player', 'two-player', 'edge-to-edge']) {
 test('portraitLayout: flat hands sized by the width on the screen edges of a 1:1 centred camera', () => {
   const viewport = { w: 390, h: 844 };
   const layout = portraitLayout(getMatLayout('sim'), viewport);
-  assert.equal(layout.portrait, true);
   const box = layout.self.cardBox.hand;
   close(box.w, 390 / 6, 'six cards across', 0.01);
   close(box.h, 390 / 6 / 0.718, 'card height by aspect', 0.01);
@@ -368,6 +367,14 @@ test('portraitLayout: flat hands sized by the width on the screen edges of a 1:1
   assert.equal(layout.self.hand.style, 'flat');
   close(layout.self.hand.width, 390, 'row width');
   assert.deepEqual(layout.opp.cardBox.hand, box);
+});
+
+test('portraitHalf/portraitLayout: zero or NaN screens give an empty table, never NaN', () => {
+  for (const viewport of [{ w: 0, h: 0 }, { w: NaN, h: 844 }, { w: 390, h: -1 }, undefined]) {
+    assert.deepEqual(portraitHalf(getMatLayout('sim'), viewport), { w: 0, h: 0 });
+    const layout = portraitLayout(getMatLayout('sim'), viewport);
+    assert.ok(Number.isFinite(layout.self.hand.edgeY) && Number.isFinite(layout.self.cardBox.hand.w));
+  }
 });
 
 test('zoneExtentX: empty layout has no extent', () => {

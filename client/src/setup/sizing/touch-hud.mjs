@@ -39,6 +39,9 @@ export function orientationOf({ w, h } = {}) {
   return w / h >= 1 ? 'landscape' : 'portrait';
 }
 
+/** Whether a classList (the body's) wears the phone HUD; false for a missing one. */
+export const isTouchHud = (classList) => Boolean(classList?.contains?.(TOUCH_HUD_CLASS));
+
 /** The classes the page wears: none on desktop, else the HUD class plus its orientation. */
 export function hudClasses({ touch, orientation }) {
   if (!touch) return [];

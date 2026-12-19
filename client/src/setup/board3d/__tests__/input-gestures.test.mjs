@@ -121,8 +121,12 @@ test('dragSlopFor: a mouse keeps 6 px, touch and pen get 10', () => {
   assert.equal(dragSlopFor('pen'), 10);
 });
 
-test('LONG_PRESS_MS is 450', () => {
-  assert.equal(LONG_PRESS_MS, 450);
+// A still press is a tap (under clickMs) or a hold (at LONG_PRESS_MS): no gap where it is neither.
+test('LONG_PRESS_MS is 400, the click tracker\'s clickMs', () => {
+  assert.equal(LONG_PRESS_MS, 400);
+  const tracker = createClickTracker();
+  tracker.down('card', 0, 0, 0, 0);
+  assert.equal(tracker.up('card', 0, 0, LONG_PRESS_MS - 1, 0).click, true);
 });
 
 test('tapEventFor: only a non-mouse tap on your own hand card on the touch HUD is a dblclick', () => {

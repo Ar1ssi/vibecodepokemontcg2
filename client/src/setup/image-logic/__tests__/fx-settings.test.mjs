@@ -15,7 +15,6 @@ import {
   normalizeCameraPreset,
   readSettings,
   writeSetting,
-  touchHudOn,
 } from '../fx-settings.mjs';
 
 const fakeStorage = (seed = {}) => {
@@ -203,14 +202,6 @@ test('fx-settings: on the phone battle screen an unset camera is tcgl; a stored 
   assert.equal(readSettings(throwingStorage, { touchHud: true }).cameraPreset, 'tcgl');
   assert.equal(readSettings(fakeStorage(), { touchHud: false }).cameraPreset, 'tilt12');
   assert.equal(normalizeCameraPreset('junk', 'tcgl'), 'tcgl');
-});
-
-test('fx-settings: touchHudOn reads the touch-hud body class and is false off the DOM', () => {
-  const page = (names) => ({ body: { classList: { contains: (name) => names.includes(name) } } });
-  assert.equal(touchHudOn(page(['touch-hud'])), true);
-  assert.equal(touchHudOn(page([])), false);
-  assert.equal(touchHudOn(undefined), false);
-  assert.equal(touchHudOn({}), false);
 });
 
 test('fx-settings: the camera preset round-trips through writeSetting and rejects junk', () => {

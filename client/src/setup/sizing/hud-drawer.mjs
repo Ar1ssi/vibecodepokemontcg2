@@ -17,5 +17,5 @@ export function chatPanelFor({ isTwoPlayer = false, solo = false } = {}) {
     : { panelId: 'p1Box', buttonId: 'p1Button' };
 }
 
-/** Whether a click on this element ends with the drawer closing (the board is what the player wants to see next). */
-export const closesDrawer = (targetId) => CLOSE_AFTER_IDS.includes(targetId);
+/** Clicks inside these close the drawer once they have run (the board is what the player wants to see next). */
+export const CLOSE_SELECTOR = CLOSE_AFTER_IDS.map((id) => `#${id}`).join(',');

@@ -5,6 +5,7 @@ import {
   TOUCH_HUD_KEY,
   hudClasses,
   hudOverride,
+  isTouchHud,
   orientationOf,
   resolveTouchHud,
 } from '../touch-hud.mjs';
@@ -42,6 +43,14 @@ test('orientationOf: unknown or zero sizes fall back to landscape', () => {
   assert.equal(orientationOf({ w: 0, h: 844 }), 'landscape');
   assert.equal(orientationOf({ w: NaN, h: 390 }), 'landscape');
   assert.equal(orientationOf(), 'landscape');
+});
+
+test('isTouchHud: the touch-hud class; a missing classList is not the HUD', () => {
+  const classes = (...names) => ({ contains: (name) => names.includes(name) });
+  assert.equal(isTouchHud(classes('touch-hud', 'hud-portrait')), true);
+  assert.equal(isTouchHud(classes('hud-portrait')), false);
+  assert.equal(isTouchHud(undefined), false);
+  assert.equal(isTouchHud({}), false);
 });
 
 test('hudClasses: nothing on desktop, the HUD class plus its orientation on touch', () => {

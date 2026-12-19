@@ -25,6 +25,10 @@ import {
   writeSetting,
 } from './fx-settings.mjs';
 import { fxDisabled, motionReduced } from './mat-fx.mjs';
+import { isTouchHud } from '../sizing/touch-hud.mjs';
+
+/** Whether the page wears the phone battle screen (design 097 D1), whose unset camera is TCG Live's. */
+export const touchHudOn = () => isTouchHud(globalThis.document?.body?.classList);
 
 const storage = () => {
   try {
@@ -59,7 +63,7 @@ export const onFxSettingsChanged = (listener) => {
  * @returns {{fxOff:boolean, sfxOff:boolean, volume:number, ambienceOff:boolean, crowdOff:boolean, hoverPreviewOff:boolean, stadiumBoardsOff:boolean, holoShapesOff:boolean, cameraPreset:'tilt12'|'tcgl'}} the applied settings
  */
 export function applyFxSettings() {
-  const stored = readSettings(storage());
+  const stored = readSettings(storage(), { touchHud: touchHudOn() });
   // `body.fx-off` is an INPUT as well as an output: fxDisabled() documents the
   // class OR the stored flag as disabling the layer, so a class set by hand (a
   // test harness, devtools) must not be stripped by the next view apply.

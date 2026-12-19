@@ -153,7 +153,7 @@ as one, exactly as `side-menu-collapsed` already does, open when `body.hud-drawe
 scrim toggle that class. **Pick B** (the HUD mapper confirmed panels are only ever hidden, never detached).
 
 **O4 — Touch gestures on the board.** Desktop keeps click / double-click / right-click / hover. Touch:
-tap = click, double-tap = double-click (big preview, D53), drag = drag, long-press (held still 450 ms) = the
+tap = click, double-tap = double-click (big preview, D53), drag = drag, long-press (held still 400 ms) = the
 card's `contextmenu` (synthesized, so iOS gets it too; the native Android `contextmenu` on the canvas is swallowed
 under touch so it never fires twice). A: long-press = hover-style peek instead — loses the context menu, which is
 the free-play mode's only way to reach most manual moves. **Pick the context-menu mapping**, plus TCG Live's
@@ -262,7 +262,7 @@ New `client/src/css/touch-hud.css`, `@import`ed last in the import list of `inde
 
 ### D3 · Touch gestures on the board (slice 3)
 - `input-gestures.mjs`: `MOUSE_DRAG_SLOP_PX = 6`, `TOUCH_DRAG_SLOP_PX = 10`, `dragSlopFor(pointerType)` (mouse → 6,
-  else 10); `LONG_PRESS_MS = 450`; `tapEventFor({ pointerType, touchHud, zoneId, ownerIsSelf })` → `'dblclick'` when
+  else 10); `LONG_PRESS_MS = 400`; `tapEventFor({ pointerType, touchHud, zoneId, ownerIsSelf })` → `'dblclick'` when
   `pointerType !== 'mouse' && touchHud && zoneId === 'hand' && ownerIsSelf` (TCG Live: a tap on a hand card opens the
   big card), else `'click'`.
 - `board-input.js`: uses `dragSlopFor(event.pointerType)` instead of `DRAG_SLOP_PX`; on a non-mouse `pointerdown` on a
@@ -407,5 +407,16 @@ it). Slice 6 (board geometry) and 7 (portrait HUD) follow §D6/§D7.
   profile spans 98% of the width by design, so the 96% rule collapsed its table (caught by the new test).
 - Slice 3 added optional `setTimer`/`clearTimer` deps to `createBoardInput` and a per-release slop to
   `createClickTracker().up` (both backward compatible).
+- Review (fresh-eyes agent, 2026-12-20) folded in: the long press is 400 ms (= the click tracker's `clickMs`; 450
+  left a 400–450 ms hold that was neither tap nor menu); only a *primary* touch/pen press hands the menu to the timer
+  (a pen's barrel button keeps the native menu); utility circles 40 px (finger floor); `#deckImport` named by id in
+  the drawer rules (a stored desktop collapse out-ranked `.sidebox`); a toast burst drops the oldest *waiting* line;
+  the toast hides while the drawer is open; `html/body.touch-hud { touch-action: pan-x pan-y }` stops page zoom;
+  `closesDrawer` became `CLOSE_SELECTOR`; `initHudDrawer` takes `readHud` (start-open path now tested);
+  `readSettings` is pure again (callers pass `touchHud`; DOM read in `fx-settings.js` `touchHudOn` via
+  `touch-hud.mjs` `isTouchHud`); portrait functions guard zero/NaN screens; class names come from `touch-hud.mjs`.
+- Kept on desktop on purpose (both strictly fix overflow/centring there): `chooseCardHeight` applies to any window
+  ≤ 500 px tall, and `--board-col-center` centres popups at 50% when the desktop side menu is collapsed (they sat at
+  37.75% over a full-width board before).
 - Pre-existing, not ours: `mat-spec.test.mjs` "the committed 4×2 overlay is what the generator writes" fails on this
   Windows checkout (CRLF working copy vs the generator's LF splice) on pristine `main` too.

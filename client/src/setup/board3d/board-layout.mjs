@@ -25,6 +25,7 @@
  */
 
 import { getMatLayout } from '../sizing/mat-layouts.mjs';
+import { PORTRAIT_CLASS, TOUCH_HUD_CLASS } from '../sizing/touch-hud.mjs';
 
 /** `--hand-crop-height: 16vh` (self-containers.css:43): the hand strip's share of the iframe. */
 export const HAND_CROP_FRAC = 0.16;
@@ -47,7 +48,7 @@ const BENCH_COLUMNS = 5;
 
 /** Body classes that widen `.self`/`.opp` to the full viewport (index.css:43-50, 3776-3797); `touch-hud`: the
  * phone battle screen, whose menu is a drawer over the board (design 097 D1). */
-export const FULL_WIDTH_CLASSES = ['side-menu-collapsed', 'sidebox-hidden', 'touch-hud'];
+export const FULL_WIDTH_CLASSES = ['side-menu-collapsed', 'sidebox-hidden', TOUCH_HUD_CLASS];
 
 /**
  * Design 097 D6: TCG Live's flat landscape hand (FlatHandLayoutAsset), as shares of `half.h` (half the screen
@@ -70,8 +71,8 @@ export function boardWidthFrac(classList) {
 
 /** Design 097: which phone layout the body classes ask for — 'landscape', 'portrait', or null on desktop. */
 export function hudLayoutFor(classList) {
-  if (!classList?.contains?.('touch-hud')) return null;
-  return classList.contains('hud-portrait') ? 'portrait' : 'landscape';
+  if (!classList?.contains?.(TOUCH_HUD_CLASS)) return null;
+  return classList.contains(PORTRAIT_CLASS) ? 'portrait' : 'landscape';
 }
 
 /** `.self`/`.opp` iframe box for a viewport (index.css:186-202). */
@@ -315,6 +316,10 @@ function landscapeHand(half, cropPx, W) {
   };
 }
 
+/** A real screen size: both sides finite and positive. */
+const isScreen = (viewport) =>
+  Number.isFinite(viewport?.w) && Number.isFinite(viewport?.h) && viewport.w > 0 && viewport.h > 0;
+
 /** Left and right edges of everything a seat draws on the table: zone rects, in-play cards, the Stadium. */
 export function zoneExtentX(layout) {
   const side = layout?.self;
@@ -340,6 +345,7 @@ export function zoneExtentX(layout) {
  * @returns {{ w: number, h: number }} the virtual half to pass to `flatLayout`
  */
 export function portraitHalf(profile, viewport, { matScale = 1 } = {}) {
+  if (!isScreen(viewport)) return { w: 0, h: 0 };
   const W = viewport.w;
   const fits = (h) => {
     const layout = flatLayout(profile, { w: W, h }, { viewport: { w: W, h: 2 * h }, matScale });
@@ -367,23 +373,23 @@ export function portraitHalf(profile, viewport, { matScale = 1 } = {}) {
  * @param {{ matScale?: number }} [options]
  */
 export function portraitLayout(profile, viewport, { matScale = 1 } = {}) {
-  const half = portraitHalf(profile, viewport, { matScale });
+  const screen = isScreen(viewport) ? viewport : { w: 0, h: 0 };
+  const half = portraitHalf(profile, screen, { matScale });
   const base = flatLayout(profile, half, { viewport: { w: half.w, h: 2 * half.h }, matScale });
-  const cardW = PORTRAIT_HAND.cardW * viewport.w;
+  const cardW = PORTRAIT_HAND.cardW * screen.w;
   const cardH = cardW / PLAY_CARD_ASPECT;
-  const edgeY = base.depth - viewport.h / 2;
+  const edgeY = base.depth - screen.h / 2;
   const hand = {
     baselineY: edgeY - PORTRAIT_HAND.crop * cardH,
     edgeY,
-    width: viewport.w,
+    width: screen.w,
     style: 'flat',
     gap: PORTRAIT_HAND.gapOfCard * cardW,
-    margin: PORTRAIT_HAND.margin * viewport.w,
+    margin: PORTRAIT_HAND.margin * screen.w,
   };
   const withHand = (side, sideHand) => ({ ...side, hand: sideHand, cardBox: { ...side.cardBox, hand: { w: cardW, h: cardH } } });
   return {
     ...base,
-    portrait: true,
     self: withHand(base.self, hand),
     opp: withHand(base.opp, {
       ...hand,

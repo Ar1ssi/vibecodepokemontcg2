@@ -2,11 +2,10 @@
 // (CSS does the sliding; this only toggles body.hud-drawer-open).
 import { DRAWER_OPEN_CLASS, TOUCH_HUD_CLASS } from './touch-hud.mjs';
 import { TOUCH_HUD_EVENT, touchHudState } from './touch-hud.js';
-import { CLOSE_AFTER_IDS, chatPanelFor, closesDrawer } from './hud-drawer.mjs';
+import { CLOSE_SELECTOR, chatPanelFor } from './hud-drawer.mjs';
 import { show } from '../home-header/header-toggle.js';
 
 let initialized = false;
-const CLOSE_SELECTOR = CLOSE_AFTER_IDS.map((id) => `#${id}`).join(',');
 
 function addControl(doc, tag, id, text, label) {
   const element = doc.createElement(tag);
@@ -36,6 +35,7 @@ export function initHudDrawer({
   readRoom = () => ({}),
   showPanel = show,
   defer = (fn) => setTimeout(fn, 0),
+  readHud = touchHudState,
 } = {}) {
   if (initialized) return;
   const body = doc.body;
@@ -55,7 +55,7 @@ export function initHudDrawer({
     const toast = doc.getElementById('hudToast');
     if (toast && !touch) toast.hidden = true;
   };
-  syncVisibility(touchHudState().touch);
+  syncVisibility(readHud().touch);
   menuButton.addEventListener('click', () => setOpen(!isOpen()));
   scrim.addEventListener('click', () => setOpen(false));
   logButton.addEventListener('click', () => {
@@ -69,8 +69,7 @@ export function initHudDrawer({
   doc.addEventListener(
     'click',
     (event) => {
-      const hit = event.target?.closest?.(CLOSE_SELECTOR);
-      if (hit && closesDrawer(hit.id)) defer(() => setOpen(false));
+      if (event.target?.closest?.(CLOSE_SELECTOR)) defer(() => setOpen(false));
     },
     true
   );
@@ -81,5 +80,5 @@ export function initHudDrawer({
     if (!touch) setOpen(false);
   });
 
-  if (touchHudState().touch && body.classList.contains(TOUCH_HUD_CLASS)) setOpen(true);
+  if (readHud().touch && body.classList.contains(TOUCH_HUD_CLASS)) setOpen(true);
 }

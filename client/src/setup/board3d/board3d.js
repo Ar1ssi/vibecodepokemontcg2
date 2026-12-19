@@ -78,7 +78,7 @@ const defaultDeps = {
       getHoverPreview: hover.getHoverPreview,
       createBoardDragActions: dragActions.createBoardDragActions,
       cameraPreset: {
-        current: () => fxModel.readSettings(globalThis.localStorage).cameraPreset,
+        current: () => fxModel.readSettings(globalThis.localStorage, { touchHud: fxApply.touchHudOn() }).cameraPreset,
         subscribe: (listener) => fxApply.onFxSettingsChanged((settings) => listener(settings.cameraPreset)),
       },
       stadiumBoards: {

@@ -19,14 +19,19 @@ test('queue: blank and non-string lines are refused', () => {
   assert.equal(queue.current(), null);
 });
 
-test('queue: past max the oldest is dropped; advance is first in, first out', () => {
+// The current line is on screen: a burst drops the oldest line still waiting, never the one showing.
+test('queue: past max the oldest waiting line is dropped, the current stays; advance is first in, first out', () => {
   const queue = createToastQueue({ max: 3 });
   for (const line of ['a', 'b', 'c', 'd']) queue.push(line);
   assert.equal(queue.size(), 3);
-  assert.equal(queue.current(), 'b');
+  assert.equal(queue.current(), 'a');
   assert.equal(queue.advance(), 'c');
   assert.equal(queue.advance(), 'd');
   assert.equal(queue.advance(), null);
+  const single = createToastQueue({ max: 1 });
+  single.push('x');
+  single.push('y');
+  assert.equal(single.current(), 'x', 'a backlog of one keeps the line on screen');
 });
 
 test('queue: carries its duration, 3.5 s by default', () => {
@@ -85,4 +90,21 @@ test('showHudToast: no toast while the drawer is open (row 10) or off the phone 
   const desktop = fakeDoc([]);
   assert.equal(showHudToast('x', opts(desktop)), false);
   assert.equal(desktop.getElementById('hudToast'), null);
+});
+
+// Review of design 097: a burst of four notices shows the first in full, then the newest two; the screen never
+// shows a line the queue has already dropped.
+test('showHudToast: a burst keeps the line on screen and drops the oldest waiting one', async () => {
+  const { showHudToast } = await freshToast();
+  const doc = fakeDoc(['touch-hud']);
+  const timers = [];
+  const opts = { doc, setTimer: (fn, ms) => timers.push({ fn, ms }) - 1, clearTimer: () => {} };
+  for (const line of ['A', 'B', 'C', 'D']) showHudToast(line, opts);
+  const toast = doc.getElementById('hudToast');
+  const seen = [toast.textContent];
+  while (!toast.hidden) {
+    timers[timers.length - 1].fn();
+    if (!toast.hidden) seen.push(toast.textContent);
+  }
+  assert.deepEqual(seen, ['A', 'C', 'D']);
 });
