@@ -75,6 +75,8 @@ const initializeBoardButtonDrag = () => {
 
   container.addEventListener('pointerdown', (event) => {
     if (event.target.closest('button')) return;
+    // Design 097: on the phone HUD the bar is pinned beside the board, never dragged.
+    if (document.body.classList.contains('touch-hud')) return;
 
     dragging = true;
     const rect = container.getBoundingClientRect();

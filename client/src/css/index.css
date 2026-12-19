@@ -43,6 +43,12 @@
   --mat-height: 50vh;
   --mat-offset-y: 0px;
   --mat-scale: 1;
+  --board-col-center: 37.75%;
+}
+body.side-menu-collapsed,
+body.sidebox-hidden,
+body.touch-hud {
+  --board-col-center: 50%;
 }
 :root.sidebox-hidden,
 :root.side-menu-collapsed,
@@ -3815,7 +3821,7 @@ a:hover {
 .custom-popup {
   position: fixed;
   top: 50%;
-  left: 37.75%;
+  left: var(--board-col-center);
   transform: translate(-50%, -50%);
   background-color: white;
   border: 2px solid #424242;
@@ -5095,12 +5101,12 @@ body.side-menu-collapsed .opp {
 /* Pending-choice overlays block the board, never the side menu: Reset, chat and
    Leave Room must stay clickable while a choice is open. The choose picker
    already lays its cards out left of the menu, so its right padding goes. */
-body:not(.side-menu-collapsed):not(.sidebox-hidden) .discard-pile-overlay,
-body:not(.side-menu-collapsed):not(.sidebox-hidden) .choice-modal-overlay,
-body:not(.side-menu-collapsed):not(.sidebox-hidden) .prize-take-overlay {
+body:not(.side-menu-collapsed):not(.sidebox-hidden):not(.touch-hud) .discard-pile-overlay,
+body:not(.side-menu-collapsed):not(.sidebox-hidden):not(.touch-hud) .choice-modal-overlay,
+body:not(.side-menu-collapsed):not(.sidebox-hidden):not(.touch-hud) .prize-take-overlay {
   right: 24%;
 }
-body:not(.side-menu-collapsed):not(.sidebox-hidden) .card-picker-choose {
+body:not(.side-menu-collapsed):not(.sidebox-hidden):not(.touch-hud) .card-picker-choose {
   padding-right: 0;
 }
 .view-board-button {

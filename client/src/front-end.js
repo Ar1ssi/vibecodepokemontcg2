@@ -1,5 +1,6 @@
 import './log/boot.js';
 export * from './state.js';
+import { systemState } from './state.js';
 
 import { initializeDOMEventListeners } from './initialization/document-event-listeners/initialize-document-event-listeners.js';
 import { initializeMutationObservers } from './initialization/mutation-observers/initialize-mutation-observers.js';
@@ -16,9 +17,11 @@ import { setAuthoritativeDispatchContext } from './setup/netcode/authoritative-d
 import { autoJoinSoloAtLoad } from './setup/netcode/solo-room.js';
 import { appendMessage } from './setup/chatbox/append-message.js';
 import { initTouchHud } from './setup/sizing/touch-hud.js';
+import { initHudDrawer } from './setup/sizing/hud-drawer.js';
 
 // Design 097 D1: the phone battle screen's classes go on first; settings, layout and the board all read them.
 initTouchHud();
+initHudDrawer({ readRoom: () => systemState });
 applyFxSettings();
 loadFoilManifest();
 watchFxSettingTargets();
