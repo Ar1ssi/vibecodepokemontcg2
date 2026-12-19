@@ -1291,7 +1291,10 @@ body.dark-mode-1 .public-room-format {
 #deckTabPanel p {
   margin: 0;
 }
-#openDeckBuilderButton {
+/* The three launch buttons share one look; without their own colour iOS Safari draws button text system blue. */
+#openDeckBuilderButton,
+#openBuildBattleButton,
+#openHomebrewBattleButton {
   padding: 0.9vh 1.2vw;
   border: none;
   border-radius: 0.5rem;

@@ -18,7 +18,8 @@ const selectorsOf = (css) =>
 test('touch-hud.css: every slice-2 selector is scoped under body.touch-hud or html.touch-hud', () => {
   const selectors = selectorsOf(hudPart);
   assert.ok(selectors.length > 40);
-  for (const selector of selectors) assert.match(selector, /^(body|html)\.touch-hud\b/, selector);
+  // `:where(body.touch-hud)` is the same scope at zero specificity (the iOS button-colour guard).
+  for (const selector of selectors) assert.match(selector, /^(:where\()?(body|html)\.touch-hud\b/, selector);
 });
 
 test('touch-hud.css: the drawer is open or shut by body.hud-drawer-open alone (row 9)', () => {
