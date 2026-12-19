@@ -45,8 +45,9 @@ const PRIZE_ROWS = 3;
 const PRIZE_SLOTS = 6;
 const BENCH_COLUMNS = 5;
 
-/** Body classes that widen `.self`/`.opp` to the full viewport (index.css:43-50, 3776-3797). */
-export const FULL_WIDTH_CLASSES = ['side-menu-collapsed', 'sidebox-hidden'];
+/** Body classes that widen `.self`/`.opp` to the full viewport (index.css:43-50, 3776-3797); `touch-hud`: the
+ * phone battle screen, whose menu is a drawer over the board (design 097 D1). */
+export const FULL_WIDTH_CLASSES = ['side-menu-collapsed', 'sidebox-hidden', 'touch-hud'];
 
 /** The board's share of the viewport width: all of it while the side menu is collapsed or hidden. */
 export function boardWidthFrac(classList) {

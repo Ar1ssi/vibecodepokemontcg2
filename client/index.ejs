@@ -16,7 +16,7 @@
     <meta property="og:url" content="https://ptcgsim.online"/>
     <meta property="og:description" content = "PTCG-sim is an open-source Pokémon Trading Card Game (Pokémon TCG) tabletop simulator supporting single player and online multiplayer. Simulate your favorite card game!">
     <meta property="og:site_name" content="PTCG-sim">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <link rel="icon" href="src/assets/favicon.ico" type="image/x-icon">
     <%# Design 088: `clientBundle` (server/client-bundle.mjs) names the bundled, content-hashed
         stylesheet and script; without it the page loads the source files one by one. %>
@@ -41,15 +41,6 @@
     <script type="module" src="src/log/boot.js"></script>
     <script type="module" src="src/front-end.js"></script>
     <% } %>
-    <script>
-        window.onload = () => {
-            var isMobile = /iPhone|iPad|iPod|Android|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-            
-            if (isMobile) {
-                alert("PTCG-sim is still in mobile development. Please use a desktop for full functionality.");
-            };
-        };
-    </script>
 </head>
 <%# /deck-builder renders this same page as the deck builder's own tab (design 050);
     /build-and-battle is that tab in Build & Battle mode (design 051). %>

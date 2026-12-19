@@ -15,7 +15,10 @@ import { installDeckBoxes } from './setup/netcode/mat-fx/deck-box.js';
 import { setAuthoritativeDispatchContext } from './setup/netcode/authoritative-dispatch.js';
 import { autoJoinSoloAtLoad } from './setup/netcode/solo-room.js';
 import { appendMessage } from './setup/chatbox/append-message.js';
+import { initTouchHud } from './setup/sizing/touch-hud.js';
 
+// Design 097 D1: the phone battle screen's classes go on first; settings, layout and the board all read them.
+initTouchHud();
 applyFxSettings();
 loadFoilManifest();
 watchFxSettingTargets();

@@ -10,6 +10,7 @@ import {
   stopHoloAnimation,
 } from '../deck-builder/core/holo.mjs';
 import { createViewBoardButton } from './view-board-toggle.mjs';
+import { boardWidthFrac } from '../board3d/board-layout.mjs';
 import { closeCardPreview } from './full-view.js';
 import {
   MAX_TAP_DURATION_MS,
@@ -399,10 +400,7 @@ const TRIGGER_NUDGE_PX = 10;
 const CHOOSE_PEEK_MAX = 8;
 
 const getPlaymatBounds = () => {
-  if (
-    document.body.classList.contains('side-menu-collapsed') ||
-    document.body.classList.contains('sidebox-hidden')
-  ) {
+  if (boardWidthFrac(document.body.classList) === 1) {
     return { left: 0, right: window.innerWidth, width: window.innerWidth };
   }
   const sidebox = [...document.querySelectorAll('.sidebox')].find(

@@ -34,6 +34,8 @@
 @import url('./tabletop-unboxing.css');
 @import url('./deck-builder-suggest.css');
 @import url('./deck-builder-custom-set.css');
+/* Design 097: the phone battle screen; last, so its overrides follow every imported sheet. */
+@import url('./touch-hud.css');
 
 :root {
   --mat-half-height: 50vh;

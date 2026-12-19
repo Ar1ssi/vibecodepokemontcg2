@@ -15,6 +15,7 @@ import {
   normalizeCameraPreset,
   readSettings,
   writeSetting,
+  touchHudOn,
 } from '../fx-settings.mjs';
 
 const fakeStorage = (seed = {}) => {
@@ -191,6 +192,25 @@ test('fx-settings: the camera preset (design 074 H3) defaults to tilt12 and is t
   assert.equal(readSettings(fakeStorage({ [CAMERA_PRESET_KEY]: '1' })).cameraPreset, 'tilt12');
   assert.equal(readSettings(throwingStorage).cameraPreset, 'tilt12');
   assert.equal(normalizeCameraPreset(undefined), 'tilt12');
+});
+
+// Design 097 D1: the phone battle screen copies TCG Live, so an unset camera there is TCG Live's own; a stored
+// choice still wins and junk falls back to the screen's default.
+test('fx-settings: on the phone battle screen an unset camera is tcgl; a stored tilt12 still wins', () => {
+  assert.equal(readSettings(fakeStorage(), { touchHud: true }).cameraPreset, 'tcgl');
+  assert.equal(readSettings(fakeStorage({ [CAMERA_PRESET_KEY]: 'tilt12' }), { touchHud: true }).cameraPreset, 'tilt12');
+  assert.equal(readSettings(fakeStorage({ [CAMERA_PRESET_KEY]: 'junk' }), { touchHud: true }).cameraPreset, 'tcgl');
+  assert.equal(readSettings(throwingStorage, { touchHud: true }).cameraPreset, 'tcgl');
+  assert.equal(readSettings(fakeStorage(), { touchHud: false }).cameraPreset, 'tilt12');
+  assert.equal(normalizeCameraPreset('junk', 'tcgl'), 'tcgl');
+});
+
+test('fx-settings: touchHudOn reads the touch-hud body class and is false off the DOM', () => {
+  const page = (names) => ({ body: { classList: { contains: (name) => names.includes(name) } } });
+  assert.equal(touchHudOn(page(['touch-hud'])), true);
+  assert.equal(touchHudOn(page([])), false);
+  assert.equal(touchHudOn(undefined), false);
+  assert.equal(touchHudOn({}), false);
 });
 
 test('fx-settings: the camera preset round-trips through writeSetting and rejects junk', () => {

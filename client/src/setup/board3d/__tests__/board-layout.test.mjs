@@ -40,6 +40,8 @@ test('boardWidthFrac widens the board to the full viewport while the side menu i
   assert.equal(boardWidthFrac(classes()), 0.755);
   assert.equal(boardWidthFrac(classes('side-menu-collapsed')), 1);
   assert.equal(boardWidthFrac(classes('sidebox-hidden')), 1);
+  // Design 097 D1: the phone battle screen's menu is a drawer over the board, so the table takes the full width.
+  assert.equal(boardWidthFrac(classes('touch-hud')), 1);
   assert.equal(boardWidthFrac(undefined), 0.755);
   close(halfFromViewport(VIEWPORT, 1).w, 1920, 'full-width w', 1e-9);
 });

@@ -1,0 +1,14 @@
+/* Design 097: the phone battle screen, TCG Live's HUD (lengths are shares of the screen height, as its
+ * CanvasScaler matches height). Only pages wearing body.touch-hud (touch-first devices, or ?hud=touch) see any
+ * of this; desktops render exactly as before.
+ *
+ * Cascade: index.css @imports this sheet, so index.css's own rules come later and win at equal specificity.
+ * Every selector here starts with body.touch-hud (portrait-only: body.touch-hud.hud-portrait) and must beat
+ * the rule it overrides by specificity, or by !important where index.css or an inline style (header-toggle.js
+ * display, the saved #boardButtonContainer position) would otherwise win. */
+
+/* === HUD: drawer, floating buttons, toasts (slice 2) === */
+
+
+
+/* === overlays (slice 4) === */

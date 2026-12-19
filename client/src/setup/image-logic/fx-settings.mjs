@@ -16,9 +16,11 @@ export const STADIUM_BOARDS_OFF_KEY = 'ptcg-stadium-boards-off';
 // The holo sparkle shapes are on unless the stored '1' turns them off.
 export const HOLO_SHAPES_OFF_KEY = 'ptcg-holo-shapes-off';
 // Design 074 H3: the 3D board's camera, 'tilt12' (the old CSS tilt) unless the stored value is 'tcgl'.
+// Design 097 D1: on the phone battle screen nothing stored means 'tcgl', TCG Live's own camera.
 export const CAMERA_PRESET_KEY = 'ptcg-camera-preset';
 export const CAMERA_PRESETS = ['tilt12', 'tcgl'];
 export const DEFAULT_CAMERA_PRESET = 'tilt12';
+export const TOUCH_HUD_CAMERA_PRESET = 'tcgl';
 export const DEFAULT_VOLUME = 0.6;
 
 export const FX_OFF_CLASS = 'fx-off';
@@ -32,8 +34,12 @@ export function normalizeVolume(value) {
   return Math.min(1, Math.max(0, n));
 }
 
-/** Any stored/typed value → a known preset; junk falls back to the default. */
-export const normalizeCameraPreset = (value) => (CAMERA_PRESETS.includes(value) ? value : DEFAULT_CAMERA_PRESET);
+/** Any stored/typed value → a known preset; junk falls back to `fallback`. */
+export const normalizeCameraPreset = (value, fallback = DEFAULT_CAMERA_PRESET) =>
+  CAMERA_PRESETS.includes(value) ? value : fallback;
+
+/** Whether the page wears the phone battle screen (design 097 D1 `touch-hud` on <body>); false off the DOM. */
+export const touchHudOn = (doc = globalThis.document) => Boolean(doc?.body?.classList?.contains?.('touch-hud'));
 
 const readKey = (storage, key) => {
   try {
@@ -43,8 +49,12 @@ const readKey = (storage, key) => {
   }
 };
 
-/** @returns {{fxOff:boolean, sfxOff:boolean, volume:number, ambienceOff:boolean, crowdOff:boolean, hoverPreviewOff:boolean, stadiumBoardsOff:boolean, holoShapesOff:boolean, cameraPreset:'tilt12'|'tcgl'}} defaults when unreadable. */
-export function readSettings(storage) {
+/**
+ * @param {{ touchHud?: boolean }} [options] `touchHud`: the phone battle screen, whose unset camera is 'tcgl'
+ *   (default: read off the page).
+ * @returns {{fxOff:boolean, sfxOff:boolean, volume:number, ambienceOff:boolean, crowdOff:boolean, hoverPreviewOff:boolean, stadiumBoardsOff:boolean, holoShapesOff:boolean, cameraPreset:'tilt12'|'tcgl'}} defaults when unreadable.
+ */
+export function readSettings(storage, { touchHud = touchHudOn() } = {}) {
   return {
     fxOff: readKey(storage, FX_OFF_KEY) === '1',
     sfxOff: readKey(storage, SFX_OFF_KEY) === '1',
@@ -53,7 +63,10 @@ export function readSettings(storage) {
     hoverPreviewOff: readKey(storage, HOVER_PREVIEW_OFF_KEY) === '1',
     stadiumBoardsOff: readKey(storage, STADIUM_BOARDS_OFF_KEY) === '1',
     holoShapesOff: readKey(storage, HOLO_SHAPES_OFF_KEY) === '1',
-    cameraPreset: normalizeCameraPreset(readKey(storage, CAMERA_PRESET_KEY)),
+    cameraPreset: normalizeCameraPreset(
+      readKey(storage, CAMERA_PRESET_KEY),
+      touchHud ? TOUCH_HUD_CAMERA_PRESET : DEFAULT_CAMERA_PRESET
+    ),
     volume: normalizeVolume(readKey(storage, VOLUME_KEY)),
   };
 }
