@@ -9,6 +9,253 @@
 
 /* === HUD: drawer, floating buttons, toasts (slice 2) === */
 
+/* Page: the dynamic viewport (URL bars come and go), no rubber-band scrolling or text inflation. */
+html.touch-hud,
+body.touch-hud {
+  height: 100dvh;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body.touch-hud {
+  --hud-drawer-w: min(92vw, max(340px, 62.5dvh));
+  --hud-menu-size: max(44px, 3.75dvh);
+  --hud-tab-h: 44px;
+}
 
+body.touch-hud #hudMenuButton,
+body.touch-hud #hudLogButton {
+  display: block;
+  position: fixed;
+  z-index: 3010;
+  margin: 0;
+  border: 0;
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Menu button: TCG Live's settings gear, a black 80% circle in the top-right corner. */
+body.touch-hud #hudMenuButton {
+  top: calc(0.35dvh + env(safe-area-inset-top));
+  right: calc(0.35dvh + env(safe-area-inset-right));
+  width: var(--hud-menu-size);
+  height: var(--hud-menu-size);
+  padding: 14px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.8);
+  font-size: max(18px, 2.6dvh);
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Log button: the battle-log hexagon, flush right. The button is the blue ring, its ::before the grey fill. */
+body.touch-hud #hudLogButton {
+  top: 58.6dvh;
+  right: env(safe-area-inset-right);
+  width: max(44px, 9dvh);
+  height: max(44px, 9dvh);
+  padding: 0;
+  isolation: isolate;
+  background: #3b72c8;
+  clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+body.touch-hud #hudLogButton::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  background: #303030;
+  clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%);
+}
+
+/* Drawer: the tab row, the five panels and the filler slide in from the right as one. */
+body.touch-hud #topButtonContainer,
+body.touch-hud #greyFiller,
+body.touch-hud .sidebox {
+  right: 0;
+  width: var(--hud-drawer-w);
+  max-width: none;
+  box-sizing: border-box;
+  transition: transform 200ms ease-out;
+}
+body.touch-hud #topButtonContainer {
+  top: 0;
+  bottom: auto;
+  height: var(--hud-tab-h);
+  padding-right: calc(var(--hud-menu-size) + 0.7dvh + env(safe-area-inset-right));
+  z-index: 3001;
+}
+body.touch-hud #greyFiller {
+  top: 0;
+  bottom: auto;
+  z-index: 3000;
+}
+body.touch-hud .sidebox,
+body.touch-hud #deckImport {
+  top: var(--hud-tab-h);
+  height: calc(100dvh - var(--hud-tab-h));
+  padding: 8px;
+  padding-right: calc(8px + env(safe-area-inset-right));
+  z-index: 3000;
+}
+body.touch-hud:not(.hud-drawer-open) #topButtonContainer,
+body.touch-hud:not(.hud-drawer-open) #greyFiller,
+body.touch-hud:not(.hud-drawer-open) .sidebox {
+  transform: translateX(105%);
+  pointer-events: none;
+}
+body.touch-hud.hud-drawer-open #topButtonContainer,
+body.touch-hud.hud-drawer-open #greyFiller,
+body.touch-hud.hud-drawer-open .sidebox {
+  transform: none;
+}
+body.touch-hud #sideMenuToggle {
+  display: none;
+}
+body.touch-hud.hud-drawer-open #hudDrawerScrim {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 2990;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* Inside the drawer: vh-based sizes are tiny at 390 px, so everything is px with finger-sized targets. */
+body.touch-hud #topButtonContainer button {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  min-height: var(--hud-tab-h);
+  padding: 0 2px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.touch-hud .sidebox,
+body.touch-hud #chatbox,
+body.touch-hud #p2Chatbox,
+body.touch-hud #deckTabPanel,
+body.touch-hud #settingsToggles,
+body.touch-hud #links {
+  font-size: 14px;
+}
+body.touch-hud .sidebox h1,
+body.touch-hud .sidebox h2,
+body.touch-hud .sidebox h3 {
+  font-size: 18px;
+}
+body.touch-hud .sidebox input,
+body.touch-hud .sidebox select,
+body.touch-hud .sidebox textarea,
+body.touch-hud .sidebox button {
+  min-height: 40px;
+  font-size: 14px;
+}
+body.touch-hud .sidebox input[type='checkbox'],
+body.touch-hud .sidebox input[type='radio'] {
+  min-height: 0;
+  width: 20px;
+  height: 20px;
+}
+body.touch-hud .sidebox .chat-button-container button,
+body.touch-hud .sidebox .sidebox-button-container button {
+  font-size: 14px;
+  min-height: 44px;
+}
+body.touch-hud .sidebox #attackButton,
+body.touch-hud .sidebox #retreatButton,
+body.touch-hud .sidebox #stadiumButton,
+body.touch-hud .sidebox #undoButton {
+  min-height: 40px;
+}
+
+/* Button bar: End Turn big and near-white, the small actions a row of circles under it. The saved drag position
+   is an inline style, so the placement needs !important; the stored value is left alone for desktop. */
+body.touch-hud #boardButtonContainer {
+  left: auto !important;
+  top: calc(33.1dvh + env(safe-area-inset-top)) !important;
+  right: calc(6.4dvh + env(safe-area-inset-right)) !important;
+  transform: none !important;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  cursor: auto;
+}
+body.touch-hud #boardButtonContainer #endTurnButton {
+  flex: 0 0 auto;
+  width: max(96px, 18.2dvh);
+  height: max(44px, 11.1dvh);
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: #f4f4f4;
+  color: #2a2a2a;
+  font-size: max(14px, 2.4dvh);
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  box-shadow: 2.8dvh 1.8dvh 0 rgba(0, 0, 0, 0.5);
+}
+body.touch-hud #boardButtonContainer #endTurnButton span {
+  background: linear-gradient(to bottom, #4d4d4d, #1a1a1a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+body.touch-hud #boardButtonContainer .tooltip {
+  display: inline-block;
+  margin: 0;
+}
+body.touch-hud #boardButtonContainer .tooltip button {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 11px;
+  overflow: hidden;
+}
+body.touch-hud #boardButtonContainer .tooltiptext {
+  display: none;
+}
+body.touch-hud #fullscreenPlaymatButton {
+  display: none;
+}
+
+/* Toast: refused-action notices while the drawer (and so the log) is shut. */
+body.touch-hud #hudToast {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3020;
+  max-width: min(90vw, 560px);
+  box-sizing: border-box;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.88);
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+body.touch-hud #hudToast[hidden] {
+  display: none;
+}
 
 /* === overlays (slice 4) === */

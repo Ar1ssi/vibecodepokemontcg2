@@ -1,4 +1,5 @@
 import { socket, systemState } from '../../state.js';
+import { showHudToast } from '../sizing/hud-toast.js';
 
 export const appendMessage = (user, message, type, emit = true) => {
   if (!systemState.syncReplaying && !systemState.isCatchingUp) {
@@ -19,6 +20,7 @@ export const appendMessage = (user, message, type, emit = true) => {
     const chat = roomChat ? p2Chatbox : chatbox;
     chat.appendChild(p);
     chat.scrollTop = chat.scrollHeight;
+    if (type === 'announcement') showHudToast(message);
     if (roomChat && emit) {
       user = user === 'self' ? 'opp' : 'self';
       const data = {
