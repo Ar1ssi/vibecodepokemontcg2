@@ -68,6 +68,8 @@ const MECH = [
     // Energy already in play, so it is not a deck attach.
     /(search your deck for[^.]*energy[^.]*attach|attach[^.]*from your deck|(?<!attached to [^.]* and )attach (it|them) to)/,
     /^own:(deck|discard)->attached$/,
+    // Excadrill Excavation: the bottom card is discarded unless it attaches.
+    /look at the bottom card of your deck\. if [^.]*\battach it\b[^.]*\. otherwise, discard/,
   ],
   ['attach-from-hand', /attach[^.]*from your hand/, /^own:hand->attached$/],
   ['attach-from-discard', /attach[^.]*from your discard pile/, /^own:discard->attached$/],
