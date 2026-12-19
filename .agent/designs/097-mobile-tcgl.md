@@ -1,5 +1,5 @@
 # 097: Mobile play — TCG Live's phone battle screen, landscape and portrait
-Status: approved (user) — slices 1–6; slice 7 (portrait) pending its design
+Status: building — slices 1–7 built on `feature/mobile-tcgl`; slice 7 (portrait) designed from the extraction (TCG Live's portrait scene is not in the PC build)
 Date: 2026-12-20 · Session: mobile-tcgl (user present; "swarm this": parallel research, then parallel slice builders)
 
 ## Problem
@@ -309,6 +309,27 @@ Table units: `half.h` = half the viewport height; under `tcgl` at full width the
   `body.touch-hud.hud-landscape`, `'portrait'` when `hud-portrait`, else null; the body-class MutationObserver also
   relayouts when that value changes (today it only watches the width share).
 
+### D7 · Portrait board and HUD (slice 7, built inline)
+The portrait scene ("Match"), its camera, slots and HUD ship only in the iOS/Android builds; none is on this PC
+(`tcgl-portrait-ref.md` §1). What is real data: the portrait mat `NGBB_Portrait` 73.36 × 97.32 units with a
+44.66 × 67.35 oval (the landscape oval is 103.5 × 58.4, so portrait is not the landscape board turned), the landscape
+slot span ≈ ±34.3 × (−21.5…28.8) units, which the portrait mat just wraps (73.36 wide) — so portrait plausibly keeps
+the slot arrangement on a narrower mat; portrait canvases are 1440×2560 matching width; portrait menus are bottom
+drawers. Design from those facts:
+- `board-layout.mjs` `portraitHalf(profile, viewport)`: the tallest virtual landscape half `{ w: viewport.w, h }`
+  whose layout keeps every zone and in-play card inside the width (`zoneExtentX`) and no Bench card wider than the
+  Bench pitch, capped at `PORTRAIT_TABLE_MAX_SHARE = 0.6` of the screen height (binary search; zones sit by share of
+  the width or an aspect-locked mat, cards by height, so it cannot be solved in closed form). `portraitLayout`
+  lays that table out and puts the hands on the screen edges: near `edgeY = depth − viewport.h/2`, far mirrored;
+  flat rows of cards `viewport.w/6` wide, 30% below the edge (`PORTRAIT_HAND`).
+- `board-camera.mjs` `cameraPortrait({ viewportW, viewportH, depth })`: straight down at the seam, FOV 20°, eye at
+  `viewportH / (2·tan 10°)` so table px image 1:1; `board3d.js` `cameraFor` gives portrait phones this camera
+  whatever the stored preset; `hudLayoutFor(classList)` picks the layout; the body-class observer relayouts when it
+  changes.
+- `touch-hud.css` portrait block (vw lengths): End Turn bottom-right just above the hand
+  (`--hud-hand-clear`), the utility circles left of it, LOG bottom-left, the drawer a full-width bottom sheet from
+  12dvh (the gear above it closes it, as does the scrim).
+
 ### D5 · Deck builder on a sideways phone (slice 5)
 `PHONE_LAYOUT_QUERY = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)'`
 (`deck-builder/core/card-tap-gesture.mjs`); `css/deck-builder-phone.css:11` uses the same media query text.
@@ -321,25 +342,25 @@ Table units: `half.h` = half the viewport height; under `tcgl` at full width the
 | 3 | Square viewport / zero or NaN size | square = landscape; bad size = landscape | [x] covered: touch-hud.test orientationOf ×2 |
 | 4 | Repeated `initTouchHud`; resize with no change | wires once; no duplicate event | [x] covered: touch-hud.test "idempotent", "unchanged resize does not announce" |
 | 5 | localStorage throws (private mode) | query still applies this load; camera default still resolves | [x] covered: touch-hud.test "storage that throws"; fx-settings.test throwingStorage + touchHud |
-| 6 | Rotating mid-game (or the URL bar resizing) | classes swap, board relayouts through its ResizeObserver; drawer state kept | [ ] slice 2 hud-drawer test (state kept across `ptcg:touch-hud`) + board relayout (existing) |
+| 6 | Rotating mid-game (or the URL bar resizing) | classes swap, board relayouts through its ResizeObserver; drawer state kept | [x] covered: hud-drawer.test "row 6, rotating keeps the drawer as it is"; board relayout via ResizeObserver (existing) + body-class observer on `hudLayoutFor` |
 | 7 | A stored camera preference on a phone | stored value wins; unset → tcgl | [x] covered: fx-settings.test "unset camera is tcgl; stored tilt12 still wins" |
-| 8 | Saved desktop button-bar drag position | ignored on the HUD by `!important`, kept in storage for desktop; no drag starts on touch | [ ] slice 2 board-buttons test |
-| 9 | Desktop `side-menu-collapsed` stored, then the HUD turns on | drawer rules win (open/closed by `hud-drawer-open` only); the stored desktop value is not written | [ ] slice 2 CSS test (drawer selectors carry `body.touch-hud`) + hud-drawer never calls the side-menu toggle |
-| 10 | Notice while the drawer is open | no toast (the log is visible) | [ ] slice 2 hud-toast test |
-| 11 | Notices arrive faster than 3.5 s / duplicates / blanks | queued (max 3, oldest dropped), duplicate of the last and blank skipped | [ ] slice 2 hud-toast.mjs queue tests |
-| 12 | Catch-up replay (`syncReplaying`/`isCatchingUp`) | no toasts (inside appendMessage's existing guard) | [ ] slice 2 append-message test |
-| 13 | Long-press then move past the slop | timer cancelled; becomes a drag | [ ] slice 3 board-input test |
-| 14 | Long-press fires, finger lifts | contextmenu once; no click, no drop | [ ] slice 3 board-input test |
-| 15 | Second finger during a press | long-press cancelled (existing: second touch ignored while a card is held) | [ ] slice 3 board-input test |
-| 16 | Android native `contextmenu` after a touch press | swallowed; only the synthetic one opens the menu | [ ] slice 3 board-input test |
-| 17 | Mouse on a touch-capable desktop | mouse slop 6, no long-press timer, tap event 'click' | [ ] slice 3 input-gestures tests |
-| 18 | Tap on own hand card on the HUD | dblclick → big preview (TCG Live); opponent hand / in-play unchanged (click routes, D219) | [ ] slice 3 input-gestures tapEventFor tests |
-| 19 | Choose picker at 390 px | card height `max(140, vh-150)` = 240 | [ ] slice 4 card-picker-layout test |
-| 20 | Choose picker at desktop heights | unchanged `max(180, vh-320)` | [ ] slice 4 card-picker-layout test |
-| 21 | Deck builder at 844×390 coarse pointer / 1280×400 mouse | phone layout / desktop layout | [ ] slice 5 card-tap-gesture query test |
+| 8 | Saved desktop button-bar drag position | ignored on the HUD by `!important`, kept in storage for desktop; no drag starts on touch | [x] covered: touch-hud-css.test "button bar beats the saved drag position" + "board-buttons.js starts no bar drag" |
+| 9 | Desktop `side-menu-collapsed` stored, then the HUD turns on | drawer rules win (open/closed by `hud-drawer-open` only); the stored desktop value is not written | [x] covered: touch-hud-css.test "drawer is open or shut by body.hud-drawer-open alone"; hud-drawer.test "never calls the side-menu toggle" |
+| 10 | Notice while the drawer is open | no toast (the log is visible) | [x] covered: hud-toast.test "no toast while the drawer is open (row 10)" |
+| 11 | Notices arrive faster than 3.5 s / duplicates / blanks | queued (max 3, oldest dropped), duplicate of the last and blank skipped | [x] covered: hud-toast.test queue ×3 (repeat skipped, blank refused, oldest dropped/FIFO) |
+| 12 | Catch-up replay (`syncReplaying`/`isCatchingUp`) | no toasts (inside appendMessage's existing guard) | [x] covered: touch-hud-css.test "append-message.js toasts announcements inside the replay guard" |
+| 13 | Long-press then move past the slop | timer cancelled; becomes a drag | [x] covered: board-input.test "moving past the 10 px slop cancels the timer and becomes a drag" |
+| 14 | Long-press fires, finger lifts | contextmenu once; no click, no drop | [x] covered: board-input.test "opens its menu once at the press point; the release is no click"; "once it fires no drag can start" |
+| 15 | Second finger during a press | long-press cancelled (existing: second touch ignored while a card is held) | [x] covered: board-input.test "a second finger cancels the long press" |
+| 16 | Android native `contextmenu` after a touch press | swallowed; only the synthetic one opens the menu | [x] covered: board-input.test "the native contextmenu after a touch press is swallowed" |
+| 17 | Mouse on a touch-capable desktop | mouse slop 6, no long-press timer, tap event 'click' | [x] covered: input-gestures.test dragSlopFor; board-input.test "a mouse press … start no long-press timer", "mouse click past 6 px is not" |
+| 18 | Tap on own hand card on the HUD | dblclick → big preview (TCG Live); opponent hand / in-play unchanged (click routes, D219) | [x] covered: input-gestures.test tapEventFor; board-input.test "a tap on your own hand card is a dblclick" |
+| 19 | Choose picker at 390 px | card height `max(140, vh-150)` = 240 | [x] covered: card-picker-layout.test "phone landscape (390) reserves 150 px" |
+| 20 | Choose picker at desktop heights | unchanged `max(180, vh-320)` | [x] covered: card-picker-layout.test "desktop heights keep max(180, vh - 320)", "500 … 501" |
+| 21 | Deck builder at 844×390 coarse pointer / 1280×400 mouse | phone layout / desktop layout | [x] covered: card-tap-gesture.test "PHONE_LAYOUT_QUERY covers a sideways phone and matches the phone css media query" |
 | 22 | WebGL2 missing on the phone | existing notice (D220); the HUD still works (drawer, deck load) | n/a — unchanged path (`board3d.js` ANNOUNCED_REASONS) |
-| 23 | Deck builder pages (`body.deck-builder-window`) | no drawer buttons, no toasts (initHudDrawer returns early) | [ ] slice 2 hud-drawer test |
-| 24 | Spectating (`body.spectating`) | drawer still opens (Leave Room lives there); Pass/⇅ stay hidden as today | [ ] slice 2 CSS test (spectating hide rules untouched) |
+| 23 | Deck builder pages (`body.deck-builder-window`) | no drawer buttons, no toasts (initHudDrawer returns early) | [x] covered: hud-drawer.test "row 23, the deck-builder window gets no buttons and no listeners" |
+| 24 | Spectating (`body.spectating`) | drawer still opens (Leave Room lives there); Pass/⇅ stay hidden as today | [x] covered: touch-hud-css.test "spectating hide rules are untouched" |
 
 ## Test plan
 - Unit (`node --test`): touch-hud (pure + DOM fakes), fx-settings camera default, board-layout width share,
@@ -368,6 +389,23 @@ it). Slice 6 (board geometry) and 7 (portrait HUD) follow §D6/§D7.
 | 2 | C `css/touch-hud.css` (above the overlays marker), `sizing/hud-drawer.mjs`, `sizing/hud-drawer.js`, `sizing/hud-toast.mjs`, `sizing/hud-toast.js`, tests `sizing/__tests__/hud-drawer.test.mjs`, `hud-toast.test.mjs`, `touch-hud-css.test.mjs`; M `css/index.css` (`:root` `--board-col-center`; `.custom-popup` left; lines 5094-5101 selectors), `css/board3d-panels.css` (left var), `chatbox/append-message.js`, `table/board-buttons.js` (no drag on the HUD), `front-end.js` (call `initHudDrawer()` after `initTouchHud()`) | §D2 exactly (ids `hudMenuButton`, `hudLogButton`, `hudDrawerScrim`, `hudToast`; `chatPanelFor`, `CLOSE_AFTER_IDS`, `closesDrawer`, `initHudDrawer`, `createToastQueue`, `showHudToast`) | `chatPanelFor({isTwoPlayer:true,solo:false})` → p2Box/p2Button; `({isTwoPlayer:true,solo:true})` → p1Box; `closesDrawer('setupButton')` → true, `('attackButton')` → false; queue: push 'a','a' → size 1; push '' → false; 4 pushes with max 3 → oldest gone; advance order FIFO; rows 6, 8–12, 23, 24; CSS test: every selector in touch-hud.css above the marker starts with `body.touch-hud` or `html.touch-hud`; index.css's last `@import` is touch-hud.css | TCG Live HUD table (§TCG Live reference) | new tests pass; `node --test` on touched modules' existing tests; eslint clean on touched JS |
 | 3 | M `board3d/input-gestures.mjs`, `board3d/board-input.js`, `css/index.css` (`#board3dCanvas` rule only), tests `board3d/__tests__/input-gestures.test.mjs` + board-input's existing test file | §D3 (`MOUSE_DRAG_SLOP_PX`, `TOUCH_DRAG_SLOP_PX`, `dragSlopFor`, `LONG_PRESS_MS`, `tapEventFor`) | `dragSlopFor('mouse')` → 6, `('touch')` → 10, `('pen')` → 10; `tapEventFor({pointerType:'touch',touchHud:true,zoneId:'hand',ownerIsSelf:true})` → 'dblclick'; same with `touchHud:false` → 'click'; `pointerType:'mouse'` → 'click'; `ownerIsSelf:false` → 'click'; `zoneId:'active'` → 'click'; rows 13–18 | TCG Live hand tap (§TCG Live reference: < 0.4 s, < 30 px opens the big card) | tests pass; eslint clean |
 | 4 | C `image-logic/card-picker-layout.mjs` + test; M `image-logic/card-picker.js` (syncChooseLayout only), `css/touch-hud.css` (below the overlays marker only) | §D4 (`chooseCardHeight(vh)`) | `chooseCardHeight(390)` → 240; `(500)` → 350; `(501)` → 181; `(900)` → 580; `(200)` → 140; rows 19–20 | — | tests pass; eslint clean |
+| 6 | M `board3d/hand-fan.mjs` (`handFlatPoses`), `board3d/board-layout.mjs` (`LANDSCAPE_HAND`, `flatLayout` `hud`), `board3d/card-poses.mjs` (`HAND_FLAT_LIFT_PX`), `board3d/board3d.js` + tests | §D6 | flat rows, fits/overlap/centre/crop/hover; layout numbers at 844×390 (card 88.5 px, gap 4.7, margin 13.5, centre 3.9 px above the edge) | TCG Live FlatHandLayoutAsset (§TCG Live reference) | done: board3d 813/813 |
+| 7 | M `board3d/board-layout.mjs` (`hudLayoutFor`, `zoneExtentX`, `portraitHalf`, `portraitLayout`), `board3d/board-camera.mjs` (`cameraPortrait`), `board3d/board3d.js` (`cameraFor`), `css/touch-hud.css` (portrait block) + tests | §D7 | 4 profiles fit 390×844; camera maps W/2 → screen edge, depth ∓ H/2 → bottom/top; cameraFor portrait whatever the preset | TCG Live portrait mat/canvas/menu data (§D7) | done: see close |
 | 5 | M `deck-builder/core/card-tap-gesture.mjs`, `css/deck-builder-phone.css:11`, test in `deck-builder/core/__tests__/` | §D5 | `PHONE_LAYOUT_QUERY` equals the §D5 string; the CSS file contains `@media (max-width: 760px), (max-height: 500px) and (pointer: coarse)`; row 21 | — | tests pass |
 
 ## Deviations (Builder appends here during build)
+- D6: the opponent's hand also uses the flat row on the HUD (TCG Live draws it as a straight row of backs at the
+  top edge), not the mirrored fan.
+- D2: the utility circles sit above End Turn in landscape (below, they covered the off-mat Lost Zone counts and LOG);
+  the bar's top is `33.1dvh − 42px` so End Turn keeps TCG Live's 33.1% line. LOG's z-index is 1320 (under the scrim),
+  not the menu button's 3010. Drawer panels scroll (`overflow-y:auto`). `⌞⌝` hide needs two ids to beat the
+  `.tooltip` display rule (contract test updated). Builder choices kept: buttons get `hidden` off the HUD; the drawer
+  closes when the HUD turns off; the tab row pads right for the gear.
+- D5: a sideways phone also needs a short-height block (`@media (max-height: 500px) and (pointer: coarse)`): one
+  header row, a one-line notice, + Custom Card on the search row — otherwise ≈20 px was left for the card grid.
+- D7 `PORTRAIT_FIT_SHARE` (96% of the width) was replaced by "nothing past the width and no Bench overlap": the `sim`
+  profile spans 98% of the width by design, so the 96% rule collapsed its table (caught by the new test).
+- Slice 3 added optional `setTimer`/`clearTimer` deps to `createBoardInput` and a per-release slop to
+  `createClickTracker().up` (both backward compatible).
+- Pre-existing, not ours: `mat-spec.test.mjs` "the committed 4×2 overlay is what the generator writes" fails on this
+  Windows checkout (CRLF working copy vs the generator's LF splice) on pristine `main` too.

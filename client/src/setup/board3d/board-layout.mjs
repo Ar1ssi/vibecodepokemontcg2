@@ -49,9 +49,29 @@ const BENCH_COLUMNS = 5;
  * phone battle screen, whose menu is a drawer over the board (design 097 D1). */
 export const FULL_WIDTH_CLASSES = ['side-menu-collapsed', 'sidebox-hidden', 'touch-hud'];
 
+/**
+ * Design 097 D6: TCG Live's flat landscape hand (FlatHandLayoutAsset), as shares of `half.h` (half the screen
+ * height): card 22.7% of the height tall, 1.2% apart, 3.47% of the width kept clear, the card's centre 1% of the
+ * height above the bottom edge.
+ */
+export const LANDSCAPE_HAND = Object.freeze({ cardH: 0.454, gap: 0.024, margin: 0.0694, centreRise: 0.02 });
+/**
+ * Design 097 D7: a portrait phone's hand, as shares of the screen width (TCG Live's portrait canvases match
+ * width): six cards across before they overlap, 70% of each card showing above the bottom edge.
+ */
+export const PORTRAIT_HAND = Object.freeze({ cardW: 1 / 6, gapOfCard: 0.074, margin: 0.035, crop: 0.3 });
+/** Design 097 D7: the portrait table takes at most this share of the height (both fields and hand strips), leaving the rest to the hands and HUD. */
+export const PORTRAIT_TABLE_MAX_SHARE = 0.6;
+
 /** The board's share of the viewport width: all of it while the side menu is collapsed or hidden. */
 export function boardWidthFrac(classList) {
   return FULL_WIDTH_CLASSES.some((name) => classList?.contains?.(name)) ? 1 : IFRAME_WIDTH_FRAC;
+}
+
+/** Design 097: which phone layout the body classes ask for — 'landscape', 'portrait', or null on desktop. */
+export function hudLayoutFor(classList) {
+  if (!classList?.contains?.('touch-hud')) return null;
+  return classList.contains('hud-portrait') ? 'portrait' : 'landscape';
 }
 
 /** `.self`/`.opp` iframe box for a viewport (index.css:186-202). */
@@ -268,12 +288,108 @@ function mirrorSide(side, depth) {
     ...(side.lostZoneSlot ? { lostZoneSlot: mirrorRect(side.lostZoneSlot, depth) } : {}),
     board: mirrorRect(side.board, depth),
     hand: {
+      ...side.hand,
       baselineY: 2 * depth - side.hand.baselineY,
       edgeY: 2 * depth - side.hand.edgeY,
-      width: side.hand.width,
     },
     cardBox: side.cardBox,
     benchPitch: side.benchPitch,
+  };
+}
+
+/** The flat landscape hand strip (design 097 D6): the screen edge stays where the field's hand strip ends. */
+function landscapeHand(half, cropPx, W) {
+  const cardH = LANDSCAPE_HAND.cardH * half.h;
+  const crop = 0.5 - (LANDSCAPE_HAND.centreRise * half.h) / cardH;
+  const edgeY = -cropPx;
+  return {
+    cardH,
+    strip: {
+      baselineY: edgeY - crop * cardH,
+      edgeY,
+      width: W,
+      style: 'flat',
+      gap: LANDSCAPE_HAND.gap * half.h,
+      margin: LANDSCAPE_HAND.margin * half.h,
+    },
+  };
+}
+
+/** Left and right edges of everything a seat draws on the table: zone rects, in-play cards, the Stadium. */
+export function zoneExtentX(layout) {
+  const side = layout?.self;
+  if (!side) return { min: 0, max: 0 };
+  const spans = [];
+  const rect = (r) => r && spans.push([r.x, r.x + r.w]);
+  const card = (r, w) => r && spans.push([r.x + r.w / 2 - w / 2, r.x + r.w / 2 + w / 2]);
+  card(side.active, side.cardBox.active.w);
+  for (const slot of side.bench) card(slot, side.cardBox.bench.w);
+  for (const slot of side.prizes) rect(slot);
+  [side.deck, side.discard, side.lostZone, side.board].forEach(rect);
+  rect(layout.stadium);
+  if (spans.length === 0) return { min: 0, max: 0 };
+  return { min: Math.min(...spans.map(([a]) => a)), max: Math.max(...spans.map(([, b]) => b)) };
+}
+
+/**
+ * Design 097 D7: the table a portrait phone lays out — a landscape board as wide as the screen, made as tall as
+ * it can be while nothing runs past the screen's edges, no Bench card overlaps its neighbour, and the table
+ * (`2 * half.h`) stays within `PORTRAIT_TABLE_MAX_SHARE` of the height. Zones sit by share of the width (or of an
+ * aspect-locked mat) but cards size by the height, so the fit is searched, not computed. `viewport` is the real
+ * (portrait) screen.
+ * @returns {{ w: number, h: number }} the virtual half to pass to `flatLayout`
+ */
+export function portraitHalf(profile, viewport, { matScale = 1 } = {}) {
+  const W = viewport.w;
+  const fits = (h) => {
+    const layout = flatLayout(profile, { w: W, h }, { viewport: { w: W, h: 2 * h }, matScale });
+    const { min, max } = zoneExtentX(layout);
+    return max - min <= W && layout.self.cardBox.bench.w <= layout.self.benchPitch;
+  };
+  let lo = 1;
+  let hi = Math.max(lo, (PORTRAIT_TABLE_MAX_SHARE * viewport.h) / 2);
+  if (fits(hi)) return { w: W, h: hi };
+  for (let i = 0; i < 24; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) lo = mid;
+    else hi = mid;
+  }
+  return { w: W, h: lo };
+}
+
+/**
+ * Design 097 D7: the whole portrait layout. The table is `portraitHalf`'s landscape board; the camera
+ * (`cameraPortrait`) images it 1:1 centred on the seam, so the screen's bottom edge is `depth - viewport.h / 2`
+ * in table px. The near hand is TCG Live's flat row on that edge, sized by the width (`PORTRAIT_HAND`); the far
+ * hand mirrors it onto the top edge.
+ * @param {object} [profile] a mat-layouts profile (default `sim`)
+ * @param {{ w: number, h: number }} viewport the portrait screen in CSS px
+ * @param {{ matScale?: number }} [options]
+ */
+export function portraitLayout(profile, viewport, { matScale = 1 } = {}) {
+  const half = portraitHalf(profile, viewport, { matScale });
+  const base = flatLayout(profile, half, { viewport: { w: half.w, h: 2 * half.h }, matScale });
+  const cardW = PORTRAIT_HAND.cardW * viewport.w;
+  const cardH = cardW / PLAY_CARD_ASPECT;
+  const edgeY = base.depth - viewport.h / 2;
+  const hand = {
+    baselineY: edgeY - PORTRAIT_HAND.crop * cardH,
+    edgeY,
+    width: viewport.w,
+    style: 'flat',
+    gap: PORTRAIT_HAND.gapOfCard * cardW,
+    margin: PORTRAIT_HAND.margin * viewport.w,
+  };
+  const withHand = (side, sideHand) => ({ ...side, hand: sideHand, cardBox: { ...side.cardBox, hand: { w: cardW, h: cardH } } });
+  return {
+    ...base,
+    portrait: true,
+    self: withHand(base.self, hand),
+    opp: withHand(base.opp, {
+      ...hand,
+      baselineY: 2 * base.depth - hand.baselineY,
+      edgeY: 2 * base.depth - hand.edgeY,
+    }),
   };
 }
 
@@ -303,11 +419,12 @@ function mirrorSide(side, depth) {
  *
  * @param {object} [profile] a mat-layouts profile (default `sim`)
  * @param {{ w: number, h: number }} half one player's iframe box in CSS px
- * @param {{ viewport?: { w: number, h: number }, matScale?: number }} [options]
+ * @param {{ viewport?: { w: number, h: number }, matScale?: number, hud?: 'landscape'|null }} [options]
  *   `viewport` resolves the Stadium's viewport units (default: the viewport
- *   the iframe box implies); `matScale` is `--mat-scale` (default 1).
+ *   the iframe box implies); `matScale` is `--mat-scale` (default 1); `hud: 'landscape'` (design 097 D6) lays
+ *   the near hand out as TCG Live's flat row (`hand.style: 'flat'`), bigger, over the field's near edge.
  */
-export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
+export function flatLayout(profile, half, { viewport, matScale = 1, hud = null } = {}) {
   const resolved = profile && profile.zones ? profile : getMatLayout(profile);
   const zones = resolved.zones;
   const W = half.w;
@@ -340,7 +457,8 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
     h: boardBox.h + 2 * BOARD_PADDING_PX,
   };
   const cropPx = half.h * HAND_CROP_FRAC;
-  const handCardH = 2 * cropPx;
+  const flatHand = hud === 'landscape' ? landscapeHand(half, cropPx, W) : null;
+  const handCardH = flatHand ? flatHand.cardH : 2 * cropPx;
 
   const self = {
     active,
@@ -352,7 +470,7 @@ export function flatLayout(profile, half, { viewport, matScale = 1 } = {}) {
     // The mat's own Lost Zone slot, left empty while the pile sits off the mat.
     ...(offMat ? { lostZoneSlot } : {}),
     board,
-    hand: { baselineY: -2 * cropPx, edgeY: -cropPx, width: W },
+    hand: flatHand ? flatHand.strip : { baselineY: -2 * cropPx, edgeY: -cropPx, width: W },
     cardBox: {
       active: { w: active.h * PLAY_CARD_ASPECT, h: active.h },
       bench: { w: benchRect.h * PLAY_CARD_ASPECT, h: benchRect.h },

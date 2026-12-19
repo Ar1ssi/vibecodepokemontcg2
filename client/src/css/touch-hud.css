@@ -53,8 +53,10 @@ body.touch-hud #hudMenuButton {
   justify-content: center;
 }
 
-/* Log button: the battle-log hexagon, flush right. The button is the blue ring, its ::before the grey fill. */
+/* Log button: the battle-log hexagon, flush right. The button is the blue ring, its ::before the grey fill.
+   It sits under the scrim (the open drawer shows the log itself), above the board's button bar. */
 body.touch-hud #hudLogButton {
+  z-index: 1320;
   top: 58.6dvh;
   right: env(safe-area-inset-right);
   width: max(44px, 9dvh);
@@ -102,6 +104,8 @@ body.touch-hud .sidebox,
 body.touch-hud #deckImport {
   top: var(--hud-tab-h);
   height: calc(100dvh - var(--hud-tab-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px;
   padding-right: calc(8px + env(safe-area-inset-right));
   z-index: 3000;
@@ -178,24 +182,29 @@ body.touch-hud .sidebox #undoButton {
   min-height: 40px;
 }
 
-/* Button bar: End Turn big and near-white, the small actions a row of circles under it. The saved drag position
-   is an inline style, so the placement needs !important; the stored value is left alone for desktop. */
+/* Button bar: End Turn big and near-white at TCG Live's 33.1% line, the small actions a row of 32 px circles above
+   it (below, they would cover the off-mat Lost Zone counts and the log button). The saved drag position is an
+   inline style, so the placement needs !important; the stored value is left alone for desktop. */
 body.touch-hud #boardButtonContainer {
   left: auto !important;
-  top: calc(33.1dvh + env(safe-area-inset-top)) !important;
+  top: calc(33.1dvh - 42px + env(safe-area-inset-top)) !important;
   right: calc(6.4dvh + env(safe-area-inset-right)) !important;
   transform: none !important;
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: flex-end;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, 32px);
+  justify-content: end;
+  justify-items: center;
+  align-items: center;
+  gap: 10px 6px;
   padding: 0;
   background: none;
   border-radius: 0;
   cursor: auto;
 }
 body.touch-hud #boardButtonContainer #endTurnButton {
-  flex: 0 0 auto;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: end;
   width: max(96px, 18.2dvh);
   height: max(44px, 11.1dvh);
   margin: 0;
@@ -221,8 +230,8 @@ body.touch-hud #boardButtonContainer .tooltip {
   margin: 0;
 }
 body.touch-hud #boardButtonContainer .tooltip button {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   margin: 0;
   padding: 0;
   border-radius: 50%;
@@ -232,8 +241,63 @@ body.touch-hud #boardButtonContainer .tooltip button {
 body.touch-hud #boardButtonContainer .tooltiptext {
   display: none;
 }
-body.touch-hud #fullscreenPlaymatButton {
+/* Two ids: it must out-rank the .tooltip display rule above. */
+body.touch-hud #boardButtonContainer #fullscreenPlaymatButton {
   display: none;
+}
+
+/* Portrait (design 097 D7): TCG Live's portrait canvases match the width, so lengths are shares of vw. The hand
+   shows 70% of a card a sixth of the width wide (board-layout.mjs PORTRAIT_HAND), plus the mirror's Sort row. */
+body.touch-hud.hud-portrait {
+  --hud-hand-clear: calc(100vw / 6 / 0.718 * 0.7 + 40px + env(safe-area-inset-bottom));
+  --hud-sheet-top: 12dvh;
+}
+body.touch-hud.hud-portrait #boardButtonContainer {
+  top: auto !important;
+  bottom: calc(var(--hud-hand-clear) + 8px) !important;
+  right: calc(12px + env(safe-area-inset-right)) !important;
+  grid-template-columns: repeat(4, 32px) auto;
+}
+body.touch-hud.hud-portrait #boardButtonContainer #endTurnButton {
+  grid-column: 5;
+  grid-row: 1;
+  width: max(96px, 18.2vw);
+  height: max(44px, 11.1vw);
+  font-size: max(14px, 2.4vw);
+  box-shadow: 1.8vw 1.2vw 0 rgba(0, 0, 0, 0.5);
+}
+body.touch-hud.hud-portrait #hudLogButton {
+  top: auto;
+  right: auto;
+  bottom: calc(var(--hud-hand-clear) + 8px);
+  left: calc(12px + env(safe-area-inset-left));
+  width: 48px;
+  height: 48px;
+}
+/* The drawer becomes TCG Live's portrait bottom sheet: full width, sliding up below a strip of board. */
+body.touch-hud.hud-portrait #topButtonContainer,
+body.touch-hud.hud-portrait #greyFiller,
+body.touch-hud.hud-portrait .sidebox {
+  left: 0;
+  right: 0;
+  width: 100vw;
+}
+body.touch-hud.hud-portrait #topButtonContainer,
+body.touch-hud.hud-portrait #greyFiller {
+  top: var(--hud-sheet-top);
+  padding-right: 0;
+  border-radius: 16px 16px 0 0;
+}
+body.touch-hud.hud-portrait .sidebox,
+body.touch-hud.hud-portrait #deckImport {
+  top: calc(var(--hud-sheet-top) + var(--hud-tab-h));
+  height: calc(100dvh - var(--hud-sheet-top) - var(--hud-tab-h));
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+body.touch-hud.hud-portrait:not(.hud-drawer-open) #topButtonContainer,
+body.touch-hud.hud-portrait:not(.hud-drawer-open) #greyFiller,
+body.touch-hud.hud-portrait:not(.hud-drawer-open) .sidebox {
+  transform: translateY(100dvh);
 }
 
 /* Toast: refused-action notices while the drawer (and so the log) is shut. */

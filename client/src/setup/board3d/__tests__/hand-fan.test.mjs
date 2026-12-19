@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handFanPoses, handLoweredOffset } from '../hand-fan.mjs';
+import { handFanPoses, handLoweredOffset, handFlatPoses } from '../hand-fan.mjs';
 
 const geometry = { width: 800, radius: 1600, cardW: 100, cardH: 140 };
 const extent = (poses, cardW) =>
@@ -87,4 +87,55 @@ test('handLoweredOffset: the CSS drop of 2.2 strips over a two-strip card', () =
   assert.equal(handLoweredOffset(0), 0);
   assert.equal(handLoweredOffset(-5), 0);
   assert.equal(handLoweredOffset(Number.NaN), 0);
+});
+
+// Design 097 D6: TCG Live's flat landscape hand (FlatHandLayoutAsset.ArrangeSlots).
+test('handFlatPoses: up to the fit, cards sit one card width plus the gap apart, centred, upright', () => {
+  const poses = handFlatPoses(3, { width: 800, cardW: 60, cardH: 84, gap: 4, margin: 20, crop: 0.5 });
+  assert.deepEqual(
+    poses.map((p) => p.x),
+    [-64, 0, 64]
+  );
+  assert.ok(poses.every((p) => p.yawDeg === 0 && p.y === 0 && p.lift === 0));
+  assert.deepEqual(
+    poses.map((p) => p.z),
+    [0, 1, 2]
+  );
+});
+
+test('handFlatPoses: past the fit the stride shrinks evenly so the row spans width - margin', () => {
+  // 20 cards of 60 cannot fit in 800 - 20 = 780: stride (780 - 60) / 19.
+  const poses = handFlatPoses(20, { width: 800, cardW: 60, cardH: 84, gap: 4, margin: 20 });
+  const stride = (780 - 60) / 19;
+  assert.ok(Math.abs(poses[1].x - poses[0].x - stride) < 1e-9);
+  assert.ok(Math.abs(poses[19].x - poses[0].x + 60 - 780) < 1e-9, 'outer card edges span the usable width');
+  assert.ok(Math.abs(poses[0].x + poses[19].x) < 1e-9, 'centred on x = 0');
+});
+
+test('handFlatPoses: exactly fitting rows keep the gap; one card sits at the centre; none is empty', () => {
+  // 3 * 60 + 2 * 10 = 200 = 220 - 20.
+  const fit = handFlatPoses(3, { width: 220, cardW: 60, cardH: 84, gap: 10, margin: 20 });
+  assert.equal(fit[1].x - fit[0].x, 70);
+  assert.deepEqual(handFlatPoses(1, { width: 220, cardW: 60, cardH: 84 }).map((p) => p.x), [0]);
+  assert.deepEqual(handFlatPoses(0, { width: 220 }), []);
+  assert.deepEqual(handFlatPoses(-2), []);
+  assert.deepEqual(handFlatPoses(NaN), []);
+});
+
+test('handFlatPoses: crop moves the row; the hovered card rises and draws on top', () => {
+  const cropped = handFlatPoses(2, { width: 800, cardW: 60, cardH: 100, crop: 0.25 });
+  assert.equal(cropped[0].y, 25);
+  const hovered = handFlatPoses(3, { width: 800, cardW: 60, cardH: 100, crop: 0.5, hoverIndex: 1, lift: 0.3 });
+  assert.equal(hovered[1].y, 30);
+  assert.equal(hovered[1].lift, 30);
+  assert.equal(hovered[1].z, 3);
+  assert.equal(hovered[0].y, 0);
+});
+
+test('handFlatPoses: a width narrower than one card still lays the cards on top of each other', () => {
+  const poses = handFlatPoses(3, { width: 40, cardW: 60, cardH: 84, margin: 20 });
+  assert.deepEqual(
+    poses.map((p) => p.x),
+    [0, 0, 0]
+  );
 });

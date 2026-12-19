@@ -33,7 +33,8 @@ test('touch-hud.css: the button bar beats the saved drag position with !importan
   for (const property of ['left', 'top', 'right', 'transform']) {
     assert.match(rule, new RegExp(`${property}:[^;]*!important`), property);
   }
-  assert.match(hudPart, /body\.touch-hud #fullscreenPlaymatButton \{\s*display: none;/);
+  // Two ids: a single-id rule loses to `body.touch-hud #boardButtonContainer .tooltip { display: inline-block }`.
+  assert.match(hudPart, /body\.touch-hud #boardButtonContainer #fullscreenPlaymatButton \{\s*display: none;/);
 });
 
 test('touch-hud.css: spectating hide rules are untouched (row 24)', () => {

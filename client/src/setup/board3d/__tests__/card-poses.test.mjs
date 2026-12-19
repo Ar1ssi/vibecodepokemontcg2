@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { getMatLayout } from '../../sizing/mat-layouts.mjs';
 import { benchSlotRect, flatLayout } from '../board-layout.mjs';
 import { CARD_UNITS, cardScaleFor } from '../card-geometry.mjs';
-import { BOARD_HOVER_LIFT_PX, BOARD_HOVER_SCALE, boardHoverPose, handGroupsOf, handPoses, placementPose, posesFor } from '../card-poses.mjs';
+import { BOARD_HOVER_LIFT_PX, BOARD_HOVER_SCALE, HAND_FLAT_LIFT_PX, boardHoverPose, handGroupsOf, handPoses, placementPose, posesFor } from '../card-poses.mjs';
 import { pilePose, pileThicknessPx } from '../pile-poses.mjs';
-import { handFanPoses, handLoweredOffset } from '../hand-fan.mjs';
+import { handFanPoses, handFlatPoses, handLoweredOffset } from '../hand-fan.mjs';
 
 // sim at 1920×1080 (board-layout.test.mjs): iframe 1449.6 × 540.
 const layout = flatLayout(getMatLayout('sim'), { w: 1449.6, h: 540 });
@@ -363,4 +363,35 @@ test('posesFor: a hovered Trainer-board card lifts; a hovered Active does not (a
   close(onBoard.get(2).widthPx, flat.get(2).widthPx * BOARD_HOVER_SCALE, 'board card grows');
   assert.deepEqual(onBoard.get(1), flat.get(1));
   assert.deepEqual(posesFor(model, layout, { hover: { instanceId: 1 } }).get(1), flat.get(1));
+});
+
+// Design 097 D6/D7: the phone HUD's flat hands (TCG Live FlatHandLayoutAsset), drawn over the field edge.
+test('phone landscape: both hands lie in TCG Live flat rows, lifted over the field, unturned', () => {
+  const phone = flatLayout(getMatLayout('sim'), { w: 844, h: 195 }, { viewport: { w: 844, h: 390 }, hud: 'landscape' });
+  const box = phone.self.cardBox.hand;
+  const selfCards = Array.from({ length: 4 }, (_, i) => handCard(300 + i, i));
+  const oppCards = Array.from({ length: 2 }, (_, i) => handCard(400 + i, i, { side: 'opp', face: 'back' }));
+  const poses = handPoses(handModel(selfCards, oppCards), phone);
+  const crop = (phone.self.hand.edgeY - phone.self.hand.baselineY) / box.h;
+  const row = handFlatPoses(4, { width: 844, cardW: box.w, cardH: box.h, gap: phone.self.hand.gap, margin: phone.self.hand.margin, crop });
+  const t = CARD_UNITS.t * cardScaleFor(box.w);
+  selfCards.forEach((card, i) => {
+    const pose = poses.get(card.instanceId);
+    close(pose.x, row[i].x, `self card ${i} x`);
+    close(pose.y, phone.self.hand.edgeY + row[i].y, `self card ${i} y`);
+    assert.equal(pose.yawDeg, 0);
+    close(pose.z, HAND_FLAT_LIFT_PX + row[i].z * t, `self card ${i} rides over the field`);
+  });
+  // The far row is the near one turned about the seam: mirrored y, yaw 180.
+  const far = poses.get(400);
+  close(far.y, 2 * phone.depth - (phone.self.hand.edgeY + handFlatPoses(2, { width: 844, cardW: box.w, cardH: box.h, gap: phone.self.hand.gap, margin: phone.self.hand.margin, crop })[0].y), 'opp row on the top edge');
+  assert.equal(far.yawDeg, 180);
+});
+
+test('desktop: hands keep the fan and sit on the cloth (no flat-row lift)', () => {
+  const cards = Array.from({ length: 3 }, (_, i) => handCard(500 + i, i));
+  const poses = handPoses(handModel(cards), layout);
+  const t = CARD_UNITS.t * cardScaleFor(handBox.w);
+  close(poses.get(500).z, fanOf(3)[0].z * t, 'no lift on desktop');
+  assert.notEqual(poses.get(500).yawDeg, 0, 'the fan turns its outer cards');
 });

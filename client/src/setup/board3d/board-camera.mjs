@@ -251,6 +251,33 @@ export function cameraTcgLive({ viewportW, viewportH, nearHalf, cardHeightPx }) 
 }
 
 /**
+ * Design 097 D7: the portrait phone camera — TCG Live's straight-down pose (fov 20°, screen up = far edge) at the
+ * height that images table px 1:1, centred on the seam. `portraitLayout` sizes the table to the screen width and
+ * puts both hands on the screen edges in these same px, so nothing is fitted here. Same shape as `cameraTcgLive`.
+ * @param {{ viewportW: number, viewportH: number, depth: number }} params `depth` = one field's depth in table px
+ */
+export function cameraPortrait({ viewportW, viewportH, depth }) {
+  const tanHalfFov = Math.tan((TCGL_FOV_DEG * DEG) / 2);
+  const distance = viewportH / 2 / tanHalfFov;
+  const principalPoint = { x: viewportW / 2, y: viewportH / 2 };
+  return {
+    fov: TCGL_FOV_DEG,
+    aspect: viewportW / viewportH,
+    position: [0, depth, distance],
+    target: [0, depth, 0],
+    up: [0, 1, 0],
+    near: distance * 0.05,
+    far: distance * FAR_FACTOR,
+    principalPoint,
+    viewOffset: viewOffsetFor(viewportW, viewportH, principalPoint),
+    viewport: { w: viewportW, h: viewportH },
+    tiltDeg: 0,
+    shiftPx: 0,
+    distanceScale: 1,
+  };
+}
+
+/**
  * Inverse of `projectToScreen` on a plane: the world point where the ray through window px
  * `(x, y)` meets the table plane `planeZ` px above the cloth (the plane `tableToWorld` gives
  * `z = planeZ`, normal (0, sin a, cos a) at the camera's tilt `a`). The frustum maths mirrors

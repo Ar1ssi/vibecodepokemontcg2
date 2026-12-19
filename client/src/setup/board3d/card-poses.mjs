@@ -4,9 +4,12 @@
 // piles and the Stadium (C3), and both hands fanned (C4). Deck cards are a count only.
 import { CARD_UNITS, cardScaleFor } from './card-geometry.mjs';
 import { PLAY_CARD_ASPECT, benchSlotRect } from './board-layout.mjs';
-import { handFanPoses, handLoweredOffset } from './hand-fan.mjs';
+import { handFanPoses, handFlatPoses, handLoweredOffset } from './hand-fan.mjs';
 import { pilePose, pileThicknessPx, prizeSlotPose, stadiumPose } from './pile-poses.mjs';
 import { pileVisualCount } from './pile-stack.mjs';
+
+/** Design 097 D6: TCG Live's flat hand overlaps the field's edge; it rides this far above the cloth to draw over it. */
+export const HAND_FLAT_LIFT_PX = 6;
 
 /** `#board { padding: 5px }` (self-containers.css:815); `flatLayout`'s board rect includes it. */
 const BOARD_PADDING_PX = 5;
@@ -160,13 +163,13 @@ export function handPoses(model, layout, { hover = null, lowered = false } = {})
   for (const side of ['self', 'opp']) {
     const groups = handGroupsOf(model, side);
     if (groups.length === 0) continue;
-    const fan = handFanPoses(groups.length, {
-      width: strip.width,
-      cardW,
-      cardH,
-      crop,
-      hoverIndex: groups.findIndex((ids) => ids.includes(hoverId)),
-    });
+    const hoverIndex = groups.findIndex((ids) => ids.includes(hoverId));
+    // Design 097 D6/D7: the phone HUD lays both hands out as TCG Live's flat rows, drawn over the field edge.
+    const flat = strip.style === 'flat';
+    const fan = flat
+      ? handFlatPoses(groups.length, { width: strip.width, cardW, cardH, gap: strip.gap, margin: strip.margin, crop, hoverIndex })
+      : handFanPoses(groups.length, { width: strip.width, cardW, cardH, crop, hoverIndex });
+    const zLift = flat ? HAND_FLAT_LIFT_PX : 0;
     const depth = Math.max(...groups.map((ids) => ids.length));
     const drop = side === 'self' && lowered ? handLoweredOffset(cardH) : 0;
     groups.forEach((ids, slot) => {
@@ -179,7 +182,7 @@ export function handPoses(model, layout, { hover = null, lowered = false } = {})
           x: centre.x,
           y: centre.y,
           // Slots in the fan's draw order, a group's cards under its front card.
-          z: (card.z * depth + (depth - 1 - layer)) * thickness,
+          z: zLift + (card.z * depth + (depth - 1 - layer)) * thickness,
           // The fan turns counter-clockwise; a CardPose turns clockwise.
           yawDeg: 0 - card.yawDeg + (side === 'opp' ? 180 : 0),
           face: placement.face === 'back' ? 'back' : 'front',

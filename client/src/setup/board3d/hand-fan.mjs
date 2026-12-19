@@ -91,6 +91,44 @@ export function handFanPoses(
 }
 
 /**
+ * TCG Live's flat hand (design 097 D6, `FlatHandLayoutAsset.ArrangeSlots`): one straight row centred on x = 0.
+ * Cards sit `gap` apart while the row fits in `width - margin`; past that the stride shrinks evenly so the row
+ * spans exactly that width (the cards overlap). Same units and pose shape as `handFanPoses`; nothing turns.
+ * @param {number} count cards (or hand-stack slots) in the row
+ * @param {{ width?: number, cardW?: number, cardH?: number, gap?: number, margin?: number, crop?: number,
+ *   hoverIndex?: number, lift?: number }} [options] `crop` = share of a card's height below y = 0
+ * @returns {{ x:number, y:number, z:number, yawDeg:number, lift:number }[]} left to right
+ */
+export function handFlatPoses(
+  count,
+  { width, cardW, cardH, gap = 0, margin = 0, crop = 0.5, hoverIndex = -1, lift = 0.35 } = {}
+) {
+  const total = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  if (total === 0) return [];
+
+  const w = positive(cardW, DEFAULT_CARD_W);
+  const h = positive(cardH, DEFAULT_CARD_H);
+  const spacing = Number.isFinite(gap) && gap > 0 ? gap : 0;
+  const usable = Math.max(w, positive(width, w * 7) - (Number.isFinite(margin) && margin > 0 ? margin : 0));
+  const natural = total * w + (total - 1) * spacing;
+  const stride = total < 2 ? 0 : natural <= usable ? w + spacing : (usable - w) / (total - 1);
+  const centreY = h * (0.5 - (Number.isFinite(crop) ? crop : 0.5));
+  const hovered = Number.isInteger(hoverIndex) && hoverIndex >= 0 && hoverIndex < total ? hoverIndex : -1;
+  const rise = h * (Number.isFinite(lift) ? lift : 0.35);
+
+  return Array.from({ length: total }, (_, i) => {
+    const cardLift = i === hovered ? rise : 0;
+    return {
+      x: clean((i - (total - 1) / 2) * stride),
+      y: clean(centreY + cardLift),
+      z: i === hovered ? total : i,
+      yawDeg: 0,
+      lift: cardLift,
+    };
+  });
+}
+
+/**
  * `.hand-lowered #hand` (card focus, design 067) moves `#hand`'s `bottom` from -1 to -3.2 hand
  * strips, and a hand card is two strips tall (self-containers.css:427-447).
  */

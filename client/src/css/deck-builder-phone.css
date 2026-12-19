@@ -287,3 +287,54 @@
     overflow-y: auto;
   }
 }
+
+/* A phone held sideways (design 097 D5): about 390 px of height, so the header is one sideways-scrolling row, the
+   link notice one line, and the section title gives way: + Custom Card shares the search controls' row. */
+@media (max-height: 500px) and (pointer: coarse) {
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-header {
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-link-banner {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-mode-tab {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-pane-main-header {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 6px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-section-title-row {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-section-title {
+    display: none;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-search-row {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+    gap: 6px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-search-input {
+    flex: 1 1 120px;
+    min-width: 0;
+    min-height: 34px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-search-select {
+    flex: 0 1 auto;
+    min-height: 34px;
+  }
+}

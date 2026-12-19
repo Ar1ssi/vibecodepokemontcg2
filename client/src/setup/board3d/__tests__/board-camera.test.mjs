@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { projectFromPivot, seamShiftPx } from '../../sizing/table-tilt.mjs';
-import { cameraFromCssTilt, projectToScreen, tableToWorld } from '../board-camera.mjs';
+import { cameraFromCssTilt, cameraPortrait, projectToScreen, tableToWorld } from '../board-camera.mjs';
 
 const close = (actual, expected, message, tolerance = 0.5) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} vs ${expected}`);
@@ -215,4 +215,20 @@ test('screenToPlane is null for a ray that never meets the plane in front of the
   const camera = cameraFromCssTilt({ viewportW: 1920, viewportH: 1080 });
   // The eye is P above the cloth: a plane above the eye is behind every ray.
   assert.equal(screenToPlane(camera, { x: 960, y: 540 }, P + 500), null);
+});
+
+// Design 097 D7: the portrait phone camera images table px 1:1, centred on the seam.
+test('cameraPortrait: straight down at the seam, table px land 1:1 on a 390 x 844 screen', () => {
+  const depth = 180;
+  const camera = cameraPortrait({ viewportW: 390, viewportH: 844, depth });
+  assert.equal(camera.fov, 20);
+  assert.equal(camera.tiltDeg, 0);
+  assert.equal(camera.distanceScale, 1);
+  const at = (x, y) => projectToScreen(camera, tableToWorld({ x, y }, { tiltDeg: 0 }));
+  const seam = at(0, depth);
+  close(seam.x, 195, 'seam centre x', 0.01);
+  close(seam.y, 422, 'seam centre y', 0.01);
+  close(at(195, depth).x, 390, 'the table edge W/2 meets the screen edge', 0.01);
+  close(at(0, depth - 422).y, 844, 'depth - H/2 is the bottom edge', 0.01);
+  close(at(0, depth + 422).y, 0, 'depth + H/2 is the top edge', 0.01);
 });

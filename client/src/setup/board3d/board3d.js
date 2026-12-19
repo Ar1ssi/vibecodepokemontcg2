@@ -1,8 +1,8 @@
 // Boot, wiring and failure reporting for the three.js board (design 074 §D3 "Lifecycle", §D9).
 // Loaded by front-end.js through import(), so the page still boots when this board cannot start;
 // three.js and the scene modules load from here.
-import { cameraFromCssTilt, cameraTcgLive } from './board-camera.mjs';
-import { boardWidthFrac, flatLayout, halfFromViewport, withBenchCapacity } from './board-layout.mjs';
+import { cameraFromCssTilt, cameraPortrait, cameraTcgLive } from './board-camera.mjs';
+import { boardWidthFrac, flatLayout, halfFromViewport, hudLayoutFor, portraitLayout, withBenchCapacity } from './board-layout.mjs';
 import { CARD_ZONES } from './board-model.mjs';
 import { boardDeckLists, createDeckArtPreload, deckImageSources } from './deck-art-preload.mjs';
 import { createPerfHud, perfHudWanted } from './perf-hud.js';
@@ -14,6 +14,16 @@ const benchCapacitiesOf = (view) => ({
   self: Number.isFinite(view?.you?.benchLimit) ? view.you.benchLimit : null,
   opp: Number.isFinite(view?.them?.benchLimit) ? view.them.benchLimit : null,
 });
+
+/**
+ * The camera for a layout: portrait phones always get the portrait camera (design 097 D7); otherwise the preset.
+ * @param {'landscape'|'portrait'|null} hud @param {'tilt12'|'tcgl'} preset
+ */
+export function cameraFor(hud, preset, cameraParams, layout) {
+  if (hud === 'portrait') return cameraPortrait({ viewportW: cameraParams.viewportW, viewportH: cameraParams.viewportH, depth: layout.depth });
+  if (preset === 'tcgl') return cameraTcgLive({ ...cameraParams, cardHeightPx: layout.self.cardBox.active.h });
+  return cameraFromCssTilt(cameraParams);
+}
 
 const ACTIVE_CLASS = 'board3d-active';
 // Past the scene's longest tween (board-scene.js CARD_POSE_MS 180, card-mesh.js FLIP_MS 300).
@@ -365,21 +375,22 @@ async function startBoard3d({
     if (!(viewport.w > 0 && viewport.h > 0)) return;
     const half = halfFromViewport(viewport, boardWidthFrac(doc.body?.classList));
     const spec = session.mat;
+    const matScale = spec?.scale ?? 1;
+    // Design 097: the phone HUD's flat hand (landscape) or its whole portrait table and camera.
+    const hud = hudLayoutFor(doc.body?.classList);
     // Eternal Zone / Sky Field: a side that may bench more than five gets the 4×2 Bench grid.
     benchCaps = benchCapacitiesOf(modules.getLastAppliedView?.());
     const layout = withBenchCapacity(
-      flatLayout(spec?.profile, half, { viewport, matScale: spec?.scale ?? 1 }),
+      hud === 'portrait'
+        ? portraitLayout(spec?.profile, viewport, { matScale })
+        : flatLayout(spec?.profile, half, { viewport, matScale, hud }),
       benchCaps
     );
     appliedPreset = currentPreset();
     const cameraParams = { viewportW: viewport.w, viewportH: viewport.h, nearHalf: half };
     session.gl?.syncPixelRatio?.();
     session.scene.setViewport(viewport);
-    session.scene.setCamera(
-      appliedPreset === 'tcgl'
-        ? cameraTcgLive({ ...cameraParams, cardHeightPx: layout.self.cardBox.active.h })
-        : cameraFromCssTilt(cameraParams)
-    );
+    session.scene.setCamera(cameraFor(hud, appliedPreset, cameraParams, layout));
     session.scene.setLayout(layout);
     queueMirrorSync();
   };
@@ -621,14 +632,15 @@ async function startBoard3d({
   session.cleanup.push(() => pixelRatioQuery?.removeEventListener?.('change', onPixelRatioChange));
 
   // The host is full-viewport, so collapsing the side menu resizes nothing it observes:
-  // relayout when a body class changes the board's width share.
+  // relayout when a body class changes the board's width share or the phone HUD's layout.
   const MutationObserverImpl = win?.MutationObserver ?? globalThis.MutationObserver;
   if (typeof MutationObserverImpl === 'function' && doc.body) {
-    let widthFrac = boardWidthFrac(doc.body.classList);
+    const shapeOf = () => `${boardWidthFrac(doc.body.classList)}|${hudLayoutFor(doc.body.classList)}`;
+    let shape = shapeOf();
     const observer = new MutationObserverImpl(() => {
-      const next = boardWidthFrac(doc.body.classList);
-      if (next === widthFrac) return;
-      widthFrac = next;
+      const next = shapeOf();
+      if (next === shape) return;
+      shape = next;
       relayout();
     });
     observer.observe(doc.body, { attributes: true, attributeFilter: ['class'] });

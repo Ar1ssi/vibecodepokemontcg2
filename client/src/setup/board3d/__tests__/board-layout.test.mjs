@@ -8,6 +8,10 @@ import {
   boardXBetween,
   flatLayout,
   halfFromViewport,
+  hudLayoutFor,
+  portraitHalf,
+  portraitLayout,
+  zoneExtentX,
   slotIndexAt,
   withBenchCapacity,
   benchGridGeometry,
@@ -296,4 +300,76 @@ test('flatLayout keeps the Lost Zone on the mat when the profile leaves no band'
   const narrow = { w: 600, h: 540 };
   const layout = flatLayout(getMatLayout('one-player'), narrow);
   assert.ok(layout.self.lostZone.x < 0, 'on the mat');
+});
+
+// Design 097: the phone HUD's layouts.
+test('hudLayoutFor: null on desktop, landscape or portrait on the phone HUD', () => {
+  const classes = (...names) => ({ contains: (name) => names.includes(name) });
+  assert.equal(hudLayoutFor(classes()), null);
+  assert.equal(hudLayoutFor(classes('hud-portrait')), null, 'the orientation class alone is not the HUD');
+  assert.equal(hudLayoutFor(classes('touch-hud', 'hud-landscape')), 'landscape');
+  assert.equal(hudLayoutFor(classes('touch-hud', 'hud-portrait')), 'portrait');
+  assert.equal(hudLayoutFor(undefined), null);
+});
+
+test('flatLayout hud landscape: TCG Live flat hand, 22.7% of the screen tall, centre 1% above the bottom edge', () => {
+  const half = { w: 844, h: 195 };
+  const phone = flatLayout(getMatLayout('sim'), half, { viewport: { w: 844, h: 390 }, hud: 'landscape' });
+  const plain = flatLayout(getMatLayout('sim'), half, { viewport: { w: 844, h: 390 } });
+  const hand = phone.self.hand;
+  close(phone.self.cardBox.hand.h, 0.227 * 390, 'card height', 0.01);
+  close(phone.self.cardBox.hand.w, 0.227 * 390 * 0.718, 'card width', 0.01);
+  assert.equal(hand.style, 'flat');
+  close(hand.gap, 0.012 * 390, 'gap', 0.01);
+  close(hand.margin, 0.0347 * 390, 'margin', 0.01);
+  close(hand.edgeY, plain.self.hand.edgeY, 'the screen edge does not move');
+  const centre = hand.baselineY + phone.self.cardBox.hand.h / 2;
+  close(centre - hand.edgeY, 0.01 * 390, 'card centre 1% of the height above the edge', 0.01);
+  assert.deepEqual(phone.self.active, plain.self.active, 'the field is unchanged');
+  assert.equal(phone.opp.hand.style, 'flat', 'the mirrored seat keeps the style');
+  close(phone.opp.hand.edgeY, 2 * phone.depth - hand.edgeY, 'opp edge mirrored');
+});
+
+test('flatLayout without hud keeps the fanned DOM-strip hand', () => {
+  const plain = flatLayout(getMatLayout('sim'), { w: 844, h: 195 }, { viewport: { w: 844, h: 390 } });
+  assert.equal(plain.self.hand.style, undefined);
+  close(plain.self.cardBox.hand.h, 2 * 0.16 * 195, 'two strips tall', 0.01);
+});
+
+for (const profileId of ['sim', 'one-player', 'two-player', 'edge-to-edge']) {
+  test(`portraitHalf (${profileId}): nothing past a 390 px width, no Bench overlap, table within 60% of the height`, () => {
+    const profile = getMatLayout(profileId);
+    const viewport = { w: 390, h: 844 };
+    const fitsAt = (h) => {
+      const layout = flatLayout(profile, { w: 390, h }, { viewport: { w: 390, h: 2 * h } });
+      const { min, max } = zoneExtentX(layout);
+      return max - min <= 390 + 1e-6 && layout.self.cardBox.bench.w <= layout.self.benchPitch + 1e-6;
+    };
+    const half = portraitHalf(profile, viewport);
+    assert.equal(half.w, 390);
+    assert.ok(2 * half.h <= 0.6 * 844 + 1e-6, `table ${2 * half.h} tall`);
+    assert.ok(half.h > 60, `a usable table, not a collapsed one (${half.h})`);
+    assert.ok(fitsAt(half.h), 'the chosen table fits');
+    const capped = 2 * half.h >= 0.6 * 844 - 1e-6;
+    assert.ok(capped || !fitsAt(half.h * 1.02), 'the search found the tallest fit');
+  });
+}
+
+test('portraitLayout: flat hands sized by the width on the screen edges of a 1:1 centred camera', () => {
+  const viewport = { w: 390, h: 844 };
+  const layout = portraitLayout(getMatLayout('sim'), viewport);
+  assert.equal(layout.portrait, true);
+  const box = layout.self.cardBox.hand;
+  close(box.w, 390 / 6, 'six cards across', 0.01);
+  close(box.h, 390 / 6 / 0.718, 'card height by aspect', 0.01);
+  close(layout.self.hand.edgeY, layout.depth - 844 / 2, 'near hand on the bottom edge');
+  close(layout.opp.hand.edgeY, layout.depth + 844 / 2, 'far hand on the top edge');
+  close((layout.self.hand.edgeY - layout.self.hand.baselineY) / box.h, 0.3, '30% of each card below the edge', 1e-9);
+  assert.equal(layout.self.hand.style, 'flat');
+  close(layout.self.hand.width, 390, 'row width');
+  assert.deepEqual(layout.opp.cardBox.hand, box);
+});
+
+test('zoneExtentX: empty layout has no extent', () => {
+  assert.deepEqual(zoneExtentX(null), { min: 0, max: 0 });
 });
