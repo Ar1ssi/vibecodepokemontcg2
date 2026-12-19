@@ -133,6 +133,15 @@ export function serverBattleLogLines(event, selfPlayerId, resolveName, names = n
       return [`🏆 ${you} took ${plural(count, 'prize card')}.`];
     }
 
+    case 'trainerBargainAnswered': {
+      const name = event.name || nameOf(event.instanceId, resolveName) || 'the card';
+      return [
+        event.agreed
+          ? `${you} put ${name} into ${their} hand — the opponent agreed.`
+          : `${name} stays in the discard pile — the opponent said no.`,
+      ];
+    }
+
     case 'cardsDrawn': {
       const count = Number.isFinite(event.count)
         ? event.count
