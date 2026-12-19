@@ -1,5 +1,5 @@
 /** Same breakpoint as css/deck-builder-phone.css. */
-export const PHONE_LAYOUT_QUERY = '(max-width: 760px)';
+export const PHONE_LAYOUT_QUERY = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)';
 
 export const isPhoneLayout = (win = globalThis.window) =>
   Boolean(win?.matchMedia?.(PHONE_LAYOUT_QUERY).matches);
