@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTapGesture, isPhoneLayout } from '../core/card-tap-gesture.mjs';
+import { createTapGesture, isPhoneLayout, PHONE_LAYOUT_QUERY } from '../core/card-tap-gesture.mjs';
 
 const harness = () => {
   const calls = [];
@@ -46,4 +47,12 @@ test('a tap on another tile settles the pending one first', () => {
 test('isPhoneLayout is false without matchMedia', () => {
   assert.equal(isPhoneLayout({}), false);
   assert.equal(isPhoneLayout({ matchMedia: () => ({ matches: true }) }), true);
+});
+
+const PHONE_QUERY = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)';
+
+test('PHONE_LAYOUT_QUERY covers a sideways phone and matches the phone css media query', () => {
+  assert.equal(PHONE_LAYOUT_QUERY, PHONE_QUERY);
+  const css = readFileSync(new URL('../../../css/deck-builder-phone.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('@media ' + PHONE_QUERY + ' {'));
 });

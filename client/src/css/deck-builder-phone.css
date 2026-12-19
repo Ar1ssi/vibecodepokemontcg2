@@ -1,5 +1,6 @@
 /* Phone layout for the deck builder tab (/deck-builder, /build-and-battle).
- * Under 760px the card pane and the deck pane take turns filling the window; the bottom nav
+ * Under 760px wide, or on a phone held sideways (500px tall or less, coarse pointer), the card
+ * pane and the deck pane take turns filling the window; the bottom nav
  * (#nativeDeckBuilderPhoneNav, native-deck-builder-phone-view.js) sets data-phone-view on the
  * workspace. The desktop sizes are vh/vw based, which turns tiny on a phone, so this block
  * re-sizes in px. Id selectors keep it independent of @import order. */
@@ -8,7 +9,7 @@
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   body.deck-builder-window #nativeDeckBuilderWorkspace {
     height: 100dvh;
   }
