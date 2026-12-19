@@ -8,6 +8,8 @@ import { boardDeckLists, createDeckArtPreload, deckImageSources } from './deck-a
 import { createPerfHud, perfHudWanted } from './perf-hud.js';
 import { environmentKeyFor, environmentOverride } from './stadium-environment-layout.mjs';
 import { withBenchOverlays } from '../sizing/mat-spec.mjs';
+import { isTouchHud } from '../sizing/touch-hud.mjs';
+import { rebuildDelayMs, recordContextLoss } from './context-loss.mjs';
 
 /** Each side's Bench limit from a server view (`benchLimit`, view.mjs), or null when not sent. */
 const benchCapacitiesOf = (view) => ({
@@ -33,6 +35,8 @@ const ANNOUNCED_REASONS = new Set(['legacy-netcode', 'no-webgl2', 'context-lost-
 const unavailableNotice = (reason) => `3D board unavailable: ${reason}; this browser needs WebGL2`;
 
 const defaultDeps = {
+  now: () => Date.now(),
+  schedule: (fn, ms) => setTimeout(fn, ms),
   importThree: () => import('three'),
   loadModules: async () => {
     const [renderer, textures, scene, clock, table, room, bloom, impacts, model, applyView, hydrateHolo, matFx, containers, input, hover, dragActions, fxApply, fxModel, handSort, advisory] =
@@ -246,7 +250,9 @@ async function startBoard3d({
   }
   const createRenderer = injected.createRenderer ?? modules.createRenderer;
 
-  const current = { lost: 0, model: null, cards: new Map(), foil: null, warnedInvalid: false };
+  const current = { lossTimes: [], model: null, cards: new Map(), foil: null, warnedInvalid: false };
+  // Design 097: a phone keeps the board within its GPU budget (texture caps, no bloom, no board foil).
+  const phoneHud = () => isTouchHud(doc.body?.classList);
   const mirror = modules.boardMirror ?? null;
 
   /**
@@ -348,7 +354,7 @@ async function startBoard3d({
       : null;
 
   // The table's mat, with the 4×2 Bench overlay on a side that may bench more than five.
-  const applyMat = () => session?.scene.setMat(withBenchOverlays(session.mat, benchCaps));
+  const applyMat = () => session?.scene?.setMat(withBenchOverlays(session.mat, benchCaps));
 
   const readMat = async () => {
     try {
@@ -370,7 +376,7 @@ async function startBoard3d({
   let benchCaps = { self: null, opp: null };
 
   const relayout = () => {
-    if (!session) return;
+    if (!session?.scene) return;
     const viewport = viewportOf(host, win);
     if (!(viewport.w > 0 && viewport.h > 0)) return;
     const half = halfFromViewport(viewport, boardWidthFrac(doc.body?.classList));
@@ -395,29 +401,58 @@ async function startBoard3d({
     queueMirrorSync();
   };
 
+  // A lost context rebuilds after a short wait, in a visible tab, retrying if a fresh context is refused;
+  // only losses coming too fast give up (context-loss.mjs). Phones lose contexts routinely.
   const onLost = () => {
-    current.lost += 1;
-    // Rebuild after the loss event returns; a second loss gives up on WebGL for this page.
+    const { losses, giveUp } = recordContextLoss(current.lossTimes, deps.now());
+    current.lossTimes = losses;
     Promise.resolve().then(() => {
       if (!session) return;
-      if (current.lost >= 2) {
+      if (giveUp) {
         disposeBoard3d();
         report(deps, 'context-lost-twice');
         return;
       }
-      current.model = session.scene.inspect?.().model ?? current.model;
-      teardownGraphics();
-      const canvas = freshCanvas(host, session.canvas);
-      if (!buildGraphics(canvas)) {
-        disposeBoard3d();
-        report(deps, 'no-webgl2');
-        return;
-      }
-      if (current.model) session.scene.applyModel(current.model);
-      syncDeckArt();
-      applyMat();
-      relayout();
+      current.model = session.scene?.inspect?.().model ?? current.model;
+      scheduleRebuild(0);
     });
+  };
+
+  const scheduleRebuild = (attempt) => {
+    const delay = rebuildDelayMs(attempt);
+    if (delay === null) {
+      disposeBoard3d();
+      report(deps, 'no-webgl2');
+      return;
+    }
+    const run = () => {
+      if (session) rebuildGraphics(attempt);
+    };
+    if (doc.visibilityState !== 'hidden') {
+      deps.schedule(run, delay);
+      return;
+    }
+    const onShown = () => {
+      if (doc.visibilityState === 'hidden') return;
+      doc.removeEventListener('visibilitychange', onShown);
+      deps.schedule(run, delay);
+    };
+    doc.addEventListener('visibilitychange', onShown);
+  };
+
+  const rebuildGraphics = (attempt) => {
+    teardownGraphics();
+    const canvas = freshCanvas(host, session.canvas);
+    // A refused attempt leaves this canvas in the host: the next one replaces it, not the old one.
+    session.canvas = canvas;
+    if (!buildGraphics(canvas)) {
+      scheduleRebuild(attempt + 1);
+      return;
+    }
+    if (current.model) session.scene.applyModel(current.model);
+    syncDeckArt();
+    applyMat();
+    relayout();
   };
 
   /** Renderer, textures, clock and scene on `canvas`; false when WebGL2 is unavailable. */
@@ -428,6 +463,7 @@ async function startBoard3d({
       loader: modules.createMatTextureLoader?.(three),
       anisotropy: gl.renderer.capabilities?.getMaxAnisotropy?.() ?? 1,
       renderer: gl.renderer,
+      touchHud: phoneHud,
     });
     const clock = modules.createSceneClock(canvas);
     const scene = modules.createBoardScene({
@@ -438,7 +474,8 @@ async function startBoard3d({
       clock,
       three,
       RoomEnvironment: modules.RoomEnvironment,
-      UnrealBloomPass: modules.UnrealBloomPass ?? null,
+      // Bloom keeps five full-screen render targets: none on a phone.
+      UnrealBloomPass: phoneHud() ? null : modules.UnrealBloomPass ?? null,
       foil,
       motionReduced: modules.motionReduced,
       // mat-tilt.mjs's kill switch: the holo tilt is off with the FX.
@@ -579,7 +616,8 @@ async function startBoard3d({
   }
   onViewApplied();
 
-  if (foil) {
+  // Phones: board cards wear their plain fronts; each foil card's masks cost ~12 MB of GPU memory (I257).
+  if (foil && !phoneHud()) {
     Promise.resolve()
       .then(() => modules.loadFoil())
       .then(

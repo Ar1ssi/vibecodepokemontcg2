@@ -37,9 +37,13 @@ const setup = ({ renderer = 'ok', systemState = {}, url = 'http://localhost/' } 
     calls.scenes.push(scene);
     return scene;
   };
+  const clock = { now: 0, scheduled: [] };
   const deps = {
     document: doc,
     window: dom.window,
+    // Rebuilds after a lost context run when the test says so (calls.runScheduled), on a test clock.
+    now: () => clock.now,
+    schedule: (fn, ms) => clock.scheduled.push({ fn, ms }),
     systemState: () => systemState,
     matSpec: () => ({ mode: 'one-player', src: null, profile: 'sim', scale: 1 }),
     chat: (message) => calls.chat.push(message),
@@ -59,6 +63,11 @@ const setup = ({ renderer = 'ok', systemState = {}, url = 'http://localhost/' } 
     createRenderer: ({ canvas, onLost }) => {
       calls.onLost.push(onLost);
       if (renderer === null) return null;
+      // A GPU under pressure refuses the next `refuseRenderers` fresh contexts.
+      if (calls.refuseRenderers > 0) {
+        calls.refuseRenderers -= 1;
+        return null;
+      }
       const gl = {
         renderer: {},
         canvas,
@@ -71,7 +80,12 @@ const setup = ({ renderer = 'ok', systemState = {}, url = 'http://localhost/' } 
       return gl;
     },
   };
-  return { dom, doc, host, deps, calls };
+  calls.runScheduled = () => {
+    const due = clock.scheduled.splice(0);
+    due.forEach(({ fn }) => fn());
+    return due.map(({ ms }) => ms);
+  };
+  return { dom, doc, host, deps, calls, clock };
 };
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -223,8 +237,9 @@ describe('initializeBoard3d', () => {
     assert.equal(queries.at(-1).listeners.size, 0);
   });
 
-  it('context lost once rebuilds on a fresh canvas with the last model; twice gives up', async () => {
-    const { host, deps, calls, doc } = setup();
+  // Design 097: phones drop WebGL contexts routinely; a second loss used to leave the board gone for good.
+  it('a lost context rebuilds on a fresh canvas with the last model after a short wait; a second loss rebuilds too', async () => {
+    const { host, deps, calls } = setup();
     await initializeBoard3d({ host, deps });
     const first = calls.scenes[0];
     const model = { version: 7 };
@@ -233,6 +248,8 @@ describe('initializeBoard3d', () => {
 
     calls.onLost[0]();
     await flush();
+    assert.equal(calls.scenes.length, 1, 'nothing rebuilt before the wait');
+    assert.deepEqual(calls.runScheduled(), [300]);
     assert.equal(first.disposed, true);
     assert.equal(calls.renderers[0].disposed, true);
     const second = calls.scenes[1];
@@ -241,16 +258,75 @@ describe('initializeBoard3d', () => {
     assert.equal(host.querySelector('canvas').id, 'board3dCanvas');
     assert.deepEqual(second.applied, [model]);
     assert.equal(board3dActive(), true);
-    assert.equal(calls.chat.length, 0);
 
     calls.onLost[1]();
     await flush();
-    assert.equal(second.disposed, true);
+    calls.runScheduled();
+    assert.ok(calls.scenes[2], 'the second loss rebuilds as well');
+    assert.equal(board3dActive(), true);
+    assert.equal(calls.chat.length, 0);
+  });
+
+  it('three losses within a minute give up; losses minutes apart keep rebuilding', async () => {
+    const { host, deps, calls, clock, doc } = setup();
+    await initializeBoard3d({ host, deps });
+    for (let i = 0; i < 4; i += 1) {
+      clock.now = i * 61000;
+      calls.onLost.at(-1)();
+      await flush();
+      calls.runScheduled();
+    }
+    assert.equal(calls.scenes.length, 5, 'four spaced-out losses rebuilt four times');
+    assert.equal(board3dActive(), true);
+
+    clock.now += 1000;
+    calls.onLost.at(-1)();
+    await flush();
+    calls.runScheduled();
+    clock.now += 1000;
+    calls.onLost.at(-1)();
+    await flush();
     assert.equal(board3dActive(), false);
     assert.equal(getBoardScene(), null);
     assert.equal(doc.body.classList.contains('board3d-active'), false);
     assert.equal(host.hidden, true);
     assert.deepEqual(calls.chat, ['3D board unavailable: context-lost-twice; this browser needs WebGL2']);
+  });
+
+  it('a refused fresh context retries after longer waits, then reports no-webgl2', async () => {
+    const { host, deps, calls } = setup();
+    await initializeBoard3d({ host, deps });
+    calls.refuseRenderers = 2;
+    calls.onLost[0]();
+    await flush();
+    assert.deepEqual(calls.runScheduled(), [300]);
+    assert.deepEqual(calls.runScheduled(), [1000], 'first refusal waits longer');
+    assert.deepEqual(calls.runScheduled(), [3000]);
+    assert.equal(board3dActive(), true, 'the third attempt got a context');
+    assert.equal(calls.scenes.length, 2);
+
+    calls.refuseRenderers = 9;
+    calls.onLost.at(-1)();
+    await flush();
+    calls.runScheduled();
+    calls.runScheduled();
+    calls.runScheduled();
+    assert.equal(board3dActive(), false);
+    assert.deepEqual(calls.chat, ['3D board unavailable: no-webgl2; this browser needs WebGL2']);
+  });
+
+  it('a context lost in a hidden tab rebuilds once the tab is shown', async () => {
+    const { host, deps, calls, doc, dom } = setup();
+    await initializeBoard3d({ host, deps });
+    let state = 'hidden';
+    Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
+    calls.onLost[0]();
+    await flush();
+    assert.deepEqual(calls.runScheduled(), [], 'nothing scheduled while hidden');
+    state = 'visible';
+    doc.dispatchEvent(new dom.window.Event('visibilitychange'));
+    assert.deepEqual(calls.runScheduled(), [300]);
+    assert.ok(calls.scenes[1]);
   });
 
   it('a load failure reports load-failed with one chat line and leaves the URL alone', async () => {
