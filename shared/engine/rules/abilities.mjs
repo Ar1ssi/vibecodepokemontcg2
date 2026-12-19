@@ -221,6 +221,17 @@ const parseEnergyTypeHint = (t) => {
   return null;
 };
 
+// Every type a hand-Energy discard cost names before "Energy": customhb Heatran VMAX Max Magma
+// "discard a {R} or {M} Energy card from your hand" accepts either type, not only the first.
+function discardCostEnergyTypes(discardClauses, firstType) {
+  const clause = discardClauses.find((c) => c.includes('energy')) || '';
+  const named = clause.slice(0, clause.indexOf('energy'));
+  const types = [...named.matchAll(/\{([a-z])\}/g)]
+    .map((m) => ENERGY_SYMBOL_TYPES[m[1]]?.toLowerCase())
+    .filter(Boolean);
+  return types.length > 1 ? [...new Set(types)] : [firstType];
+}
+
 // Qualifier of a hand-card discard cost ("a card", "an Ultra Beast card", "a {M} Pokémon",
 // "a Shelmet"). Returns the engine filter fields for the printed noun, or null when the noun
 // is a relative clause ("a Pokémon that has the Mad Party attack") or an Energy cost (read by
@@ -1244,7 +1255,7 @@ export function parseAbility(text = '') {
       energyType,
       energyOnly: energyInDiscard,
       ...(energyInDiscard ? { basicOnly: basic } : {}),
-      ...(energyInDiscard && energyType ? { energyTypes: [energyType] } : {}),
+      ...(energyInDiscard && energyType ? { energyTypes: discardCostEnergyTypes(discardClauses, energyType) } : {}),
       guidance: `Once during your turn: discard ${count > 1 ? `${count} ` : ''}${typeLabel}Energy from your hand (cost).`,
     });
   }
@@ -2546,6 +2557,14 @@ export function parseAbility(text = '') {
     for (const step of steps) {
       if (step.type !== 'putHandOnBottom') step.requiresHandCost = true;
     }
+  }
+
+  // customhb Mega Clefable ex Fairy Flight: "Switch your Active Pokémon with 1 of your Benched Pokémon. If you do, draw
+  // 2 cards." — the switch comes first; the draw is its "If you do".
+  if (/switch your active pok[eé]mon with (?:1|one) of your benched pok[eé]mon\. if you do, draw/.test(lower)) {
+    const switchIndex = steps.findIndex((step) => step.type === 'switchAbility');
+    const drawIndex = steps.findIndex((step) => step.type === 'drawAbility');
+    if (drawIndex >= 0 && switchIndex > drawIndex) steps.splice(drawIndex, 0, ...steps.splice(switchIndex, 1));
   }
 
   // "If you attached Energy to a Pokémon in this way, <bonus>" (Teal Dance, Ripening Charge,

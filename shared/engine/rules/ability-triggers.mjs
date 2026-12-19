@@ -936,6 +936,8 @@ export function parseOpponentSwitchDamage(entries = [], ctx = {}, switchedPlayer
     const m = text && text.match(ANCIENT_HAZARD_CLAUSE);
     const count = m ? Number(m[1]) || 0 : 0;
     if (!(count > 0)) continue;
+    // customhb Hisuian Samurott V: "As long as this Pokémon is in the Active Spot, whenever …".
+    if (/as long as this pok[eé]mon is in the active spot/.test(text) && entry.zone !== 'active') continue;
     out.push({ holder: entry.card, playerId: entry.playerId, source: printed.name, count });
   }
   return out;
