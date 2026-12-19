@@ -1308,6 +1308,8 @@ const TEMPLATES = [
   [/^draw up to (\d+) cards$/,(m) => ({ type: 'atkDraw', count: Number(m[1]), upTo: true })],
   [/^draw (a|an|\d+) cards?$/, (m) => ({ type: 'atkDraw', count: countOf(m[1]) })],
   [/^draw a number of cards equal to the number of cards in your opponent's hand$/, () => ({ type: 'atkDraw', countFrom: 'opponentHand' })],
+  // Hisuian Zoroark Try Again (customhb-776): the Prize cards this player has left, read after the hand shuffle.
+  [/^(?:then, )?draw cards equal to the number of prize cards you have remaining$/, () => ({ type: 'atkDraw', countFrom: 'ownPrizes' })],
   [
     new RegExp(String.raw`^if your opponent's active pokémon is (${CONDITION}), your opponent shuffles all energy from it into their deck$`),
     (m) => ({ type: 'atkShuffleOppActiveEnergy', condition: capitalize(m[1]) }),

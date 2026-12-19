@@ -2398,12 +2398,14 @@ function atkDraw(ctx) {
     ? Math.min(Number(ctx.selection[0]) || 0, step.count || 0)
     : step.countFrom === 'opponentHand'
       ? ctx.opponent?.zones?.hand?.length || 0
-      : step.countFrom === 'handDiscarded'
-        ? // Umbreon-EX Veil of Darkness: "Then, draw that many cards."
-          ctx.events
-            .filter((e) => e.type === 'cardsDiscarded' && e.handCost && e.playerId === player.playerId)
-            .reduce((sum, e) => sum + e.cards.length, 0)
-        : step.count || 0;
+      : step.countFrom === 'ownPrizes'
+        ? player.zones.prizes.length
+        : step.countFrom === 'handDiscarded'
+          ? // Umbreon-EX Veil of Darkness: "Then, draw that many cards."
+            ctx.events
+              .filter((e) => e.type === 'cardsDiscarded' && e.handCost && e.playerId === player.playerId)
+              .reduce((sum, e) => sum + e.cards.length, 0)
+          : step.count || 0;
   if (!(count > 0) || deck.length === 0) return skip(ctx, 'nothing_to_draw');
   const top = deck.slice(0, count);
   drawCards(player, count, ctx.events);
