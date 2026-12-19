@@ -33,7 +33,7 @@ import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attac
 import { isEvolutionCard } from '../rules/tool-combat.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { stampCanEvolve } from '../rules/evolved-pokemon.mjs';
-import { forEachActive, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, forEachActive, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { cardEffectShielded, pokemonHasType, drawCards } from '../effects/trainer-steps.mjs';
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,
@@ -158,7 +158,7 @@ export function applyTracedAbilities(draft) {
         if (holds && opponent) {
           if (zoneId === 'active') {
             delete root.traceTargetId;
-            const target = (opponent.zones?.active || []).find(isRoot);
+            const target = activeOf(opponent);
             copied = target ? copiableAbilities(draft, target) : [];
           } else {
             const candidates = rootsIn(opponent.zones?.bench || []).filter((c) => copiableAbilities(draft, c).length > 0);
