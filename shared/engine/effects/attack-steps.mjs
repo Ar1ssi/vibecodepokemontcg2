@@ -1286,7 +1286,9 @@ function atkMill(ctx) {
       ? attached.filter((c) => energyMatches(c, step.perAttachedEnergyOf)).length
       : step.perAttachedThisEffect
         ? ctx.attachedThisEffect || 0
-        : step.count || 1;
+        : step.perOpponentHandCards
+          ? Math.floor((opponent?.zones?.hand || []).length / step.perOpponentHandCards)
+          : step.count || 1;
   if (count === 0) return skip(ctx, 'nothing_to_mill');
   let milled = 0;
   for (const side of sides.filter(Boolean)) {
@@ -5321,6 +5323,7 @@ function atkOppAttachTrap(ctx) {
     ...(opponent.attachTraps || []).filter((trap) => trap.untilTurn >= turn - 1),
     {
       ...(step.status ? { status: step.status } : { count: step.count }),
+      ...(step.zone ? { zone: step.zone } : {}),
       fromTurn: turn,
       untilTurn: turn,
       source: attackName(ctx),

@@ -92,6 +92,10 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     // Necrozma-GX Photon Geyser: "This attack ignores all Abilities in play": no Ability adds to,
     // cuts, shields against or re-types the Weakness of this attack.
     ignoreAbilities = false,
+    // G-Max Drum Solo: "ignores … Pokémon Tools attached to your opponent's Active Pokémon": the Defending Pokémon's Tools reduce and prevent nothing.
+    ignoreDefenderTools = false,
+    // The same wording on the Defending Pokémon only: its Abilities cut, shield and re-type nothing.
+    ignoreDefenderAbilities = false,
     // Tyranitar-GX Beatdown GX: "bypasses all forms of immunity and damage reduction" reaches the
     // Stadium too, which ignoreDefenderEffects leaves in force.
     ignoreStadiumProtection = false,
@@ -128,15 +132,16 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
     readReductionBeforeWR !== undefined ||
     readReductionAfterWR !== undefined ||
     readPrevention !== undefined ||
-    ignoreAbilities;
+    ignoreAbilities ||
+    ignoreDefenderAbilities;
   const abilityBonusBeforeWR = ignoreAbilities ? 0 : readBonusBeforeWR;
   const abilityBonusAfterWR = ignoreAbilities ? 0 : readBonusAfterWR;
-  const abilityReductionBeforeWR = ignoreAbilities ? 0 : readReductionBeforeWR;
-  const abilityReductionAfterWR = ignoreAbilities ? 0 : readReductionAfterWR;
+  const abilityReductionBeforeWR = ignoreAbilities || ignoreDefenderAbilities ? 0 : readReductionBeforeWR;
+  const abilityReductionAfterWR = ignoreAbilities || ignoreDefenderAbilities ? 0 : readReductionAfterWR;
   const abilityAttackerReductionBeforeWR = ignoreAbilities ? 0 : readAttackerReductionBeforeWR;
   const abilityAttackerReductionAfterWR = ignoreAbilities ? 0 : readAttackerReductionAfterWR;
-  const abilityPrevention = ignoreAbilities ? undefined : readPrevention;
-  const weaknessOverride = ignoreAbilities ? null : readWeaknessOverride;
+  const abilityPrevention = ignoreAbilities || ignoreDefenderAbilities ? undefined : readPrevention;
+  const weaknessOverride = ignoreAbilities || ignoreDefenderAbilities ? null : readWeaknessOverride;
   const defenderEffects = ignoreDefenderEffects ? [] : defenderMarkers;
   const markerSum = (markers, pick) =>
     markers.reduce((sum, marker) => sum + (pick(marker) ? marker.amount || 0 : 0), 0);
@@ -373,7 +378,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
       defenderZoneCards,
       attacker,
       {
-        blockTools,
+        blockTools: blockTools || ignoreDefenderTools,
         stadium: defenderStadium,
         inPlayCards: defenderInPlayCards,
         flags: defenderFlags,
@@ -394,7 +399,7 @@ export function computeAttackDamage(attacker, defender, attack, options = {}) {
   const toolPrevention = ignoreDefenderEffects
     ? null
     : combinedToolDamagePrevention(defender, defenderZoneCards, attacker, {
-        blockTools,
+        blockTools: blockTools || ignoreDefenderTools,
         stadium: defenderStadium,
         flags: defenderFlags,
         abilities: !abilityReadsExternal,

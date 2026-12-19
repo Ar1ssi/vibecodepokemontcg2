@@ -903,6 +903,8 @@ export function parseNextTurnLock(
     ) ||
     // Older wording with no duration (Pinsir Vise Grip): "the Defending Pokémon can't retreat."
     /(?:^|[.,] )(?:the defending pok[ée]mon|your opponent's active pok[ée]mon) can't retreat(?:\.|$)/.test(t) ||
+    // customhb Charizard VMAX G-Max Wildfire: "Your opponent's Active Pokémon is now Burned and can't retreat."
+    /(?:the defending pok[ée]mon|your opponent's active pok[ée]mon) is now [a-z]+(?:,? (?:and )?[a-z]+)* and can't retreat\b/.test(t) ||
     // Carvanha Big Bite: "… can't retreat until the end of your opponent's next turn"; Umbreon
     // ex Black Cry: "… can't retreat or use any Poké-Powers during …".
     /(?:defending pok[ée]mon|it)\s+can(?:'t|not)\s+retreat(?:\s+or\s+[^.]*?)?\s+(?:during|until\s+the\s+end\s+of)\s+your\s+opponent's\s+next\s+turn/i.test(

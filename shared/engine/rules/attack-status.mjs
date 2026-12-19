@@ -332,6 +332,11 @@ export function poisonCheckupCounters(text) {
  * many counters each Checkup instead of 2. Poison's "instead of 1" wording is poisonCheckupCounters'.
  */
 export function burnCheckupCounters(text) {
+  // customhb Charizard VMAX G-Max Wildfire: "put 2 additional damage counters on them" adds to the Burn's own 2.
+  const extra = /during pok[eé]mon checkup, put (\d+) additional damage counters? on (?:that pok[eé]mon|them|it)\b/i.exec(
+    String(text || '')
+  );
+  if (extra) return 2 + Number(extra[1]);
   const m = /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon(?: instead of 2)?(?!\s+instead of 1)/i.exec(
     String(text || '')
   );

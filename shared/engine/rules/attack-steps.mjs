@@ -237,6 +237,11 @@ const TEMPLATES = [
     /^during your opponent's next turn, if they attach any energy(?: cards?)? to their active pokémon, that pokémon is now (asleep|burned|confused|paralyzed|poisoned)$/,
     (m) => ({ type: 'atkOppAttachTrap', status: m[1][0].toUpperCase() + m[1].slice(1) }),
   ],
+  // Max Flare's second sentence rides the first one's window: Energy attached to a Benched Pokémon leaves counters on it.
+  [
+    /^if they attach any energy(?: cards?)? to their benched pokémon, put (\d+) damage counters? on that pokémon$/,
+    (m) => ({ type: 'atkOppAttachTrap', count: Number(m[1]), zone: 'bench' }),
+  ],
   // Torterra Land Shake.
   [
     /^during your opponent's next turn, when your opponent puts a basic pokémon from their hand onto their bench, put (\d+) damage counters on that pokémon$/,
@@ -922,6 +927,12 @@ const TEMPLATES = [
   [
     /^for each (plasma) energy attached to this pokémon, discard the top card of your opponent's deck$/,
     (m) => ({ type: 'atkMill', side: 'opponent', perAttachedEnergy: m[1] }),
+  ],
+  // customhb Hisuian Avalugg Crush (swsh10-048, set.json record customhb-1205): "For every 2 cards in your
+  // opponent's hand, discard the top card of their deck."
+  [
+    /^for every (\d+) cards in your opponent's hand, discard the top card of their deck$/,
+    (m) => ({ type: 'atkMill', side: 'opponent', perOpponentHandCards: Number(m[1]) }),
   ],
   // customhb Centiskorch Flamethrower (swsh1-39): "For each {R} Energy attached to this Pokémon,
   // discard the top card of your opponent's deck."
