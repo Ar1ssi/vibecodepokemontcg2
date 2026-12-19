@@ -203,3 +203,15 @@ test('dismissStarter ignores empty keys and unwritable storage', () => {
   assert.equal(dismissStarter(storage, 'gengar'), true);
   assert.deepEqual([...loadDismissedStarters(storage)], ['gengar']);
 });
+
+test('a touch outside the My Decks popover closes it (a phone fires pointerdown, not mousedown)', () => {
+  boot();
+  const popover = document.getElementById('nativeDeckBuilderLibraryPopover');
+  document.getElementById('nativeDeckBuilderLibraryToggle').click();
+  assert.equal(popover.hidden, false);
+
+  const outside = document.createElement('div');
+  document.body.append(outside);
+  outside.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+  assert.equal(popover.hidden, true);
+});

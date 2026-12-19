@@ -341,3 +341,170 @@
     min-height: 34px;
   }
 }
+
+/* Phone fixes found by the touch sweep: each beats an index.css rule of equal specificity by adding .native-deck-builder-body or
+   !important where inline styles are involved. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  /* My Decks: the target bar scrolls sideways, which would clip an absolutely placed list; fixed escapes it. */
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-picker-popover {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    margin-top: 6px;
+    max-height: calc(100dvh - 120px);
+    z-index: 200;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-picker-toggle {
+    max-width: 60vw;
+    min-height: 34px;
+    font-size: 14px;
+    padding: 4px 12px;
+  }
+
+  /* The deck pane takes the window, not the desktop 360px (a height once the panes stack). */
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-body > .native-deck-builder-pane-side {
+    flex: 1 1 0;
+    max-width: none;
+    min-height: 0;
+  }
+  /* Customize hides the deck pane inline on desktop; the phone's Deck button must still show it. */
+  body.deck-builder-window #nativeDeckBuilderWorkspace[data-phone-view='deck'] .native-deck-builder-pane-side {
+    display: flex !important;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-row-controls {
+    gap: 6px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-row-controls button {
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-type {
+    font-size: 11px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-clear-btn,
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-save-btn,
+  body.deck-builder-window #nativeDeckBuilderWorkspace #nativeDeckBuilderSaveDeck,
+  body.deck-builder-window #nativeDeckBuilderWorkspace #nativeDeckBuilderClear {
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-summary-segment {
+    font-size: 12px;
+    padding: 8px 2px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-sprite-add {
+    width: 30px;
+    height: 30px;
+    font-size: 16px;
+    opacity: 1;
+  }
+}
+
+/* Deck pane text in px: the desktop vh sizes are 6-9px on a sideways phone. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-name { font-size: 16px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-status,
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-counter-detail { font-size: 12px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-counter-count { font-size: 24px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-counter-required { font-size: 14px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-counter-track { height: 6px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-row-name,
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-row-qty { font-size: 14px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-summary-segment strong { font-size: 14px; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-header { padding: 6px 10px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-deck-row { min-height: 44px; }
+}
+
+/* Modals, Customize pickers and Custom Set results: px sizes, and a pane that scrolls instead of squeezing them to 0. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  body.deck-builder-window .native-deck-builder-modal-box {
+    min-width: 0;
+    padding: 14px;
+    gap: 10px;
+    border-radius: 12px;
+  }
+  body.deck-builder-window .native-deck-builder-modal-title { font-size: 17px; }
+  body.deck-builder-window .native-deck-builder-modal-body { gap: 10px; }
+  body.deck-builder-window .native-deck-builder-modal-fields { gap: 8px; }
+  body.deck-builder-window .native-deck-builder-modal-label { font-size: 13px; gap: 3px; }
+  body.deck-builder-window .native-deck-builder-modal-input {
+    font-size: 16px;
+    min-height: 38px;
+    padding: 6px 8px;
+    border-radius: 6px;
+  }
+  body.deck-builder-window .native-deck-builder-modal-preview { width: 84px; }
+  body.deck-builder-window .native-deck-builder-modal-preview-placeholder { font-size: 11px; min-height: 100px; }
+  body.deck-builder-window .native-deck-builder-modal-error { font-size: 13px; min-height: 16px; }
+  body.deck-builder-window .native-deck-builder-modal-actions { gap: 8px; }
+  body.deck-builder-window .native-deck-builder-modal-actions button {
+    font-size: 15px;
+    min-height: 40px;
+    padding: 6px 16px;
+    border-radius: 8px;
+  }
+  body.deck-builder-window .native-deck-builder-import-box { max-width: none; min-width: 0; }
+  body.deck-builder-window .native-deck-builder-import-text { min-height: 140px; font-size: 16px; }
+  body.deck-builder-window .native-deck-builder-import-mode { font-size: 14px; gap: 14px; }
+  body.deck-builder-window .native-deck-builder-import-mode input { width: 20px; height: 20px; }
+
+  /* The card pane scrolls when its pieces (Customize stage + picker, Custom Set head + results) outgrow the window. */
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-pane-main { overflow-y: auto; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-results-shell { min-height: 240px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-sleeve-panel,
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-coin-picker,
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-mat-picker {
+    flex: 1 0 auto;
+    min-height: 260px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .customize-stage-viewport { height: 36vh; min-height: 200px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace #nativeDeckBuilderCustomizeSwitcher { gap: 6px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .customize-switcher-toggle button {
+    padding: 6px 12px;
+    font-size: 13px;
+    min-height: 34px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace #nativeDeckBuilderCustomizeFilter { font-size: 16px; min-height: 34px; padding: 4px 12px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-name { font-size: 16px; min-width: 0; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-actions button { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-grid { max-height: 200px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-search-select { font-size: 16px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-set-browser-tab-count { font-size: 11px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-set-browser-series-tag { min-height: 32px; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  body.deck-builder-window #nativeDeckBuilderWorkspace .db-custom-set-grid { max-height: 130px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .customize-stage-viewport { height: 190px; min-height: 190px; }
+}
+
+/* Small controls the sweep found under 30px: bigger hit areas, readable labels. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-library-chip-btn {
+    min-width: 36px;
+    min-height: 36px;
+    font-size: 16px;
+    padding: 4px 8px;
+  }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-library-chip-actions { gap: 4px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace button.native-deck-builder-set-browser-series-tag { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .db-suggest-goal { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-fpill,
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-fpip { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-fsec h4 { font-size: 12px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-fdrawer-close { min-width: 40px; min-height: 40px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .customize-stage-arrow { width: 40px; height: 40px; font-size: 22px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .customize-stage-toggle button { min-height: 34px; padding: 6px 12px; font-size: 13px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .customize-stage-caption { font-size: 13px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-wallpaper-switch button { min-width: 44px; min-height: 40px; }
+  body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-theme-toggle { min-width: 36px; min-height: 36px; }
+  body.deck-builder-window .native-deck-builder-import-mode label { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+}
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  body.deck-builder-window #nativeDeckBuilderWorkspace .db-suggest-btn { min-height: 38px; padding: 6px 14px; font-size: 14px; }
+}
