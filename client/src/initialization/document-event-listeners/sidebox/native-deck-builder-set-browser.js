@@ -1,9 +1,5 @@
 import { shownPokemonForm } from '../../../../../shared/engine/rules/pokemon-forms.mjs';
-import {
-  createTapGesture,
-  isPhoneLayout,
-  previewTile,
-} from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
+import { attachTileHold } from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
 import {
       fetchLegalStandardSets,
       fetchGenerationSets,
@@ -478,13 +474,9 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
             }
           }
         };
-        // Phone layout: tap previews, double tap adds.
-        const tapTile = createTapGesture({ onSingle: previewTile, onDouble: addTile });
+        // Tap (or click) adds; on the phone layout a held tile previews instead (attachTileHold below).
         resultsEl.querySelectorAll('[data-card-id]').forEach((button) => {
-          button.addEventListener('click', () => {
-            if (isPhoneLayout()) tapTile(button);
-            else addTile(button);
-          });
+          button.addEventListener('click', () => addTile(button));
         });
       };
 
@@ -609,6 +601,7 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
         return null;
       };
 
+      attachTileHold(resultsEl, { tileSelector: '[data-card-id]' });
       resultsEl.addEventListener('contextmenu', (event) => {
         const target = event.target.closest('[data-preview-image]');
         if (!target) return;

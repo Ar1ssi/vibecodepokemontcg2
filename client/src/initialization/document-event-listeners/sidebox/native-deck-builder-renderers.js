@@ -1,11 +1,7 @@
 import { cardSpriteFor } from '../../../setup/deck-builder/core/card-sprites.mjs';
 import { shownPokemonForm } from '../../../../../shared/engine/rules/pokemon-forms.mjs';
 import { ownedTileLabel } from '../../../setup/deck-builder/core/elite-trainer-box/etb-view.mjs';
-import {
-  createTapGesture,
-  isPhoneLayout,
-  previewTile,
-} from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
+import { attachTileHold } from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
 import { escapeHtml } from './native-deck-builder-shared-logic.js';
 
     const escapeCssUrl = (url = '') => String(url)
@@ -71,27 +67,13 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       if (state) state.onSelect(state.results[Number(button.dataset.resultIndex)]);
     };
 
-    // Phone layout: tap previews, double tap adds.
-    const gridTaps = new WeakMap(); // grid element -> tap resolver
-    const phoneTap = (grid, button) => {
-      if (!gridTaps.has(grid)) {
-        gridTaps.set(
-          grid,
-          createTapGesture({
-            onSingle: previewTile,
-            onDouble: (tile) => selectTile(grid, tile),
-          })
-        );
-      }
-      gridTaps.get(grid)(button);
-    };
-
+    // Tap (or click) adds; on the phone layout a held tile previews instead and its click never arrives
+    // (attachTileHold swallows it).
     const handleSearchGridClick = (event) => {
       const grid = event.currentTarget;
       const button = event.target.closest('[data-result-index]');
       if (!button || !renderedSearchGrids.has(grid) || !grid.contains(button)) return;
-      if (isPhoneLayout()) phoneTap(grid, button);
-      else selectTile(grid, button);
+      selectTile(grid, button);
     };
 
     // Swaps the nodes between the image and the caption for freshly parsed badge markup.
@@ -125,7 +107,10 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
       if (!searchResultsEl) return;
 
       const previous = renderedSearchGrids.get(searchResultsEl);
-      if (!previous) searchResultsEl.addEventListener('click', handleSearchGridClick);
+      if (!previous) {
+        searchResultsEl.addEventListener('click', handleSearchGridClick);
+        attachTileHold(searchResultsEl, { tileSelector: '[data-result-index]' });
+      }
 
       const nextResults = results || [];
       const key = searchResultsKey(nextResults);

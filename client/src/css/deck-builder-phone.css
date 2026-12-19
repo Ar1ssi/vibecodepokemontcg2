@@ -269,9 +269,12 @@
     padding: 0 4px;
   }
 
-  /* Double tap adds a card; without this the browser zooms the page instead. */
+  /* Tap adds a card, a hold previews it: no double-tap zoom, no iOS callout or text selection on the hold. */
   body.deck-builder-window #nativeDeckBuilderWorkspace .native-deck-builder-result {
     touch-action: manipulation;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   /* Filter drawer covers the card pane. */
