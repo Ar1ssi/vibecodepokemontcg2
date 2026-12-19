@@ -12,3 +12,40 @@
 
 
 /* === overlays (slice 4) === */
+
+body.touch-hud .card-picker-choose {
+  padding-top: calc(8px + env(safe-area-inset-top));
+}
+
+body.touch-hud .tcgl-modal {
+  --pu: max(min(calc(100vw / 1920), calc(100dvh / 1080)), 0.5px);
+}
+body.touch-hud .tcgl-modal .tcgl-modal__window {
+  max-height: calc(100dvh - 16px);
+}
+body.touch-hud .tcgl-modal .tcgl-status {
+  min-height: 0;
+  overflow-y: auto;
+}
+body.touch-hud .tcgl-modal .tcgl-modal__header,
+body.touch-hud .tcgl-modal .tcgl-modal__footer {
+  flex: 0 0 auto;
+}
+body.touch-hud .tcgl-modal .tcgl-modal__content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+body.touch-hud .choice-modal-container {
+  max-height: calc(100dvh - 16px);
+}
+body.touch-hud .choice-modal-container .choice-modal-options {
+  max-height: calc(100dvh - 150px);
+}
+
+body.touch-hud .card-picker-browse .card-picker-stack {
+  max-height: 56dvh;
+}
+body.touch-hud .card-picker-browse .card-picker-action-bar {
+  bottom: calc(8px + env(safe-area-inset-bottom));
+}

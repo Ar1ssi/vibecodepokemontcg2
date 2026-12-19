@@ -11,6 +11,7 @@ import {
 } from '../deck-builder/core/holo.mjs';
 import { createViewBoardButton } from './view-board-toggle.mjs';
 import { boardWidthFrac } from '../board3d/board-layout.mjs';
+import { chooseCardHeight } from './card-picker-layout.mjs';
 import { closeCardPreview } from './full-view.js';
 import {
   MAX_TAP_DURATION_MS,
@@ -420,8 +421,7 @@ const syncChooseLayout = (state) => {
   const playmat = getPlaymatBounds();
   const vh = window.innerHeight;
 
-  const reservedY = 320;
-  const maxCardH = Math.max(180, vh - reservedY);
+  const maxCardH = chooseCardHeight(vh);
   const cardWFromH = maxCardH / CARD_ASPECT;
   const cardW = Math.min(playmat.width * 0.28, 220, cardWFromH);
   const cardH = cardW * CARD_ASPECT;
