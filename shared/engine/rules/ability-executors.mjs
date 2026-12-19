@@ -785,6 +785,9 @@ export function parseDamageReduction(card) {
   if (!t || parseLegacyDamageModifier(t)) return { reduce: 0 };
   // Jamming Net: the holder's own attacks do less damage — a penalty, not damage it takes less of.
   if (/the attacks of the pok[eé]mon this card is attached to do \d+ less damage/.test(t)) return { reduce: 0 };
+  // customhb Mega Venusaur ex Thick Fat: "takes −30 damage from attacks from {R} or {W} Pokémon".
+  const signed = t.match(/\btakes?\s+[−–-](\d+)\s+damage\b/);
+  if (signed) return { reduce: parseInt(signed[1], 10) };
   const matches =
     t.includes('less damage') ||
     t.includes('reduce damage') ||

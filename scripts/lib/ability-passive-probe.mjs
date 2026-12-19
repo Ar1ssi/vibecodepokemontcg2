@@ -65,6 +65,9 @@ import {
   abilityKoDeniesPrizes,
   abilityKoCountersOnOpponentActive,
   abilityAttackStatuses,
+  abilityEvolveEnergySearch,
+  abilityFreezesActives,
+  perfectPreparationClauses,
 } from '../../shared/engine/rules/ability-combat.mjs';
 import {
   inPlayEntries,
@@ -101,7 +104,9 @@ import { parseAttackBorrowAbility } from '../../shared/engine/rules/attack-copy.
 import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/engine/rules/tool-combat.mjs';
 import { evolvedView } from '../../shared/engine/pokemon-in-play.mjs';
 import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
+import { readsTrace } from '../../shared/engine/reduce/turn.mjs';
 import { settleHealDraws } from '../../shared/engine/reduce/knockout.mjs';
+import { TYPE_LETTER } from '../../shared/engine/rules/tool-combat.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
 
 // One of each basic Energy, attached from the hand to the holder (energy-attach triggers).
@@ -665,6 +670,41 @@ export function passiveReads(text, { name = 'Probe Holder', abilityName = 'Probe
   if (parseAttackBorrowAbility(text)) reads.push('attackBorrow');
   // "After you attack, …" runs its steps at the end of the holder's attack (reduce/attack-effect.mjs).
   if (afterYouAttackStepsOf(text, name).steps.length > 0) reads.push('afterYouAttack');
+  // Trace copies an Ability by a sweep after every command (reduce/turn.mjs applyTracedAbilities).
+  if (readsTrace(text)) reads.push('trace');
+  // Draconic Evolution offers a search when a Pokémon of the named type evolves (reduce/attach.mjs).
+  const evolveType = /whenever you evolve 1 of your \{([a-z])\} pok/i.exec(text)?.[1];
+  if (evolveType) {
+    const holder = mon(name, { hp: 200, abilities: [{ name: abilityName, type: abilityType, text }] });
+    const from = mon('Probe Evolved From', { types: [TYPE_LETTER[evolveType.toLowerCase()]] });
+    const ctx = { sideCards: [holder], sideActive: [holder], sideBench: [], opponentSideCards: [], opponentActive: [], opponentBench: [] };
+    if (abilityEvolveEnergySearch(ctx, { evolvedFrom: from, evolvedInto: holder })) reads.push('evolveEnergySearch');
+  }
+  // Perfect Preparation: a holder with one Energy of the clause's type and none of the other named types.
+  const moreEnergy = [...String(text).matchAll(/if this pok[eé]mon has more \{([a-z])\} energy attached/gi)].map((m) => m[1].toLowerCase());
+  if (moreEnergy.length > 0) {
+    const holder = mon(name, { hp: 200, abilities: [{ name: abilityName, type: abilityType, text }] });
+    const attached = moreEnergy.map((letter, i) =>
+      createCard({ instanceId: 9500 + i, name: `${TYPE_LETTER[letter]} Energy`, supertype: 'Energy', energyType: TYPE_LETTER[letter], types: [TYPE_LETTER[letter]], attachedTo: holder.instanceId })
+    );
+    for (const energy of attached) {
+      const { statuses, lostZoneEnergy } = perfectPreparationClauses(holder, { sideCards: [holder, energy] });
+      if ((statuses.length > 0 || lostZoneEnergy > 0) && !reads.includes('attackClauses')) reads.push('attackClauses');
+    }
+  }
+  // Stellar Power: the Active Tera Pokémon takes the attacker's type as its Weakness.
+  if (/always hit your opponent's active tera pok[eé]mon for weakness/i.test(text)) {
+    const holder = mon(name, { hp: 200, types: ['Lightning'], abilities: [{ name: abilityName, type: abilityType, text }] });
+    const tera = mon('Probe Tera', { subtypes: ['Tera'], types: ['Water'] });
+    const ctx = { sideCards: [tera], sideActive: [tera], sideBench: [], opponentSideCards: [holder], opponentActive: [holder], opponentBench: [] };
+    if (abilityWeaknessOverride(tera, ctx)) reads.push('teraWeakness');
+  }
+  // Honor freezes both Active Pokémon while its holder is Active (heal lock and Special Condition sweep).
+  if (/neither active pok[eé]mon can be affected by special conditions or healed/i.test(text)) {
+    const holder = mon(name, { hp: 200, abilities: [{ name: abilityName, type: abilityType, text }] });
+    const ctx = { sideCards: [holder], sideActive: [holder], sideBench: [], opponentSideCards: [], opponentActive: [], opponentBench: [] };
+    if (abilityFreezesActives(ctx)) reads.push('freezesActives');
+  }
   return reads.sort();
 }
 

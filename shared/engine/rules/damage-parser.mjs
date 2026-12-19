@@ -668,7 +668,10 @@ export function parseAttackDamage(
     // Anchor on the DAMAGE clause ("…damage for each X") so a coin-count
     // clause like "flip a coin for each Energy attached" is not mistaken for
     // the damage unit (Work Rush: damage scales per HEADS, not per Energy).
-    const unit = ((text.match(/damage for each (.+)/) || [])[1] || '').replace(
+    // customhb Mega Mawile ex Gobble Down: "… If your opponent has no cards in their Lost Zone, this attack
+    // does 50 damage." is a flat fallback, not part of the counted unit.
+    const emptyLostZone = /\s*if your opponent has no cards in their lost zone, this attack does (\d+) damage\.?\s*$/.exec(text);
+    const unit = ((text.replace(emptyLostZone?.[0] ?? '', '').match(/damage for each (.+)/) || [])[1] || '').replace(
       /\bthe defending pok[ée]mon\b/g,
       "your opponent's active pokémon"
     );
@@ -847,6 +850,10 @@ export function parseAttackDamage(
       notes.push(
         ctx.coin === 'tails' ? 'scaling not applied (tails)' : 'heads-gated scaling — resolve the coin'
       );
+    } else if (emptyLostZone && count === 0 && /lost zone/.test(unit)) {
+      total = Number(emptyLostZone[1]);
+      components.push('per-each');
+      notes.push(`${total} (no cards in the Lost Zone)`);
     } else if (per > 0 && typeof count === 'number' && count >= 0) {
       // "You can't add more than 60 damage in this way" caps the added part; "You can't do
       // more than 130 damage in this way" caps the whole.

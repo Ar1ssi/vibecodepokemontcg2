@@ -230,7 +230,10 @@ function typeName(letter) {
  * also fires on defender conditions like "that have any {W} Energy attached".
  */
 function attackerTypeRequirementMet(text, attacker) {
-  const m = text.match(/opponent's ((?:\{[a-z]\}\s*(?:and|or)?\s*)+)pok[eé]mon/);
+  // customhb Mega Venusaur ex Thick Fat: "from attacks from {R} or {W} Pokémon" names no owner.
+  const m =
+    text.match(/opponent's ((?:\{[a-z]\}\s*(?:and|or)?\s*)+)pok[eé]mon/) ||
+    text.match(/attacks from ((?:\{[a-z]\}\s*(?:and|or)?\s*)+)pok[eé]mon/);
   if (!m) return true;
   const need = typeSymbols(m[1]);
   return need.some((ty) => attackerTypes(attacker).includes(lower(ty)));
@@ -304,6 +307,10 @@ function inPlayConditionMet(text, target, ctx) {
     const wanted = namedEnergy[1].trim();
     const attached = attachedEnergy(target, ctx.sideCards || ctx.inPlayCards);
     if (!attached.some((c) => lower(symbolizeTypeWords(c.name || '')) === wanted)) return false;
+  }
+  // customhb Mega Absol Z ex Sharpness: "If this Pokémon has a Pokémon Tool attached" needs a Tool on it.
+  if (/if (?:this pok[eé]mon|it) has an? pok[eé]mon tool attached/.test(text)) {
+    if (attachedTools(target, ctx.sideCards || ctx.inPlayCards).length === 0) return false;
   }
   // "has less Energy attached … than" (Drizzile Secret Strategy) compares counts; BONUS_CONDITIONS reads it.
   const namedTool = energyCondition || namedEnergy || /has (?:less|fewer|more) energy attached/.test(text)
@@ -1380,6 +1387,17 @@ export function abilityWeaknessOverride(defender, ctx = {}) {
       }
 
       if (holderSide !== 'attacker') continue;
+
+      // customhb Galvantula ex Stellar Power: the attacker's own Ability gives the Active Tera Pokémon a
+      // x2 Weakness to the attacker's type, whatever it prints.
+      if (
+        /this pok[eé]mon's attacks always hit your opponent's active tera pok[eé]mon for weakness/.test(t) &&
+        holderZone(holder, holderCtx) === 'active' &&
+        isTeraCard(defender) &&
+        holder.types?.[0]
+      ) {
+        return { type: holder.types[0], multiplier: 2 };
+      }
 
       const opponentActive = t.match(
         /apply weakness for your opponent's active pok[eé]mon as [x×](\d)/
@@ -2820,6 +2838,12 @@ export function abilityRetreatLock(active, ctx = {}) {
  */
 export function abilityHealLocked(active, ctx = {}) {
   if (!active) return false;
+  if (
+    (containsCard(ctx.sideActive, active) || containsCard(ctx.opponentActive, active)) &&
+    abilityFreezesActives(ctx)
+  ) {
+    return true;
+  }
   // Lunatone Heal Block (sm3-68): "If you have Solrock in play, Pokémon (both yours and your
   // opponent's) can't be healed." Every Pokémon, from either side's holder.
   const everyoneLocked = (holder, holderCtx) => {
@@ -2837,6 +2861,45 @@ export function abilityHealLocked(active, ctx = {}) {
     (holder) =>
       /if this pok[eé]mon is in play, your opponent's active pok[eé]mon can'?t be healed/.test(cardAbilityText(holder)) &&
       !isAbilitySuppressed(holder, ctx)
+  );
+}
+
+const ACTIVES_FROZEN = /neither active pok[eé]mon can be affected by special conditions or healed/;
+
+const EVOLVE_ENERGY_SEARCH =
+  /whenever you evolve 1 of your \{([a-z])\} pok[eé]mon, you may search your deck for an energy card and attach it to that pok[eé]mon/;
+const EVOLVE_INTO_ALSO = /this ability also works when 1 of your pok[eé]mon evolves into an? \{([a-z])\} pok[eé]mon/;
+
+/**
+ * customhb Mega Charizard X ex Draconic Evolution: "Whenever you evolve 1 of your {N} Pokémon, you
+ * may search your deck for an Energy card and attach it to that Pokémon. … This Ability also works
+ * when 1 of your Pokémon evolves into a {N} Pokémon, including this Pokémon." True when a live
+ * holder on `ctx`'s side offers the search for an evolve from `evolvedFrom` into `evolvedInto`.
+ */
+export function abilityEvolveEnergySearch(ctx = {}, { evolvedFrom, evolvedInto } = {}) {
+  return dedupe(sideInPlay(ctx)).some((holder) => {
+    const text = cardAbilityText(holder);
+    const base = EVOLVE_ENERGY_SEARCH.exec(text);
+    if (!base || isAbilitySuppressed(holder, ctx)) return false;
+    if (evolvedFrom && attackerTypes(evolvedFrom).includes(lower(TYPE_LETTER[base[1]]))) return true;
+    const also = EVOLVE_INTO_ALSO.exec(text);
+    return Boolean(also && evolvedInto && attackerTypes(evolvedInto).includes(lower(TYPE_LETTER[also[1]])));
+  });
+}
+
+/**
+ * customhb Samurott Honor: "When this Pokémon enters the Active Spot, neither Active Pokémon can be
+ * affected by Special Conditions or healed." Read as holding while the holder stays in the Active
+ * Spot, on either side; `ctx` is any one side's context. True when such a holder is live.
+ */
+export function abilityFreezesActives(ctx = {}) {
+  const live = (holder, holderCtx) =>
+    ACTIVES_FROZEN.test(cardAbilityText(holder)) &&
+    holderZone(holder, holderCtx) === 'active' &&
+    !isAbilitySuppressed(holder, holderCtx);
+  return (
+    sideInPlay(ctx).some((holder) => live(holder, ctx)) ||
+    opponentInPlay(ctx).some((holder) => live(holder, opponentHolderCtx(ctx)))
   );
 }
 
@@ -3119,7 +3182,39 @@ export function abilityAttackStatuses(card, ctx = {}) {
     ctx,
     /(?:when this pok[eé]mon attacks, |each attack this pok[eé]mon uses also makes )your opponent[’']s active pok[eé]mon (?:is now )?(poisoned|burned|asleep|confused|paralyzed)(?:,? and (poisoned|burned|asleep|confused|paralyzed))?\b/
   );
-  return match ? [match[1], match[2]].filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)) : [];
+  const own = match ? [match[1], match[2]].filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)) : [];
+  return [...own, ...perfectPreparationClauses(card, ctx).statuses];
+}
+
+const MORE_ENERGY_CLAUSE =
+  /if this pok[eé]mon has more \{([a-z])\} energy attached, its attacks also ([^.]+)\./g;
+
+/**
+ * customhb Mega Greninja ex Perfect Preparation: "If this Pokémon has more {D} Energy attached, its
+ * attacks also make your opponent's Active Pokémon Poisoned. If this Pokémon has more {W} Energy
+ * attached, its attacks also put 1 Energy attached to your opponent's Active Pokémon into the Lost
+ * Zone." "More" is read against the other Energy type the Ability names. The attacker's own Ability;
+ * `{ statuses: ['Poisoned'], lostZoneEnergy: 1 }` for the clauses that hold now.
+ */
+export function perfectPreparationClauses(card, ctx = {}) {
+  const out = { statuses: [], lostZoneEnergy: 0 };
+  if (!isPokemon(card) || isAbilitySuppressed(card, ctx)) return out;
+  const text = cardAbilityText(card);
+  const named = new Set([...text.matchAll(/\{([a-z])\}/g)].map((m) => lower(TYPE_LETTER[m[1]])).filter(Boolean));
+  const count = (type) =>
+    attachedEnergy(card, ctx.sideCards || ctx.inPlayCards).filter((e) => {
+      const kind = energyTypeOf(e);
+      return kind === type || (type === 'darkness' && kind === 'dark') || lower(e.name).includes(type);
+    }).length;
+  for (const m of text.matchAll(MORE_ENERGY_CLAUSE)) {
+    const type = lower(TYPE_LETTER[m[1]]);
+    if (!type || [...named].some((other) => other !== type && count(other) >= count(type))) continue;
+    const poison = /^make your opponent[’']s active pok[eé]mon (poisoned|burned|asleep|confused|paralyzed)$/.exec(m[2]);
+    if (poison) out.statuses.push(poison[1][0].toUpperCase() + poison[1].slice(1));
+    const lost = /^put (\d+) energy attached to your opponent[’']s active pok[eé]mon (?:in|into) the lost zone$/.exec(m[2]);
+    if (lost) out.lostZoneEnergy += Number(lost[1]);
+  }
+  return out;
 }
 
 /**
@@ -3351,6 +3446,9 @@ export function abilityStatusImmune(card, condition) {
   if (/is immune to (?:all )?special conditions/.test(t)) {
     return true;
   }
+  // customhb Mega Diancie ex Magic Bounce: "If a Special Condition would affect this Pokémon, …" is the
+  // refusal itself (no separate "can't be affected" sentence), so it holds for every condition.
+  if (BOUNCE_ANY_CONDITION.test(t)) return true;
   const word = CONDITION_WORD[condition] || lower(condition);
   if (!word) return false;
   return new RegExp(
@@ -3358,10 +3456,17 @@ export function abilityStatusImmune(card, condition) {
   ).test(t);
 }
 
-/** Hatterene Magic Bounce (customhb): the refused Special Condition goes to the opponent's Active. */
+const BOUNCE_ANY_CONDITION =
+  /if an? special conditions? would affect this pok[eé]mon, your opponent's active pok[eé]mon is affected by that special condition instead/;
+
+/** Hatterene / Mega Diancie ex Magic Bounce (customhb): the refused Special Condition goes to the opponent's Active. */
 export function abilityBouncesConditions(card) {
-  return /if an effect would make this pok[eé]mon [^.]*?, your opponent's active pok[eé]mon is affected by that special condition instead/.test(
-    cardAbilityText(card)
+  const text = cardAbilityText(card);
+  return (
+    BOUNCE_ANY_CONDITION.test(text) ||
+    /if an effect would make this pok[eé]mon [^.]*?, your opponent's active pok[eé]mon is affected by that special condition instead/.test(
+      text
+    )
   );
 }
 
