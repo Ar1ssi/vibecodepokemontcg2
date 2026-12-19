@@ -539,6 +539,7 @@ function attachFromHand(ctx) {
   const targets = handAttachTargets(ctx);
   const attachAll = (cards, root) => {
     for (const card of cards) attachTo(player, card, root, ctx.events);
+    if (cards.length > 0) ctx.setAttachedRoot?.(root.instanceId);
     // "Put 1 damage counter on that Pokémon" (Energy Rain, I164): only on a real attach.
     if (cards.length > 0 && step.damage > 0) {
       root.damage = (root.damage || 0) + step.damage * 10;
@@ -1402,6 +1403,18 @@ function discardTools(ctx) {
   });
 }
 
+// customhb Grand Tree: "Whenever any player plays an Item or Supporter card from their hand, prevent all
+// effects of that card done to this Stadium card." True when the Stadium in play says so and the
+// effect being run is an Item's or a Supporter's.
+function stadiumShieldedFromTrainer(ctx) {
+  const stadium = ctx.draft.stadium?.card || ctx.draft.stadium;
+  const text = String(stadium?.text || stadium?.effect || '').toLowerCase().replace(/[‘’]/g, "'");
+  if (!/whenever any player plays an item or supporter card from their hand, prevent all effects of that card done to this stadium card/.test(text)) {
+    return false;
+  }
+  return ctx.effectType === 'trainer' && (matchesSearch(ctx.sourceCard, 'item') || matchesSearch(ctx.sourceCard, 'supporter'));
+}
+
 // Blowtorch-style: a Tool or Special Energy on an opponent's Pokémon, or the Stadium in play.
 function discardFromOpponent(ctx) {
   const options = allAttachedMatching(
@@ -1409,7 +1422,7 @@ function discardFromOpponent(ctx) {
     [ctx.opponent],
     (c) => isToolCard(c) || (isSpecialEnergy(c) && energyRemovable(ctx, ctx.opponent, c))
   );
-  const includeStadium = /stadium/i.test(ctx.step.target || '') && ctx.draft.stadium;
+  const includeStadium = /stadium/i.test(ctx.step.target || '') && ctx.draft.stadium && !stadiumShieldedFromTrainer(ctx);
   if (includeStadium) options.push(ctx.draft.stadium);
 
   if (ctx.selection) {
@@ -1438,7 +1451,7 @@ function massDiscardAttached(ctx) {
     (c) => isToolCard(c) || (isSpecialEnergy(c) && energyRemovable(ctx, ctx.opponent, c))
   );
   for (const card of cards) discardCard(ctx.draft, card, ctx.events);
-  if (ctx.draft.stadium) discardCurrentStadium(ctx.draft, ctx.events, ctx.playerId);
+  if (ctx.draft.stadium && !stadiumShieldedFromTrainer(ctx)) discardCurrentStadium(ctx.draft, ctx.events, ctx.playerId);
   return null;
 }
 
@@ -2886,6 +2899,7 @@ function healEachActive(ctx) {
 // Paint Roller / Delinquent / Bonnie — discard the Stadium in play.
 function discardStadium(ctx) {
   if (!ctx.draft.stadium) return skip(ctx, 'no_stadium');
+  if (stadiumShieldedFromTrainer(ctx)) return skip(ctx, 'effect_shield');
   discardCurrentStadium(ctx.draft, ctx.events, ctx.playerId);
   return null;
 }

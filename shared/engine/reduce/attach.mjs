@@ -23,7 +23,7 @@ import { applyAutomaticEvolveAbility } from '../effects/ability.mjs';
 import { isStadiumEnergyAttachHeal } from '../rules/stadium-effects.mjs';
 import {
   abilityEnergyAttachCounters, healBlockedByAbility, abilityAttachMakesSelfAsleep, abilityDoubleHandAttach,
-  abilityEnergyEvolution, abilityToolAttachCondition, benchLimitOfSide, stadiumFor,
+  abilityEnergyEvolution, abilityEvolveEnergySearch, abilityToolAttachCondition, benchLimitOfSide, stadiumFor,
 } from '../rules/ability-combat.mjs';
 import { evolvesOnto } from '../rules/evolution.mjs';
 import { cardPrintedText } from '../rules/trainer-card-text.mjs';
@@ -499,6 +499,38 @@ function offerStadiumEvolveSearch(draft, { stadium, hostRef, playerId, evolvingI
   return true;
 }
 
+/**
+ * Mega Charizard X ex Draconic Evolution: the evolving player may search their deck for any Energy
+ * card and attach it to the Pokémon that evolved. Resumes through the Forest of Vitality choice.
+ */
+function offerAbilityEvolveSearch(draft, { hostRef, evolvingInstanceId, endTurnInstanceId, events }) {
+  const zone = draft.players[hostRef.playerId]?.zones?.[hostRef.zoneId] || [];
+  const evolvedFrom = cardItself(topPokemonCard(zone.filter((c) => c.instanceId !== evolvingInstanceId), hostRef.card));
+  const evolvedInto = findCard(draft, evolvingInstanceId)?.card;
+  if (!abilityEvolveEnergySearch(abilitySideContext(draft, hostRef.playerId), { evolvedFrom, evolvedInto })) return false;
+  const options = (draft.players[hostRef.playerId]?.zones?.deck || []).filter(isEnergy);
+  if (options.length === 0) return false;
+  draft.pendingChoice = createPendingChoice({
+    player: hostRef.playerId,
+    prompt: `Draconic Evolution: search your deck for an Energy card to attach to ${inPlayView(draft, hostRef.card)?.name || 'that Pokémon'}?`,
+    source: 'Draconic Evolution',
+    options,
+    min: 0,
+    max: 1,
+    cancellable: true,
+    stateVersion: draft.stateVersion,
+    resumeToken: {
+      effectType: STADIUM_EVOLVE_SEARCH_EFFECT,
+      initiatorPlayerId: hostRef.playerId,
+      hostInstanceId: hostRef.card.instanceId,
+      anyEnergy: true,
+      evolvingInstanceId,
+      endTurnInstanceId: endTurnInstanceId ?? null,
+    },
+  });
+  return true;
+}
+
 const PLAYED_FROM_HAND = /from (?:their|his or her|your) hand to evolve/;
 
 /**
@@ -545,7 +577,8 @@ export function settleQueuedStadiumEvolves(draft, { phase, events }) {
       evolvingInstanceId: entry.evolvingInstanceId,
       endTurnInstanceId: null,
       events,
-    });
+    }) ||
+      offerAbilityEvolveSearch(draft, { hostRef, evolvingInstanceId: entry.evolvingInstanceId, endTurnInstanceId: null, events });
   }
   if (queue.length === 0) delete draft.queuedStadiumEvolves;
 }
@@ -561,14 +594,27 @@ export function resumeStadiumEvolveSearch(draft, { selection, resumeToken, activ
     const picked = deck.find(
       (c) =>
         (selection || []).includes(c.instanceId) &&
-        isBasicEnergy(c) &&
-        energyOfType(c, token.energyType)
+        (token.anyEnergy ? isEnergy(c) : isBasicEnergy(c) && energyOfType(c, token.energyType))
     );
     if (picked) {
       attachToRoot(player, picked, host, events);
       if (rng) shuffleInPlace(rng, deck);
       events.push({ type: 'deckShuffled', playerId: token.initiatorPlayerId });
     }
+  }
+  // The Stadium's search is done; a Draconic Evolution holder may offer its own before the Mega turn ends.
+  const hostRef = !token.anyEnergy && host ? findCard(draft, host.instanceId) : null;
+  if (
+    hostRef &&
+    ['active', 'bench'].includes(hostRef.zoneId) &&
+    offerAbilityEvolveSearch(draft, {
+      hostRef,
+      evolvingInstanceId: token.evolvingInstanceId,
+      endTurnInstanceId: token.endTurnInstanceId,
+      events,
+    })
+  ) {
+    return;
   }
   if (token.endTurnInstanceId != null) {
     endTurnAfterMegaEvolve(draft, {
@@ -759,14 +805,16 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
       }
 
       // Forest of Vitality: search-and-attach offer. Set before the Mega turn end so it resolves first.
-      const forestOffered = offerStadiumEvolveSearch(draft, {
-        stadium: evolveStadium,
-        hostRef,
-        playerId,
-        evolvingInstanceId: payload.instanceId,
-        endTurnInstanceId: null,
-        events,
-      });
+      const forestOffered =
+        offerStadiumEvolveSearch(draft, {
+          stadium: evolveStadium,
+          hostRef,
+          playerId,
+          evolvingInstanceId: payload.instanceId,
+          endTurnInstanceId: null,
+          events,
+        }) ||
+        offerAbilityEvolveSearch(draft, { hostRef, evolvingInstanceId: payload.instanceId, endTurnInstanceId: null, events });
 
       // Opponent-evolves ability trigger (design 034 slice 4).
       applyOnOpponentEvolve(draft, {

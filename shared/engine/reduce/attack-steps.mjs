@@ -18,7 +18,7 @@ import { expandEnergyEntries } from '../rules/attack-engine.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock } from '../rules/attack-effects.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
-import { benchLimitFor, pokemonBarredFromPlay, isAbilitySuppressed } from '../rules/ability-combat.mjs';
+import { benchLimitFor, pokemonBarredFromPlay, isAbilitySuppressed, perfectPreparationClauses } from '../rules/ability-combat.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { resolveAbilitySteps } from '../effects/ability.mjs';
 import { isExecutableStepType } from '../effects/executor.mjs';
@@ -1125,7 +1125,8 @@ export function planAttackSteps(attack, attacker, { coin, headsCount, flips = []
 
 // customhb Hisuian Arcanine V Rock Head: "If this Pokémon attacks, during your opponent's next turn, …"
 // is the same trigger as "After this Pokémon attacks, …".
-const AFTER_YOU_ATTACK = /^(?:after (you attack|this pokémon attacks)|if (this pokémon) attacks), (.+)$/;
+// customhb Mega Abomasnow ex Avalanche: "Whenever this Pokémon attacks, …" likewise.
+const AFTER_YOU_ATTACK = /^(?:after (you attack|this pokémon attacks)|(?:if|whenever) (this pokémon) attacks), (.+)$/;
 
 /**
  * The executable steps of an "After you attack, …" / "After this Pokémon attacks, …" Ability text,
@@ -1134,7 +1135,7 @@ const AFTER_YOU_ATTACK = /^(?:after (you attack|this pokémon attacks)|if (this 
 export function afterYouAttackStepsOf(text, selfName = '') {
   const m = AFTER_YOU_ATTACK.exec(String(text || '').toLowerCase().replace(/[‘’]/g, "'").trim());
   if (!m) return { steps: [], ownOnly: false };
-  const clause = m[3];
+  const clause = m[3].replace(/[.\s]+$/, '');
   const steps = [
     ...resolveAbilitySteps(clause, { selfName }).steps.filter((step) => isExecutableStepType(step.type)),
     ...parseAttackSteps(clause, { selfName }).after,
@@ -1157,6 +1158,9 @@ export function afterYouAttackAbilitySteps(draft, playerId, attackerId = null) {
   for (const root of rootsIn([...(player.zones.active || []), ...(player.zones.bench || [])])) {
     const view = inPlayView(draft, root) || root;
     const { steps: holderSteps, ownOnly } = afterYouAttackStepsOf(cardAbilityText(view), view.name);
+    // Mega Greninja ex Perfect Preparation: its attacks also put Energy of the opponent's Active in the Lost Zone.
+    const lostEnergy = root.instanceId === attackerId ? perfectPreparationClauses(view, ctx).lostZoneEnergy : 0;
+    if (lostEnergy > 0) steps.push({ type: 'atkLostZoneEnergy', from: 'opponentActive', count: lostEnergy, attackName: view.name });
     if (holderSteps.length === 0 || (ownOnly && root.instanceId !== attackerId) || isAbilitySuppressed(view, ctx)) continue;
     steps.push(...holderSteps.map((step) => ({ ...step, attackName: view.name })));
   }

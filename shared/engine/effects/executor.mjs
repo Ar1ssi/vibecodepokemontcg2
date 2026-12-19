@@ -703,6 +703,10 @@ export function executeSteps(draft, {
         insertSteps: (more) => {
           steps = [...steps.slice(0, idx + 1), ...more, ...steps.slice(idx + 1)];
         },
+        // Mega Darkrai ex Transmission: "If you do, switch that Pokémon to the Active Spot" reads the Pokémon attached to.
+        setAttachedRoot: (instanceId) => {
+          context.searchAttachedRootId = instanceId;
+        },
         // Sabrina's Suggestion: the copied Supporter's own text decides what its picks reveal.
         setEffectText: (text) => {
           context.effectText = text;

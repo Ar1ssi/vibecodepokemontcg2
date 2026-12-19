@@ -5,7 +5,7 @@
  * reduce.mjs stays the public entry.
  */
 
-import { discardCardToPlayerZone } from '../state.mjs';
+import { discardCardToPlayerZone, findCard } from '../state.mjs';
 import { createCard, mintInstanceId, isEnergy } from '../cards.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { DECK_FORMAT_TCG, isDeckFormat } from '../formats.mjs';
@@ -33,7 +33,7 @@ import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attac
 import { isEvolutionCard } from '../rules/tool-combat.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
 import { stampCanEvolve } from '../rules/evolved-pokemon.mjs';
-import { forEachActive, isAttached, isRoot, topPokemonCard } from '../pokemon-in-play.mjs';
+import { forEachActive, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { cardEffectShielded, pokemonHasType, drawCards } from '../effects/trainer-steps.mjs';
 import {
   runEndOfTurnSpecialEnergies, applySpecialEnergyStatusImmunity, discardEndOfTurnSpecialEnergies,
@@ -47,7 +47,7 @@ import {
   stadiumCheckupPoisonBonusFor, stadiumBlocksToolEffects,
 } from '../rules/stadium-effects.mjs';
 import {
-  healBlockedByAbility, abilitySleepLock, abilityTeamStatusImmunity, isAbilitySuppressed, sideContextFor, abilityPoisonHeal,
+  healBlockedByAbility, abilitySleepLock, abilityTeamStatusImmunity, abilityFreezesActives, isAbilitySuppressed, sideContextFor, abilityPoisonHeal,
   stadiumEffectsPrevented, stadiumFor, syncStadiumNegation,
 } from '../rules/ability-combat.mjs';
 import {
@@ -107,7 +107,10 @@ export function applyAbilityStatusImmunity(draft, { events }) {
             }
           });
         }
-        if (!hasAnyCondition(root) || !abilityTeamStatusImmunity(inPlayView(draft, root), ctx)) continue;
+        if (!hasAnyCondition(root)) continue;
+        // Samurott Honor (customhb): neither Active Pokémon can be affected by Special Conditions.
+        const frozen = zoneId === 'active' && abilityFreezesActives(ctx);
+        if (!frozen && !abilityTeamStatusImmunity(inPlayView(draft, root), ctx)) continue;
         for (const condition of listConditions(root)) {
           removeCondition(root, condition, { force: true });
           events.push({ type: 'statusCleared', condition, instanceId: root.instanceId, playerId, reason: 'ability' });
@@ -115,6 +118,97 @@ export function applyAbilityStatusImmunity(draft, { events }) {
       }
     }
   }
+}
+
+export const TRACE_COPY_EFFECT = 'traceCopy';
+
+const TRACE_TEXT =
+  /as long as this pok[eé]mon is in the active spot, it has the same ability as your opponent's active pok[eé]mon\. when this pok[eé]mon is on the bench, choose 1 of your opponent's benched pok[eé]mon and copy its ability/;
+
+const abilityTextOf = (ability) => String(ability?.text ?? ability?.effect ?? '').toLowerCase().replace(/[‘’]/g, "'");
+
+/** Whether an Ability text is Trace (the sweep below reads it; the passive probe asks through this). */
+export const readsTrace = (text) => TRACE_TEXT.test(abilityTextOf({ text }));
+
+/** The Abilities a Pokémon in play can be copied for: its own, not ones it copied itself, nor a Trace. */
+function copiableAbilities(draft, root) {
+  const view = inPlayView(draft, root);
+  return (Array.isArray(view?.abilities) ? view.abilities : []).filter(
+    (ability) => ability && typeof ability === 'object' && !ability.traced && !TRACE_TEXT.test(abilityTextOf(ability))
+  );
+}
+
+/**
+ * customhb Mega Gardevoir ex Trace: "As long as this Pokémon is in the Active Spot, it has the same
+ * Ability as your opponent's Active Pokémon. When this Pokémon is on the Bench, choose 1 of your
+ * opponent's Benched Pokémon and copy its Ability." The copy rides on the holder's root as a granted
+ * Ability (pokemon-in-play.mjs evolvedView shows it to every reader) and is re-read after every
+ * command. A Bench holder with several copiable targets asks its owner once (`traceTargetId`).
+ */
+export function applyTracedAbilities(draft) {
+  for (const [playerId, player] of Object.entries(draft.players || {})) {
+    const oppId = Object.keys(draft.players).find((id) => id !== playerId);
+    const opponent = draft.players[oppId];
+    for (const zoneId of ['active', 'bench']) {
+      for (const root of rootsIn(player.zones?.[zoneId] || [])) {
+        if (isAttached(root)) continue;
+        const holds = copiableTraceHolder(draft, root);
+        const kept = (root.grantedAbilities || []).filter((ability) => !ability.traced);
+        let copied = [];
+        if (holds && opponent) {
+          if (zoneId === 'active') {
+            delete root.traceTargetId;
+            const target = (opponent.zones?.active || []).find(isRoot);
+            copied = target ? copiableAbilities(draft, target) : [];
+          } else {
+            const candidates = rootsIn(opponent.zones?.bench || []).filter((c) => copiableAbilities(draft, c).length > 0);
+            let target = candidates.find((c) => c.instanceId === root.traceTargetId);
+            if (!target) {
+              delete root.traceTargetId;
+              if (candidates.length === 1) target = candidates[0];
+              else if (candidates.length > 1 && !draft.pendingChoice && !draft.turnEnd) {
+                draft.pendingChoice = createPendingChoice({
+                  player: playerId,
+                  prompt: `${inPlayView(draft, root)?.name || 'Trace'}: Choose 1 of your opponent's Benched Pokémon to copy its Ability`,
+                  source: 'Trace',
+                  options: candidates,
+                  min: 1,
+                  max: 1,
+                  cancellable: false,
+                  stateVersion: draft.stateVersion,
+                  resumeToken: { effectType: TRACE_COPY_EFFECT, initiatorPlayerId: playerId, holderInstanceId: root.instanceId },
+                });
+              }
+            }
+            if (target) {
+              root.traceTargetId = target.instanceId;
+              copied = copiableAbilities(draft, target);
+            }
+          }
+        } else {
+          delete root.traceTargetId;
+        }
+        const next = [...kept, ...copied.map((ability) => ({ ...ability, traced: true }))];
+        if (next.length > 0) root.grantedAbilities = next;
+        else delete root.grantedAbilities;
+      }
+    }
+  }
+}
+
+function copiableTraceHolder(draft, root) {
+  const view = inPlayView(draft, root);
+  return (Array.isArray(view?.abilities) ? view.abilities : []).some(
+    (ability) => ability && !ability.traced && TRACE_TEXT.test(abilityTextOf(ability))
+  );
+}
+
+/** Resumes the Trace offer: the chosen Benched Pokémon is the one the holder copies. */
+export function resumeTraceCopy(draft, { selection, resumeToken }) {
+  draft.pendingChoice = null;
+  const holder = findCard(draft, resumeToken?.holderInstanceId)?.card;
+  const chosen = (selection || [])[0];
+  if (holder && chosen != null) holder.traceTargetId = chosen;
 }
 
 /**

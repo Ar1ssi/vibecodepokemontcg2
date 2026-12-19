@@ -644,6 +644,14 @@ const TEMPLATES = [
     /^if your opponent's active pokémon has a special condition, you may discard (an?) energy(?: cards?)? attached to that pokémon$/,
     () => ({ type: 'atkDiscardOppEnergy', scope: 'active', count: 1, optional: true, requiresOppCondition: true }),
   ],
+  // customhb Mega Dragalge ex Poison Pulse: every Tool and every Special Energy on the Defending Pokémon.
+  [
+    /^discard all pokémon tools and special energy(?: cards?)? (?:from|attached to) your opponent's active pokémon$/,
+    () => [
+      { type: 'atkDiscardOppTools', scope: 'active', all: true },
+      { type: 'atkDiscardOppEnergy', scope: 'active', all: true, special: true },
+    ],
+  ],
   // Scizor V Hack Off.
   [
     /^discard a pokémon tool and a special energy from your opponent's active pokémon$/,
@@ -1417,8 +1425,12 @@ const TEMPLATES = [
   [/^draw a card for each benched pokémon$/, () => ({ type: 'atkDrawPerBench', sides: 'both' })],
   // Mega Dragonite ex Dragon Rush (customhb-441, set.json record).
   [
-    /^draw a card for each (?:\{([a-z])\} )?pokémon you have in play$/,
-    (m) => ({ type: 'atkDrawPerInPlay', ...(m[1] ? { energyType: m[1].toUpperCase() } : {}) }),
+    /^draw a card for (?:each|every (\d+)) (?:\{([a-z])\} )?pokémon you have in play$/,
+    (m) => ({
+      type: 'atkDrawPerInPlay',
+      ...(m[2] ? { energyType: m[2].toUpperCase() } : {}),
+      ...(Number(m[1]) > 1 ? { per: Number(m[1]) } : {}),
+    }),
   ],
   // Pinsir Roof Fling (TCGdex sm1-6): "put your opponent's Active Pokémon and all cards attached
   // to it into your opponent's hand".
@@ -1480,6 +1492,11 @@ const TEMPLATES = [
   [
     /^your opponent can't play any (?:(.+?) )?(?:cards? )?from (?:their|his or) hand( to evolve their pokémon)? during (?:their|your opponent's) next turn$/,
     (m) => playLockStep(m[1], m[2]),
+  ],
+  // customhb Mega Abomasnow ex Avalanche: "your opponent can't play any Trainer cards during their next turn".
+  [
+    /^your opponent can't play any (.+?) cards? during (?:their|your opponent's) next turn$/,
+    (m) => playLockStep(m[1]),
   ],
   // Gardevoir Psychic Lock / Jirachi ex Shield Beam: "During your opponent's next turn, your
   // opponent can't use any Poké-Powers on his or her Pokémon." A player-wide lock, stored with
@@ -1887,6 +1904,11 @@ const BLOCKS = [
     /you may discard any number of (?:\{([a-z])\} )?energy cards attached to this pokémon when you use this attack\. if you do, discard that many cards from the top of your opponent's deck\./g,
     (m) => ({ type: 'atkDiscardSelfEnergyMillOpp', ...(m[1] ? { energyType: m[1].toUpperCase() } : {}) }),
   ],
+  // customhb Mega Diancie ex Diamond Storm: each Energy discarded buys a next-turn damage reduction.
+  [
+    /discard up to (\d+) energy cards? from this pokémon, for each energy card you discard, this pokémon takes (\d+) less damage from attacks during your opponent's next turn(?: <wr:(before|after)>)?\./g,
+    (m) => ({ type: 'atkDiscardSelfEnergyReduce', upTo: Number(m[1]), perEnergy: Number(m[2]), beforeWR: m[3] === 'before' }),
+  ],
   // Magneton [Skyridge 19] Electric Blast: all the {L} Energy, paid back as counters on the Bench.
   [
     /you may discard all (?:\{([a-z])\} )?energy cards attached to this pokémon when you use this attack\. if you do, put damage counters equal to the amount of energy cards removed in this way on any number of your opponent's benched pokémon in the way you like\./g,
@@ -2010,6 +2032,11 @@ const BLOCKS = [
   [
     /look at your opponent's hand and choose a number of pokémon you find there up to the number of \{([a-z])\} energy attached to this pokémon\. put the pokémon you chose in the lost zone\./g,
     (m) => ({ type: 'atkLostZoneOppHandPokemon', energyType: m[1].toUpperCase() }),
+  ],
+  // customhb Mega Gardevoir ex Mind Read: any Item or Supporter in the revealed hand, its effects used as the attack's own.
+  [
+    /your opponent reveals their hand\. you may choose 1 card in it and use its effects as your own\./g,
+    () => ({ type: 'atkUseSupporter', source: 'oppHand', optional: true, anyTrainer: true }),
   ],
   // "Use the effect of that Supporter card as the effect of this attack" (design 036 E): where
   // the Supporter comes from, and whether it is discarded on the way.
@@ -2501,6 +2528,11 @@ const BLOCKS = [
     /look at your opponent's hand and choose 1 card, then have your opponent shuffle that card into their deck\. then, show your opponent your hand and (?:they choose|he or she chooses) 1 card\. shuffle that card into your deck\./g,
     () => ({ type: 'atkHandCardsToDecks' }),
   ],
+  // customhb Mega Excadrill ex Undermine: the bottom of the deck, the rest stays.
+  [
+    /look at the bottom (\d+) cards of your opponent's deck\. discard (\d+) of them\./g,
+    (m) => ({ type: 'atkOppDeckTopDiscard', look: Number(m[1]), discard: Number(m[2]), bottom: true }),
+  ],
   // Inkay Mischievous Tentacles / Gothorita Fortunate Eye.
   [
     /look at the top card of your opponent's deck\. you may have your opponent shuffle their deck\./g,
@@ -2819,7 +2851,7 @@ export function parseAttackSteps(text, { selfName = '', forAbility = false } = {
   let normalized = normalizeAttackText(String(text || '').replace(/Pokémon-ex\b/g, 'Pokémon-ex-era'), selfName)
     // Keeps the Weakness order of timed damage changes as a token each sentence lifts off.
     // customhb Yveltal Coccoon / Arcanine Growl print "(before applying Weakness or Resistance.)".
-    .replace(/\s*\((before|after) applying weakness (?:and|or) resistance\.?\)/g, ' <wr:$1>')
+    .replace(/\s*\((before|after) app(?:ly|yl)ing weakness (?:and|or) resistance\.?\)/g, ' <wr:$1>')
     // Printed after the sentence's full stop ("… from attacks. (Before applying Weakness and Resistance.)"):
     // the order belongs to the sentence before it.
     .replace(/\.\s*<wr:(before|after)>/g, ' <wr:$1>.')
