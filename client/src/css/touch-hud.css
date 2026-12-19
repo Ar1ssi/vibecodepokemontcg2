@@ -494,14 +494,9 @@ body.touch-hud #optionsContextMenu {
   font-size: 16px;
   box-sizing: border-box;
 }
-body.touch-hud.hud-portrait #optionsContextMenu {
-  left: 12px;
-}
-@media (orientation: landscape) {
-  body.touch-hud #optionsContextMenu {
-    left: auto;
-    width: min(360px, 60vw);
-  }
+body.touch-hud:not(.hud-portrait) #optionsContextMenu {
+  left: auto;
+  width: min(360px, 60vw);
 }
 body.touch-hud #optionsContextMenu div {
   min-height: 44px;
