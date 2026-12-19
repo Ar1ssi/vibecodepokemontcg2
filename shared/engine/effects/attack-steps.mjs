@@ -1449,6 +1449,19 @@ function atkMillAttachIfEnergy(ctx) {
   });
 }
 
+// Hisuian Basculin Swim (customhb-1201): draw the top card; an Energy card drawn is attached to the attacker.
+function atkDrawAttachIfEnergy(ctx) {
+  const { player } = ctx;
+  const top = (player.zones.deck || [])[0];
+  if (!top) return skip(ctx, 'nothing_to_draw');
+  drawCards(player, 1, ctx.events);
+  if (!player.zones.hand.includes(top) || !isEnergy(top) || isTrainer(top)) return null;
+  const self = attackerRef(ctx)?.card;
+  if (!self) return skip(ctx, 'attacker_gone');
+  attachTo(player, top, self, ctx.events);
+  return null;
+}
+
 // Excadrill Excavation (customhb-1194): look at the bottom card of the deck; the printed Energy
 // goes straight onto 1 of your Pokémon; anything else is discarded when printed (`discardOtherwise`),
 // or stays on the bottom. The card stays at the bottom while the target is picked.
@@ -5950,6 +5963,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkLookBottomAttachElseHand,
   atkMillAttachIfEnergy: optional(atkMillAttachIfEnergy, () => 'Discard the top card of your deck'),
   atkDeckBottomAttachIfEnergy,
+  atkDrawAttachIfEnergy,
   atkMillAttachMatching,
   atkTakeOppDeckTop,
   atkBottomToHand,

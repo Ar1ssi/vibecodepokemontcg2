@@ -2236,6 +2236,8 @@ const BLOCKS = [
       ...(m[1] ? { optional: true } : {}),
     }),
   ],
+  // Hisuian Basculin Swim (customhb-1201, set.json record from cardback): the drawn card goes onto the attacker when it is an Energy card.
+  [/draw a card\. if it(?:'s| is) an energy card, attach it to this pokémon\./g, () => ({ type: 'atkDrawAttachIfEnergy' })],
   // Excadrill Excavation (customhb-1194): look at the deck bottom; a matching Energy is attached to
   // one of your Pokémon, any other card goes to the hand. One block so neither sentence is read alone.
   [
@@ -2540,8 +2542,14 @@ const BLOCKS = [
 
 // Read after BLOCKS, which take their coin gate from the sentence start (see gatedBlock).
 const SEARCH_ATTACH_BLOCK = [
-  /(?:(if heads|for each heads|for each energy card in it), )?(you may )?search your deck for [^.]*? and attach (?:it|them) to [^.]*\.(?: then,? shuffle your deck\.)?/g,
-  (m) => searchAttachStep(m[0], m[1], Boolean(m[2])),
+  /(?:(if heads|for each heads|for each energy card in it), )?(you may )?search your deck for [^.]*? and attach (?:it|them) to [^.]*\.(?: then,? shuffle your deck\.)?(?: then,? heal (?:that pokémon for (\d+) hp|(\d+) damage from that pokémon)\.)?/g,
+  (m) => {
+    const heal = m[3] ?? m[4];
+    const search = searchAttachStep(heal ? m[0].replace(/ then,? heal [^.]*\.$/, '') : m[0], m[1], Boolean(m[2]));
+    // customhb Alcremie VMAX Adornment: "Then, heal that Pokémon for 30 HP." follows the attach it names.
+    if (!search || !heal) return search;
+    return [...[].concat(search), { type: 'heal', amount: Number(heal), target: 'attached Pokémon', requiresAttach: true }];
+  },
 ];
 
 const BLOCK_GATES = { 'if heads': { gate: 'heads' }, 'if tails': { gate: 'tails' }, 'for each heads': { perHeads: true } };
