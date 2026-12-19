@@ -7,15 +7,21 @@
 // the scene and drops it through drop-router.mjs into drag.js's own calls (board-drag-actions.js);
 // an HTML5 drag out of an open panel drops on the canvas through the same router.
 import { dropTargetFor, routeDrop } from './drop-router.mjs';
-import { clickHitFor, createClickTracker, mirrorSelectorFor } from './input-gestures.mjs';
+import {
+  clickHitFor,
+  createClickTracker,
+  dragSlopFor,
+  LONG_PRESS_MS,
+  MOUSE_DRAG_SLOP_PX,
+  mirrorSelectorFor,
+  tapEventFor,
+} from './input-gestures.mjs';
 import { isViewingBoard } from '../image-logic/view-board-toggle.mjs';
 
 const MOUSE_INIT_KEYS = ['clientX', 'clientY', 'screenX', 'screenY', 'ctrlKey', 'shiftKey', 'altKey', 'metaKey'];
 const PRIMARY_BUTTON = 0;
 const PRIMARY_BUTTONS_MASK = 1;
 const SECONDARY_BUTTONS_MASK = 2;
-/** Movement past which a press is a drag, not a click (the click tracker's slop). */
-const DRAG_SLOP_PX = 6;
 /** How high a held card rides off the cloth (design 074 D5 "Drag"). */
 const DRAG_LIFT_PX = 24;
 /** How long a dropped card waits where it fell for the view of the move it sent. */
@@ -31,9 +37,10 @@ const BOARD_READY_CLASS = 'board-drop-ready';
  *   mirror: { roots: { self: ShadowRoot, opp: ShadowRoot }, zoneElement?: Function }|null,
  *   hover?: { setTarget: (el: Element|null, pointer?: { pointerType?: string, buttons?: number }) => void }|null,
  *   dragActions?: ReturnType<typeof import('./board-drag-actions.js').createBoardDragActions>|null,
- *   doc?: Document, now?: () => number }} deps
+ *   doc?: Document, now?: () => number, setTimer?: (fn: Function, ms: number) => unknown,
+ *   clearTimer?: (id: unknown) => void }} deps
  *   `hover` is the hover preview (hover-preview-dom.mjs); `dragActions` the page-side drag
- *   (board-drag-actions.js). Either null = that feature off.
+ *   (board-drag-actions.js). Either null = that feature off. `setTimer`/`clearTimer` time the touch long press.
  * @returns {{ dispose: () => void, lastHit: () => object|null, activeDrag: () => number|null }}
  */
 export function createBoardInput({
@@ -44,10 +51,16 @@ export function createBoardInput({
   dragActions = null,
   doc = document,
   now = () => performance.now(),
+  setTimer = (fn, ms) => setTimeout(fn, ms),
+  clearTimer = (id) => clearTimeout(id),
 }) {
   if (!canvas || !scene) throw new Error('board input needs a canvas and a scene');
   const view = doc.defaultView ?? globalThis;
-  const tracker = createClickTracker({ slopPx: DRAG_SLOP_PX });
+  const tracker = createClickTracker({ slopPx: MOUSE_DRAG_SLOP_PX });
+  /** The pending touch long press: its timer and the pointerdown it will open the menu at. */
+  let longPress = null;
+  // The last pointerdown's type: Android follows a touch long press with its own contextmenu.
+  let lastPointerType = 'mouse';
   let last = null;
   let hoverEl = null;
   // Set when a release landed on a card or ended a drag: the browser's own click on the canvas
@@ -241,9 +254,30 @@ export function createBoardInput({
 
   // ── pointer events ──────────────────────────────────────────────────────
 
+  const cancelLongPress = () => {
+    if (!longPress) return;
+    clearTimer(longPress.timer);
+    longPress = null;
+  };
+
+  // The hold elapsed on a card: open its menu at the press point. The gesture is spent, so the
+  // release is neither a click nor a drop, and no drag can start from it.
+  const fireLongPress = (el, event) => {
+    longPress = null;
+    press = null;
+    cancelledPress = true;
+    swallowNativeClick = true;
+    tracker.reset();
+    dispatchMouse(el, 'contextmenu', event, { button: 2 });
+  };
+
   const onPointerDown = (event) => {
     swallowNativeClick = false;
     cancelledPress = false;
+    lastPointerType = event.pointerType ?? 'mouse';
+    // A second finger cancels the press in progress; it does not start a long press of its own.
+    const secondPointer = longPress !== null;
+    cancelLongPress();
     if (drag) {
       // While a card is held another pointer (a second touch) is ignored; another button cancels.
       if (event.button !== PRIMARY_BUTTON) cancelDrag();
@@ -254,6 +288,9 @@ export function createBoardInput({
     tracker.down(el, event.clientX, event.clientY, now(), event.button);
     press = event.button === PRIMARY_BUTTON ? { hit, el, x: event.clientX, y: event.clientY } : null;
     capture(event.pointerId, true);
+    if (el && !secondPointer && event.pointerType !== 'mouse' && event.button === PRIMARY_BUTTON) {
+      longPress = { timer: setTimer(() => fireLongPress(el, event), LONG_PRESS_MS) };
+    }
   };
 
   // A held card belongs to the pointer that lifted it: a second touch lifting or moving must not
@@ -269,6 +306,7 @@ export function createBoardInput({
       return;
     }
     press = null;
+    cancelLongPress();
     capture(event.pointerId, false);
     if (cancelledPress) {
       cancelledPress = false;
@@ -277,12 +315,22 @@ export function createBoardInput({
     }
     const hit = hitAt(event);
     const el = elementFor(hit);
-    const gesture = tracker.up(el, event.clientX, event.clientY, now(), event.button);
+    const gesture = tracker.up(el, event.clientX, event.clientY, now(), event.button, dragSlopFor(event.pointerType));
     if (event.pointerType === 'mouse') setHoverTarget(last, el, event);
     if (!el) return;
     swallowNativeClick = true;
     if (!gesture.click || event.button !== PRIMARY_BUTTON) return;
     const clickEl = elementFor(clickHitFor(hit)) ?? el;
+    const tapEvent = tapEventFor({
+      pointerType: event.pointerType,
+      touchHud: Boolean(doc.body?.classList.contains('touch-hud')),
+      zoneId: hit?.zone,
+      ownerIsSelf: hit?.side === 'self',
+    });
+    if (tapEvent === 'dblclick') {
+      dispatchMouse(clickEl, 'dblclick', event, { detail: 2 });
+      return;
+    }
     dispatchMouse(clickEl, 'click', event, { detail: 1 });
     if (gesture.dblclick) dispatchMouse(clickEl, 'dblclick', event, { detail: 2 });
   };
@@ -300,8 +348,11 @@ export function createBoardInput({
     }
     if (press) {
       const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
-      if (!(event.buttons & PRIMARY_BUTTONS_MASK)) press = null;
-      else if (moved >= DRAG_SLOP_PX) {
+      if (!(event.buttons & PRIMARY_BUTTONS_MASK)) {
+        press = null;
+        cancelLongPress();
+      } else if (moved >= dragSlopFor(event.pointerType)) {
+        cancelLongPress();
         startDrag(event);
         if (drag) return;
       }
@@ -319,6 +370,7 @@ export function createBoardInput({
   const onPointerCancel = (event) => {
     if (isForeignPointer(event)) return;
     press = null;
+    cancelLongPress();
     cancelDrag();
     capture(event.pointerId, false);
     tracker.reset();
@@ -342,6 +394,11 @@ export function createBoardInput({
   // A right-click while a card is held cancels the drag and opens nothing.
   const onContextMenu = (event) => {
     event.preventDefault();
+    // After a touch press the long-press timer owns the menu; Android's own contextmenu would open it twice.
+    if (lastPointerType !== 'mouse') {
+      event.stopPropagation();
+      return;
+    }
     if (drag) {
       event.stopPropagation();
       cancelDrag();
@@ -408,6 +465,7 @@ export function createBoardInput({
     if (disposed) return;
     disposed = true;
     cancelDrag();
+    cancelLongPress();
     for (const [type, fn] of listeners) canvas.removeEventListener(type, fn);
     tracker.reset();
     press = null;

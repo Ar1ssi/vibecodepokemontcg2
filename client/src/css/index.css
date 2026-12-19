@@ -222,6 +222,8 @@ ul, li {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 /* No opacity here: the mirror hides its own board twins (board-mirror.js MIRROR_STYLE) so the
    zone list popups inside it can show as HTML panels over the canvas (D4). */

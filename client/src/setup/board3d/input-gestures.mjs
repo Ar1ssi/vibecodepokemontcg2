@@ -11,10 +11,32 @@ export const PILE_COVER_IDS = Object.freeze({
 });
 export const STADIUM_SELECTOR = '#stadium img';
 
+/** Movement past which a press is a drag, not a click: a mouse is exact, a fingertip is not. */
+export const MOUSE_DRAG_SLOP_PX = 6;
+export const TOUCH_DRAG_SLOP_PX = 10;
+/** How long a non-mouse press on a card holds before it opens the card menu (touch long press). */
+export const LONG_PRESS_MS = 450;
+
+/** @param {string|undefined} pointerType a PointerEvent's `pointerType` */
+export function dragSlopFor(pointerType) {
+  return pointerType === 'mouse' ? MOUSE_DRAG_SLOP_PX : TOUCH_DRAG_SLOP_PX;
+}
+
+/**
+ * The synthetic event a completed tap dispatches. TCG Live opens the big card on a tap of your own
+ * hand card, so on the touch HUD that tap is a `dblclick` (the inspector); every other tap is a click.
+ * @param {{ pointerType?: string, touchHud?: boolean, zoneId?: string, ownerIsSelf?: boolean }} tap
+ * @returns {'click'|'dblclick'}
+ */
+export function tapEventFor({ pointerType, touchHud, zoneId, ownerIsSelf }) {
+  return pointerType !== 'mouse' && touchHud && zoneId === 'hand' && ownerIsSelf ? 'dblclick' : 'click';
+}
+
 /**
  * @param {{ slopPx?: number, clickMs?: number, dblMs?: number }} [options]
  * @returns {{ down: (id: unknown, x: number, y: number, t: number, button: number) => void,
- *   up: (id: unknown, x: number, y: number, t: number, button: number) => { click: boolean, dblclick: boolean },
+ *   up: (id: unknown, x: number, y: number, t: number, button: number, slopOverridePx?: number) =>
+ *     { click: boolean, dblclick: boolean },
  *   reset: () => void }}
  *   `id` identifies the element under the pointer (null = nothing); `t` is in ms.
  */
@@ -27,11 +49,11 @@ export function createClickTracker({ slopPx = 6, clickMs = 400, dblMs = 350 } = 
     press = { id, x, y, t, button };
   };
 
-  const up = (id, x, y, t, button) => {
+  const up = (id, x, y, t, button, slopOverridePx = slopPx) => {
     const started = press;
     press = null;
     if (!started || id == null || started.id !== id || started.button !== button) return none;
-    if (Math.hypot(x - started.x, y - started.y) > slopPx) return none;
+    if (Math.hypot(x - started.x, y - started.y) > slopOverridePx) return none;
     if (t - started.t > clickMs) return none;
     const doubled =
       lastClick !== null && lastClick.id === id && lastClick.button === button && t - lastClick.t <= dblMs;
