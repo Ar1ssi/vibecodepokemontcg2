@@ -1,3 +1,4 @@
+import { attachTileHold } from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
 import { createRng } from '../../../../../shared/engine/rng.mjs';
 import { browserStorage } from './native-deck-builder-storage.js';
 import { BUILD_BATTLE_BOXES } from '../../../setup/deck-builder/core/build-battle/box-catalog.mjs';
@@ -222,6 +223,7 @@ export const initializeEliteTrainerBox = ({
     const root = el('div', 'bb-scene bb-scene--stage');
     root.id = 'bbUnboxing';
     root.addEventListener('contextmenu', onScenePreview);
+    attachTileHold(root, { tileSelector: '[data-preview-card-id]' });
     stageEl.replaceChildren(root);
     const contents = etbContents(etb, ETB_PROMOS);
     const look = etbLook(etb, loaded);
@@ -412,6 +414,7 @@ export const initializeEliteTrainerBox = ({
     if (card) addToDeck(card);
   });
 
+  if (collectionPanelEl) attachTileHold(collectionPanelEl, { tileSelector: '.etb-owned-card' });
   collectionPanelEl?.addEventListener('contextmenu', (event) => {
     const node = event.target.closest('.etb-owned-card');
     const card = node && cardOfTile(node);

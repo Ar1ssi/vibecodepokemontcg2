@@ -1,3 +1,4 @@
+import { attachTileHold } from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
 import { createRng } from '../../../../../shared/engine/rng.mjs';
 import { deckFromCardCounts } from '../../../setup/deck-builder/core/build-battle/build-battle-view.mjs';
 import {
@@ -300,6 +301,7 @@ export const initializeHomebrewBattle = ({
     root.id = 'bbUnboxing';
     root.dataset.era = look.skin.palette;
     root.addEventListener('contextmenu', onScenePreview);
+    attachTileHold(root, { tileSelector: '[data-preview-card-id]' });
     const options = {
       root,
       getUnboxing: () => session.unboxing,

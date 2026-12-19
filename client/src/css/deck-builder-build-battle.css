@@ -259,3 +259,70 @@
 :is(.build-battle-window, .etb-host) .db-live .native-deck-builder-play-button:disabled[title]:not([title='']) {
   cursor: help;
 }
+
+/* ── Phone and touch (swarm: vh sizes read ~9px on a phone; iOS zooms inputs under 16px) ───────── */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  /* The tab strip must not shrink under the panel below it (its labels were cut off at 19px tall). */
+  body.build-battle-window #nativeDeckBuilderWorkspace .native-deck-builder-mode-tabs {
+    flex-shrink: 0;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-banner,
+  :is(.build-battle-window, .etb-host) .db-live .bb-note,
+  :is(.build-battle-window, .etb-host) .db-live .bb-box-label,
+  :is(.build-battle-window, .etb-host) .db-live .bb-seed-label,
+  :is(.build-battle-window, .etb-host) .db-live .bb-pool-status {
+    font-size: 13px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-banner {
+    padding: 6px 10px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-title {
+    font-size: 18px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-pool-group-title {
+    font-size: 12px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-primary,
+  :is(.build-battle-window, .etb-host) .db-live .bb-secondary {
+    min-height: 40px;
+    padding: 6px 16px;
+    font-size: 14px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-era-row {
+    gap: 6px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-era-chip {
+    min-height: 36px;
+    padding: 4px 12px;
+    font-size: 13px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-box-select,
+  :is(.build-battle-window, .etb-host) .db-live .bb-seed-input {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 16px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-box-label,
+  :is(.build-battle-window, .etb-host) .db-live .bb-seed-label {
+    gap: 8px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-pool-grid {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-pool-card,
+  :is(.build-battle-window, .etb-host) .db-live .etb-owned-card {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+  :is(.build-battle-window, .etb-host) .db-live .bb-pool-badge {
+    padding: 1px 6px;
+    font-size: 12px;
+  }
+  .etb-host .db-live .etb-shelf {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}

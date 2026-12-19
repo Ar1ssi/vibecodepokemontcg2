@@ -131,7 +131,7 @@ const FRAMES = Object.freeze({
     halfWidth: 300,
     halfHeight: 255,
     elevationDeg: 52,
-    narrow: { halfWidth: 262, elevationDeg: 62 },
+    narrow: { halfWidth: 285, elevationDeg: 62 },
   },
 });
 export const CAMERA_FOV_DEG = 30;
@@ -140,21 +140,30 @@ const NARROW_ASPECT = 1;
 /**
  * @param {'box'|'open'|'table'} name
  * @param {number} aspect the viewport's width / height
+ * @param {{dock?: number}} [options] `dock`: the fraction (0-0.5) of the view's height the hint and buttons
+ *   cover along its foot; the framed region is fitted into the part above them.
  * @returns {{position: {x, y, z}, target: {x, y, z}, fov: number}}
  */
-export function cameraPose(name, aspect) {
+export function cameraPose(name, aspect, { dock = 0 } = {}) {
   const base = FRAMES[name] || FRAMES.box;
   const frame = Number.isFinite(aspect) && aspect > 0 && aspect < NARROW_ASPECT ? { ...base, ...base.narrow } : base;
-  const distance = fitDistance(frame.halfWidth, frame.halfHeight, CAMERA_FOV_DEG, aspect);
+  const covered = Number.isFinite(dock) ? Math.min(0.5, Math.max(0, dock)) : 0;
+  const distance = fitDistance(frame.halfWidth, frame.halfHeight / (1 - covered), CAMERA_FOV_DEG, aspect);
   const elevation = frame.elevationDeg * DEG;
-  const { target } = frame;
+  // Sliding eye and target down the view's up axis lifts the framed region clear of the dock.
+  const slide = covered * distance * Math.tan((CAMERA_FOV_DEG / 2) * DEG);
+  const target = {
+    x: frame.target.x,
+    y: frame.target.y - slide * Math.cos(elevation),
+    z: frame.target.z + slide * Math.sin(elevation),
+  };
   return {
     position: {
       x: target.x,
       y: target.y + distance * Math.sin(elevation),
       z: target.z + distance * Math.cos(elevation),
     },
-    target: { ...target },
+    target,
     fov: CAMERA_FOV_DEG,
   };
 }

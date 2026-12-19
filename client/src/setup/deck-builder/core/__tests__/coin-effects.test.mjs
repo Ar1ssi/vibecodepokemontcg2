@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   COIN_LIGHT,
+  coinTiltHint,
   applyCoinEffect,
   coinEffectLayerMarkup,
   coinMaskUrl,
@@ -195,4 +196,10 @@ test('startCoinDrift with followSpin moves the light with the coin face', () => 
   transform = 'none';
   frames.shift()(0);
   assert.equal(style.get('--coin-light-y'), before, 'a stopped loop no longer writes the light');
+});
+
+test('coinTiltHint tells a touch screen to drag and a mouse to hover', () => {
+  assert.match(coinTiltHint(true), /Drag/);
+  assert.match(coinTiltHint(false), /pointer/);
+  assert.match(coinTiltHint(undefined), /pointer/);
 });

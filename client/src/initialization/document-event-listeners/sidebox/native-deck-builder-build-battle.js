@@ -1,3 +1,4 @@
+import { attachTileHold } from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
 // FROZEN 2026-10-15 per design 073: the legacy flow (/build-and-battle-legacy) must keep working as is,
 // but gets no new features; the live flow is native-deck-builder-bnb-run.js. Do not extend this file.
 import { createRng } from '../../../../../shared/engine/rng.mjs';
@@ -498,6 +499,7 @@ export const initializeBuildBattle = ({
     onPreviewCard,
   });
 
+  if (boxPanelEl) attachTileHold(boxPanelEl, { tileSelector: '[data-preview-card-id]' });
   boxPanelEl?.addEventListener('contextmenu', (event) => {
     const image = event.target.closest('[data-preview-card-id]');
     if (!image || !isLoaded()) return;

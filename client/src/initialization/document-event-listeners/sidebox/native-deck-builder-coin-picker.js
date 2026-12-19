@@ -14,6 +14,7 @@
       applyCoinEffect,
       coinArtUrl,
       coinEffectLayerMarkup,
+      coinTiltHint,
       wireCoinPointerLight,
     } from '../../../setup/deck-builder/core/coin-effects.mjs';
     import { coinTiltFromPointer } from '../../../setup/netcode/mat-fx/coin-stage-math.mjs';
@@ -195,10 +196,12 @@ import { escapeHtml } from './native-deck-builder-shared-logic.js';
           `<div class="native-deck-builder-coin-preview-text">`,
           `  <strong>${escapeHtml(coin.name)}</strong>`,
           `  <span>TCG Live · ${escapeHtml(coin.family === 'Metal' ? 'Metal' : `${coin.family} holofoil`)}</span>`,
-          `  <span>Move the pointer over the coin to tilt it</span>`,
+          `  <span>${coinTiltHint(globalThis.matchMedia?.('(pointer: coarse)').matches)}</span>`,
           `</div>`,
         ].join('');
         const host = previewEl.querySelector('[data-coin-stage-preview]');
+        // A finger dragging the coin tilts it; the page must not scroll under it.
+        host.style.touchAction = 'none';
         const token = previewToken;
         mountTcglPreview(host, coin, () => token === previewToken).then((teardown) => {
           if (token === previewToken) previewTeardown = teardown;

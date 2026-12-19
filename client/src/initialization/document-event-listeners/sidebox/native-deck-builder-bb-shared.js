@@ -1,3 +1,4 @@
+import { attachTileHold } from '../../../setup/deck-builder/core/card-tap-gesture.mjs';
 import {
   BASIC_ENERGY_LABELS,
   BUILD_BATTLE_ERAS,
@@ -248,6 +249,8 @@ export const createPoolTab = ({
     addToDeck(card);
   });
 
+  // Phone: a held tile previews (iOS never fires contextmenu); a tap still adds.
+  if (poolPanelEl) attachTileHold(poolPanelEl, { tileSelector: '.bb-pool-card' });
   poolPanelEl?.addEventListener('contextmenu', (event) => {
     const tile = event.target.closest('.bb-pool-card');
     const card = tile && findPoolCard(tile.dataset.cardId);
