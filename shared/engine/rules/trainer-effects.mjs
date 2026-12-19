@@ -69,6 +69,7 @@
 //   { type: 'searchEvolve', target?: 'self'|'chooseOne'|'eachBenched'|'chooseUpTo', count?, typeFilter?, flipCount?, basicOnly?, chainStage2?, noAbilities?: true, printedEvolveTiming?: true } (design 075 slice 10)
 //   { type: 'searchStage2Evolve' }
 //   { type: 'prizeBargain', drawCount: N }
+//   { type: 'discardTrainerBargain', drawCount: N }
 //   { type: 'searchAttachEach', count: N, energy: '…', target: '…', poisonActive?: true }
 // parseTrainerEffect also returns `playCondition` (see parsePlayCondition; e.g. 'opponentPrizes<=N',
 // 'lostZone>=N', 'koedLastTurn:type=p', 'handCount<=N') when the card can only be played under it.
@@ -1949,6 +1950,11 @@ function parseWotcTrainerSteps(lower) {
   if (/^look at 1 of your prize cards\. then, ask your opponent if you may switch that card with 1 of the cards in your hand\./.test(text)) {
     return [{ type: 'prizeWishSwap' }];
   }
+  // Sordward & Shielbert swsh5-135 (sit-TG28); the customhb copy is the same text.
+  const trainerBargain = text.match(
+    /^choose a trainer card from your discard pile\. then, ask your opponent if you may put it into your hand\. if yes, put that card into your hand\. if no, draw (\d+) cards?\.?$/
+  );
+  if (trainerBargain) return [{ type: 'discardTrainerBargain', drawCount: Number(trainerBargain[1]) }];
   // Sabrina's Psychic Control gym2-121
   if (/^flip a coin\. if heads, choose a trainer card in your opponent's discard pile that isn't put in play .*you may use that card as if it were in your hand/.test(text)) {
     return [{ type: 'coinFlip', heads: [{ type: 'useOpponentDiscardTrainer' }], tails: [] }];
@@ -4293,6 +4299,8 @@ function describeStepBody(step) {
       return `Players take turns flipping coins (you first); the first player to flip tails does ${step.amount} damage to their own Active Pokémon.`;
     case 'opponentPrizesReshuffle':
       return "Look at your opponent's Prize cards; you may have them shuffled into their deck and replaced from its top.";
+    case 'discardTrainerBargain':
+      return `Choose a Trainer card in your discard pile; if your opponent agrees, put it into your hand, otherwise draw ${step.drawCount} card${step.drawCount === 1 ? '' : 's'}.`;
     case 'prizeWishSwap':
       return 'Look at 1 of your Prize cards; if your opponent agrees, swap it with a card from your hand, otherwise draw a card.';
     case 'useOpponentDiscardTrainer':

@@ -115,6 +115,8 @@ const STEP_CAN_CHANGE = {
   healAmount: healCanChange,
   coinFlip: coinFlipCanChange,
   recursion: discardHolds,
+  // Sordward & Shielbert: no Trainer card in the discard pile means nothing to choose or ask about.
+  discardTrainerBargain: (step, facts) => !facts.discardKinds || facts.discardKinds.trainer > 0,
   // Archie's Ace in the Hole with no {W} Pokémon in the discard (939).
   reviveFromDiscard: reviveCanFind,
   // An Ability's "you may discard … If you do, draw" discards as its effect, not as a
