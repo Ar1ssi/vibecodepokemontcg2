@@ -101,7 +101,7 @@ import {
         popoverEl.hidden = false;
         toggleEl?.setAttribute('aria-expanded', 'true');
         document.addEventListener('keydown', onPickerKeydown);
-        document.addEventListener('mousedown', onPickerOutside);
+        document.addEventListener('pointerdown', onPickerOutside);
       };
       // Hoisted: openDeck, defined below, closes the picker once a deck is picked.
       function closePicker() {
@@ -109,7 +109,7 @@ import {
         popoverEl.hidden = true;
         toggleEl?.setAttribute('aria-expanded', 'false');
         document.removeEventListener('keydown', onPickerKeydown);
-        document.removeEventListener('mousedown', onPickerOutside);
+        document.removeEventListener('pointerdown', onPickerOutside);
       }
       toggleEl?.addEventListener('click', () => {
         if (popoverEl?.hidden) openPicker();
