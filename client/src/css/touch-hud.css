@@ -353,6 +353,157 @@ body.touch-hud.hud-drawer-open #hudToast {
   display: none;
 }
 
+/* Tester pass (swarm hud): iOS focus-zoom, vh-sized text that collapses in landscape, tap targets, Settings overlap. */
+/* iOS Safari zooms the page when a field under 16 px takes focus. */
+body.touch-hud .sidebox input:not([type='checkbox']):not([type='radio']):not([type='range']),
+body.touch-hud .sidebox select,
+body.touch-hud .sidebox textarea,
+body.touch-hud #p1Box #messageInput,
+body.touch-hud #p2Box #messageInput {
+  font-size: 16px !important;
+}
+/* Sizes written in vh shrink to 6-8 px on a 390 px-tall landscape phone. */
+body.touch-hud .sidebox button,
+body.touch-hud #deckImport button,
+body.touch-hud #chatbox .announcement,
+body.touch-hud #p2Chatbox .announcement,
+body.touch-hud #oppCardsBox strong,
+body.touch-hud #settings button {
+  font-size: 14px !important;
+}
+body.touch-hud #oppCardsBox .opp-cards__hint,
+body.touch-hud #oppCardsBox .opp-cards__empty,
+body.touch-hud #deckImport #changeCardBackButton {
+  font-size: 13px !important;
+}
+body.touch-hud #topButtonContainer button {
+  font-size: 11px;
+  line-height: 1.05;
+  white-space: normal;
+  letter-spacing: -0.3px;
+  padding: 0;
+  text-overflow: clip;
+}
+/* Links in the welcome text and the footer links: a finger-sized row. */
+body.touch-hud #chatbox a,
+body.touch-hud #links a {
+  display: inline-block;
+  padding: 11px 2px;
+}
+/* Settings: a whole row is the target, the volume row stacks, and the footer flows below instead of floating
+   over the last toggles. Keybinds need a keyboard. */
+body.touch-hud #settingsToggles > div:not(#fxVolumeRow),
+body.touch-hud #settings .settings-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+body.touch-hud #settingsToggles > div > label,
+body.touch-hud #settings .settings-row > label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+body.touch-hud #settingsToggles input[type='checkbox'],
+body.touch-hud #settings .settings-row input[type='checkbox'] {
+  margin: 0;
+  flex: none;
+}
+body.touch-hud #fxVolumeRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+body.touch-hud #fxVolumeRow input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+body.touch-hud #keybindReminder {
+  display: none;
+}
+body.touch-hud #twitterDescription {
+  position: static;
+  max-width: none;
+  margin: 12px 0 8px;
+}
+body.touch-hud #twitterHandle img {
+  height: 18px;
+}
+body.touch-hud #twitterHandle a,
+body.touch-hud #twitterDescription a {
+  display: inline-block;
+  padding: 8px 0;
+}
+
+/* Multiplayer panel: room rows, the private-room form and its Join, label rows. */
+body.touch-hud #p2Box .public-room-name {
+  font-size: 15px !important;
+}
+body.touch-hud #p2Box .public-room-status {
+  font-size: 12px !important;
+}
+body.touch-hud #p2Box .public-room-button,
+body.touch-hud #p2Box #copyButton,
+body.touch-hud #p2Box #generateIdButton,
+body.touch-hud #p2Box #joinRoomButton {
+  min-width: 64px;
+  min-height: 44px;
+  font-size: 14px !important;
+}
+body.touch-hud #p2Box #copyButton {
+  min-width: 48px;
+}
+body.touch-hud #p2Box label,
+body.touch-hud #p2Box summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* The panels are flex columns with a fixed height: without this their blocks shrink (Settings toggles scroll inside
+   themselves, the Deck P1/P2 tabs slide under the tab row) instead of the panel scrolling. */
+body.touch-hud #settings > *,
+body.touch-hud #deckImport > *,
+body.touch-hud #p2Box > *,
+body.touch-hud #oppCardsBox > * {
+  flex-shrink: 0;
+}
+body.touch-hud #settingsToggles {
+  overflow: visible;
+}
+/* Deck tab P1/P2 strip: its height is 3% of the panel, which clips the labels. */
+body.touch-hud #deckImport #importButtonContainer {
+  height: auto;
+  min-height: 44px;
+  padding-top: 0;
+  align-items: stretch;
+}
+/* Options menu: absolute at z 1500 it opened behind the drawer (z 3000), at a spot computed from the scrolled panel.
+   On a phone it is a card pinned to the bottom of the screen; the inline bottom needs !important. */
+body.touch-hud #optionsContextMenu {
+  position: fixed;
+  left: 12px;
+  right: 12px !important;
+  bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  z-index: 3100;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+body.touch-hud:not(.hud-portrait) #optionsContextMenu {
+  left: auto;
+  width: min(360px, 60vw);
+}
+body.touch-hud #optionsContextMenu div {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 3px 12px;
+}
 /* === overlays (slice 4) === */
 
 body.touch-hud .card-picker-choose {
