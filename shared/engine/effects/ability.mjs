@@ -213,21 +213,36 @@ export function executeAbility(draft, {
  * Activation is blocked for these (ability-combat abilityActivationBlockReason), so it runs once.
  */
 const COMES_INTO_PLAY_DRAW = /when this pok[eé]mon comes into play, draw (\d+) cards? for each prize card your opponent has taken/;
+const ONCE_PER_GAME_LIMIT = /you can't use more than one ([^.]+?) per game/;
+
+/** The cards-per-Prize count of a "When this Pokémon comes into play, draw N cards for each Prize …" Ability, else 0. */
+export function comesIntoPlayDrawCount(text) {
+  const m = COMES_INTO_PLAY_DRAW.exec(String(text || '').toLowerCase().replace(/[‘’]/g, "'"));
+  return m ? Number(m[1]) : 0;
+}
 
 /**
  * Mega Slowbro ex Slow Start (customhb-1292): "When this Pokémon comes into play, draw 2 cards for each Prize card your
- * opponent has taken." Runs as it enters play: played to the Bench from the hand, or evolved into.
+ * opponent has taken. You can't use more than one Slow Start per game." Runs as it enters play: played to the Bench
+ * from the hand, or evolved into. The per-game limit is spent by a draw that happened and lives on `player.oncePerGame`.
  */
 export function applyComesIntoPlayDraw(draft, { card, playerId, events }) {
-  const m = COMES_INTO_PLAY_DRAW.exec(String(cardAbilityText(card) || '').toLowerCase().replace(/[‘’]/g, "'"));
+  const text = String(cardAbilityText(card) || '').toLowerCase().replace(/[‘’]/g, "'");
+  const perPrize = comesIntoPlayDrawCount(text);
   const player = draft.players?.[playerId];
-  if (!m || !player) return;
+  if (!perPrize || !player) return;
   // Setup placements are not the card coming into play during the game; a locked Ability does nothing.
   if (draft.turn?.phase === 'setup' || !(Number(draft.turn?.number) >= 1)) return;
   if (isAbilitySuppressed(card, sideContextFor(draft, playerId))) return;
+  const limitName = ONCE_PER_GAME_LIMIT.exec(text)?.[1];
+  if (limitName && player.oncePerGame?.abilitiesUsed?.[limitName]) return;
   const opponent = Object.values(draft.players).find((p) => p.playerId !== playerId);
   const taken = prizesTakenBy(opponent);
-  if (taken > 0) drawCards(player, Number(m[1]) * taken, events);
+  if (!(taken > 0)) return;
+  drawCards(player, perPrize * taken, events);
+  if (!limitName) return;
+  player.oncePerGame = { vstarUsed: false, gxUsed: false, ...player.oncePerGame };
+  player.oncePerGame.abilitiesUsed = { ...player.oncePerGame.abilitiesUsed, [limitName]: true };
 }
 
 export function applyAutomaticEvolveAbility(draft, { evolvedCard, playerId, events }) {
