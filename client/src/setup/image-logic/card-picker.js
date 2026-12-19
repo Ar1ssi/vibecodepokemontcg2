@@ -12,6 +12,8 @@ import {
 import { createViewBoardButton } from './view-board-toggle.mjs';
 import { boardWidthFrac } from '../board3d/board-layout.mjs';
 import { chooseCardHeight } from './card-picker-layout.mjs';
+import { listFoilMounts } from '../foil/foil-budget.mjs';
+import { isTouchHud } from '../sizing/touch-hud.mjs';
 import { closeCardPreview } from './full-view.js';
 import {
   MAX_TAP_DURATION_MS,
@@ -134,6 +136,8 @@ const buildSlideHolo = (src, effect, card, manifest) => {
     cardId: foilCardId(card, manifest),
     reverse: isReverseHoloCard(card, manifest),
     manifest,
+    // Phones: a live foil view per slide ran the tab out of memory (foil-budget.mjs); the big card keeps its foil.
+    mountFoil: listFoilMounts({ touchHud: isTouchHud(document.body?.classList) }),
   });
   wrapper.classList.add('mat-holo', 'discard-pile-holo');
   disableNativeDrag(wrapper);

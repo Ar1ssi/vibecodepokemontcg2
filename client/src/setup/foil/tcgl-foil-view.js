@@ -7,6 +7,8 @@
 import { DEFAULT_FOIL_UV } from './tcgl-foil-manifest.mjs';
 import { faceOnViewProjection, multiply, poseAngles, rotationMatrix } from './tcgl-foil-pose.mjs';
 import { foilManifestNow } from './tcgl-foil-store.js';
+import { foilPixelRatio } from './foil-budget.mjs';
+import { isTouchHud } from '../sizing/touch-hud.mjs';
 
 const CARD_W = 6.3;
 const CARD_H = 8.8;
@@ -72,7 +74,7 @@ function backingSize(canvas, rect, win, maxSize) {
   const layoutW = canvas.clientWidth || rect.width;
   const layoutH = canvas.clientHeight || rect.height;
   const screenScale = Math.max(rect.width / layoutW, rect.height / layoutH);
-  let scale = screenScale * (win.devicePixelRatio || 1);
+  let scale = screenScale * foilPixelRatio({ devicePixelRatio: win.devicePixelRatio, touchHud: isTouchHud(win.document?.body?.classList) });
   scale = Math.min(scale, maxSize / Math.max(layoutW, layoutH));
   return [Math.max(1, Math.round(layoutW * scale)), Math.max(1, Math.round(layoutH * scale))];
 }
