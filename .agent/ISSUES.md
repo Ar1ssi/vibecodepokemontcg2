@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I328). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I331). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,9 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I330 2026-12-20 P3 [ui] Phone HUD's End Turn is always shown; TCG Live shows it only on your turn and glows when no actions remain (BIO_EndTurnButton.cs). Needs the turn owner outside rules mode too (refs: design 097 §TCG Live reference)
+- I329 2026-12-20 P3 [ui] Portrait HUD/table numbers are derived, not TCG Live's: its portrait "Match" scene ships only in the iOS/Android builds. Dump it from an APK/IPA (scripts/attack-ui/dump-tree.py) to replace §D7's choices (refs: D290, design 097)
+- I328 2026-12-20 P3 [tooling] mat-spec.test "the committed 4×2 overlay is what the generator writes" fails on Windows checkouts (CRLF working copy vs the generator's LF splice); fails on pristine main too, CI presumably green (refs: scripts/generate-bench8-overlay.mjs)
 - I327 2026-12-16 P3 [sleeves] Landscape sleeve art is never rotated: card backs map the image onto a portrait card, so the 13 landscape sleeves already in sleeves.json likely render squashed (unchecked) and 40 more (Sapporo Reopening, Double Blaze…) were left out of the 2026-12-16 add.
 - I326 2026-12-14 P2 [rules] "When this Pokémon is put into play, you may …" runs only on a hand→Bench play (reduce.mjs runPutIntoPlayAbility); a Basic an effect puts onto the Bench (search, Prize, Poffin) skips it — needs a choice queued after the effect's own (Larvesta Carry The Flame, customhb-123).
 - I325 2026-12-14 P3 [custom-sets] engine-check lists 4 homebrew V/VMAX texts that the engine runs as printed: HB 578 Multitype, 549 Air Lock, 1135 Eternal Zone [unconsumed], 737 Rising Voltage [partial] — probed on a board 2026-12-14; the classifiers miss their wording.

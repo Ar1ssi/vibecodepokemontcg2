@@ -1,5 +1,5 @@
 # 097: Mobile play — TCG Live's phone battle screen, landscape and portrait
-Status: building — slices 1–7 built on `feature/mobile-tcgl`; slice 7 (portrait) designed from the extraction (TCG Live's portrait scene is not in the PC build)
+Status: shipped (2026-12-20) — slices 1–7 on `feature/mobile-tcgl`, merged to main; portrait numbers derived (I329)
 Date: 2026-12-20 · Session: mobile-tcgl (user present; "swarm this": parallel research, then parallel slice builders)
 
 ## Problem
