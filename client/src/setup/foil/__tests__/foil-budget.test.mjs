@@ -1,7 +1,7 @@
 // The phone HUD's foil budget: pickers and carousels of foil cards reloaded the tab on phones (memory).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foilPixelRatio, listFoilMounts } from '../foil-budget.mjs';
+import { foilPixelRatio, listFoilMounts, plainListSlides } from '../foil-budget.mjs';
 
 test('listFoilMounts: card lists mount live foil on desktop, never on the phone HUD', () => {
   assert.equal(listFoilMounts({ touchHud: false }), true);
@@ -27,4 +27,20 @@ test('picker and carousel slides ask the budget before mounting foil; backings a
   const slideHolo = picker.slice(picker.indexOf('const buildSlideHolo'), picker.indexOf('export const buildSlideContent'));
   assert.match(slideHolo, /mountFoil: listFoilMounts\(\{ touchHud: isTouchHud\(document\.body\?\.classList\) \}\)/);
   assert.match(source('../tcgl-foil-view.js'), /foilPixelRatio\(\{ devicePixelRatio: win\.devicePixelRatio, touchHud: isTouchHud\(/);
+});
+
+// "It still refreshed on picker opening": a holo card per slide (3D layer + four blend layers at DPR 3) was the
+// other half of the cost. Lists draw plain images on the phone HUD; the list call site asks the budget.
+test('plainListSlides: holo cards in lists on desktop, plain images on the phone HUD', () => {
+  assert.equal(plainListSlides({ touchHud: false }), false);
+  assert.equal(plainListSlides({ touchHud: true }), true);
+  assert.equal(plainListSlides(), false);
+  const picker = source('../../image-logic/card-picker.js');
+  assert.match(picker, /plain: plainListSlides\(\{ touchHud: isTouchHud\(document\.body\.classList\) \}\)/);
+  assert.match(picker, /if \(plain\) return \{ node: plainSlideImage\(card, src\), holoWrapper: null \};/);
+});
+
+test('touch-hud.css drops the backdrop blur of the full-screen overlays over the board', () => {
+  const css = source('../../../css/touch-hud.css');
+  assert.match(css, /body\.touch-hud \.choice-modal-overlay,\s*body\.touch-hud \.game-end-modal-overlay \{[^}]*backdrop-filter: none;/);
 });

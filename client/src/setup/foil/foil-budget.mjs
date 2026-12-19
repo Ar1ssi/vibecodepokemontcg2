@@ -6,6 +6,14 @@
 
 const PHONE_MAX_PIXEL_RATIO = 2;
 
+/**
+ * Whether a list of cards (picker, carousel slides) draws each card as a plain image instead of a holo card. A
+ * holo card is a 3D-transformed layer with four blend-mode effect layers over high-resolution art, each backed at
+ * the device pixel ratio; a deck search's dozens of them on a phone ran the tab out of memory on opening. The one
+ * card a player opens (trigger, stack view, card focus, preview) keeps its holo.
+ */
+export const plainListSlides = ({ touchHud = false } = {}) => Boolean(touchHud);
+
 /** Whether a list of cards (picker, carousel slides) mounts a live foil view per card. */
 export const listFoilMounts = ({ touchHud = false } = {}) => !touchHud;
 

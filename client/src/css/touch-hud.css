@@ -506,6 +506,22 @@ body.touch-hud #optionsContextMenu div {
 }
 /* === overlays (slice 4) === */
 
+/* No backdrop blur over the 3D board on phones: the canvas redraws every frame, so the blur is recomputed each one
+   (index.css's own note at #boardButtonContainer), and a full-screen blur over WebGL is among what made iOS reload
+   the tab as a choice opened. A denser tint stands in. */
+body.touch-hud .choice-modal-overlay,
+body.touch-hud .game-end-modal-overlay {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(0, 0, 0, 0.72);
+}
+body.touch-hud .attack-zone,
+body.touch-hud .ability-zone,
+body.touch-hud .attack-preview-btn {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 body.touch-hud .card-picker-choose {
   padding-top: calc(8px + env(safe-area-inset-top));
 }

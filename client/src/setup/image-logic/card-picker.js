@@ -12,7 +12,7 @@ import {
 import { createViewBoardButton } from './view-board-toggle.mjs';
 import { boardWidthFrac } from '../board3d/board-layout.mjs';
 import { chooseCardHeight, chooseCardWidth, touchPeekCounts } from './card-picker-layout.mjs';
-import { listFoilMounts } from '../foil/foil-budget.mjs';
+import { listFoilMounts, plainListSlides } from '../foil/foil-budget.mjs';
 import { isTouchHud } from '../sizing/touch-hud.mjs';
 import { closeCardPreview } from './full-view.js';
 import {
@@ -144,13 +144,24 @@ const buildSlideHolo = (src, effect, card, manifest) => {
   return wrapper;
 };
 
+/** A slide's card as a plain image: no holo layers, no foil. */
+const plainSlideImage = (card, src) => {
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = card?.name ?? '';
+  img.className = 'discard-pile-card';
+  img.draggable = false;
+  return img;
+};
+
 // Exported for the card-focus view (design 067), which mounts the same holo card outside the carousel.
 // `onHolo(wrapper)`: a card whose foil can't be known yet (its rarity or the foil manifest isn't
 // loaded) starts as a plain scan; with this callback it is looked up and swapped for its holo card,
 // and the callback runs once that wrapper is in the slide.
-export const buildSlideContent = (card, { onHolo = null } = {}) => {
+export const buildSlideContent = (card, { onHolo = null, plain = false } = {}) => {
   const src = cardArtSrc(card);
   const existingRarity = card?.wrapper?.dataset?.rarity;
+  if (plain) return { node: plainSlideImage(card, src), holoWrapper: null };
   if (existingRarity && src) {
     const wrapper = buildSlideHolo(src, existingRarity, card, foilManifestNow());
     return { node: wrapper, holoWrapper: wrapper };
@@ -162,11 +173,7 @@ export const buildSlideContent = (card, { onHolo = null } = {}) => {
     return { node: wrapper, holoWrapper: wrapper };
   }
 
-  const img = document.createElement('img');
-  img.src = src;
-  img.alt = card?.name ?? '';
-  img.className = 'discard-pile-card';
-  img.draggable = false;
+  const img = plainSlideImage(card, src);
   if (onHolo && src && !isCardBackArt(src)) {
     upgradeSlideToHolo(card, img, {
       loadCardData: ensureCardData,
@@ -871,6 +878,8 @@ const setCandidateList = (state, candidates, { keepPicks = false } = {}) => {
     slide.appendChild(badge);
 
     const built = buildSlideContent(card, {
+      // Phones: plain images, not a holo card per slide (foil-budget.mjs plainListSlides).
+      plain: plainListSlides({ touchHud: isTouchHud(document.body.classList) }),
       onHolo: (wrapper) => {
         slide.holoWrapper = wrapper;
         slide.holoRunning = false;
