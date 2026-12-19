@@ -4,6 +4,23 @@ import { JSDOM } from 'jsdom';
 
 import { createBoardInput } from '../board-input.js';
 
+// The long-press timer, driven by hand: `elapse` runs every timer still pending.
+const fakeTimers = () => {
+  const timers = [];
+  const setTimer = (fn, ms) => timers.push({ fn, ms, cleared: false }) - 1;
+  const clearTimer = (id) => {
+    timers[id].cleared = true;
+  };
+  const elapse = () => {
+    for (const timer of timers) {
+      if (timer.cleared) continue;
+      timer.cleared = true;
+      timer.fn();
+    }
+  };
+  return { timers, setTimer, clearTimer, elapse };
+};
+
 // A page with the canvas, the two mirror roots (a hand card each side, the deck and Lost Zone
 // covers with their <img>, the hidden Lost Zone panel) and the page-level Stadium. The scene is a stub whose hit test answers from a table of points.
 const setup = ({ hits = {} } = {}) => {
@@ -30,7 +47,8 @@ const setup = ({ hits = {} } = {}) => {
   const hover = { setTarget: (el, pointer) => targets.push({ el, pointer }) };
   let time = 0;
   const canvas = doc.querySelector('canvas');
-  const input = createBoardInput({ canvas, scene, mirror: { roots }, hover, doc, now: () => time });
+  const { timers, setTimer, clearTimer, elapse } = fakeTimers();
+  const input = createBoardInput({ canvas, scene, mirror: { roots }, hover, doc, now: () => time, setTimer, clearTimer });
   const fire = (type, { x = 0, y = 0, button = 0, buttons = 0, pointerType = 'mouse', ctrlKey = false } = {}) => {
     const event = new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons, ctrlKey });
     Object.defineProperty(event, 'pointerType', { value: pointerType });
@@ -52,7 +70,7 @@ const setup = ({ hits = {} } = {}) => {
     for (const type of types) el.addEventListener(type, (event) => seen.push({ type, event }));
     return seen;
   };
-  return { dom, doc, roots, input, fire, click, advance, record, hovered, tilts, targets, canvas };
+  return { dom, doc, roots, input, fire, click, advance, record, hovered, tilts, targets, canvas, timers, elapse };
 };
 
 const SELF_HAND = { instanceId: 1, side: 'self', zone: 'hand', index: 0 };
@@ -293,7 +311,8 @@ const dragSetup = ({ hits: table = {}, state = STATE, perform = () => true } = {
   };
   const mirror = { roots, zoneElement: (side, zone) => roots[side].getElementById(zone) };
   const canvas = doc.querySelector('canvas');
-  const input = createBoardInput({ canvas, scene, mirror, dragActions, doc, now: () => 0 });
+  const { timers, setTimer, clearTimer, elapse } = fakeTimers();
+  const input = createBoardInput({ canvas, scene, mirror, dragActions, doc, now: () => 0, setTimer, clearTimer });
   const fire = (type, { x = 0, y = 0, button = 0, buttons = 0, pointerType = 'mouse' } = {}) => {
     const event = new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons });
     Object.defineProperty(event, 'pointerType', { value: pointerType });
@@ -305,7 +324,7 @@ const dragSetup = ({ hits: table = {}, state = STATE, perform = () => true } = {
   const move = (x, y, buttons = 1) => fire('pointermove', { x, y, buttons });
   const release = (x, y, button = 0) => fire('pointerup', { x, y, button });
   const of = (name) => calls.filter((call) => call[0] === name);
-  return { dom, doc, roots, input, fire, press, move, release, of, calls, performed, canvas };
+  return { dom, doc, roots, input, fire, press, move, release, of, calls, performed, canvas, timers, elapse };
 };
 
 const OWN_HAND = { instanceId: 1, side: 'self', zone: 'hand', index: 0 };
@@ -524,4 +543,132 @@ test('an HTML5 drag with no panel card, or over no target, is left to the browse
   assert.deepEqual(env.of('zone').at(-1), ['zone', 'self', 'active', false], 'leaving the canvas clears the light');
   env.fire('drop', { x: 100, y: 300 });
   assert.equal(env.performed.length, 0, 'a drop after the leave makes no call');
+});
+
+// Design 097 D3: touch gestures.
+const touch = { pointerType: 'touch' };
+
+test('touch long press: a held press on a card opens its menu once at the press point; the release is no click', () => {
+  const env = setup({ hits });
+  const onImg = env.record(env.roots.self.querySelector('img'), ['click', 'dblclick', 'contextmenu']);
+  const onPage = env.record(env.doc, ['click']);
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1, ...touch });
+  assert.equal(env.timers.length, 1);
+  assert.equal(env.timers[0].ms, 450);
+  env.elapse();
+  assert.deepEqual(onImg.map((entry) => entry.type), ['contextmenu']);
+  assert.equal(onImg[0].event.button, 2);
+  assert.equal(onImg[0].event.clientX, 100);
+  env.advance(500);
+  env.fire('pointerup', { x: 100, y: 100, ...touch });
+  env.fire('click', { x: 100, y: 100, ...touch });
+  assert.deepEqual(onImg.map((entry) => entry.type), ['contextmenu'], 'no click and no second menu');
+  assert.equal(onPage.length, 0, 'the native click is swallowed');
+});
+
+test('touch long press: lifting before the hold cancels the timer and taps normally', () => {
+  const env = setup({ hits });
+  const onImg = env.record(env.roots.opp.querySelector('img'), ['click', 'contextmenu']);
+  env.click({ x: 300, y: 100 }, touch);
+  assert.equal(env.timers[0].cleared, true);
+  env.elapse();
+  assert.deepEqual(onImg.map((entry) => entry.type), ['click']);
+});
+
+test('a mouse press and a press on empty table start no long-press timer', () => {
+  const env = setup({ hits });
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1 });
+  env.fire('pointerup', { x: 100, y: 100 });
+  env.fire('pointerdown', { x: 1, y: 1, buttons: 1, ...touch });
+  assert.equal(env.timers.length, 0);
+});
+
+test('a second finger cancels the long press and does not start another', () => {
+  const env = setup({ hits });
+  const onImg = env.record(env.roots.self.querySelector('img'), ['contextmenu']);
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1, ...touch });
+  env.fire('pointerdown', { x: 300, y: 100, buttons: 1, ...touch });
+  assert.equal(env.timers.length, 1);
+  assert.equal(env.timers[0].cleared, true);
+  env.elapse();
+  assert.equal(onImg.length, 0);
+});
+
+test('a cancelled touch clears the long press', () => {
+  const env = setup({ hits });
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1, ...touch });
+  env.fire('pointercancel', { x: 100, y: 100, ...touch });
+  assert.equal(env.timers[0].cleared, true);
+});
+
+test('touch long press: moving past the 10 px slop cancels the timer and becomes a drag', () => {
+  const env = dragSetup({ hits: dragHits });
+  const onImg = [];
+  env.roots.self.querySelector('img').addEventListener('contextmenu', () => onImg.push('contextmenu'));
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1, ...touch });
+  env.fire('pointermove', { x: 107, y: 104, buttons: 1, ...touch });
+  assert.equal(env.of('begin').length, 0, '8 px is under the touch slop (a mouse would already drag)');
+  assert.equal(env.timers[0].cleared, false);
+  env.fire('pointermove', { x: 110, y: 100, buttons: 1, ...touch });
+  assert.equal(env.input.activeDrag(), 1);
+  assert.equal(env.timers[0].cleared, true);
+  env.elapse();
+  assert.deepEqual(onImg, []);
+});
+
+test('touch long press: once it fires no drag can start from that press', () => {
+  const env = dragSetup({ hits: dragHits });
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1, ...touch });
+  env.elapse();
+  env.fire('pointermove', { x: 150, y: 100, buttons: 1, ...touch });
+  assert.equal(env.of('begin').length, 0);
+  env.fire('pointerup', { x: 150, y: 100, ...touch });
+  assert.equal(env.performed.length, 0);
+});
+
+test('a touch tap within 10 px is still a tap; a mouse click past 6 px is not', () => {
+  const env = setup({ hits: { ...hits, '108,100': SELF_HAND } });
+  const onImg = env.record(env.roots.self.querySelector('img'), ['click']);
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1, ...touch });
+  env.fire('pointerup', { x: 108, y: 100, ...touch });
+  assert.equal(onImg.length, 1);
+  env.advance(1000);
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1 });
+  env.fire('pointerup', { x: 108, y: 100 });
+  assert.equal(onImg.length, 1);
+});
+
+test('the native contextmenu after a touch press is swallowed; a mouse contextmenu still opens the card menu', () => {
+  const env = setup({ hits });
+  const onImg = env.record(env.roots.self.querySelector('img'), ['contextmenu']);
+  const onPage = env.record(env.doc, ['contextmenu']);
+  env.fire('pointerdown', { x: 100, y: 100, buttons: 1, ...touch });
+  env.fire('pointerup', { x: 100, y: 100, ...touch });
+  const native = env.fire('contextmenu', { x: 100, y: 100, button: 2, ...touch });
+  assert.equal(native.defaultPrevented, true);
+  assert.equal(onImg.length, 0);
+  assert.equal(onPage.length, 0);
+  env.fire('pointerdown', { x: 100, y: 100, button: 2 });
+  env.fire('pointerup', { x: 100, y: 100, button: 2 });
+  env.fire('contextmenu', { x: 100, y: 100, button: 2 });
+  assert.equal(onImg.length, 1);
+});
+
+test('on the touch HUD a tap on your own hand card is a dblclick (big card); everything else stays a click', () => {
+  const env = setup({ hits });
+  const onSelf = env.record(env.roots.self.querySelector('img'), ['click', 'dblclick']);
+  const onOpp = env.record(env.roots.opp.querySelector('img'), ['click', 'dblclick']);
+  env.click({ x: 100, y: 100 }, touch);
+  assert.deepEqual(onSelf.map((entry) => entry.type), ['click'], 'no HUD class: a plain click');
+  env.doc.body.classList.add('touch-hud');
+  env.advance(1000);
+  env.click({ x: 100, y: 100 }, touch);
+  assert.deepEqual(onSelf.map((entry) => entry.type), ['click', 'dblclick']);
+  assert.equal(onSelf[1].event.detail, 2);
+  env.advance(1000);
+  env.click({ x: 300, y: 100 }, touch);
+  assert.deepEqual(onOpp.map((entry) => entry.type), ['click'], 'the opponent hand is a click');
+  env.advance(1000);
+  env.click({ x: 100, y: 100 });
+  assert.deepEqual(onSelf.map((entry) => entry.type), ['click', 'dblclick', 'click'], 'a mouse click is a click');
 });

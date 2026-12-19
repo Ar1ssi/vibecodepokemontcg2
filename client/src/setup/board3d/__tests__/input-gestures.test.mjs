@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clickHitFor, createClickTracker, mirrorSelectorFor } from '../input-gestures.mjs';
+import {
+  clickHitFor,
+  createClickTracker,
+  dragSlopFor,
+  LONG_PRESS_MS,
+  MOUSE_DRAG_SLOP_PX,
+  mirrorSelectorFor,
+  tapEventFor,
+} from '../input-gestures.mjs';
 
 const tap = (tracker, id, { x = 100, y = 100, t = 0, dx = 0, dy = 0, ms = 50, button = 0, upButton = button, upId = id } = {}) => {
   tracker.down(id, x, y, t, button);
@@ -104,4 +112,33 @@ test('clickHitFor: the Lost Zone top card clicks as its pile; other hits are unc
   const plane = { zone: 'lostZone', side: 'self', instanceId: null, plane: true };
   assert.equal(clickHitFor(plane), plane);
   assert.equal(clickHitFor(null), null);
+});
+
+test('dragSlopFor: a mouse keeps 6 px, touch and pen get 10', () => {
+  assert.equal(MOUSE_DRAG_SLOP_PX, 6);
+  assert.equal(dragSlopFor('mouse'), 6);
+  assert.equal(dragSlopFor('touch'), 10);
+  assert.equal(dragSlopFor('pen'), 10);
+});
+
+test('LONG_PRESS_MS is 450', () => {
+  assert.equal(LONG_PRESS_MS, 450);
+});
+
+test('tapEventFor: only a non-mouse tap on your own hand card on the touch HUD is a dblclick', () => {
+  const base = { pointerType: 'touch', touchHud: true, zoneId: 'hand', ownerIsSelf: true };
+  assert.equal(tapEventFor(base), 'dblclick');
+  assert.equal(tapEventFor({ ...base, pointerType: 'pen' }), 'dblclick');
+  assert.equal(tapEventFor({ ...base, touchHud: false }), 'click');
+  assert.equal(tapEventFor({ ...base, pointerType: 'mouse' }), 'click');
+  assert.equal(tapEventFor({ ...base, ownerIsSelf: false }), 'click');
+  assert.equal(tapEventFor({ ...base, zoneId: 'active' }), 'click');
+});
+
+test('the tracker takes a per-release slop: 8 px is a click at 10 and not at the default 6', () => {
+  const tracker = createClickTracker();
+  tracker.down(7, 100, 100, 0, 0);
+  assert.equal(tracker.up(7, 108, 100, 50, 0, 10).click, true);
+  tracker.down(7, 100, 100, 1000, 0);
+  assert.equal(tracker.up(7, 108, 100, 1050, 0).click, false);
 });
