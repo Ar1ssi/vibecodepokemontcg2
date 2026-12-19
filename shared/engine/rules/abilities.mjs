@@ -919,12 +919,17 @@ export function parseAbility(text = '') {
 
   // ── 3. Switch / bring in ────────────────────────────────────────────────
   const isOpponentBenchSwitch = lower.includes("opponent's benched");
+  // customhb Mega Darkrai ex Transmission: "attach … from your hand to 1 of your Benched Pokémon. If you
+  // do, switch that Pokémon to the Active Spot." The switch follows the attach and takes that Pokémon in.
+  const attachThenSwitch =
+    /attach [^.]*? from your hand to [^.]*\. if you do, switch that pok[eé]mon to the active spot/.test(lower);
   if (
-    isBenchActiveSwitchText(lower) ||
+    !attachThenSwitch &&
+    (isBenchActiveSwitchText(lower) ||
     ((lower.includes('switch your active') ||
       lower.includes('switch in 1 of') ||
       lower.includes('bring in 1 of')) &&
-      (lower.includes('benched') || lower.includes('bench')))
+      (lower.includes('benched') || lower.includes('bench'))))
   ) {
     const typedBench = lower.match(/benched\s+\{([a-z])\}\s+pok/);
     const typedActive = lower.match(/switch your active\s+\{([a-z])\}\s+pok/);
@@ -1124,6 +1129,18 @@ export function parseAbility(text = '') {
             ? `Once during your turn: attach up to ${upTo} Energy cards.`
             : 'Once during your turn: attach Energy as described.',
     });
+    if (attachThenSwitch && handAttach) {
+      steps.push({
+        type: 'switchAbility',
+        target: 'self',
+        selfSwap: false,
+        pokemonType: null,
+        exceptName: null,
+        poisonNewActive: false,
+        switchInAttached: true,
+        guidance: 'If you attached: switch that Pokémon to the Active Spot.',
+      });
+    }
   }
 
   // Bench → Active promotion trigger (Lustrous Assist, Tachyon Bits, …)

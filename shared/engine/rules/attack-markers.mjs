@@ -203,7 +203,8 @@ export function parseDamageImmunity(text) {
     .replace(/pokemon/g, 'pokémon')
     .replace(REMINDER_ONLY, '');
   const clauses = [
-    ...lower.matchAll(/damage (?:isn't|is not) affected by ([^.]*)/g),
+    // customhb Mega Greninja ex Water Shuriken: "This attack is not affected by Resistance."
+    ...lower.matchAll(/(?:damage|this attack) (?:isn't|is not) affected by ([^.]*)/g),
     ...lower.matchAll(/don't apply ([^.]*)/g),
     // Dawn Wings / Dusk Mane Necrozma-GX (customhb): "This attack ignores all Abilities in play and Resistance."
     ...lower.matchAll(/this attack ignores ([^.]*)/g),

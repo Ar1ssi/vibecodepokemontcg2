@@ -725,6 +725,29 @@ function discardAnySelfEnergyThen(ctx, then) {
   return null;
 }
 
+// Mega Diancie ex Diamond Storm: up to N Energy discarded from the attacker; the Pokémon takes
+// `perEnergy` less damage per card discarded during the opponent's next turn.
+function atkDiscardSelfEnergyReduce(ctx) {
+  const { player, step } = ctx;
+  const ref = attackerRef(ctx);
+  const energies = ref ? attachedCards(player, ref.card.instanceId).filter(isEnergy) : [];
+  if (!ctx.selection) {
+    if (energies.length === 0) return skip(ctx, 'no_energy');
+    const max = Math.min(step.upTo, energies.length);
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Choose up to ${max} Energy cards to discard`,
+      options: energies,
+      min: 0,
+      max,
+    });
+  }
+  const picked = pickById(energies, ctx.selection).slice(0, step.upTo);
+  if (picked.length === 0) return null;
+  for (const card of picked) discardCard(ctx.draft, card, ctx.events);
+  const marker = { kind: 'incomingReduce', amount: step.perEnergy * picked.length, afterWR: !step.beforeWR, filter: null };
+  return markCard(ctx, { window: 'opponentNextTurn', marker }, player, ref.card);
+}
+
 // Moltres Wildfire: "… If you do, discard that many cards from the top of your opponent's deck."
 function atkDiscardSelfEnergyMillOpp(ctx) {
   const { opponent } = ctx;
@@ -4266,7 +4289,10 @@ function atkLookAt(ctx) {
 // Watchog Scrutinize: look at the opponent's top N cards and discard some; the rest stay on top.
 function atkOppDeckTopDiscard(ctx) {
   const { opponent, step } = ctx;
-  const viewed = (opponent?.zones?.deck || []).slice(0, step.look || 1);
+  const deck = opponent?.zones?.deck || [];
+  const look = step.look || 1;
+  // Mega Excadrill ex Undermine: "Look at the bottom 5 cards" (the deck's top is index 0).
+  const viewed = step.bottom ? deck.slice(Math.max(0, deck.length - look)) : deck.slice(0, look);
   const discard = Math.min(step.discard || 1, viewed.length);
   if (ctx.selection) {
     discardCards(opponent, pickById(viewed, ctx.selection).slice(0, discard), ctx.events);
@@ -4278,7 +4304,7 @@ function atkOppDeckTopDiscard(ctx) {
     return null;
   }
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose ${discard} of your opponent's top ${viewed.length} cards to discard`,
+    prompt: `${attackName(ctx)}: Choose ${discard} of your opponent's ${step.bottom ? 'bottom' : 'top'} ${viewed.length} cards to discard`,
     options: viewed,
     min: discard,
     max: discard,
@@ -4564,8 +4590,10 @@ function atkDrawPerInPlay(ctx) {
     .filter((card) => isRoot(card) && isPokemon(card))
     .map((root) => evolvedView(zones, root))
     .filter((view) => !step.energyType || energyTypeMatches(view, step.energyType)).length;
-  if (count === 0) return skip(ctx, 'no_matching_pokemon');
-  drawCards(player, count, ctx.events);
+  // "for every 2 {N} Pokémon" (customhb Mega Dragonite ex Dragon Rush): whole groups only.
+  const cards = Math.floor(count / (step.per || 1));
+  if (cards === 0) return skip(ctx, 'no_matching_pokemon');
+  drawCards(player, cards, ctx.events);
   return null;
 }
 
@@ -5864,8 +5892,10 @@ function atkUseSupporter(ctx) {
     return useSupporterEffect(ctx, owner, top);
   }
   const playedNames = ctx.player.flags?.supporterNamesThisTurn || [];
+  // Mega Gardevoir ex Mind Read: any Item or Supporter has effects to use (`anyTrainer`).
+  const usable = step.anyTrainer ? (c) => isSupporterCard(c) || matchesSearch(c, 'item') : isSupporterCard;
   const candidates = cards.filter(
-    (c) => isSupporterCard(c) && (step.source !== 'played' || playedNames.includes(c.name || ''))
+    (c) => usable(c) && (step.source !== 'played' || playedNames.includes(c.name || ''))
   );
   if (step.source === 'played' && candidates.length === 1 && !ctx.selection) {
     return useSupporterEffect(ctx, owner, candidates[0]);
@@ -5886,7 +5916,7 @@ function atkUseSupporter(ctx) {
     return skip(ctx, 'no_supporter');
   }
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose a Supporter card whose effect this attack uses`,
+    prompt: `${attackName(ctx)}: Choose a ${step.anyTrainer ? 'card' : 'Supporter card'} whose effect this attack uses`,
     options: candidates,
     min: step.optional ? 0 : 1,
     max: 1,
@@ -6043,6 +6073,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDiscardSelfEnergyMillOpp,
   atkDiscardAllSelfEnergyBenchCounters: optional(atkDiscardAllSelfEnergyBenchCounters, (step) => `Discard all ${energyLabel(step)} attached to this Pokémon`),
   atkDiscardSelfEnergyDraw,
+  atkDiscardSelfEnergyReduce,
   atkCureOppConditions,
   atkKnockOutChoose,
   atkCountersEach,

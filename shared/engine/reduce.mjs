@@ -46,6 +46,7 @@ import {
   discardBenchedAttachedTrainers, discardEvolutionHeldTools, setupCommand, takeTurnCommand, loadDeckCommand, cardStatsCommand,
   applyAbilitySleepLocks,
   applyAbilityStatusImmunity,
+  applyTracedAbilities,
   trackEnergyDiscards,
   applyStadiumStatusImmunity,
 } from './reduce/turn.mjs';
@@ -551,6 +552,7 @@ function applyCommandToState(state, command, rng) {
     settleHandBenchTriggers(draft, events, activeRng);
     settleSpecialEnergyPassives(draft, { events });
     applyAbilitySleepLocks(draft, { events });
+    applyTracedAbilities(draft);
     applyAbilityStatusImmunity(draft, { events });
     trackEnergyDiscards(draft);
     applyStadiumStatusImmunity(draft, { events });

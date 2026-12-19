@@ -33,7 +33,7 @@ import {
   ATTACKER_ENERGY_HAND_EFFECT, returnAttackerEnergyToHand,
   KO_SEARCH_EFFECT, resumeKoSearch,
 } from './knockout.mjs';
-import { beginTurnEnd, endTurnFromEffect } from './turn.mjs';
+import { beginTurnEnd, endTurnFromEffect, TRACE_COPY_EFFECT, resumeTraceCopy } from './turn.mjs';
 import { continueRetreat, isExactRetreatPayment, applyRetreatSwap } from './retreat.mjs';
 import {
   GROWTH_ATTACH_EFFECT, resumeGrowthAttach, ENERGY_EVOLUTION_EFFECT, resumeEnergyEvolution,
@@ -128,6 +128,8 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       activeRng,
       events,
     });
+  } else if (token.effectType === TRACE_COPY_EFFECT) {
+    resumeTraceCopy(draft, { selection: payload.selection || [], resumeToken: token });
   } else if (token.effectType === ENERGY_EVOLUTION_EFFECT) {
     resumeEnergyEvolution(draft, {
       selection: payload.selection || [],
