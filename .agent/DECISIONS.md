@@ -6,8 +6,9 @@
 # Pruned, folded or shortened lines, verbatim: .agent/archive/DECISIONS-pruned-2026-11-13.md, DECISIONS-pruned-2026-10-15.md (grep the D-number).
 # Full pre-2026-09-24 wording of every line: .agent/archive/DECISIONS-full-2026-09-24.md (grep it).
 # ID collisions from parallel sessions: D43, D44, D86, D117–D120, D214 each exist twice — cite as `D119[rules]`. Designs 074 and 088 name two each: cite by file name.
-#   Next id = highest D number in this file and the archives + 1 (next: D291).
+#   Next id = highest D number in this file and the archives + 1 (next: D292).
 
+- D291 2026-12-20 [board-ui] Phones/tablets (touch HUD) run an HTML board: the 3D pipeline (model, layouts, poses, board-input) drawn as DOM, no WebGL; `?board=2d|3d|auto`. iOS dropped WebGL contexts. (design 098; D220 stays for desktop)
 - D290 2026-12-20 [board-ui] Portrait phones lay out the tallest landscape table that fits the width (no Bench overlap, ≤60% of the height) under a 1:1 straight-down camera, hands on the screen edges. (design 097 D7)
 - D289 2026-12-20 [board-ui] Touch on the board: tap = click, double-tap = dblclick, 400 ms hold = card menu, own hand-card tap = big card (TCG Live); touch slop 10 px, mouse 6. (design 097 D3)
 - D288 2026-12-20 [ui] On the phone HUD the sidebox is a drawer (right side; bottom sheet in portrait) toggled by body.hud-drawer-open; notices while it is shut become toasts. (user; design 097)

@@ -46,7 +46,7 @@ import {
   listConditions,
   ROTATION_CONDITIONS,
 } from '../../../../shared/engine/rules/special-conditions.mjs';
-import { board3dActive as board3dFlagActive } from '../board3d/board3d.js';
+import { boardSceneActive } from '../board2d/board-scene-active.js';
 import { PLAY_ZONES, damageOf, userOfSide, sideOfUser, stampHolderState } from './view-card-vocabulary.mjs';
 import { seatSwapped, verdictsForPokemon } from './zone-roles-view.mjs';
 
@@ -231,8 +231,8 @@ export function getDefaultNetcodeContext() {
   };
 }
 
-function board3dActive() {
-  return (defaultNetcodeContext.isBoard3dActive || board3dFlagActive)();
+function sceneOwnsLayout() {
+  return (defaultNetcodeContext.isBoard3dActive || boardSceneActive)();
 }
 
 /**
@@ -792,7 +792,7 @@ function positionOverlay(
 ) {
   overlay.style.display = 'inline-block';
   // The 3D board draws overlays in-scene (design 074 C5); its mirror nodes carry no layout.
-  if (board3dActive()) return;
+  if (sceneOwnsLayout()) return;
   overlay.style.left = `${targetRect.left - zoneRect.left + leftOffset}px`;
   overlay.style.top = `${targetRect.top - zoneRect.top + targetRect.height / 4 + topOffset}px`;
   overlay.style.width = `${size}px`;
@@ -1014,7 +1014,7 @@ function reconcileStatusLoopOverlay(cardData, img, zoneElement, options = {}, re
     zoneRect: getRect(zoneElement),
     rotation: cardData.rotation,
   });
-  if (box && !board3dActive()) placeStatusLoop(loop, box);
+  if (box && !sceneOwnsLayout()) placeStatusLoop(loop, box);
 }
 
 /**
@@ -1088,7 +1088,7 @@ function reconcileAbilityOverlay(
   const targetRect = getRect(rectImg);
   const zoneRect = getRect(zoneElement);
   tab.style.display = 'inline-block';
-  if (board3dActive()) return;
+  if (sceneOwnsLayout()) return;
   tab.style.left = `${targetRect.left - zoneRect.left}px`;
   tab.style.top = `${targetRect.top - zoneRect.top + targetRect.height / 2}px`;
   tab.style.width = `${targetRect.width}px`;
@@ -1104,7 +1104,7 @@ function reconcileAbilityOverlay(
  * resize for the same reason).
  */
 export function repositionCardOverlays(options = lastOverlayOptions) {
-  if (!options || board3dActive()) return;
+  if (!options || sceneOwnsLayout()) return;
   for (const record of cardRegistry.values()) {
     if (!record.overlayImage || !record.element.parentNode) continue;
     const zone = resolveZone(record.side, record.zone, options);
@@ -1325,7 +1325,7 @@ function setStackStyle(img, styles) {
   if (!img.dataset || !img.style) return;
   img.dataset.stackStyled = 'true';
   // The 3D board lays stacks out in-scene (board-model.mjs stackOffset / energyToken).
-  if (board3dActive()) return;
+  if (sceneOwnsLayout()) return;
   img.style.position = 'absolute';
   for (const [key, value] of Object.entries(styles)) img.style[key] = value;
 }
@@ -1394,7 +1394,7 @@ function layoutCardStack(rootRecord, attached) {
   const cardWidth = displayImg.clientWidth || 0;
   const cardHeight = displayImg.clientHeight || 0;
   rootRecord.stackAttached = attached;
-  if (!cardWidth && !board3dActive()) relayoutWhenLoaded(rootRecord, displayImg);
+  if (!cardWidth && !sceneOwnsLayout()) relayoutWhenLoaded(rootRecord, displayImg);
 
   // Closest Stage under the visible card first: the one attached last.
   const underPokemon = members
@@ -1429,7 +1429,7 @@ function layoutCardStack(rootRecord, attached) {
     });
   }
   layoutEnergyTokens(rootRecord, tokens, cardWidth, cardHeight);
-  if (rootRecord.container?.style && !board3dActive()) {
+  if (rootRecord.container?.style && !sceneOwnsLayout()) {
     rootRecord.container.style.width =
       shiftLayer > 0 && cardWidth
         ? `${cardWidth * (1 + shiftLayer * ATTACHED_CARD_SHIFT)}px`

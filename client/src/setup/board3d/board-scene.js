@@ -24,6 +24,7 @@ import { createZoneRoleCue } from './zone-role-cue.js';
 import { createStadiumEnvironment } from './stadium-environment-mesh.js';
 import { createStadiumCardShadows } from './stadium-card-shadows.js';
 import { tableBounds } from './table-uv.mjs';
+import { zonePlaneRects } from './zone-planes.mjs';
 import { easeOutCubic } from './tween.mjs';
 import { DRAG_TILT, DRAG_TILT_STILL, createDragTilt, stepDragTilt } from '../image-logic/drag-tilt.mjs';
 import { matTiltAngles } from '../deck-constructor/mat-tilt.mjs';
@@ -62,51 +63,6 @@ const DROP_GLOW_RGB = '120, 200, 255';
 const DROP_LIGHT_Z = 1;
 /** Foil programs compiled per idle slice by the shader warm-up: each is a large program. */
 const FOIL_WARM_BATCH = 3;
-const PLANE_ZONES = ['active', 'bench', 'prizes', 'board', 'hand', 'deck', 'discard', 'lostZone'];
-
-/** Bounding rect of flat rects `{ x, y, w, h }`, or null for none. */
-const unionRect = (rects) => {
-  const list = (rects ?? []).filter((r) => r && Number.isFinite(r.x) && r.w > 0 && r.h > 0);
-  if (list.length === 0) return null;
-  const x = Math.min(...list.map((r) => r.x));
-  const y = Math.min(...list.map((r) => r.y));
-  return {
-    x,
-    y,
-    w: Math.max(...list.map((r) => r.x + r.w)) - x,
-    h: Math.max(...list.map((r) => r.y + r.h)) - y,
-  };
-};
-
-/**
- * The flat footprint of each droppable zone (design 074 D5): the zone rect, the union of its
- * slots (bench, prizes), the hand strip's card band, and the shared Stadium slot (side null).
- */
-function zonePlaneRects(layout) {
-  const out = [];
-  if (!layout) return out;
-  for (const side of SIDES) {
-    const zones = layout[side];
-    if (!zones) continue;
-    for (const zone of PLANE_ZONES) {
-      let rect = null;
-      if (zone === 'hand') {
-        const cardH = zones.cardBox?.hand?.h ?? 0;
-        const width = zones.hand?.width ?? 0;
-        const base = zones.hand?.baselineY;
-        if (cardH > 0 && width > 0 && Number.isFinite(base)) {
-          rect = { x: -width / 2, y: side === 'opp' ? base - cardH : base, w: width, h: cardH };
-        }
-      } else {
-        rect = Array.isArray(zones[zone]) ? unionRect(zones[zone]) : unionRect([zones[zone]]);
-      }
-      if (rect) out.push({ side, zone, rect });
-    }
-  }
-  const stadium = unionRect([layout.stadium]);
-  if (stadium) out.push({ side: null, zone: 'stadium', rect: stadium });
-  return out;
-}
 
 const samePose = (a, b) => Boolean(a && b) && POSE_FIELDS.every((field) => a[field] === b[field]);
 

@@ -16,7 +16,7 @@ import { attachMatTilt } from './mat-tilt.mjs';
 import { cardBackSrcFor } from './opponent-seat.mjs';
 import { loadFoilManifest } from '../foil/tcgl-foil-store.js';
 import { unmountTcglFoil } from '../foil/tcgl-foil-view.js';
-import { board3dActive } from '../board3d/board3d.js';
+import { boardSceneActive } from '../board2d/board-scene-active.js';
 
 const hydrated = new WeakSet();
 const pendingHydrations = new WeakMap();
@@ -110,8 +110,8 @@ export function hydrateHolo(card) {
         cardId: foilCardId(foilCard, foilManifest),
         reverse: isReverseHoloCard(foilCard, foilManifest),
         manifest: foilManifest,
-        // On the 3D board the card mesh's front material is the foil (card-mesh.js): no blit view.
-        mountFoil: !board3dActive(),
+        // On the 3D board the card mesh's front material is the foil (card-mesh.js); the HTML board (098) has none.
+        mountFoil: !boardSceneActive(),
       });
       // No inline px size: every zone sizes `.mat-holo` in CSS. A px snapshot
       // taken in the hand (1x) is wrong inside the zoom:2 #playfield, and

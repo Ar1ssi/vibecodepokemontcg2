@@ -3,7 +3,7 @@
 // y up the table, z off the cloth, 1 unit = 1 flat CSS px); board-scene.js tilts `group`.
 // `three` is the namespace from `import('three')`; this module never imports it statically.
 import { textureUrlFor } from '../gl/card-art-hosts.mjs';
-import { artQuadFor, clipQuad, matBoxRect, matUvFor, nestRect, tableBounds } from './table-uv.mjs';
+import { artQuadFor, clipQuad, halvesFromSpec, matBoxRect, matUvFor, nestRect, tableBounds } from './table-uv.mjs';
 import { withMapMipBias } from './map-mip-bias.mjs';
 
 /** `.mat-half { background: #0a0a0c }` (index.css): what a letterboxed mat shows around its art. */
@@ -195,28 +195,6 @@ function placeQuad(mesh, rect, w, h, z) {
 }
 
 const FULL_UV = { u0: 0, v0: 0, u1: 1, v1: 1 };
-
-/** Normalises a `setMat` spec into per-half descriptions. */
-function halvesFromSpec(spec) {
-  const mode = spec?.mode === 'two-player' ? 'two-player' : 'one-player';
-  const far = spec?.far || {};
-  const near = {
-    src: spec?.src || null,
-    fit: spec?.fit || '100% 100%',
-    imageAspect: spec?.imageAspect ?? null,
-    boxAspect: spec?.boxAspect ?? null,
-    overlaySrc: spec?.overlaySrc || null,
-  };
-  const farHalf = {
-    src: mode === 'two-player' ? null : spec?.farSrc || null,
-    fit: far.fit || near.fit,
-    imageAspect: far.imageAspect ?? (spec?.farSrc && spec.farSrc !== near.src ? null : near.imageAspect),
-    boxAspect: far.boxAspect ?? near.boxAspect,
-    overlaySrc: mode === 'two-player' ? null : spec?.farOverlaySrc || null,
-  };
-  const scale = Number(spec?.scale);
-  return { mode, flip: Boolean(spec?.flip), scale: positive(scale) ? scale : 1, self: near, opp: farHalf };
-}
 
 /**
  * @param {{ scene: import('three').Scene, textures: { acquire: Function, release: Function },

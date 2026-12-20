@@ -19,7 +19,7 @@ import { toHighResCardImageUrl } from './card-image-url.mjs';
 import { hidePreviewSource } from './preview-source.mjs';
 import { suppressHoverPreview } from './hover-preview-bus.mjs';
 import { openAttachedCardsCarousel } from './attached-carousel.js';
-import { board3dActive } from '../board3d/board3d.js';
+import { boardSceneActive } from '../board2d/board-scene-active.js';
 import {
   playSelectPop,
   playDeselectPop,
@@ -131,7 +131,7 @@ export const openAttachedCardsPanel = (targetImage, card) => {
   }
   // Design 074 D4: the 3D board draws the slot on a canvas, so the in-place `.full-view` panel
   // has nothing to grow; the card and its attachments open in the carousel, as a double-click does.
-  if (board3dActive()) {
+  if (boardSceneActive()) {
     openAttachedCardsCarousel(card);
     return true;
   }
@@ -189,7 +189,7 @@ export const openCardPreview = (targetImage, card) => {
     sourceEl: anchor,
     // On the 3D board the <img> carries the card's projected rect; a holo wrapper around it has
     // no box of its own there (the <img> is position-fixed), so the flight starts at the <img>.
-    ...(board3dActive() ? { sourceRect: viewportRectOf(targetImage) } : {}),
+    ...(boardSceneActive() ? { sourceRect: viewportRectOf(targetImage) } : {}),
     imageUrl: toHighResCardImageUrl(targetImage.currentSrc || targetImage.src),
     card,
     sleeveSrc: resolvePreviewSleeveSrc(card, targetImage),
@@ -243,7 +243,7 @@ export const openFloatingCardPreview = ({
     frontNode.classList.add('card-preview-card', 'mat-holo');
     frontNode.style.visibility = '';
     const frontImage = frontNode.matches('img') ? frontNode : frontNode.querySelector('img');
-    if (board3dActive()) dropMirrorRect(frontImage);
+    if (boardSceneActive()) dropMirrorRect(frontImage);
     applyHighResToImage(frontImage);
     // The clone copied the source's foil canvas blank; give it a live view of its own.
     if (cloneFrom.dataset?.tcglFoil) remountTcglFoil(frontNode, cloneFrom);

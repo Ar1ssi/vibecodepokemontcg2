@@ -19,6 +19,7 @@ import { isEnergy } from '/shared/engine/cards.mjs';
 import { enumerateOptions } from './e2e-options.mjs';
 import { cardRectOf } from './e2e-card-rect.mjs';
 import { board3dActive, getBoardScene } from '../board3d/board3d.js';
+import { board2dActive } from '../board2d/board2d.js';
 import { viewportRectOf } from '../image-logic/card-pop.mjs';
 import { instanceMapSeats } from '../netcode/dual-run-bridge.js';
 import { liveZoneArray, liveZoneCount } from '../zones/live-zone-array.js';
@@ -225,7 +226,7 @@ const idsFor = (option) => {
   return ids;
 };
 
-const currentBoardMode = () => (board3dActive() ? '3d' : 'iframe');
+const currentBoardMode = () => (board3dActive() ? '3d' : board2dActive() ? '2d' : 'iframe');
 
 export function installE2eApi() {
   if (typeof window === 'undefined' || !isE2eMode()) return;
