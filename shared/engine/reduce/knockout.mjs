@@ -33,7 +33,7 @@ import {
   resolveSpecialEnergyDiscard, resolveSpecialEnergyKnockout,
 } from '../effects/special-energy.mjs';
 import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
-import { isBasicEnergy } from '../rules/card-classify.mjs';
+import { isBasicEnergy, isUltraBeastCard } from '../rules/card-classify.mjs';
 import { activeOf, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
@@ -850,6 +850,36 @@ export function settleHealDraws(prev, draft, { events }) {
       if (isAbilitySuppressed(view, abilitySideContext(draft, playerId))) continue;
       drawCards(player, 1, events);
     }
+  }
+}
+
+// customhb Naganadel GX Ultra Acceleration (set.json record customhb-1228, from cardback).
+const ULTRA_BEAST_ENTRY_DRAW = /whenever you put an ultra beast into play, draw a card/;
+
+/**
+ * "Whenever you put an Ultra Beast into play, draw a card": each holder on the side draws once for
+ * every Ultra Beast that came onto its Active Spot or Bench this command from a zone outside play
+ * (hand, deck, discard pile …). Moves between Active and Bench and Evolutions put nothing into
+ * play; the setup placements are not "during the game".
+ */
+export function settleUltraBeastEntryDraws(prev, draft, { events }) {
+  if (draft.turn?.phase === 'setup' || !(Number(draft.turn?.number) >= 1)) return;
+  for (const [playerId, player] of Object.entries(draft.players || {})) {
+    const zones = player?.zones || {};
+    const roots = [...(zones.active || []), ...(zones.bench || [])].filter((c) => !isAttached(c) && isPokemon(c));
+    const entered = roots.filter((card) => {
+      const before = findCard(prev, card.instanceId);
+      return (
+        (!before || !['active', 'bench'].includes(before.zoneId)) && isUltraBeastCard(inPlayView(draft, card))
+      );
+    });
+    if (entered.length === 0) continue;
+    const side = abilitySideContext(draft, playerId);
+    const holders = roots.filter((card) => {
+      const view = inPlayView(draft, card);
+      return ULTRA_BEAST_ENTRY_DRAW.test(cardAbilityText(view).toLowerCase()) && !isAbilitySuppressed(view, side);
+    });
+    if (holders.length > 0) drawCards(player, entered.length * holders.length, events);
   }
 }
 

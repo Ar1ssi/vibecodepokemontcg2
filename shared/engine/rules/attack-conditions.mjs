@@ -823,7 +823,8 @@ const CLAUSES = [
     (m) => ({ desc: { kind: 'opponentPrizes', op: 'eq', n: Number(m[1]) }, printedNegated: false }),
   ],
   [
-    /^your opponent has (\d+) or fewer prize cards? (?:remaining|left)$/,
+    // customhb Celesteela GX Desperation GX prints "has more 3 or less Prize cards remaining" (set.json record customhb-1222).
+    /^your opponent has (?:more )?(\d+) or (?:fewer|less) prize cards? (?:remaining|left)$/,
     (m) => ({ desc: { kind: 'opponentPrizes', op: 'lte', n: Number(m[1]) }, printedNegated: false }),
   ],
   [
@@ -834,6 +835,14 @@ const CLAUSES = [
     /^you have exactly (\d+), (\d+), or (\d+) prize cards? remaining$/,
     (m) => ({
       desc: { kind: 'ownPrizes', op: 'eq', n: [Number(m[1]), Number(m[2]), Number(m[3])] },
+      printedNegated: false,
+    }),
+  ],
+  // customhb Naganadel Turning Point USA: "If you have exactly 3 or 4 Prize cards remaining".
+  [
+    /^you have exactly (\d+) or (\d+) prize cards? remaining$/,
+    (m) => ({
+      desc: { kind: 'ownPrizes', op: 'eq', n: [Number(m[1]), Number(m[2])] },
       printedNegated: false,
     }),
   ],

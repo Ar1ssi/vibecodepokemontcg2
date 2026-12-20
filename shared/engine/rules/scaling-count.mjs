@@ -299,7 +299,8 @@ function attachedCount(unit, ctx) {
   if ((m = /^(?:\{([a-z])\} )?energy attached to this pokémon$/.exec(unit)) && Array.isArray(ctx.attackerEnergyUnits)) {
     const type = LETTER_TYPES[m[1]];
     const units = ctx.attackerEnergyUnits.filter(
-      (u) => !type || lower(u).split('|').some((part) => sameType(part, type))
+      // Beast Energy / Rainbow-style "every type" Energy counts as the named type too.
+      (u) => !type || lower(u) === 'wildcard' || lower(u).split('|').some((part) => sameType(part, type))
     );
     return { count: units.length, label: `${type ? `${type} ` : ''}Energy attached` };
   }

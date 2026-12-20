@@ -843,7 +843,8 @@ function parseEffects(lower) {
   if (/ignore these effects if (?:holon energy ff|holon energy gl|holon energy wp) is attached to pokémon-ex/.test(lower)) {
     push({ type: 'ignoredOn', host: 'pokemonEx' });
   }
-  if (/can't be applied more than once at a time to the same pokémon/.test(lower)) {
+  // customhb Beast Energy (set.json record customhb-1164): "This effect can't be applied more than once per Pokémon."
+  if (/can't be applied more than once (?:at a time to the same|per) pokémon/.test(lower)) {
     push({ type: 'onceAtATime' });
   }
   if (/this effect of your legacy energy can't be applied more than once per game/.test(lower)) {
@@ -1291,15 +1292,22 @@ export function getSpecialEnergyHpBonus(pokemonCard, zoneArray = [], stadium = n
 /** Attack-damage bonus from the attacker's attached special energies. */
 export function getSpecialEnergyAttackBonus(attacker, zoneArray = [], { defenderIsActive = true, afterWR = false } = {}, stadium = null) {
   let total = 0;
+  // "…can't be applied more than once per Pokémon" (Beast Energy): one copy per name counts.
+  const onceApplied = new Set();
   for (const energy of effectiveSpecialEnergies(attacker, zoneArray, stadium)) {
     const parsed = parseSpecialEnergyEffects(energy);
     if (!parsed) continue;
+    const onceKey = parsed.steps.some((s) => s.type === 'onceAtATime') ? parsed.name.toLowerCase() : null;
+    if (onceKey && onceApplied.has(onceKey)) continue;
+    let applied = false;
     for (const step of parsed.steps) {
       if (step.type !== 'damageBonus' || !!step.afterWR !== afterWR) continue;
       if (step.target === 'opponentActive' && !defenderIsActive) continue;
       if (!conditionMet(step.condition ?? (step.hostType ? `host:${step.hostType}` : null), attacker, zoneArray)) continue;
       total += step.amount;
+      applied = true;
     }
+    if (applied && onceKey) onceApplied.add(onceKey);
   }
   return total;
 }

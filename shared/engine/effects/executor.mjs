@@ -13,6 +13,7 @@
 import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
 import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
+import { prizesTakenBy } from '../formats.mjs';
 import { createPendingChoice } from './pending-choice.mjs';
 import { BENCH_LIMIT } from './bench-limit.mjs';
 import { normalizeStage } from '../rules/evolution.mjs';
@@ -858,9 +859,15 @@ export function executeSteps(draft, {
         const goingSecondCount = step.countIf?.goingSecondFirstTurn;
         const maxCount = step.countFromOppHandEnergy
           ? (opponent?.zones?.hand || []).filter(isEnergy).length
-          : goingSecondCount && draft.turn?.number === 2 ? goingSecondCount : step.count || 1;
+          : step.countFromOppPrizesTaken
+            ? prizesTakenBy(opponent)
+            : goingSecondCount && draft.turn?.number === 2 ? goingSecondCount : step.count || 1;
         if (step.countFromOppHandEnergy && maxCount === 0) {
           events.push({ type: 'effectStepSkipped', reason: 'no_energy_in_opponent_hand' });
+          break;
+        }
+        if (step.countFromOppPrizesTaken && maxCount === 0) {
+          events.push({ type: 'effectStepSkipped', reason: 'opponent_has_taken_no_prizes' });
           break;
         }
         const nameFilter = step.nameFilter

@@ -164,6 +164,41 @@ export function damagedHolderBlockReason(card, holderDamage) {
   return holderDamage > 0 ? '' : 'This Pokémon has no damage counters on it.';
 }
 
+const ENERGY_LETTER_TYPES = {
+  g: 'grass', r: 'fire', w: 'water', l: 'lightning', p: 'psychic',
+  f: 'fighting', d: 'darkness', m: 'metal', y: 'fairy', n: 'dragon',
+};
+
+/**
+ * customhb Xurkitree GX Livewire (set.json record customhb-1076): "You can only use this Ability if this
+ * Pokémon has at least 4 {L} Energy attached to it." The count and Energy type the gate names, or null.
+ */
+export function requiredHolderEnergy(card) {
+  const m = /you can only use this ability if this pok[eé]mon has at least (\d+) (?:\{([a-z])\} )?energy attached to it/.exec(textOf(card));
+  return m ? { count: Number(m[1]), type: m[2] ? ENERGY_LETTER_TYPES[m[2]] || null : null } : null;
+}
+
+/**
+ * Why a Livewire-style Ability can't be used: the holder has too few Energy attached. `units` are the
+ * holder's attached Energy as the cost pool reads them ("Lightning", "Fire|Water", "Wildcard" for a card
+ * that provides every type); null (a presence-only picker) leaves the gate open. '' when usable.
+ */
+export function holderEnergyBlockReason(card, units) {
+  const required = requiredHolderEnergy(card);
+  if (!required || !Array.isArray(units)) return '';
+  const matching = units.filter((unit) => {
+    const lowered = String(unit).toLowerCase();
+    return (
+      !required.type ||
+      lowered === 'wildcard' ||
+      lowered.split('|').some((part) => (part === 'dark' ? 'darkness' : part) === required.type)
+    );
+  });
+  if (matching.length >= required.count) return '';
+  const label = required.type ? `${required.count} {${required.type[0].toUpperCase()}} Energy` : `${required.count} Energy`;
+  return `This Pokémon needs at least ${label} attached to use this Ability.`;
+}
+
 /** Why a legacy Power is off: its Pokémon has one of the Special Conditions it names. '' when usable. */
 export function powerConditionBlockReason(card, holderConditions) {
   const restriction = powerConditionRestriction(card);
