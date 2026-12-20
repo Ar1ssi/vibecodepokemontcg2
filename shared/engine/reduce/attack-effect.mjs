@@ -640,7 +640,10 @@ export function resolveAttackEffectPhase(draft, ctx) {
   if (optionalBonus && optionalCostPaid === undefined) {
     const offer = optionalCostOffer(draft, { playerId, attacker, attack, clause: optionalBonus });
     if (!offer) {
+      // Nothing to pay: a "for each … in this way" count is 0, not the printed per-unit damage
+      // (Golem ex Dynamic Roll with no {F} Pokémon on the Bench does 0).
       optionalCostPaid = false;
+      optionalCostCount = 0;
     } else {
       draft.pendingChoice = createPendingChoice({
         player: playerId,
