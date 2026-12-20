@@ -727,6 +727,12 @@ export function parseStadiumOncePerTurn(card) {
   if (/turn ends/.test(t)) {
     base.turnEnds = true;
   }
+  // "That player's turn then ends" (Mega Dimension) is a printed sentence, not an "if a player
+  // searches" clause (Lumiose City): the turn ends however the search turns out.
+  if (/turn then ends/.test(t)) {
+    base.turnEnds = true;
+    base.turnEndsAlways = true;
+  }
   // "flip a coin. If heads, …" — the effect resolves only on heads. The coin is
   // modeled as a step, so the parser still returns the effect body.
   if (/flip a coin|flips? (?:any |those )?coins?/.test(t)) {
@@ -1145,13 +1151,21 @@ export function parseStadiumOncePerTurn(card) {
   if (/search/.test(t) && /evolv/.test(t)) {
     // Darkest Day (customhb): "search their deck for a Pokémon VMAX that evolves from one of …";
     // Grand Tree (SCR 136): "… for a Stage 1 Pokémon that evolves from …" (not a MEGA or VMAX).
-    const printedKind = t.match(/search (?:their|his or her|your) deck for an? (pok[eé]mon (?:vmax|vstar)|stage 1 pok[eé]mon) that evolves? from/);
+    // Mega Dimension: "… for a Mega Evolution Pokémon ex that evolves from 1 of their Pokémon in play".
+    const printedKind = t.match(/search (?:their|his or her|your) deck for an? (pok[eé]mon (?:vmax|vstar)|stage 1 pok[eé]mon|mega evolution pok[eé]mon ex) that evolves? from/);
+    // "Then, that player searches their deck for 2 Energy cards and attaches them to that Pokémon."
+    const attachEnergy = t.match(
+      /searches? (?:their|his or her|your) deck for (\d+) (basic )?energy cards? and attach(?:es)? (?:them|it) to that pok[eé]mon/
+    );
     return {
       ...base,
       kind: 'search-evolve',
       n: 1,
       chainStage2: /stage 2/.test(t),
       ...(printedKind ? { searchWhat: printedKind[1] } : {}),
+      ...(attachEnergy
+        ? { attachEnergy: { count: parseInt(attachEnergy[1], 10), ...(attachEnergy[2] ? { basicOnly: true } : {}) } }
+        : {}),
     };
   }
   if (/search.*basic.*pok[ée]mon.*bench/.test(t)) {

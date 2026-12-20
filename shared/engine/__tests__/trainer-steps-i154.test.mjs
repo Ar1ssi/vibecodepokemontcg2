@@ -60,6 +60,34 @@ test('I154 returnStadiumToHand: the Stadium returns to its owner hand', () => {
   assert.ok(state.players.p2.zones.hand.some((c) => c.instanceId === 50));
 });
 
+// Mega Dimension (user's scan): "Whenever any player plays an Item or Supporter card from their hand,
+// prevent all effects of that card done to this Stadium card."
+const MEGA_DIMENSION_SHIELD =
+  'Whenever any player plays an Item or Supporter card from their hand, prevent all effects of that card done to this Stadium card.';
+
+test('I154 returnStadiumToHand: an Item cannot return a Stadium that shields itself from Items', () => {
+  const state = game();
+  state.stadium = card(50, 'Mega Dimension', {
+    supertype: 'Trainer',
+    trainerType: 'Stadium',
+    ownerId: 'p2',
+    text: MEGA_DIMENSION_SHIELD,
+  });
+  const events = [];
+  const res = executeSteps(state, {
+    steps: [{ type: 'returnStadiumToHand' }],
+    effectType: 'trainer',
+    playerId: 'p1',
+    activeRng: createRng(3),
+    events,
+    sourceCard: card(900, 'Alph Lithograph', { supertype: 'Trainer', trainerType: 'Item' }),
+  });
+  assert.equal(res.pendingChoice, null);
+  assert.equal(state.stadium?.instanceId, 50, 'the Stadium stays in play');
+  assert.equal(state.players.p2.zones.hand.length, 0);
+  assert.ok(events.some((e) => e.type === 'effectStepSkipped' && e.reason === 'effect_shield'));
+});
+
 test('I154 shuffleDeckOnly: shuffles the deck in place', () => {
   const state = game();
   for (let i = 0; i < 12; i++) state.players.p1.zones.deck.push(card(100 + i, `D${i}`));

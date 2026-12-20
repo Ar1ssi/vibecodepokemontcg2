@@ -252,7 +252,9 @@ export function executeStadium(draft, {
       pendingChoice: null,
       completed: true,
       // Lumiose City only ends the turn if the deck was actually searched.
-      turnEnds: Boolean(result.turnEnds) || (turnEndsOnResolve && (selection?.length ?? 0) > 0),
+      turnEnds:
+        Boolean(result.turnEnds) ||
+        (turnEndsOnResolve && (preview.turnEndsAlways || (selection?.length ?? 0) > 0)),
     };
   }
 
@@ -371,6 +373,18 @@ export function executeStadium(draft, {
         chainStage2: !!opt.chainStage2,
         ...(opt.searchWhat ? { what: opt.searchWhat } : {}),
       });
+      // Mega Dimension: the Energy goes onto the Pokémon that just evolved; with no evolve there is
+      // no "that Pokémon", so the attach step finds no target and is skipped.
+      if (opt.attachEnergy) {
+        steps.push({
+          type: 'searchDeck',
+          what: opt.attachEnergy.basicOnly ? 'Basic Energy' : 'Energy',
+          destination: 'attach',
+          attachTarget: 'evolved',
+          count: opt.attachEnergy.count,
+          upTo: true,
+        });
+      }
     } else if (opt.kind === 'draw') {
       steps.push({ type: 'draw', count: opt.n || 1 });
     } else if (opt.kind === 'heal-all') {
@@ -599,6 +613,8 @@ export function executeStadium(draft, {
     pendingChoice: null,
     completed: true,
     // An evolution the effect put into play can end the turn itself (Grand Tree onto a Mega).
-    turnEnds: Boolean(result.turnEnds) || (turnEndsOnResolve && !SEARCH_KINDS.has(opt?.kind)),
+    turnEnds:
+      Boolean(result.turnEnds) ||
+      (turnEndsOnResolve && (opt?.turnEndsAlways || !SEARCH_KINDS.has(opt?.kind))),
   };
 }

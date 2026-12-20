@@ -1084,6 +1084,31 @@ test('toolOrStadiumToLostZone: Lost Vacuum sends a Tool or the Stadium to the Lo
   assert.ok(zone(done2, 'p2', 'lostZone').some((c) => c.instanceId === stadium.instanceId));
 });
 
+test('toolOrStadiumToLostZone: Lost Vacuum cannot take a Stadium that shields itself from Items', () => {
+  const game = setup();
+  game.p1.zones.hand.push(card({ name: 'h1' }));
+  const stadium = card({
+    name: 'Mega Dimension',
+    type: 'Trainer',
+    trainerType: 'Stadium',
+    ownerId: 'p2',
+    playerId: 'p2',
+    text: 'Whenever any player plays an Item or Supporter card from their hand, prevent all effects of that card done to this Stadium card.',
+  });
+  game.state.stadium = stadium;
+  const vacuum = play(
+    game,
+    'You can use this card only if you put another card from your hand in the Lost Zone. Choose a Pokémon Tool attached to any Pokémon, or any Stadium in play, and put it in the Lost Zone.',
+    { name: 'Lost Vacuum' }
+  ).res;
+  assert.equal(vacuum.error, null);
+  const afterCost = resolve(game, vacuum, [game.p1.zones.hand[0].instanceId]);
+  assert.equal(afterCost.error, null);
+  assert.equal(afterCost.pendingChoice, null, 'no Tool and no legal Stadium: nothing to choose');
+  assert.equal(afterCost.state.stadium?.instanceId, stadium.instanceId, 'the Stadium stays in play');
+  assert.ok(!zone(afterCost, 'p2', 'lostZone').some((c) => c.instanceId === stadium.instanceId));
+});
+
 test('attachAttackTool: a Technical Machine attaches and its granted attack resolves', () => {
   const game = setup();
   const text =

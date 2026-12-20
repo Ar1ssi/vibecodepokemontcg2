@@ -1403,7 +1403,7 @@ function discardTools(ctx) {
   });
 }
 
-// customhb Grand Tree: "Whenever any player plays an Item or Supporter card from their hand, prevent all
+// Grand Tree, Mega Dimension: "Whenever any player plays an Item or Supporter card from their hand, prevent all
 // effects of that card done to this Stadium card." True when the Stadium in play says so and the
 // effect being run is an Item's or a Supporter's.
 function stadiumShieldedFromTrainer(ctx) {
@@ -3914,7 +3914,7 @@ function toolOrStadiumToLostZone(ctx) {
   const sides = ctx.step.side === 'opponent' ? [ctx.opponent] : [ctx.player, ctx.opponent];
   const withEnergy = Boolean(ctx.step.includeSpecialEnergy);
   const tools = allAttachedMatching(ctx, sides, (c) => isToolCard(c) || (withEnergy && isSpecialEnergyCard(c)));
-  const stadium = ctx.draft.stadium;
+  const stadium = stadiumShieldedFromTrainer(ctx) ? null : ctx.draft.stadium;
   const hosts = [];
   for (const tool of tools) {
     const host = findCard(ctx.draft, tool.attachedTo)?.card;
@@ -5264,6 +5264,7 @@ function opponentRemovableEnergy(ctx, spec, roots = targetableRoots(ctx, ctx.opp
 function returnStadiumToHand(ctx) {
   const stadium = ctx.draft.stadium;
   if (!stadium) return skip(ctx, 'no_stadium');
+  if (stadiumShieldedFromTrainer(ctx)) return skip(ctx, 'effect_shield');
   const owner = takeStadiumFromPlay(ctx);
   stadium.ownerId = null;
   owner.zones.hand.push(stadium);

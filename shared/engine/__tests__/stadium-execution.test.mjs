@@ -2374,3 +2374,89 @@ test('stadium: Grand Tree onto an ordinary Stage 1 leaves the turn alone', () =>
   const res2 = resolveChoice(activate(state, rng), [71], rng);
   assert.equal(res2.state.turn.player, 'p1');
 });
+
+// Mega Dimension (ACE SPEC Stadium). Source: the user's scan of the card (not in the corpora or TCGdex).
+const MEGA_DIMENSION_TEXT =
+  "Once during each player's turn, that player may search their deck for a Mega Evolution Pokémon ex that evolves from 1 of their Pokémon in play and put it onto that Pokémon to evolve it. Then, that player searches their deck for 2 Energy cards and attaches them to that Pokémon. That player's turn then ends.\n\nWhenever any player plays an Item or Supporter card from their hand, prevent all effects of that card done to this Stadium card.";
+
+function megaDimensionGame({ deck = [] } = {}) {
+  const game = grandTreeGame({ hosts: ['Kangaskhan'], deck });
+  game.state.stadium = createCard({
+    instanceId: 51,
+    name: 'Mega Dimension',
+    supertype: 'Trainer',
+    subtypes: ['Stadium', 'ACE SPEC'],
+    text: MEGA_DIMENSION_TEXT,
+  });
+  return game;
+}
+
+const megaKangaskhan = () => megaCard(81, 'Mega Kangaskhan ex', 'Kangaskhan');
+const basicEnergy = (instanceId) =>
+  createCard({ instanceId, name: 'Basic {C} Energy', supertype: 'Energy', type: 'Energy', subtypes: ['Basic'], types: ['Colorless'] });
+
+test('stadium: Mega Dimension offers only a Mega Evolution Pokémon ex, then attaches 2 searched Energy and ends the turn', () => {
+  const stage1 = stage1Card(71, 'Kangaskhan Jr', 'Kangaskhan');
+  const { state, rng } = megaDimensionGame({
+    deck: [stage1, megaKangaskhan(), basicEnergy(91), basicEnergy(92), basicEnergy(93)],
+  });
+
+  const res1 = activate(state, rng);
+  assert.equal(res1.error, null);
+  assert.deepEqual(optionIds(res1), [81], 'a plain Stage 1 that evolves from Kangaskhan is not offered');
+
+  const res2 = resolveChoice(res1, [81], rng);
+  assert.equal(res2.error, null);
+  assert.equal(cardInPlay(res2.state, 81).attachedTo, 60, 'the Mega evolved the Pokémon');
+  assert.ok(res2.pendingChoice, 'the Energy search follows the evolve');
+  assert.deepEqual(optionIds(res2).sort(), [91, 92, 93]);
+  assert.equal(res2.pendingChoice.max, 2);
+
+  const res3 = resolveChoice(res2, [91, 92], rng);
+  assert.equal(res3.error, null);
+  assert.equal(res3.pendingChoice, null);
+  assert.deepEqual(
+    inPlay(res3.state).filter((c) => c.attachedTo === 60 && c.supertype === 'Energy').map((c) => c.instanceId).sort(),
+    [91, 92],
+    'both Energy attach to the Pokémon that evolved'
+  );
+  assert.equal(res3.state.players.p1.zones.deck.some((c) => c.instanceId === 93), true);
+  assert.equal(res3.state.players.p1.flags.stadiumUsedThisTurn, true);
+  assert.equal(res3.state.turn.player, 'p2', "that player's turn then ends");
+});
+
+test('stadium: Mega Dimension with no Mega in the deck still ends the turn and attaches nothing', () => {
+  const { state, rng } = megaDimensionGame({ deck: [basicEnergy(91), basicEnergy(92)] });
+  const res = activate(state, rng);
+  assert.equal(res.error, null);
+  assert.equal(res.pendingChoice, null, 'no Energy is searched without a Pokémon that evolved');
+  assert.equal(inPlay(res.state).some((c) => c.supertype === 'Energy'), false);
+  assert.equal(res.state.players.p1.zones.deck.length, 2);
+  assert.equal(res.state.turn.player, 'p2');
+});
+
+test('stadium: Mega Dimension declined at the Mega pick still ends the turn', () => {
+  const { state, rng } = megaDimensionGame({ deck: [megaKangaskhan(), basicEnergy(91)] });
+  const res2 = resolveChoice(activate(state, rng), [], rng);
+  assert.equal(res2.error, null);
+  assert.equal(res2.pendingChoice, null);
+  assert.equal(cardInPlay(res2.state, 81), undefined);
+  assert.equal(res2.state.turn.player, 'p2');
+});
+
+test('stadium: Mega Dimension declined at the Energy pick keeps the evolve and ends the turn', () => {
+  const { state, rng } = megaDimensionGame({ deck: [megaKangaskhan(), basicEnergy(91), basicEnergy(92)] });
+  const res3 = resolveChoice(resolveChoice(activate(state, rng), [81], rng), [], rng);
+  assert.equal(res3.error, null);
+  assert.equal(cardInPlay(res3.state, 81).attachedTo, 60);
+  assert.equal(res3.state.players.p1.zones.deck.length, 2);
+  assert.equal(res3.state.turn.player, 'p2');
+});
+
+test('stadium: Mega Dimension attaches fewer than 2 Energy when the deck holds fewer', () => {
+  const { state, rng } = megaDimensionGame({ deck: [megaKangaskhan(), basicEnergy(91)] });
+  const res3 = resolveChoice(resolveChoice(activate(state, rng), [81], rng), [91], rng);
+  assert.equal(res3.error, null);
+  assert.equal(res3.pendingChoice, null);
+  assert.equal(inPlay(res3.state).filter((c) => c.supertype === 'Energy' && c.attachedTo === 60).length, 1);
+});
