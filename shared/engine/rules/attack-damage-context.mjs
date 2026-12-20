@@ -350,6 +350,7 @@ export function buildServerAttackContext(
       .map((card) => String(serverEnergyDescriptor(card).type || '').toLowerCase()),
     opponentPrizes: zoneOf(opponent, 'prizes').length,
     opponentPrizesTaken: prizesTakenBy(opponent),
+    ownPrizesTaken: prizesTakenBy(own),
     opponentDeckFormat: opponent?.deckFormat,
     ownDeckFormat: own?.deckFormat,
     turnCount: Math.max(1, Number(state?.turn?.number) || 1),

@@ -27,7 +27,7 @@
  */
 
 import { escapeRegExp, normalizeAttackText } from './attack-text.mjs';
-import { prizesTakenFor } from '../formats.mjs';
+import { prizesTakenOf } from '../formats.mjs';
 import { hybridsPaidByType } from './hybrid-cost.mjs';
 
 const STATUS_WORDS = {
@@ -1265,7 +1265,7 @@ const CHECKS = {
   inPlayHasName: (cond, ctx) => list(cond.names).every((name) => list(ctx.ownInPlayNames).some((actual) => nameMatches(actual, name))),
   opponentPrizes: (cond, ctx) => compare(num(ctx.opponentPrizes), cond.op, cond.n),
   opponentPrizesTaken: (cond, ctx) =>
-    compare(prizesTakenFor(ctx.opponentPrizes, ctx.opponentDeckFormat), cond.op, cond.n),
+    compare(prizesTakenOf(ctx.opponentPrizesTaken, ctx.opponentPrizes, ctx.opponentDeckFormat), cond.op, cond.n),
   ownPrizes: (cond, ctx) => compare(num(ctx.ownPrizes), cond.op, cond.n),
   eachPlayerPrizes: (cond, ctx) =>
     compare(num(ctx.ownPrizes), cond.op, cond.n) && compare(num(ctx.opponentPrizes), cond.op, cond.n),

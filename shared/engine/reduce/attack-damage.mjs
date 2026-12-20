@@ -1014,6 +1014,7 @@ export function attackAbilityReads(
     opponentDeckFormat: draft.players[defenderPlayerId]?.deckFormat,
     ownDeckFormat: draft.players[playerId]?.deckFormat,
     opponentPrizesTaken: prizesTakenBy(draft.players[defenderPlayerId]),
+    ownPrizesTaken: prizesTakenBy(draft.players[playerId]),
     powersOff: powersOffActive(draft),
   };
   const defenderCtx = {

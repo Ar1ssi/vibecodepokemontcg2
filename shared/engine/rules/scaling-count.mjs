@@ -12,7 +12,7 @@
 
 import { kindsOf } from './attack-conditions.mjs';
 import { escapeRegExp, symbolizeTypeWords } from './attack-text.mjs';
-import { prizesTakenFor } from '../formats.mjs';
+import { prizesTakenOf } from '../formats.mjs';
 import { hybridsPaidByType } from './hybrid-cost.mjs';
 
 const LETTER_TYPES = {
@@ -405,15 +405,13 @@ function counterCount(unit, ctx) {
   if (/^prize cards? your opponent has taken$/.test(unit) && typeof ctx.opponentPrizes === 'number') {
     return {
       // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
-      count: Number.isFinite(ctx.opponentPrizesTaken)
-        ? ctx.opponentPrizesTaken
-        : prizesTakenFor(ctx.opponentPrizes, ctx.opponentDeckFormat),
+      count: prizesTakenOf(ctx.opponentPrizesTaken, ctx.opponentPrizes, ctx.opponentDeckFormat),
       label: 'Prize cards your opponent has taken',
     };
   }
   // Mega Mawile ex Gobble Down (customhb): "for each Prize card you have taken".
   if (/^prize cards? you have taken$/.test(unit) && typeof ctx.ownPrizes === 'number') {
-    return { count: prizesTakenFor(ctx.ownPrizes, ctx.ownDeckFormat), label: 'Prize cards you have taken' };
+    return { count: prizesTakenOf(ctx.ownPrizesTaken, ctx.ownPrizes, ctx.ownDeckFormat), label: 'Prize cards you have taken' };
   }
   // Kartana-GX Cut Down (sm4-70, customhb-1034): "for each 10 more maximum HP your opponent's
   // Active Pokémon has than this Pokémon" — whole steps of N by which the Defending Pokémon's HP

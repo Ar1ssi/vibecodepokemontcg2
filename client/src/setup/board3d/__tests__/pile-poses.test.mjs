@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getMatLayout } from '../../sizing/mat-layouts.mjs';
+import { getMatLayout, listMatLayouts } from '../../sizing/mat-layouts.mjs';
 import { flatLayout } from '../board-layout.mjs';
 import { CARD_UNITS, cardScaleFor } from '../card-geometry.mjs';
 import { pilePose, pileThicknessPx, prizeSlotPose, stadiumPose } from '../pile-poses.mjs';
@@ -85,4 +85,67 @@ test('prize slots 0 and 5: slot centres, prize width, slot 5 drawn on top', () =
   assert.equal(opp.yawDeg, 180);
   assert.equal(prizeSlotPose('self', 6, layout), null);
   assert.equal(prizeSlotPose('self', -1, layout), null);
+});
+
+// Nihilego-GX Symbiont-GX and Xurkitree-GX Lighting-GX add Prize cards (up to 8): the 7th and 8th
+// cards need slots too, inside the printed grid's box so no mat profile's table edge is crossed.
+test('prize slots with 7 or 8 Prize cards: every card has a slot, rows close up inside the printed box', () => {
+  const t = CARD_UNITS.t * cardScaleFor(layout.self.cardBox.prizes.w);
+  for (const count of [7, 8]) {
+    const poses = Array.from({ length: count }, (_, index) => prizeSlotPose('self', index, layout, count));
+    assert.ok(poses.every(Boolean), `${count} Prizes: no card is left without a slot`);
+    assert.equal(new Set(poses.map((pose) => `${pose.x}|${pose.y}`)).size, count, `${count} Prizes: no two cards share a spot`);
+    const [row0, row1, row2, row3] = [0, 2, 4, 6].map((index) => poses[index].y);
+    close(row0 - row1, row1 - row2, 'rows are evenly spaced', 1e-6);
+    close(row1 - row2, row2 - row3, 'rows are evenly spaced', 1e-6);
+    const printed = layout.self.prizes;
+    close(row0, printed[0].y + printed[0].h / 2, 'first row stays on the printed first row', 1e-6);
+    close(row3, printed[4].y + printed[4].h / 2, 'last row ends on the printed last row', 1e-6);
+    for (let index = 0; index < count - 2; index += 2) {
+      assert.ok(poses[index + 2].z > poses[index].z, 'a later row is drawn over the one before');
+    }
+    const back = poses.filter((_, index) => index % 2 === 0).map((pose) => pose.z);
+    const front = poses.filter((_, index) => index % 2 === 1).map((pose) => pose.z);
+    assert.ok(Math.min(...front) > Math.max(...back), 'every front-column card is drawn over every back-column card');
+    close(poses[2].z - poses[0].z, t, 'each row sits one card thickness over the one before', 1e-6);
+    close(poses[1].z - poses[0].z, 4 * t, 'the front column starts after the 4 back-column rows', 1e-6);
+  }
+});
+
+test('prize slots: the printed six keep their slots, and a count of six or less changes nothing', () => {
+  for (let index = 0; index < 6; index++) {
+    const printed = prizeSlotPose('self', index, layout);
+    assert.deepEqual(prizeSlotPose('self', index, layout, 6), printed);
+    assert.deepEqual(prizeSlotPose('self', index, layout, 3), printed);
+    const rect = layout.self.prizes[index];
+    close(printed.y, rect.y + rect.h / 2, `slot ${index} y`);
+  }
+  assert.equal(prizeSlotPose('self', 6, layout, 6), null, 'a slot past the grid');
+  assert.equal(prizeSlotPose('self', 8, layout, 8), null, '8 Prizes fill slots 0-7');
+  assert.deepEqual(prizeSlotPose('self', 0, layout, Number.NaN), prizeSlotPose('self', 0, layout));
+});
+
+test('prize slots with 8 Prize cards on the far seat mirror the near seat, upside down', () => {
+  const near = Array.from({ length: 8 }, (_, index) => prizeSlotPose('self', index, layout, 8));
+  const far = Array.from({ length: 8 }, (_, index) => prizeSlotPose('opp', index, layout, 8));
+  assert.ok(far.every(Boolean));
+  for (let index = 0; index < 8; index++) {
+    assert.equal(far[index].yawDeg, 180);
+    close(far[index].y, layout.depth * 2 - near[index].y, `slot ${index} mirrored about the seam`, 1e-6);
+    assert.equal(far[index].z, near[index].z);
+  }
+});
+
+test('prize slots with 8 Prize cards stay inside the printed grid on every mat profile', () => {
+  for (const { id } of listMatLayouts()) {
+    const profileLayout = flatLayout(getMatLayout(id), { w: 1449.6, h: 540 });
+    const box = profileLayout.self.prizes;
+    const top = Math.max(...box.map((rect) => rect.y + rect.h));
+    const bottom = Math.min(...box.map((rect) => rect.y));
+    for (let index = 0; index < 8; index++) {
+      const pose = prizeSlotPose('self', index, profileLayout, 8);
+      assert.ok(pose, `${id}: slot ${index}`);
+      assert.ok(pose.y >= bottom && pose.y <= top, `${id}: slot ${index} centre inside the printed Prize box`);
+    }
+  }
 });

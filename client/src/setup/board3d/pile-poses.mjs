@@ -5,12 +5,9 @@ import { CARD_UNITS, cardScaleFor } from './card-geometry.mjs';
 
 export const PILE_ZONES = ['deck', 'discard', 'lostZone'];
 
-/**
- * Draw order of the overlapping prize slots, bottom first (board-layout.mjs `prizeSlots`): the
- * back column (slots 0, 2, 4, z-index 1) under the front column (1, 3, 5, z-index 2), and within
- * a column the DOM-later slot on top. The reverse of board-layout's PRIZE_HIT_ORDER.
- */
-const PRIZE_DRAW_RANK = Object.freeze({ 0: 0, 2: 1, 4: 2, 1: 3, 3: 4, 5: 5 });
+/** The printed Prize grid (board-layout.mjs `prizeSlots`): three rows of two slots. */
+const PRIZE_PRINTED_ROWS = 3;
+const PRIZE_PRINTED_SLOTS = PRIZE_PRINTED_ROWS * 2;
 
 const centreOf = (rect) => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
 
@@ -45,19 +42,44 @@ export function pileThicknessPx(layers, scale) {
 }
 
 /**
- * Prize slot `index` (0–5, DOM order) of `side`: the slot rect's centre (`object-fit: contain`
- * centres the card), the prize card width, and a height that stacks the overlapping slots in
- * the stylesheet's paint order one card thickness apart.
- * @returns {{ x:number, y:number, z:number, yawDeg:number, widthPx:number }|null}
+ * The rect of Prize slot `index` in a grid of `rows` rows. Up to the printed three rows it is the
+ * printed slot. More rows (a side holding past six Prizes) share the printed grid's box: the rows
+ * are spaced evenly from the first printed row to the last, each overlapping the one before.
  */
-export function prizeSlotPose(side, index, layout) {
+function prizeSlotRect(slots, index, rows) {
+  if (rows <= PRIZE_PRINTED_ROWS) return slots[index];
+  const column = index % 2;
+  const first = slots[column];
+  const last = slots[column + 2 * (PRIZE_PRINTED_ROWS - 1)];
+  const along = Math.floor(index / 2) / (rows - 1);
+  return { ...first, y: first.y + (last.y - first.y) * along };
+}
+
+/**
+ * Prize slot `index` (DOM order, two to a row) of `side`: the slot rect's centre (`object-fit:
+ * contain` centres the card), the prize card width, and a height that stacks the overlapping
+ * slots in the stylesheet's paint order one card thickness apart: the back column (slots 0, 2,
+ * 4, z-index 1) under the front column (1, 3, 5, z-index 2), and within a column the DOM-later
+ * row on top. The reverse of board-layout's PRIZE_HIT_ORDER.
+ *
+ * `count` is how many Prize cards the side holds. Past the printed six (Nihilego-GX Symbiont-GX,
+ * Xurkitree-GX Lighting-GX add Prize cards, up to 8) the grid gains a row per two cards and its
+ * rows close up inside the same box, so no profile's table edge is crossed.
+ * @param {number} [count] Prize cards on the side; the printed six when omitted
+ * @returns {{ x:number, y:number, z:number, yawDeg:number, widthPx:number }|null} null for a slot past `count`'s grid
+ */
+export function prizeSlotPose(side, index, layout, count = PRIZE_PRINTED_SLOTS) {
   const seat = layout?.[side];
-  const rect = Number.isInteger(index) ? seat?.prizes?.[index] : null;
-  if (!rect || !(index in PRIZE_DRAW_RANK)) return null;
+  if (!Number.isInteger(index) || index < 0 || !seat?.prizes?.length) return null;
+  const rows = Math.max(PRIZE_PRINTED_ROWS, Math.ceil(Number(count) / 2) || 0);
+  const row = Math.floor(index / 2);
+  const rect = row < rows ? prizeSlotRect(seat.prizes, index, rows) : null;
+  if (!rect) return null;
   const widthPx = seat.cardBox.prizes.w;
+  const drawRank = (index % 2) * rows + row;
   return {
     ...centreOf(rect),
-    z: pileThicknessPx(PRIZE_DRAW_RANK[index], cardScaleFor(widthPx)),
+    z: pileThicknessPx(drawRank, cardScaleFor(widthPx)),
     yawDeg: seatYaw(side),
     widthPx,
   };

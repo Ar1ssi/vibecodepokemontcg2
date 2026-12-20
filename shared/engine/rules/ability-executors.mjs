@@ -10,7 +10,7 @@ import { isBasicPokemon, isPokemon, isEnergy, isAttachedAsTool } from '../cards.
 import { unguarded } from '../stack-guard.mjs';
 import { cardItself, evolvedView, isAttached, rootsIn } from '../pokemon-in-play.mjs';
 import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard } from './card-classify.mjs';
-import { prizesTakenFor } from '../formats.mjs';
+import { prizesTakenOf } from '../formats.mjs';
 import { rewriteLegacyPowerWording, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
 import { symbolizeTypeWords } from './attack-text.mjs';
 
@@ -413,8 +413,8 @@ function discountUnits(sentence, ctx) {
   }
   if (/prize card your opponent has taken/.test(each)) {
     // A returned Prize (Injection-GX) still counts as taken (ruling 1522).
-    if (Number.isFinite(ctx.opponentPrizesTaken)) return ctx.opponentPrizesTaken;
-    return ctx.opponentPrizesLeft == null ? null : prizesTakenFor(ctx.opponentPrizesLeft, ctx.opponentDeckFormat);
+    if (ctx.opponentPrizesLeft == null && !Number.isFinite(ctx.opponentPrizesTaken)) return null;
+    return prizesTakenOf(ctx.opponentPrizesTaken, ctx.opponentPrizesLeft, ctx.opponentDeckFormat);
   }
   if (/your opponent's pok[eé]mon v in play/.test(each)) return opp.filter((p) => isVCard(p)).length;
   // Galarian Zapdos ex Fighting Instinct: "for each of your opponent's Pokémon ex in play".

@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I334). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I335). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,7 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I334 2026-12-20 P3 [rules] Prize cards added after a player-wide face-up effect (Town Map `flags.prizesFaceUp`, view.mjs prizeCards) show face up: Symbiont-GX / Lighting-GX cards should enter face down. Needs per-card reveal for Town Map; rare combo (found with the Prize-add tests)
 - I333 2026-12-20 P3 [ui] Settings' Twitter logo hotlinks upload.wikimedia.org (Logo_of_Twitter.svg 512px png) and gets HTTP 400: a broken image on every device (client/index.ejs; found by the mobile swarm)
 - I332 2026-12-20 P3 [ui] Phone HUD: the "YOUR TURN" pill (.rules-hud-player) is ~7px type and sits over the opponent's hand row; toasts also overlap that row (swarm/game report, design 097)
 - I331 2026-12-20 P2 [deck-builder] Phones: Export Deck opens a new tab and Play posts to window.opener + focus() (ignored), so players switch tabs by hand; the header strip takes ~35-40% of a portrait phone and Play sits on its sideways-scroll strip (refs: .agent/scratch/mobile/db-touch-audit.md §6)
@@ -34,7 +35,7 @@
 - I316 2026-12-09 P3 [rules] Under Distortion World a "which Active?" question that follows a look-only read (a card looked at, none moved, no coin) can still be cancelled, keeping what was seen (`readHidden`, reduce/zone-focus.mjs; 094 § Deviations)
 - I315 2026-12-09 P2 [rules] Pokémon Catcher ("Flip a coin. If heads, switch…", Perfect Order 082, Crown Zenith 138) never flips: trainer-behaviour-baseline.json records it as switchOpponent; the parser drops the coin gate
 - I314 2026-12-09 P3 [engine] `leaveAllCommand` (reduce/board.mjs) moves Pokémon with no Bench- or Active-capacity check (found in 094; the other placements go through benchLimitOfSide/activeLimitOfSide)
-- I313 2026-12-09 P2 [tooling] `pnpm audit:oracle` exits 1 on main: ko-prevention 54/61 < 56/63, status 370/501 < 376/507, next-turn-lock 669/720 < 673/720, per-energy 568/635 < 573/635 (same before and after 094). Not in CI. Bisect or refresh
+- I313 2026-12-09 P2 [tooling] `pnpm audit:oracle` exits 1 on main: ko-prevention 54/61 < 56/63, status 370/501 < 376/507, next-turn-lock 669/720 < 673/720, per-energy 568/635 < 573/635 (same before and after 094); `node scripts/audit-gx-oracle.mjs` too: attack:per-prize 40/68 < 44/68 on a9d7d227 (not from the Prize-add work). Not in CI. Bisect or refresh
 - I312 2026-12-09 P3 [tooling] scripts/e2e/test-card-inspector-e2e.mjs fails on main (seen while building 094; playtest-bot's setup timeout is I284)
 - I311 2026-12-08 P3 [rules] customhb-1077 Heatran GX Flash Fire (PR 355 text) is unconsumed: +40 after an Active with {R} Energy damages Heatran; how long the bonus lasts is unruled (user's call). customhb-pr355.test.mjs pins it inert
 - I310 2026-12-08 P2 [custom-sets] Distortion World is built (094, D265–D268) but inert in play: customhb-1268 still carries the PR 355 text and the recognizer keys on the 2026-12-09 scan wording (094 header). Publish the new text; its art is a stand-in

@@ -90,6 +90,19 @@ export function prizesTakenFor(remaining, format) {
 }
 
 /**
+ * Prize cards taken, as a rules context states it: the player's own counter when the context
+ * carries one, else counted from the Prize cards left. Prize cards added to a side (Nihilego-GX
+ * Symbiont-GX, Xurkitree-GX Lighting-GX) make "starting count minus left" wrong, so a context that
+ * can read the counter (`prizesTakenBy`) must pass it.
+ * @param {number|undefined} taken the player's counter, when the context has it
+ * @param {number} remaining Prize cards left
+ * @param {string} [format]
+ */
+export function prizesTakenOf(taken, remaining, format) {
+  return Number.isFinite(taken) ? taken : prizesTakenFor(remaining, format);
+}
+
+/**
  * Prize cards a player has taken, preferring the counter kept on the player: an
  * effect that returns a taken Prize card to the Prize zone (Injection-GX) does not
  * un-take it, so the remaining-count math would under-count (ruling 1522).

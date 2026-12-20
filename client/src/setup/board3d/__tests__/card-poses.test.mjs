@@ -198,6 +198,26 @@ test('Lost Zone with one card: the top card lies on the cloth; opp turned 180', 
   close(pose.x, pilePose('opp', 'lostZone', layout).x, 'x');
 });
 
+test('posesFor: a side holding 8 Prize cards (Symbiont-GX, Lighting-GX) places all 8; the other side keeps its six', () => {
+  const prizes = (side, firstId, count) =>
+    Array.from({ length: count }, (_, index) =>
+      placement({ instanceId: firstId + index, side, zone: 'prizes', index, face: 'back' })
+    );
+  const model = { placements: [...prizes('self', 100, 8), ...prizes('opp', 200, 6)] };
+  const poses = posesFor(model, layout);
+  assert.equal(poses.size, 14, 'every Prize card is placed');
+  const spots = new Set(Array.from({ length: 8 }, (_, index) => poses.get(100 + index)).map((pose) => `${pose.x}|${pose.y}`));
+  assert.equal(spots.size, 8, 'no two of the 8 share a spot');
+  for (let index = 0; index < 6; index++) {
+    const rect = layout.opp.prizes[index];
+    close(poses.get(200 + index).y, rect.y + rect.h / 2, `opp slot ${index} stays on its printed slot`);
+  }
+  const six = posesFor({ placements: prizes('self', 100, 6) }, layout);
+  const printed = layout.self.prizes[5];
+  close(six.get(105).y, printed.y + printed.h / 2, 'with six Prizes slot 5 sits on its printed slot');
+  assert.notEqual(poses.get(105).y, six.get(105).y, 'with eight the rows have closed up');
+});
+
 test('posesFor: prizes, the discard top, the hand and the stadium; buried discard has none', () => {
   const top = placement({ instanceId: 22, zone: 'discard', index: 1 });
   const model = {

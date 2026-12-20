@@ -87,7 +87,7 @@ import { legacyPowerStopCondition, parseLegacyDamageModifier } from './legacy-po
 import { normalizeStage } from './evolution.mjs';
 import { findCard } from '../state.mjs';
 import { symbolizeTypeWords } from './attack-text.mjs';
-import { prizesTakenFor } from '../formats.mjs';
+import { prizesTakenOf } from '../formats.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase();
 
@@ -723,7 +723,7 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
       continue;
     }
     if (perOwnPrize) {
-      if (ctx.ownPrizesLeft != null) total += bonus * prizesTakenFor(ctx.ownPrizesLeft, ctx.ownDeckFormat);
+      if (ctx.ownPrizesLeft != null) total += bonus * prizesTakenOf(ctx.ownPrizesTaken, ctx.ownPrizesLeft, ctx.ownDeckFormat);
       continue;
     }
     if (!perOpponentPrize) {
@@ -732,7 +732,7 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     }
     // Unknown remaining Prizes fail closed.
     if (ctx.opponentPrizesLeft == null) continue;
-    total += bonus * prizesTakenFor(ctx.opponentPrizesLeft, ctx.opponentDeckFormat);
+    total += bonus * prizesTakenOf(ctx.opponentPrizesTaken, ctx.opponentPrizesLeft, ctx.opponentDeckFormat);
   }
   return total + inPlayEnergyBonus(attacker, ctx) - toolGatedAttackPenalty(attacker, ctx);
 }

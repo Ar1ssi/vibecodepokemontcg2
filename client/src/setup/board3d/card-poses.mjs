@@ -85,7 +85,7 @@ function openPileSlot(placement, layout, piles) {
 }
 
 /** Slot centre (flat px), card width and resting height for a placement's zone, or null. */
-function slotFor(placement, layout, { boardCounts, piles }) {
+function slotFor(placement, layout, { boardCounts, prizeCounts, piles }) {
   const { side, zone, index } = placement;
   const seat = layout[side];
   if (!seat) return null;
@@ -106,7 +106,7 @@ function slotFor(placement, layout, { boardCounts, piles }) {
     };
   }
   if (zone === 'prizes') {
-    const pose = prizeSlotPose(side, index, layout);
+    const pose = prizeSlotPose(side, index, layout, prizeCounts?.[side]);
     return pose && { centre: { x: pose.x, y: pose.y }, widthPx: pose.widthPx, z: pose.z };
   }
   if (OPEN_PILES.has(zone)) return openPileSlot(placement, layout, piles);
@@ -199,19 +199,21 @@ export function handPoses(model, layout, { hover = null, lowered = false } = {})
  * @param {import('./board-model.mjs').Placement} placement
  * @param {ReturnType<typeof import('./board-layout.mjs').flatLayout>} layout
  * @param {{ handPoses?: Map<number, CardPose>, boardCounts?: { self?: number, opp?: number },
+ *   prizeCounts?: { self?: number, opp?: number },
  *   piles?: import('./board-model.mjs').BoardModel['piles'] }} [options]
  *   `boardCounts` = Trainer-board cards per side (the row centres on its length; default: the
- *   card is the row's last). `piles` = the model's piles: a discard / Lost Zone card is placed
+ *   card is the row's last). `prizeCounts` = Prize cards per side (past six the grid gains rows,
+ *   pile-poses.mjs `prizeSlotPose`; default: the printed six). `piles` = the model's piles: a discard / Lost Zone card is placed
  *   only when it is its pile's `top`. `handPoses` = `handPoses(model, layout)`: a hand card's
  *   pose is its entry there.
  * @returns {CardPose|null} null for deck placements, a hand card without `handPoses`, a discard /
  *   Lost Zone card that is not its pile's top (or without `piles`), and Energy drawn as a token.
  */
-export function placementPose(placement, layout, { boardCounts, piles, handPoses: fanned } = {}) {
+export function placementPose(placement, layout, { boardCounts, prizeCounts, piles, handPoses: fanned } = {}) {
   if (!placement || !layout) return null;
   if (placement.zone === 'hand') return fanned?.get(placement.instanceId) ?? null;
   if (placement.role === 'energy' && placement.energyToken) return null;
-  const slot = slotFor(placement, layout, { boardCounts, piles });
+  const slot = slotFor(placement, layout, { boardCounts, prizeCounts, piles });
   if (!slot) return null;
   const turn = placement.side === 'opp' ? -1 : 1;
   const [right, up] = placement.stackOffset ?? [0, 0];
@@ -275,13 +277,15 @@ export function posesFor(model, layout, { hover = null, lowered = false } = {}) 
   const poses = new Map();
   if (!model || !layout || !Array.isArray(model.placements)) return poses;
   const boardCounts = { self: 0, opp: 0 };
+  const prizeCounts = { self: 0, opp: 0 };
   for (const p of model.placements) {
     if (p.zone === 'board' && p.side in boardCounts) boardCounts[p.side] += 1;
+    if (p.zone === 'prizes' && p.side in prizeCounts) prizeCounts[p.side] += 1;
   }
   const fanned = handPoses(model, layout, { hover, lowered });
   const hoverId = hover?.instanceId ?? null;
   for (const placement of model.placements) {
-    const pose = placementPose(placement, layout, { boardCounts, piles: model.piles, handPoses: fanned });
+    const pose = placementPose(placement, layout, { boardCounts, prizeCounts, piles: model.piles, handPoses: fanned });
     if (!pose) continue;
     const lifted = placement.instanceId === hoverId && placement.zone === 'board';
     poses.set(placement.instanceId, lifted ? boardHoverPose(pose) : pose);
