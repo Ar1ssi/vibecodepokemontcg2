@@ -340,5 +340,11 @@ export function burnCheckupCounters(text) {
   const m = /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon(?: instead of 2)?(?!\s+instead of 1)/i.exec(
     String(text || '')
   );
-  return m ? Number(m[1]) : null;
+  if (m) return Number(m[1]);
+  // customhb Coalossal VMAX G-Max Volcalith: "Put 4 damage counters on that Pokémon instead of 2 during
+  // Pokémon Checkup." The "instead of 2" names the Burn; "instead of 1" (Poison) never matches.
+  const reversed = /put (\d+) damage counters? on that pok[eé]mon instead of 2 during pok[eé]mon checkup/i.exec(
+    String(text || '')
+  );
+  return reversed ? Number(reversed[1]) : null;
 }
