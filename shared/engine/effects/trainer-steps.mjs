@@ -3748,7 +3748,7 @@ function discardAnyThenDraw(ctx) {
 function discardPokemonThenDraw(ctx) {
   const { player, step } = ctx;
   const eligible = (player.zones.hand || []).filter(
-    (c) => isPokemon(c) && !(step.noRuleBox && isRuleBoxPokemon(c))
+    (c) => isPokemon(c) && !(step.noRuleBox && isRuleBoxPokemon(c)) && (!step.what || matchesSearch(c, step.what))
   );
 
   if (ctx.selection) {
@@ -3769,7 +3769,7 @@ function discardPokemonThenDraw(ctx) {
   }
   if (eligible.length === 0) return skip(ctx, 'no_eligible_pokemon_in_hand');
   return ctx.ask({
-    prompt: `${sourceName(ctx, 'Trainer')}: Discard up to ${step.count} Pokémon${
+    prompt: `${sourceName(ctx, 'Trainer')}: Discard up to ${step.count} ${step.what ? `${step.what} cards` : 'Pokémon'}${
       step.noRuleBox ? " that don't have a Rule Box" : ''
     } from your hand, then draw ${step.drawPer} cards for each`,
     options: eligible,

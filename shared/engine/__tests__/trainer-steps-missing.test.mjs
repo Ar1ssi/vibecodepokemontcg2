@@ -946,6 +946,60 @@ test('discardPokemonThenDraw: Gwynn offers only non-Rule-Box Pokémon, draws 3 p
   assert.equal(zone(done, 'p1', 'hand').length, 5, 'ex + item + 3 drawn');
 });
 
+// Ultra Recon Squad (out/pkmn-trainer-cards.json, Forbidden Light 114/131): it drew 3 for free
+// because the discard clause was not parsed.
+const ULTRA_RECON_SQUAD =
+  'Discard up to 2 Ultra Beast cards from your hand. Draw 3 cards for each card you discarded in this way.';
+
+function ultraReconGame() {
+  const game = setup();
+  const nihilego = card({ name: 'Nihilego', supertype: 'Pokémon', subtypes: ['Basic', 'Ultra Beast'] });
+  const buzzwole = card({ name: 'Buzzwole', supertype: 'Pokémon', subtypes: ['Basic', 'Ultra Beast'] });
+  const pidgey = card({ name: 'Pidgey', supertype: 'Pokémon' });
+  game.p1.zones.hand.push(nihilego, buzzwole, pidgey);
+  game.p1.zones.deck.push(...[1, 2, 3, 4, 5, 6, 7].map((n) => card({ name: `d${n}` })));
+  return { game, nihilego, buzzwole, pidgey };
+}
+
+test('Ultra Recon Squad offers only Ultra Beasts and draws 3 for each one discarded', () => {
+  const { game, nihilego, buzzwole } = ultraReconGame();
+  const { res } = play(game, ULTRA_RECON_SQUAD, { name: 'Ultra Recon Squad', trainerType: 'Supporter' });
+  assert.equal(res.error, null);
+  assert.ok(res.pendingChoice, 'asks which Ultra Beasts to discard instead of drawing for free');
+  assert.equal(res.pendingChoice.min, 0);
+  assert.equal(res.pendingChoice.max, 2);
+  assert.deepEqual(ids(res.pendingChoice.options).sort(), [nihilego.instanceId, buzzwole.instanceId].sort());
+  const done = resolve(game, res, [nihilego.instanceId, buzzwole.instanceId]);
+  assert.equal(done.error, null);
+  assert.equal(zone(done, 'p1', 'discard').filter((c) => c.subtypes?.includes('Ultra Beast')).length, 2);
+  assert.equal(zone(done, 'p1', 'hand').length, 7, 'Pidgey + 6 drawn');
+  assert.equal(zone(done, 'p1', 'deck').length, 1);
+});
+
+test('Ultra Recon Squad draws 3 for a single Ultra Beast, and nothing when none is discarded', () => {
+  const one = ultraReconGame();
+  const first = play(one.game, ULTRA_RECON_SQUAD, { name: 'Ultra Recon Squad', trainerType: 'Supporter' }).res;
+  const doneOne = resolve(one.game, first, [one.nihilego.instanceId]);
+  assert.equal(zone(doneOne, 'p1', 'hand').length, 5, 'Buzzwole + Pidgey + 3 drawn');
+
+  const none = ultraReconGame();
+  const second = play(none.game, ULTRA_RECON_SQUAD, { name: 'Ultra Recon Squad', trainerType: 'Supporter' }).res;
+  const doneNone = resolve(none.game, second, []);
+  assert.equal(zone(doneNone, 'p1', 'hand').length, 3);
+  assert.equal(zone(doneNone, 'p1', 'deck').length, 7);
+});
+
+test('Ultra Recon Squad with no Ultra Beast in hand draws nothing', () => {
+  const game = setup();
+  game.p1.zones.hand.push(card({ name: 'Pidgey', supertype: 'Pokémon' }));
+  game.p1.zones.deck.push(...[1, 2, 3].map((n) => card({ name: `d${n}` })));
+  const { res } = play(game, ULTRA_RECON_SQUAD, { name: 'Ultra Recon Squad', trainerType: 'Supporter' });
+  assert.equal(res.error, null);
+  assert.equal(res.pendingChoice, null);
+  assert.equal(zone(res, 'p1', 'hand').length, 1);
+  assert.equal(zone(res, 'p1', 'deck').length, 3);
+});
+
 test('shuffleHandCardsThenDraw: Maintenance shuffles 2 from hand and draws 1', () => {
   const game = setup();
   const hand = [card({ name: 'h1' }), card({ name: 'h2' }), card({ name: 'h3' })];

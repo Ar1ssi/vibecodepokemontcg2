@@ -8,7 +8,7 @@
 //   { type: 'opponentDraw', count: N }
 //   { type: 'shuffleHandThenDraw', count: N, bonusCount: M, bonusWhen: 'prizes==6' }
 //   { type: 'discardHandThenDraw', count: N }
-//   { type: 'discardPokemonThenDraw', count: N, drawPer: M, noRuleBox: bool }
+//   { type: 'discardPokemonThenDraw', count: N, drawPer: M, noRuleBox: bool, what?: 'Ultra Beast' }
 //   { type: 'searchDeck', what: 'Item+Tool' | 'Basic Pokemon' | 'Pokemon' | ... , destination: 'hand'|'bench'|'attach', count: N }
 //   { type: 'coinFlip', heads: Step, tails: Step }  (or `count` + `outcomes: [{ headsExactly, steps }]`)
 //   { type: 'putHandOnBottom', count: N }
@@ -2052,6 +2052,20 @@ function parseTrainerStepsInner(lower) {
       count: Number(pokemonDraw[1]),
       drawPer: Number(pokemonDraw[2]),
       noRuleBox: /have a rule box/.test(pokemonDraw[0]),
+    });
+    return { steps, recognizable: true };
+  }
+
+  // Ultra Recon Squad (Forbidden Light) — the same shape as Gwynn, for Ultra Beast cards.
+  const ultraBeastDraw = lower.match(
+    /^discard up to (\d+) ultra beast cards? from your hand\. draw (\d+) cards? for each card you discarded/
+  );
+  if (ultraBeastDraw) {
+    steps.push({
+      type: 'discardPokemonThenDraw',
+      count: Number(ultraBeastDraw[1]),
+      drawPer: Number(ultraBeastDraw[2]),
+      what: 'Ultra Beast',
     });
     return { steps, recognizable: true };
   }
@@ -4285,7 +4299,7 @@ function describeStepBody(step) {
     case 'eachPlayerRecoverPokemon':
       return 'Each player puts a Pokémon from their discard pile into their hand.';
     case 'discardPokemonThenDraw':
-      return `Discard up to ${step.count} Pokémon${step.noRuleBox ? " that don't have a Rule Box" : ''} from your hand, and draw ${step.drawPer} cards for each card discarded.`;
+      return `Discard up to ${step.count} ${step.what ? `${step.what} cards` : 'Pokémon'}${step.noRuleBox ? " that don't have a Rule Box" : ''} from your hand, and draw ${step.drawPer} cards for each card discarded.`;
     case 'discardAnyThenDraw':
       if (step.coin) return `Discard any number of other cards from your hand, then flip a coin. If heads, draw ${step.drawPer || 1}× that many cards.`;
       return 'Discard any number of cards from your hand, then draw that many.';
