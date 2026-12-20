@@ -1096,7 +1096,15 @@ export function parseAbility(text = '') {
     // (App. 23 — the wording is not a marker; parseAbility tags the step).
     const mayAttach = lower.match(/may attach\s+(\d+)/)?.[1] || null;
     const basic = lower.includes('basic');
-    const energyType = parseEnergyTypeHint(lower);
+    // Coalossal Tar Engine: "attach a {R} Energy card, a {F} Energy card, or 1 of each from your
+    // discard pile": either type is fine, and "1 of each" is at most one per type.
+    const discardClause = fromDiscard ? lower.match(/attach ([^.]*?) from your discard pile/)?.[1] : null;
+    const discardTypes = discardClause
+      ? [...new Set([...discardClause.matchAll(/\{([a-z])\}/g)].map((m) => ENERGY_SYMBOL_TYPES[m[1]]?.toLowerCase()).filter(Boolean))]
+      : [];
+    const multiType = discardTypes.length > 1;
+    const oneOfEach = multiType && /\bor 1 of each\b/.test(discardClause);
+    const energyType = multiType ? null : parseEnergyTypeHint(lower);
     const triggeredByAttach = /when(?:ever)?\s+you attach an?\s+energy/.test(lower);
     // Executor filters for the discard-attach path (shared with attachFromDiscard).
     // The target keeps its own type/stage ("…to your Basic {F} Pokémon in any way you like",
@@ -1115,9 +1123,11 @@ export function parseAbility(text = '') {
       ...(handAttach ? { fromHand: true, ...handAttach } : {}),
       energy: energySearchWhat({ basic, energyType }),
       target,
-      upTo: upTo ? Number(upTo) : mayAttach ? Number(mayAttach) : null,
+      upTo: upTo ? Number(upTo) : mayAttach ? Number(mayAttach) : oneOfEach ? discardTypes.length : null,
       // "attach up to N … from your discard pile": N picks in all (the executor defaults to 1).
       ...(fromDiscard && upTo ? { count: Number(upTo) } : {}),
+      ...(multiType ? { energyTypes: discardTypes } : {}),
+      ...(oneOfEach ? { count: discardTypes.length, distinctEnergyTypes: true } : {}),
       basic,
       energyType,
       triggeredByAttach,

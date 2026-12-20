@@ -203,7 +203,12 @@ function hasRuleBoxKind(player, root, kind) {
 const discardEnergyFits = (card, step) =>
   String(card.name || '').toLowerCase().includes('energy') &&
   matchesSearch(card, step.energy || 'Basic Energy') &&
-  matchesEnergyTypeFilter(card, step.energyType ? [step.energyType] : null);
+  matchesEnergyTypeFilter(card, step.energyTypes?.length ? step.energyTypes : step.energyType ? [step.energyType] : null);
+
+// Coalossal Tar Engine ("a {R} Energy card, a {F} Energy card, or 1 of each"): the printed type an
+// Energy fills that no earlier attach of the same activation used, or null when none is left.
+const freeEnergyTypeSlot = (card, step, usedTypes = []) =>
+  (step.energyTypes || []).find((type) => !usedTypes.includes(type) && matchesEnergyTypeFilter(card, [type])) ?? null;
 
 const attachFromDiscardTargets = (player, step) =>
   rootsOf(player).filter(
@@ -2641,16 +2646,18 @@ export function executeSteps(draft, {
         // `each` (Reboot Pod, design 058): one Energy per matching Pokémon, counted on the first call.
         const total = progress.total ?? (step.each ? targets.length : step.count || 1);
         // Another attach of a repeated step; returns a pending choice, or null when done.
-        const continueAttaching = (target) => {
+        const continueAttaching = (target, attachedEnergy = null) => {
           const done = (progress.done || 0) + 1;
           if (done >= total) return null;
+          const slot = step.distinctEnergyTypes && attachedEnergy ? freeEnergyTypeSlot(attachedEnergy, step, progress.usedTypes) : null;
           const next = {
             done,
             total,
             lockedTargetId: step.sameTarget ? target.instanceId : null,
             usedTargetIds: step.distinctTargets ? [...(progress.usedTargetIds || []), target.instanceId] : [],
+            ...(step.distinctEnergyTypes ? { usedTypes: slot ? [...(progress.usedTypes || []), slot] : progress.usedTypes || [] } : {}),
           };
-          const moreEnergy = (player.zones.discard || []).some((c) => attachableEnergy(c));
+          const moreEnergy = (player.zones.discard || []).some((c) => attachableEnergy(c, next.usedTypes));
           const moreTargets = rootsOf(player).some(
             (c) =>
               targets.includes(c) &&
@@ -2660,7 +2667,7 @@ export function executeSteps(draft, {
           if (!moreEnergy || !moreTargets) return null;
           return ask(
             `${sourceTitle || 'Attach'}: Select an Energy card from discard to attach (${done + 1} of ${total})`,
-            (player.zones.discard || []).filter((c) => attachableEnergy(c)),
+            (player.zones.discard || []).filter((c) => attachableEnergy(c, next.usedTypes)),
             next,
             step.upTo
           );
@@ -2680,8 +2687,9 @@ export function executeSteps(draft, {
             damage: target.damage,
           });
         };
-        const attachableEnergy = (c) => discardEnergyFits(c, step);
-        const energyCandidates = discard.filter(attachableEnergy);
+        const attachableEnergy = (c, usedTypes = progress.usedTypes) =>
+          discardEnergyFits(c, step) && (!step.distinctEnergyTypes || freeEnergyTypeSlot(c, step, usedTypes) !== null);
+        const energyCandidates = discard.filter((c) => attachableEnergy(c));
         // Recorded here, not only from the events array: a resume carries fresh events, so an
         // "if you attached any Energy" draw after a declined second pick would miss the first attach.
         const attachTo = (energyCard, target) => {
@@ -2724,7 +2732,7 @@ export function executeSteps(draft, {
           const attachToQueue = (queue) => {
             while (queue.length > 0) {
               const target = liveTarget(queue[0]);
-              const energies = (player.zones.discard || []).filter(attachableEnergy);
+              const energies = (player.zones.discard || []).filter((c) => attachableEnergy(c));
               if (energies.length === 0) break;
               if (!target) {
                 queue.shift();
@@ -2785,7 +2793,7 @@ export function executeSteps(draft, {
           delete context[memoKey];
           if (energyCard && targetCard) {
             attachTo(energyCard, targetCard);
-            const more = continueAttaching(targetCard);
+            const more = continueAttaching(targetCard, energyCard);
             if (more) return { pendingChoice: more, completed: false };
           } else {
             events.push({ type: 'effectStepSkipped', reason: 'target_not_found' });
@@ -2811,7 +2819,7 @@ export function executeSteps(draft, {
           if (targets.length === 1) {
             attachTo(chosenEnergy, targets[0]);
             delete context[memoKey];
-            const more = continueAttaching(targets[0]);
+            const more = continueAttaching(targets[0], chosenEnergy);
             if (more) return { pendingChoice: more, completed: false };
             break;
           }

@@ -2162,3 +2162,84 @@ test('ability: Bunny Business offers only Item cards with "Ball" in their name',
   assert.deepEqual(res2.state.players.p1.zones.hand.map((c) => c.instanceId), [61]);
   assert.ok(res2.events.some((e) => e.type === 'deckShuffled' && e.playerId === 'p1'));
 });
+
+// Coalossal Tar Engine (customhb-1272), text from the 2026-12-20 room log: it names {R} and {F}, and
+// only the first symbol was read, so a discard pile holding only Fighting Energy offered nothing.
+const TAR_ENGINE_TEXT =
+  'Once during your turn, you may attach a {R} Energy card, a {F} Energy card, or 1 of each from your discard pile to your Pokémon in any way you like.';
+
+function setupTarEngine(discardNames) {
+  const { state, rng } = setupGame();
+  state.players.p1.zones.bench.push(
+    createCard({
+      instanceId: 70,
+      name: 'Coalossal',
+      hp: 150,
+      supertype: 'Pokémon',
+      abilities: [{ name: 'Tar Engine', type: 'Ability', text: TAR_ENGINE_TEXT }],
+    }),
+    createCard({ instanceId: 72, name: 'Rolycoly', hp: 80, supertype: 'Pokémon' })
+  );
+  state.players.p1.zones.active.push(createCard({ instanceId: 71, name: 'Rolycoly', hp: 80, supertype: 'Pokémon' }));
+  discardNames.forEach((name, i) =>
+    state.players.p1.zones.discard.push(
+      createCard({ instanceId: 80 + i, name, supertype: 'Energy', subtypes: ['Basic'] })
+    )
+  );
+  return { state, rng };
+}
+
+const tarStep = (res, rng, selection) =>
+  applyCommand(res.state, {
+    type: 'resolveChoice',
+    payload: { choiceId: res.pendingChoice.choiceId, selection },
+    playerId: 'p1',
+  }, rng);
+
+const tarUse = (state, rng) =>
+  applyCommand(state, { type: 'useAbility', payload: { instanceId: 70, abilityIndex: 0 }, playerId: 'p1' }, rng);
+
+test('ability: Coalossal Tar Engine offers {F} Energy when the discard pile holds no {R} Energy', () => {
+  const { state, rng } = setupTarEngine(['Basic Fighting Energy']);
+  const res = tarUse(state, rng);
+  assert.equal(res.error, null);
+  assert.ok(res.pendingChoice, 'a Fighting Energy is offered');
+  assert.deepEqual(res.pendingChoice.options.map((c) => c.instanceId), [80]);
+});
+
+test('ability: Coalossal Tar Engine attaches 1 of each type, never two of one type, and nothing else', () => {
+  const { state, rng } = setupTarEngine([
+    'Basic Fire Energy',
+    'Basic Fire Energy',
+    'Basic Fighting Energy',
+    'Basic Lightning Energy',
+  ]);
+  const res1 = tarUse(state, rng);
+  assert.deepEqual(res1.pendingChoice.options.map((c) => c.instanceId).sort(), [80, 81, 82], 'no Lightning');
+
+  const res2 = tarStep(res1, rng, [80]);
+  assert.ok(res2.pendingChoice, 'which Pokémon receives the Fire Energy');
+  const res3 = tarStep(res2, rng, [72]);
+  assert.ok(res3.pendingChoice, 'a second Energy may follow');
+  assert.deepEqual(res3.pendingChoice.options.map((c) => c.instanceId), [82], 'only the Fighting Energy: one per type');
+
+  const res4 = tarStep(res3, rng, [82]);
+  const res5 = tarStep(res4, rng, [71]);
+  assert.equal(res5.error, null);
+  assert.equal(res5.pendingChoice, null);
+  const attached = (id) =>
+    [...res5.state.players.p1.zones.active, ...res5.state.players.p1.zones.bench].find((c) => c.instanceId === id)?.attachedTo;
+  assert.equal(attached(80), 72, 'Fire went to the Pokémon chosen for it');
+  assert.equal(attached(82), 71, 'Fighting went to a different Pokémon: in any way you like');
+  assert.equal(res5.state.players.p1.flags.abilitiesUsed[70], true);
+});
+
+test('ability: Coalossal Tar Engine with two Fighting Energy and nothing else attaches only one', () => {
+  const { state, rng } = setupTarEngine(['Basic Fighting Energy', 'Basic Fighting Energy']);
+  const res1 = tarUse(state, rng);
+  const res2 = tarStep(res1, rng, [80]);
+  assert.deepEqual(res2.pendingChoice.options.map((c) => c.instanceId).sort(), [70, 71, 72], 'which Pokémon');
+  const res3 = tarStep(res2, rng, [72]);
+  assert.equal(res3.pendingChoice, null, 'the second Fighting Energy is not offered');
+  assert.equal(res3.state.players.p1.zones.discard.length, 1);
+});
