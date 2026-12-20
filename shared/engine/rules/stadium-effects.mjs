@@ -1142,6 +1142,14 @@ export function parseStadiumOncePerTurn(card) {
       switchIn: /may switch that pok[eé]mon to the active spot/.test(t),
     };
   }
+  // Mega Dimension (customhb-1335): the Mega Evolution Pokémon ex is searched onto the Pokémon it
+  // evolves from, then N Energy are searched and attached to that same Pokémon, then the turn ends.
+  const megaEvolveAttach = t.match(
+    /search (?:their|his or her|your) deck for an? mega evolution pok[eé]mon ex that evolves from 1 of (?:their|his or her|your) pok[eé]mon in play and put it onto that pok[eé]mon to evolve it\.\s*then,? (?:that player|they|you) searche?s? (?:their|his or her|your) deck for (\d+) energy cards? and attach(?:es)? them to that pok[eé]mon/
+  );
+  if (megaEvolveAttach) {
+    return { ...base, kind: 'mega-evolve-attach', n: parseInt(megaEvolveAttach[1], 10) || 1 };
+  }
   if (/search/.test(t) && /evolv/.test(t)) {
     // Darkest Day (customhb): "search their deck for a Pokémon VMAX that evolves from one of …";
     // Grand Tree (SCR 136): "… for a Stage 1 Pokémon that evolves from …" (not a MEGA or VMAX).

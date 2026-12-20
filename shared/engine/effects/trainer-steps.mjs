@@ -5475,6 +5475,59 @@ function sendOpponentEnergy(ctx, destination) {
 const sendEnergyToDeckBottom = (ctx) => sendOpponentEnergy(ctx, 'deck');
 const sendEnergyToLostZone = (ctx) => sendOpponentEnergy(ctx, 'lostZone');
 
+// Quaking Hammer (customhb-333): "Choose 1 of your opponent's Pokémon and move 2 Energy attached
+// to it to the Lost Zone." A Pokémon holding fewer Energy than that loses all it has.
+function sendEnergiesToLostZoneFromOneHost(ctx) {
+  const { opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const count = step.count || 1;
+  const energyOn = (root) =>
+    attachedCards(opponent, root.instanceId).filter(
+      (c) => attachedEnergyMatches(c, step.energy) && energyRemovable(ctx, opponent, c)
+    );
+  const hosts = targetableRoots(ctx, opponent).filter((root) => energyOn(root).length > 0);
+  const sendAll = (energies) => {
+    for (const energy of energies) {
+      removeFromZones(opponent, energy);
+      energy.attachedTo = null;
+      pushToLostZone(opponent, energy);
+      ctx.events.push({ type: 'cardMoved', instanceId: energy.instanceId, from: 'inPlay', to: 'lostZone', playerId: opponent.playerId });
+    }
+    return null;
+  };
+  const pickEnergies = (host) => {
+    const energies = energyOn(host);
+    if (energies.length <= count) return sendAll(energies);
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Trainer')}: Choose ${count} Energy attached to ${topCardOf(opponent, host)?.name || 'that Pokémon'} to put in the Lost Zone`,
+      options: energies,
+      min: count,
+      max: count,
+      memo: { stage: 'energy', hostId: host.instanceId },
+    });
+  };
+
+  if (ctx.memo?.stage === 'energy') {
+    const host = hosts.find((root) => root.instanceId === ctx.memo.hostId);
+    if (!host) return skip(ctx, 'target_not_found');
+    const picked = pickById(energyOn(host), ctx.selection);
+    return picked.length === Math.min(count, energyOn(host).length) ? sendAll(picked) : skip(ctx, 'target_not_found');
+  }
+  if (ctx.selection) {
+    const host = hosts.find((root) => root.instanceId === ctx.selection[0]);
+    return host ? pickEnergies(host) : skip(ctx, 'target_not_found');
+  }
+  if (hosts.length === 0) return skip(ctx, 'no_opponent_energy');
+  if (hosts.length === 1) return pickEnergies(hosts[0]);
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Trainer')}: Choose 1 of your opponent's Pokémon with Energy attached`,
+    options: hosts,
+    min: 1,
+    max: 1,
+    memo: { stage: 'host' },
+  });
+}
+
 const isItemKind = (card) =>
   isTrainer(card) && !isSupporterTrainer(card) && !isStadiumCard(card);
 
@@ -7290,6 +7343,7 @@ export const EXTRA_STEP_HANDLERS = {
   moveEnergyOpponent,
   sendEnergyToDeckBottom,
   sendEnergyToLostZone,
+  sendEnergiesToLostZoneFromOneHost,
   opponentHandShuffleItemsDraw,
   flipUntilTailsDraw,
   eachPlayerHandToFive,

@@ -1492,7 +1492,8 @@ function parsePlayCondition(lower) {
   if (oppPrizes) return `opponentPrizes<=${oppPrizes[1]}`;
   const exactPrizes = lower.match(/only if your opponent has exactly\s+(\d+)(?:\s+or\s+(\d+))?\s+prize cards remaining/);
   if (exactPrizes) return `opponentPrizes==${[exactPrizes[1], exactPrizes[2]].filter(Boolean).join('|')}`;
-  if (/only if you have more prize cards (?:remaining|left) than your opponent/.test(lower)) {
+  if (/only if you have more prize cards (?:remaining|left) than your opponent/.test(lower) ||
+    /only if your opponent has fewer (?:remaining )?prize cards (?:remaining |left )?than you/.test(lower)) {
     return 'morePrizesThanOpponent';
   }
   const lostZone = lower.match(/only if you have\s+(\d+)\s+or more cards in the lost zone/);
@@ -3959,6 +3960,15 @@ function parseTrainerStepsInner(lower) {
     return { steps, recognizable: true };
   }
 
+  // Quaking Hammer (customhb-333): N Energy from 1 opponent Pokémon to the Lost Zone.
+  const hammer = lower.match(
+    /choose 1 of your opponent's pokémon and move (\d+) energy (?:cards? )?attached to it to the lost zone/
+  );
+  if (hammer) {
+    steps.push({ type: 'sendEnergiesToLostZoneFromOneHost', energy: 'Energy', count: Number(hammer[1]) });
+    return { steps, recognizable: true };
+  }
+
   // Lost Remover — an opponent's Special Energy to the Lost Zone
   if (/put 1 special energy card attached to 1 of your opponent's pokémon in the lost zone/.test(lower)) {
     steps.push({ type: 'sendEnergyToLostZone', energy: 'Special Energy' });
@@ -4401,6 +4411,8 @@ function describeStepBody(step) {
             step.includeSpecialEnergy ? ' or Special Energy' : ''
           } attached to 1 of your opponent's Pokémon, or a Stadium in play, and put it in the Lost Zone.`
         : 'Choose a Pokémon Tool attached to any Pokémon, or a Stadium in play, and put it in the Lost Zone.';
+    case 'sendEnergiesToLostZoneFromOneHost':
+      return `Choose 1 of your opponent's Pokémon and put ${step.count} Energy attached to it in the Lost Zone.`;
     case 'sendEnergyToLostZone':
       return `Put a ${step.energy} attached to 1 of your opponent's Pokémon in the Lost Zone.`;
     case 'opponentDiscardToLostZonePerPokemon':
