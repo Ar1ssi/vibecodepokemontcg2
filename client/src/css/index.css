@@ -34,6 +34,8 @@
 @import url('./tabletop-unboxing.css');
 @import url('./deck-builder-suggest.css');
 @import url('./deck-builder-custom-set.css');
+/* Design 098: the HTML board on phones and tablets. */
+@import url('./board2d.css');
 /* Design 097: the phone battle screen; last, so its overrides follow every imported sheet. */
 @import url('./touch-hud.css');
 
@@ -251,11 +253,18 @@ ul, li {
 }
 /* While the 3D board runs it replaces the mat art and the Stadium slot; they stay in the DOM
    (board3d.js removes the class on fallback). */
-body.board3d-active #board3dHost {
+body.board3d-active #board3dHost,
+body.board2d-active #board3dHost {
   display: block;
 }
 body.board3d-active #battleMat,
-body.board3d-active #stadium {
+body.board3d-active #stadium,
+body.board2d-active #battleMat,
+body.board2d-active #stadium {
+  display: none;
+}
+/* Design 098: the HTML board (board2d.css) draws in the host instead of the canvas. */
+body.board2d-active #board3dCanvas {
   display: none;
 }
 /* ── Battle mat: hexagonal red/blue arena, PTCG Live style ─────────────

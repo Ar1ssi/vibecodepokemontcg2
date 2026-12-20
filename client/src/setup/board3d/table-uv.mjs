@@ -136,3 +136,25 @@ export function tableBounds(layout) {
   const depth = positive(layout.depth) ? layout.depth : depthOf(half);
   return { x: -half.w / 2, y: 0, w: half.w, h: 2 * depth };
 }
+
+/** Normalises a `setMat` spec (table-mesh.js) into per-half descriptions; the HTML board (design 098) reads it too. */
+export function halvesFromSpec(spec) {
+  const mode = spec?.mode === 'two-player' ? 'two-player' : 'one-player';
+  const far = spec?.far || {};
+  const near = {
+    src: spec?.src || null,
+    fit: spec?.fit || '100% 100%',
+    imageAspect: spec?.imageAspect ?? null,
+    boxAspect: spec?.boxAspect ?? null,
+    overlaySrc: spec?.overlaySrc || null,
+  };
+  const farHalf = {
+    src: mode === 'two-player' ? null : spec?.farSrc || null,
+    fit: far.fit || near.fit,
+    imageAspect: far.imageAspect ?? (spec?.farSrc && spec.farSrc !== near.src ? null : near.imageAspect),
+    boxAspect: far.boxAspect ?? near.boxAspect,
+    overlaySrc: mode === 'two-player' ? null : spec?.farOverlaySrc || null,
+  };
+  const scale = Number(spec?.scale);
+  return { mode, flip: Boolean(spec?.flip), scale: positive(scale) ? scale : 1, self: near, opp: farHalf };
+}

@@ -18,6 +18,17 @@ import { autoJoinSoloAtLoad } from './setup/netcode/solo-room.js';
 import { appendMessage } from './setup/chatbox/append-message.js';
 import { initTouchHud } from './setup/sizing/touch-hud.js';
 import { initHudDrawer } from './setup/sizing/hud-drawer.js';
+import { isTouchHud } from './setup/sizing/touch-hud.mjs';
+import { chooseBoardMode } from './setup/board2d/board-mode.mjs';
+
+/** localStorage, or null where reading it throws (private modes, blocked storage). */
+const safeLocalStorage = () => {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+};
 
 // Design 097 D1: the phone battle screen's classes go on first; settings, layout and the board all read them.
 initTouchHud();
@@ -31,10 +42,17 @@ initializeHomebrewClockPanel();
 initializeDOMEventListeners();
 initializeMutationObservers();
 initializeMatLayout();
-// Design 074: the three.js board loads through import() so the page still boots if it fails.
-import('./setup/board3d/board3d.js')
-  .then((board3d) => board3d.initializeBoard3d())
-  .catch((error) => console.error('board3d failed to start', error));
+// Design 098: phones and tablets get the HTML board (no WebGL for iOS to take away), every other page the
+// three.js board (design 074); `?board=2d|3d|auto` overrides. Each loads through import() so the page still boots if it fails.
+if (chooseBoardMode({ search: location.search, storage: safeLocalStorage(), touchHud: isTouchHud(document.body.classList) }) === '2d') {
+  import('./setup/board2d/board2d.js')
+    .then((board2d) => board2d.initializeBoard2d())
+    .catch((error) => console.error('board2d failed to start', error));
+} else {
+  import('./setup/board3d/board3d.js')
+    .then((board3d) => board3d.initializeBoard3d())
+    .catch((error) => console.error('board3d failed to start', error));
+}
 initializeHoverPreview();
 installDeckBoxes();
 installE2eApi();

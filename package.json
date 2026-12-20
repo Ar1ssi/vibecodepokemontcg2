@@ -15,6 +15,7 @@
     "test:board3d": "node scripts/e2e/board3d-view-test.mjs",
     "test:board3d-input": "node scripts/e2e/board3d-input-test.mjs",
     "test:board3d-drag": "node scripts/e2e/board3d-drag-test.mjs",
+    "test:board2d": "node scripts/e2e/board2d-test.mjs",
     "test:distortion-world": "node scripts/e2e/distortion-world-test.mjs",
     "test:board3d-overlays": "node scripts/e2e/board3d-overlays-test.mjs",
     "test:board3d-pick": "node scripts/e2e/board3d-pick-test.mjs",
