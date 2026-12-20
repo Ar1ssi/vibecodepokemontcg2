@@ -1582,7 +1582,13 @@ export function parseAbility(text = '') {
       (statusText.includes('special condition') && namesStatus && !statusText.includes('recover')))
   ) {
     // "The Defending Pokémon" / "1 of the Defending Pokémon" (Houndoom, Blaziken Fire Breath) is the opponent's Active.
-    const target = statusText.includes('opponent') || /defending pok[eé]mon/.test(statusText) ? 'opponent' : 'attacker';
+    // Nihilego GX Empty Light: "… leave both Active Pokémon Confused and Poisoned" lands on both sides.
+    const bothActive = /\bboth active pok[eé]mon\b/.test(statusText);
+    const target = bothActive
+      ? 'bothActiveAll'
+      : statusText.includes('opponent') || /defending pok[eé]mon/.test(statusText)
+        ? 'opponent'
+        : 'attacker';
     let status = null;
     if (statusText.includes('asleep')) status = 'asleep';
     else if (statusText.includes('burned')) status = 'burned';
@@ -1599,7 +1605,7 @@ export function parseAbility(text = '') {
       coinFlip: coinFlipStatus,
       guidance: coinFlipStatus
         ? 'Once during your turn: flip a coin — if heads, apply the Special Condition as described.'
-        : `Apply a Special Condition to the ${target === 'opponent' ? 'opponent\'s Active Pokémon' : 'attacking Pokémon'} as described.`,
+        : `Apply a Special Condition to ${target === 'bothActiveAll' ? 'both Active Pokémon' : target === 'opponent' ? 'the opponent\'s Active Pokémon' : 'the attacking Pokémon'} as described.`,
     });
   }
 

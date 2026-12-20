@@ -2243,3 +2243,34 @@ test('ability: Coalossal Tar Engine with two Fighting Energy and nothing else at
   assert.equal(res3.pendingChoice, null, 'the second Fighting Energy is not offered');
   assert.equal(res3.state.players.p1.zones.discard.length, 1);
 });
+
+// Nihilego GX Empty Light (customhb-1231, text from the 2026-12-20 room log): "both Active Pokémon" was
+// read as the user's own Active only, so the opponent's Active stayed clear.
+const EMPTY_LIGHT =
+  'When you play this Pokémon from your hand onto your Bench during your turn, you may leave both Active Pokémon Confused and Poisoned.';
+
+test('ability: Nihilego GX Empty Light leaves both Active Pokémon Confused and Poisoned', () => {
+  const { state, rng } = setupGame();
+  benchPlayedHolder(state, 'Nihilego GX', EMPTY_LIGHT);
+  const res = use70(state, rng);
+  assert.equal(res.error, null);
+  for (const side of ['p1', 'p2']) {
+    const active = res.state.players[side].zones.active[0];
+    assert.ok(hasCondition(active, 'Confused'), `${side} Active is Confused`);
+    assert.ok(hasCondition(active, 'Poisoned'), `${side} Active is Poisoned`);
+  }
+  assert.equal(res.state.players.p1.zones.bench.find((c) => c.instanceId === 70).specialCondition ?? null, null, 'the Benched holder is untouched');
+});
+
+test('ability: "make both Active Pokémon Confused" hits both sides too', () => {
+  const { state, rng } = setupGame();
+  benchPlayedHolder(
+    state,
+    'Test Mon',
+    'When you play this Pokémon from your hand onto your Bench during your turn, you may make both Active Pokémon Confused.'
+  );
+  const res = use70(state, rng);
+  assert.equal(res.error, null);
+  assert.ok(hasCondition(res.state.players.p1.zones.active[0], 'Confused'));
+  assert.ok(hasCondition(res.state.players.p2.zones.active[0], 'Confused'));
+});

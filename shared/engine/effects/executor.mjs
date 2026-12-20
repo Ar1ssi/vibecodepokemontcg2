@@ -416,7 +416,12 @@ function normalizeStatusAbilityStep(step) {
   if (!condition) return null;
   const listed = Array.isArray(step.statuses) ? step.statuses.map((word) => ABILITY_STATUS_CONDITIONS[String(word).toLowerCase()]).filter(Boolean) : [];
   return {
-    target: step.target === 'opponent' || step.target === 'opponentActive' ? 'opponentActive' : 'self',
+    target:
+      step.target === 'bothActiveAll'
+        ? 'bothActiveAll'
+        : step.target === 'opponent' || step.target === 'opponentActive'
+          ? 'opponentActive'
+          : 'self',
     condition,
     conditions: listed.length > 0 ? listed : [condition],
     coinFlip: Boolean(step.coinFlip),
