@@ -178,7 +178,8 @@ export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
   if (!normalized) return [];
   // An "If you do" the reducer offers and settles (Flash Ray's self-counters cost) is gated on the
   // payment, unlike the always-paid "you may" steps below.
-  const paidGated = new Set(optionalCostBonusClause(text, selfName)?.consumed || []);
+  const paidClause = optionalCostBonusClause(text, selfName);
+  const paidGated = new Set(paidClause?.consumed || []);
   const branches = [];
   let sawConditional = false;
   let previousWasOptionalCost = false;
@@ -186,6 +187,14 @@ export function parseAttackStatusBranches(text, { selfName = '' } = {}) {
   for (const raw of normalized.split(/(?<=\.)\s+/)) {
     const sentence = raw.trim().replace(/\.$/, '');
     if (!sentence) continue;
+    if (paidClause?.paidStatus && paidGated.has(sentence)) {
+      branches.push({
+        when: { condition: { kind: 'optionalCostPaid', negated: false } },
+        target: 'defender',
+        statuses: [paidClause.paidStatus],
+      });
+      continue;
+    }
     // Magcargo Lava Plume: "You may discard the top card of your deck. If you do, the
     // Defending Pokémon is now Burned." — the engine always pays optional "you may" costs
     // (attack-steps.mjs's `optional` executors), so "if you do" after one is unconditional.
