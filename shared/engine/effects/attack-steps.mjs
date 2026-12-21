@@ -10,6 +10,7 @@
  * Pure and DOM-free: randomness only through ctx.activeRng (Invariant 6).
  */
 
+import { prizesTakenBy } from '../formats.mjs';
 import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
 import { getRetreatCostCount, isBasicPokemon, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
@@ -2225,6 +2226,11 @@ function revealPickRange(ctx, matching) {
   const { opponent, step } = ctx;
   const room = step.then.action === 'bench' ? benchSpace(opponent, ctx.draft) : Infinity;
   if (step.then.count === 'any') return { min: 0, max: Math.min(matching.length, room) };
+  // Stinger GX: one card for each Prize card the opponent has taken.
+  if (step.then.count === 'prizesTaken') {
+    const n = Math.min(prizesTakenBy(opponent), matching.length, room);
+    return { min: n, max: n };
+  }
   if (step.then.count === 'all') return { min: Math.min(matching.length, room), max: Math.min(matching.length, room) };
   const n = Math.min(step.then.count, matching.length, room);
   return { min: n, max: n };
@@ -2252,7 +2258,7 @@ function atkRevealOppHand(ctx) {
   if (!step.then) return null;
   if (matching.length === 0) return skip(ctx, 'no_matching_card');
   const { min, max } = revealPickRange(ctx, matching);
-  if (max === 0) return skip(ctx, 'bench_full');
+  if (max === 0) return skip(ctx, step.then.count === 'prizesTaken' ? 'opponent_has_taken_no_prizes' : 'bench_full');
   if (min === max && max === matching.length) return applyRevealAction(ctx, matching);
   const kind = step.then.filter ? `${step.then.filter[0].toUpperCase()}${step.then.filter.slice(1)} ` : '';
   const amount = step.then.count === 'any' ? 'any number of' : String(max);
@@ -2338,6 +2344,16 @@ function atkRevealItemTake(ctx) {
 function atkDrawNextTurn(ctx) {
   const { player, step } = ctx;
   player.nextTurnDraws = (player.nextTurnDraws || 0) + (step.count || 1);
+  ctx.events.push({ type: 'turnStartDrawGranted', playerId: player.playerId, count: player.nextTurnDraws });
+  return null;
+}
+
+// Celesteela GX Desperation GX: "For the rest of the game, draw 1 additional card at the start of
+// your turn." The count stays on the player (advanceTurn rebuilds the turn flags, not this).
+function atkDrawEveryTurn(ctx) {
+  const { player, step } = ctx;
+  player.extraTurnStartDraws = (player.extraTurnStartDraws || 0) + (step.count || 1);
+  ctx.events.push({ type: 'turnStartDrawGranted', playerId: player.playerId, count: player.extraTurnStartDraws });
   return null;
 }
 
@@ -3972,6 +3988,40 @@ function atkPrizeDiscovery(ctx) {
       to: 'prizes',
       playerId: player.playerId,
     });
+  }
+  return null;
+}
+
+// Stakataka GX Assembly Line GX: every Prize card turns face up, the player puts any of them into
+// the hand, and the deck's top cards (one per card put) become new face-down Prize cards.
+function atkPrizeExchange(ctx) {
+  const { player } = ctx;
+  const prizes = player.zones.prizes || [];
+  const deck = player.zones.deck || [];
+  if (!ctx.memo?.picked) {
+    if (prizes.length === 0) return skip(ctx, 'no_prizes');
+    for (const card of prizes) card.revealed = true;
+    ctx.events.push({ type: 'prizesRevealed', playerId: player.playerId, count: prizes.length });
+    return ctx.ask({
+      prompt: `${attackName(ctx)}: Choose any number of your Prize cards to put into your hand`,
+      // Identity only: the cards are face up, so the view shows them.
+      options: prizes.map((c) => ({ instanceId: c.instanceId })),
+      min: 0,
+      max: prizes.length,
+      memo: { picked: true },
+    });
+  }
+  const chosen = pickById(prizes, ctx.selection || []);
+  for (const card of chosen) {
+    prizes.splice(prizes.indexOf(card), 1);
+    delete card.revealed;
+    player.zones.hand.push(card);
+    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'prizes', to: 'hand', playerId: player.playerId });
+  }
+  for (const card of deck.splice(0, chosen.length)) {
+    delete card.revealed;
+    prizes.push(card);
+    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'deck', to: 'prizes', playerId: player.playerId });
   }
   return null;
 }
@@ -6053,6 +6103,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkRevealOppHand,
   atkShuffleHandIntoDeck,
   atkDrawNextTurn,
+  atkDrawEveryTurn,
   atkDrawPerInPlay,
   atkDraw,
   atkShuffleOppActiveEnergy,
@@ -6094,6 +6145,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkOppDiscardToPrizes,
   atkPrizesFaceUp,
   atkPrizeDiscovery,
+  atkPrizeExchange,
   atkShufflePrizesAndRedraw,
   atkDiscardPrize,
   atkChooseCondition,

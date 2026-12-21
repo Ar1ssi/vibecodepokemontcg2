@@ -49,6 +49,7 @@ import {
   requiresFirstTurn,
   requiresWentSecondFirstTurn,
   damagedHolderBlockReason,
+  holderEnergyBlockReason,
   forbidsFirstTurn,
   requiresGoingSecond,
   requiresKoOnOpponentTurn,
@@ -2462,6 +2463,9 @@ export function abilityActivationBlockReason(card, ctx = {}) {
   // Charmeleon Heat Up: callers without `holderDamage` (presence-only pickers) fail open.
   const undamaged = rulesEnabled ? damagedHolderBlockReason(card, ctx.holderDamage) : '';
   if (undamaged) return undamaged;
+  // Xurkitree GX Livewire: callers without `holderEnergyUnits` fail open.
+  const tooFewEnergy = rulesEnabled ? holderEnergyBlockReason(card, ctx.holderEnergyUnits) : '';
+  if (tooFewEnergy) return tooFewEnergy;
   // Mega Absol Z ex Mercy Killing (customhb-757): "You can use this Ability only if your opponent's Active Pokémon has 30 HP
   // or less." Read from the printed HP of the card on top less the counters; the Knock Out step re-checks it.
   const oppHpAtMost = /you can use this ability only if your opponent's active pok[eé]mon has (\d+) hp or less/.exec(lower(cardAbilityText(card)));

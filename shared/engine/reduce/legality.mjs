@@ -22,6 +22,7 @@ import {
   isHandActivatedAbility,
   isDiscardActivatedAbility,
   abilityNameLimitKeyFor,
+  requiredHolderEnergy,
 } from '../rules/ability-executors.mjs';
 import {
   abilityAttackCostDiscount, applyEnergyMultiplier, abilityActivationBlockReason,
@@ -63,7 +64,7 @@ import {
 import { attackViewFor } from './attack.mjs';
 import { computeEffectiveRetreatCost, retreatPaymentBlockReason } from './retreat.mjs';
 import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
-import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
+import { attachedEnergyUnits, buildServerAttackContext } from '../rules/attack-damage-context.mjs';
 import { normalizeAttackText } from '../rules/attack-text.mjs';
 import { titleTypeForSymbol } from '../rules/energy-symbols.mjs';
 import { energyAttachPlanMatch } from './attach.mjs';
@@ -1905,6 +1906,7 @@ export function validateLegality(state, command) {
         // KO window, Active-Spot requirement and the evolve/bench-played
         // windows all live in abilityActivationBlockReason.
         const nameLimitKey = abilityNameLimitKeyFor(cardRef.card, payload?.abilityIndex ?? 0);
+        const abilityHolder = isAttached(cardRef.card) ? findCard(state, cardRef.card.attachedTo)?.card : cardRef.card;
         const blockReason = abilityActivationBlockReason(cardRef.card, {
           ...abilitySideContext(state, cardRef.playerId || playerId),
           used: Boolean(
@@ -1921,10 +1923,11 @@ export function validateLegality(state, command) {
           playedToBenchTurn: cardRef.card.playedToBenchTurn ?? null,
           movedToActiveTurn: cardRef.card.movedToActiveTurn ?? null,
           // Damage and conditions live on the root; the clicked card may be its evolution.
-          holderDamage: (isAttached(cardRef.card)
-            ? findCard(state, cardRef.card.attachedTo)?.card
-            : cardRef.card
-          )?.damage || 0,
+          holderDamage: abilityHolder?.damage || 0,
+          // Xurkitree GX Livewire: the Energy count is read only for an Ability that gates on it.
+          holderEnergyUnits: requiredHolderEnergy(cardRef.card)
+            ? attachedEnergyUnits(state, cardRef.playerId || playerId, abilityHolder)
+            : undefined,
           holderConditions: listConditions(
             isAttached(cardRef.card)
               ? findCard(state, cardRef.card.attachedTo)?.card

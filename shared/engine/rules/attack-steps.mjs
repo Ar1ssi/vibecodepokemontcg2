@@ -1267,6 +1267,11 @@ const TEMPLATES = [
   [/^shuffle your hand into your deck$/, () => ({ type: 'atkShuffleHandIntoDeck' })],
   // Houndstone ex Ghosting (customhb-771, set.json record): read by reduce/turn.mjs advanceTurn.
   [/^at the start of your next turn, draw an additional card$/, () => ({ type: 'atkDrawNextTurn', count: 1 })],
+  // customhb Celesteela GX Desperation GX (set.json record customhb-1222): read by reduce/turn.mjs advanceTurn.
+  [
+    /^for the (?:rest|remainder) of the game, draw (an|a|\d+) additional cards? at the start of your turn$/,
+    (m) => ({ type: 'atkDrawEveryTurn', count: countOf(m[1]) }),
+  ],
   [/^shuffle all energy attached to this pokémon into your deck$/, () => ({ type: 'atkShuffleSelfEnergy' })],
   // Magearna Change Clothes / Genesect ex Drive Change (customhb).
   [
@@ -2158,6 +2163,11 @@ const BLOCKS = [
     /count your prize cards and put them into your hand\. then, take that many cards from the top of your deck and put them face down as your prize cards?\./g,
     () => ({ type: 'atkPrizeDiscovery' }),
   ],
+  // customhb Stakataka GX Assembly Line GX (set.json record customhb-1223).
+  [
+    /turn all of your prize cards face up\. put as many of them as you like into your hand\. then, for each card you put into your hand in this way, put the top card of your deck as a new prize card\./g,
+    () => ({ type: 'atkPrizeExchange' }),
+  ],
   [
     /discard 1 of your prize cards\. if it's an energy card, attach it to 1 of your pokémon\./g,
     () => ({ type: 'atkDiscardPrize', count: 1, attachIfEnergy: true }),
@@ -2577,6 +2587,11 @@ const BLOCKS = [
       },
     }),
   ],
+  // customhb Naganadel GX Stinger GX (set.json record customhb-1228): one revealed card per Prize card the opponent has taken.
+  [
+    /(?<=(?:^|\. )(?:(?:if heads|if tails|for each heads), )?)your opponent reveals their hand\. for each prize card they have taken, put a card from their hand in(?:to)? the lost zone\./g,
+    () => ({ type: 'atkRevealOppHand', then: { action: 'lostZone', count: 'prizesTaken' } }),
+  ],
   // Only at a sentence start (behind a coin gate at most), so "if you do, your opponent
   // reveals …" stays unparsed instead of losing its condition.
   [
@@ -2587,7 +2602,7 @@ const BLOCKS = [
 
 // Read after BLOCKS, which take their coin gate from the sentence start (see gatedBlock).
 const SEARCH_ATTACH_BLOCK = [
-  /(?:(if heads|for each heads|for each energy card in it), )?(you may )?search your deck for [^.]*? and attach (?:it|them) to [^.]*\.(?: then,? shuffle your deck\.)?(?: then,? heal (?:that pokémon for (\d+) hp|(\d+) damage from that pokémon)\.)?/g,
+  /(?:(if heads|for each heads|for each energy card in it|for each prize card your opponent has taken), )?(you may )?search your deck for [^.]*? and attach (?:it|them) to [^.]*\.(?: then,? shuffle your deck\.)?(?: then,? heal (?:that pokémon for (\d+) hp|(\d+) damage from that pokémon)\.)?/g,
   (m) => {
     const heal = m[3] ?? m[4];
     const search = searchAttachStep(heal ? m[0].replace(/ then,? heal [^.]*\.$/, '') : m[0], m[1], Boolean(m[2]));
@@ -2665,7 +2680,7 @@ const MULTI_TYPE_SEARCH = new RegExp(String.raw`^(search your deck for )(${SEARC
 const singleAttach = (kind, tail) => (/^an? /.test(kind) ? tail.replace(/ attach them /, ' attach it ') : tail);
 
 function searchAttachStep(clause, gate, optional) {
-  const multi = MULTI_TYPE_SEARCH.exec(clause.replace(/^(?:if heads|for each heads|for each energy card in it), /, '').replace(/^you may /, '').replace(/\.(?: then,? shuffle your deck\.)?$/, ''));
+  const multi = MULTI_TYPE_SEARCH.exec(clause.replace(/^(?:if heads|for each heads|for each energy card in it|for each prize card your opponent has taken), /, '').replace(/^you may /, '').replace(/\.(?: then,? shuffle your deck\.)?$/, ''));
   if (multi) {
     const [, lead, first, second, tail] = multi;
     const steps = [`${lead}${first}${singleAttach(first, tail)}.`, `${lead}${second}${singleAttach(second, tail)}.`].map((part) =>
@@ -2673,7 +2688,7 @@ function searchAttachStep(clause, gate, optional) {
     );
     return steps.every(Boolean) ? steps : null;
   }
-  const body = clause.replace(/^(?:if heads|for each heads|for each energy card in it), /, '').replace(/^you may /, '');
+  const body = clause.replace(/^(?:if heads|for each heads|for each energy card in it|for each prize card your opponent has taken), /, '').replace(/^you may /, '');
   const parsed = parseAbility(body);
   const steps = Array.isArray(parsed) ? parsed : parsed?.steps || [];
   const search = steps.find((s) => s.type === 'searchAbility' && s.destination === 'attach');
@@ -2695,6 +2710,10 @@ function searchAttachStep(clause, gate, optional) {
     ...(gate === 'for each heads' ? { perHeads: true } : {}),
     // customhb Mischievous Hands: one search per Energy card in the revealed opponent's hand.
     ...(gate === 'for each energy card in it' ? { countFromOppHandEnergy: true, upTo: true } : {}),
+    // customhb Buzzwole GX Steroid GX: one search per Prize card the opponent has taken, each card to a Pokémon of its own.
+    ...(gate === 'for each prize card your opponent has taken'
+      ? { countFromOppPrizesTaken: true, upTo: true, attachEach: true }
+      : {}),
   };
 }
 
@@ -2720,7 +2739,7 @@ const NAMED_ENERGY_LETTER = {
  *   the holder must be for the Ability to work, when the text says so.
  */
 export function parseAbilityEffectSteps(text, { selfName = '' } = {}) {
-  const normalized = normalizeAttackText(text, selfName)
+  let normalized = normalizeAttackText(text, selfName)
     .replace(/\s*\([^)]*\)/g, '')
     .replace(PASSIVE_LEAD, '');
   // Mega Absol Z ex Mercy Killing: the use gate is ability-combat.mjs's; the Knock Out re-checks the HP itself.
@@ -2728,6 +2747,8 @@ export function parseAbilityEffectSteps(text, { selfName = '' } = {}) {
   if (mercy) {
     return { steps: [{ type: 'atkKnockOut', condition: 'maxRemainingHp', maxRemainingHp: Number(mercy[1]) }], holderZone: null };
   }
+  // Xurkitree GX Livewire: the Energy gate before the effect is legality's (ability-executors holderEnergyBlockReason).
+  normalized = normalized.replace(HOLDER_ENERGY_GATE, '');
   if (!ABILITY_PREAMBLE.test(normalized) && !UNLIMITED_ENERGY_STEAL.test(normalized)) {
     return { steps: [], holderZone: null };
   }
@@ -2775,6 +2796,8 @@ function abilityRevealVoice(effect) {
     .replace(/(your opponent reveals their hand\. \w+ .*?)\byour opponent's (deck|bench)\b/, '$1their $2');
 }
 
+const HOLDER_ENERGY_GATE =
+  /^you can only use this ability if this pokémon has at least \d+ (?:\{[a-z]\} )?energy attached to it\.\s*/;
 // Orthworm Earth Eater (custom set): a passive shield sentence ahead of the activated move; the
 // damage code (ability-combat.mjs sourceConditionMet) enforces it, the templates read the move.
 const PASSIVE_LEAD =

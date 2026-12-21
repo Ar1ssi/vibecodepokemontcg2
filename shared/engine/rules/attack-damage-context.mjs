@@ -99,6 +99,18 @@ function energyOn(player, pokemon, { stadiumCard = null, opponent = null } = {})
   );
 }
 
+/**
+ * The Energy attached to `pokemon` (a root in `playerId`'s Active or Bench), as the cost pool reads
+ * it. Ability gates that count Energy (Xurkitree GX Livewire) read this outside an attack.
+ */
+export function attachedEnergyUnits(state, playerId, pokemon) {
+  const players = state?.players || {};
+  const own = players[playerId] || null;
+  const opponent = Object.values(players).find((candidate) => candidate && candidate !== own) || null;
+  const stadiumCard = state?.stadium?.card || state?.stadium || null;
+  return energyOn(own, pokemon, { stadiumCard, opponent });
+}
+
 function specialEnergyOn(player, pokemon) {
   if (!pokemon) return 0;
   return [...zoneOf(player, 'active'), ...zoneOf(player, 'bench')].filter(

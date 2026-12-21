@@ -106,7 +106,7 @@ import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/
 import { evolvedView } from '../../shared/engine/pokemon-in-play.mjs';
 import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
 import { readsTrace } from '../../shared/engine/reduce/turn.mjs';
-import { settleHealDraws } from '../../shared/engine/reduce/knockout.mjs';
+import { settleHealDraws, settleUltraBeastEntryDraws } from '../../shared/engine/reduce/knockout.mjs';
 import { comesIntoPlayDrawCount } from '../../shared/engine/effects/ability.mjs';
 import { TYPE_LETTER } from '../../shared/engine/rules/tool-combat.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
@@ -633,6 +633,17 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       };
       const events = [];
       settleHealDraws(healed(30), healed(10), { events });
+      return events.length;
+    });
+    // Naganadel GX Ultra Acceleration: an Ultra Beast put onto the Bench draws (reduce.mjs settleUltraBeastEntryDraws).
+    ask('ultraBeastEntryDraw', () => {
+      const entering = mon('Probe Nihilego', { instanceId: 9310 });
+      const before = structuredClone(state);
+      before.players.p1.zones.hand.push(structuredClone(entering));
+      const after = structuredClone(state);
+      after.players.p1.zones.bench.push(entering);
+      const events = [];
+      settleUltraBeastEntryDraws(before, after, { events });
       return events.length;
     });
     ask('attackInheritance', () => parseAttackInheritance(holderCard));

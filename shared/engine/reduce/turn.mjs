@@ -1470,11 +1470,13 @@ export function advanceTurn(draft, { nextPlayerId, events }) {
 
 /**
  * Houndstone ex Ghosting: "At the start of your next turn, draw an additional card." The count the
- * attack left on the player is drawn right after the turn's own draw, then spent.
+ * attack left on the player is drawn right after the turn's own draw, then spent (Desperation GX's
+ * per-turn count is not spent).
  */
 function applyNextTurnDraws(draft, { nextPlayerId, events }) {
   const player = draft.players[nextPlayerId];
-  const owed = player?.nextTurnDraws || 0;
+  // Celesteela GX Desperation GX: extraTurnStartDraws is owed at every turn start for the rest of the game.
+  const owed = (player?.nextTurnDraws || 0) + (player?.extraTurnStartDraws || 0);
   if (owed === 0) return;
   delete player.nextTurnDraws;
   if (isGameConcluded(draft)) return;

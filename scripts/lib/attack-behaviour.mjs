@@ -228,6 +228,8 @@ export const MEANINGFUL = new Set([
   'prizeSwapped',
   'prizeHandSwapped',
   'prizesTaken',
+  'prizesRevealed',
+  'turnStartDrawGranted',
   'knockOutMarked',
   'deferredDamageScheduled',
   'pokemonDevolved',
@@ -272,6 +274,15 @@ export function attackBoardFor(text) {
       });
     });
   }
+  // "For each Prize card they have taken, …" (Buzzwole GX Steroid GX, Naganadel GX Stinger GX): the rich board
+  // starts both sides at 6 Prizes, so the per-Prize count is 0 and nothing happens.
+  if (/for each prize card (?:they|your opponent) (?:has|have) taken/i.test(t)) {
+    steps.push((state) => state.players.p2.zones.prizes.splice(0, 2));
+  }
+  // "You can use this attack only if your opponent has 3 or less Prize cards remaining" (Celesteela GX
+  // Desperation GX): the printed gate refuses the attack at 6.
+  const prizeGate = /only if your opponent has (?:more )?(\d+) or (?:less|fewer) prize cards/i.exec(t);
+  if (prizeGate) steps.push((state) => state.players.p2.zones.prizes.splice(0, 6 - Number(prizeGate[1])));
   // "You can use this attack only if you go second, and only during your first turn" (Scream Tail ex
   // Scream): the rich board is turn 5, where the printed gate refuses the attack and its effect never shows.
   if (/only if you go second/i.test(t)) {
