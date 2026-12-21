@@ -7,8 +7,9 @@
 // an Active Pokémon. `pokemon` then holds one verdict per Active (keyed by instance id), each read
 // with the focus on that Pokémon, and the top-level `activeId/attacks/retreat` keep describing the
 // Pokémon in the physical Active Spot (the reserve), so a client that knows nothing of roles still
-// renders. With no swapped side the result is exactly what it always was.
-import { validateLegality, validateReferences } from './legality.mjs';
+// renders. With no swapped side the result is the same, plus `benchAttackers` when a Benched Pokémon prints an
+// attack usable from the Bench (R15): its attacks' verdicts, keyed by instance id.
+import { resolveAttacker, validateLegality, validateReferences } from './legality.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
 import { attackExtrasFor } from './attack.mjs';
 import { inPlayView } from './shared.mjs';
@@ -51,6 +52,7 @@ const attackCountOf = (state, pokemon) =>
  * @param {string} playerId the player the verdicts are for
  * @returns {{ activeId: number, retreat: { allowed: boolean, reason?: string, cost: number },
  *   attacks: Array<{ allowed: boolean, reason?: string, energy: boolean, damage?: object }>,
+ *   benchAttackers?: Record<number, { attacks: object[] }>,
  *   pokemon?: Record<number, { attacks: object[], retreat: object }> } | null}
  *   `attacks` in the server's attackIndex order (printed, then extras); `energy` is false only when
  *   the attached Energy cannot pay; `damage` is attackDamagePreview's read against the opponent's
@@ -68,11 +70,32 @@ export function actionVerdictsFor(state, playerId) {
     const damage = attackDamagePreview(framed, playerId, attackIndex);
     return { ...verdict, energy: verdict.reason !== NOT_ENOUGH_ENERGY, ...(damage ? { damage } : {}) };
   });
+  const benchAttackers = benchAttackerVerdicts(framed, playerId);
   return {
     activeId: active.instanceId,
     retreat: { ...verdictOf(framed, playerId, 'retreat', {}), cost: computeEffectiveRetreatCost(framed, active, playerId) },
     attacks,
+    ...(benchAttackers ? { benchAttackers } : {}),
   };
+}
+
+// The Benched Pokémon of a normal board with an attack that "can be used even if this Pokémon is on
+// the Bench"; their other attacks stay refused. null when there is none.
+function benchAttackerVerdicts(state, playerId) {
+  const entries = [];
+  for (const benched of (state.players?.[playerId]?.zones?.bench || []).filter(isRoot)) {
+    const attackerInstanceId = benched.instanceId;
+    const payloads = Array.from({ length: attackCountOf(state, benched) }, (_, attackIndex) => ({ attackIndex, attackerInstanceId }));
+    const fromBench = payloads.map((payload) => Boolean(resolveAttacker(state, playerId, payload)));
+    if (!fromBench.some(Boolean)) continue;
+    const attacks = payloads.map((payload, i) => {
+      if (!fromBench[i]) return { allowed: false, reason: FOCUS_REASONS.attack.invalid_focus_target, energy: true };
+      const verdict = verdictOf(state, playerId, 'attack', payload);
+      return { ...verdict, energy: verdict.reason !== NOT_ENOUGH_ENERGY };
+    });
+    entries.push([attackerInstanceId, { attacks }]);
+  }
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
 }
 
 // A copy of a framed state whose `playerId` side has the focus on `instanceId`; nothing stored changes.

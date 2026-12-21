@@ -441,7 +441,8 @@ export function getAuthoritativeCostDiscounts(instanceId) {
  * (reduce/action-verdicts.mjs): `{ retreat: { allowed, reason?, cost }, attacks: [{ allowed,
  * reason?, energy }] }`, attacks in attackIndex order. Your seat's, or the far seat's in a solo
  * room. On a side Distortion World swaps (design 094) every Pokémon on the Bench row has its own,
- * and the one in the Active Spot (the reserve) keeps the top-level verdict. null when the view sent
+ * and the one in the Active Spot (the reserve) keeps the top-level verdict. A Benched Pokémon with an
+ * attack usable from the Bench (R15) has `{ attacks, fromBench: true }`. null when the view sent
  * none or the card is not a Pokémon the server judged.
  *
  * @param {number} instanceId any card of the Pokémon (its root or its top Evolution)

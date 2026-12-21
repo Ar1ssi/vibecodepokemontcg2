@@ -497,11 +497,12 @@ export function buildInspectorModel(card, ctx = {}) {
   const attacks = renderedAttacks.map((raw, i) => {
     const { base, printed } = splitDamageLabel(raw?.damage);
     const entry = window[i] ?? byName.get(raw?.name) ?? null;
-    // A benched Pokémon's verdict counts only where the server allows the attack to the reserve of
-    // a side Distortion World swaps (its role differs from its spot): an attack that "can be used
-    // even if this Pokémon is on the Bench" (R15). A normal Bench ignores verdicts, as before.
+    // A benched Pokémon's verdict counts only where the server allows an attack that "can be used
+    // even if this Pokémon is on the Bench" (R15): on a Bench the server judged for it (`fromBench`),
+    // or the reserve of a side Distortion World swaps (its role differs from its spot).
     const judged = serverVerdicts?.attacks?.[i] ?? null;
-    const server = roleZone === 'active' ? judged : roleZone !== zone && judged?.allowed ? judged : null;
+    const judgedOnBench = (serverVerdicts?.fromBench || roleZone !== zone) && judged?.allowed;
+    const server = roleZone === 'active' || judgedOnBench ? judged : null;
     const usableHere = attackable || Boolean(interactive && server);
     const payable = server ? Boolean(server.energy) : entry ? Boolean(entry.payable) : true;
     const onceUsed = entry ? Boolean(entry.onceUsed) : false;
@@ -704,7 +705,7 @@ export function buildInspectorModel(card, ctx = {}) {
     footH: frame.footH,
     ...sideInsetsOf(frame),
     // AttackOverlay.HideAttacksForBenchedPokemon: a Benched Pokémon's overlay lists no attacks —
-    // unless the server lets it attack from there (R15 under Distortion World).
+    // unless the server lets it attack from there (R15).
     bench: roleZone === 'bench' && !attacks.some((attack) => attack.usable),
     dimLevel: readOnly || roleZone === 'bench' ? 'none' : dimLevelFor(attacks),
     interactive,
