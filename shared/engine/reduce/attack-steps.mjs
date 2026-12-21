@@ -633,9 +633,9 @@ const sameEnergyType = (token, type) => {
 };
 
 /** How many Energy one attached card counts as toward a cost (of the printed type, when typed). */
-function energyUnits(card, cost) {
+export function energyUnits(card, cost, context = {}) {
   const types = [].concat(cost.energyType || []);
-  const tokens = expandEnergyEntries([serverEnergyDescriptor(card)]);
+  const tokens = expandEnergyEntries([serverEnergyDescriptor(card, context)]);
   if (types.length === 0) return Math.max(1, tokens.length);
   const typed = tokens.filter((token) => token === 'Wildcard' || types.some((type) => sameEnergyType(token, type)));
   return Math.max(1, typed.length);

@@ -58,7 +58,7 @@ test('Paper Cut with mixed Energy asks which 2 to discard and discards exactly t
   assert.ok(!res.error, res.error);
   const choice = res.state.pendingChoice;
   assert.ok(choice, 'expected an Energy picker');
-  assert.equal(choice.min, 2);
+  assert.equal(choice.min, 1); // the Double Turbo alone is 2 Energy
   assert.equal(choice.max, 2);
   assert.deepEqual(choice.options.map((o) => o.instanceId).sort((a, b) => a - b), [2, 3, 4, 5]);
   assert.equal(defenderDamage(res.state), 0, 'damage waits for the pick');
