@@ -258,20 +258,22 @@ const openStackFor = (card, zone, user) =>
 // because it fires at the slot the card would otherwise be flying back to. On a side a role-swap
 // Stadium swaps (design 094) the roles decide: every Pokémon on the Bench row attacks and retreats,
 // naming itself, and the one in the Active Spot attacks only where its attack says it may from the
-// Bench (the inspector shows that attack only when the server allows it).
+// Bench (the inspector shows that attack only when the server allows it). A Benched Pokémon of a
+// normal board gets the same one attack, naming itself (Hisuian Zorua Trick, Alakazam ex).
 const openPokemonFocus = (card, zone, retreatUser = systemState.initiator) => {
   const { rootId, swapped } = inPlayRootOf(card?.instanceId);
   const roleZone = roleZoneOf(zone, swapped);
   const named = swapped && rootId != null;
+  const attackNamed = rootId != null && (swapped || zone === 'bench');
   const sendAttack = (attacker, index) =>
-    named ? attackWith(attacker, index, { attackerInstanceId: rootId }) : attack(attacker, true, index);
+    attackNamed ? attackWith(attacker, index, { attackerInstanceId: rootId }) : attack(attacker, true, index);
   const sendRetreat = () => (named ? retreatWith(retreatUser, { ownActiveId: rootId }) : retreat(retreatUser));
   return openCardFocus({
     card,
     zone,
     statuses: statusesOf(card, zone, 'self'),
     onAttack:
-      roleZone === 'active' || named
+      roleZone === 'active' || attackNamed
         ? (index) => {
             closeCardFocus({ immediate: true });
             const attacker = overlayAttacker({

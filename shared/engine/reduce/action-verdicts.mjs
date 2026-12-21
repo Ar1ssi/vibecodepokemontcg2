@@ -8,7 +8,7 @@
 // with the focus on that Pokémon, and the top-level `activeId/attacks/retreat` keep describing the
 // Pokémon in the physical Active Spot (the reserve), so a client that knows nothing of roles still
 // renders. With no swapped side the result is exactly what it always was.
-import { validateLegality, validateReferences } from './legality.mjs';
+import { printsBenchClause, validateLegality, validateReferences } from './legality.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
 import { attackExtrasFor } from './attack.mjs';
 import { inPlayView } from './shared.mjs';
@@ -54,7 +54,8 @@ const attackCountOf = (state, pokemon) =>
  *   pokemon?: Record<number, { attacks: object[], retreat: object }> } | null}
  *   `attacks` in the server's attackIndex order (printed, then extras); `energy` is false only when
  *   the attached Energy cannot pay; `damage` is attackDamagePreview's read against the opponent's
- *   Active. `pokemon` only for a swapped side. null with rules off or no Active Pokémon.
+ *   Active. `pokemon` only for a swapped side. `bench`: per Benched root with a Bench-clause attack, its
+ *   `attacks` the same way (only when one exists). null with rules off or no Active Pokémon.
  */
 export function actionVerdictsFor(state, playerId) {
   if (!state?.rulesEnabled) return null;
@@ -68,11 +69,33 @@ export function actionVerdictsFor(state, playerId) {
     const damage = attackDamagePreview(framed, playerId, attackIndex);
     return { ...verdict, energy: verdict.reason !== NOT_ENOUGH_ENERGY, ...(damage ? { damage } : {}) };
   });
+  const bench = benchAttackVerdicts(framed, playerId);
   return {
     activeId: active.instanceId,
     retreat: { ...verdictOf(framed, playerId, 'retreat', {}), cost: computeEffectiveRetreatCost(framed, active, playerId) },
     attacks,
+    ...(bench ? { bench } : {}),
   };
+}
+
+// Benched Pokémon with an attack that prints the Bench clause ("can be used even if this Pokémon is
+// on the Bench"): that attack as a command naming the Pokémon would be judged; every other attack
+// of it is no use from the Bench. Keyed by root id; undefined when no Benched Pokémon has one.
+function benchAttackVerdicts(framed, playerId) {
+  const bench = {};
+  for (const pokemon of (framed.players?.[playerId]?.zones?.bench || []).filter(isRoot)) {
+    const count = attackCountOf(framed, pokemon);
+    const clauseAt = Array.from({ length: count }, (_, i) => printsBenchClause(framed, pokemon, i));
+    if (!clauseAt.some(Boolean)) continue;
+    bench[pokemon.instanceId] = {
+      attacks: clauseAt.map((clause, attackIndex) => {
+        if (!clause) return { allowed: false, reason: "A Benched Pokémon can't attack.", energy: true };
+        const verdict = verdictOf(framed, playerId, 'attack', { attackIndex, attackerInstanceId: pokemon.instanceId });
+        return { ...verdict, energy: verdict.reason !== NOT_ENOUGH_ENERGY };
+      }),
+    };
+  }
+  return Object.keys(bench).length > 0 ? bench : undefined;
 }
 
 // A copy of a framed state whose `playerId` side has the focus on `instanceId`; nothing stored changes.

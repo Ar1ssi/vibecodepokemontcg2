@@ -721,7 +721,7 @@ export function executeSteps(draft, {
         setEffectText: (text) => {
           context.effectText = text;
         },
-        ask: ({ player: chooser = playerId, prompt, options, min, max, memo = {} }) => {
+        ask: ({ player: chooser = playerId, prompt, options, min, max, memo = {}, lookOnly = false }) => {
           // Temporal Freeze: a frozen Active Pokémon (and what is attached to it) is not offered.
           const allowed = options.filter((opt) => !frozenPick(opt));
           if (allowed.length < options.length) {
@@ -740,6 +740,7 @@ export function executeSteps(draft, {
             min,
             max,
             cancellable: min === 0,
+            lookOnly,
             stateVersion: draft.stateVersion,
             stepIndex: idx,
             resumeToken: {

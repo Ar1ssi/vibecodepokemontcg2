@@ -3361,8 +3361,11 @@ function prizeToHand(ctx) {
   });
 }
 
-// Beast Ball / Hisuian Heavy Ball / Daisy's Help — look at face-down Prizes; the item
+// Nest Ball / Beast Ball / Hisuian Heavy Ball / Daisy's Help — look at face-down Prizes; the item
 // tools may take a matching card and leave the item itself in its place.
+// The owner always gets to look: the matching cards are the picks (the picker's ALL tab shows the
+// rest, choice-zone-view.mjs), and with none to pick, or with Daisy's Help, the Prizes are shown
+// look-only. The public event carries the count, never names (I141).
 function lookAtFaceDownPrize(ctx) {
   const { player, step } = ctx;
   const prizes = player.zones.prizes || [];
@@ -3372,28 +3375,38 @@ function lookAtFaceDownPrize(ctx) {
       ? isUltraBeastCard(card)
       : isPokemon(card) && stageOf(card) === 'Basic';
   const take = step.take !== false;
+  const candidates = take ? prizes.filter(matches) : [];
 
-  // Only the owner looks, so the public event carries the count, never names (I141).
   if (!ctx.selection) {
     ctx.events.push({ type: 'cardsLookedAt', playerId: player.playerId, count: prizes.length, zone: 'prizes' });
-  }
-  if (!take) return null;
-
-  const candidates = prizes.filter(matches);
-  if (!ctx.selection) {
-    if (candidates.length === 0) return skip(ctx, 'no_matching_prize');
+    if (prizes.length === 0) return take ? skip(ctx, 'no_matching_prize') : null;
+    if (candidates.length > 0) {
+      return ctx.ask({
+        prompt: `${sourceName(ctx, 'Item')}: You may reveal a matching Prize card and put it into your hand`,
+        options: candidates,
+        min: 0,
+        max: 1,
+      });
+    }
     return ctx.ask({
-      prompt: `${sourceName(ctx, 'Item')}: You may reveal a matching Prize card and put it into your hand`,
-      options: candidates,
+      prompt: `${sourceName(ctx, 'Item')}: ${take ? 'None of your Prize cards is a match' : 'Your Prize cards'}`,
+      options: prizes,
       min: 0,
-      max: 1,
+      max: 0,
+      lookOnly: true,
     });
   }
 
   // Re-validate against the live Prizes; an empty pick declines ("you may").
   const [found] = pickById(candidates, ctx.selection);
-  if (!found) return skip(ctx, 'declined');
+  if (found) takePrizeFound(ctx, found);
+  if (take && step.shuffle) shufflePrizes(ctx);
+  if (found || !take) return null;
+  return skip(ctx, candidates.length === 0 ? 'no_matching_prize' : 'declined');
+}
 
+function takePrizeFound(ctx, found) {
+  const { player, step } = ctx;
   removeFromZones(player, found);
   player.zones.hand.push(found);
   ctx.events.push({
@@ -3417,7 +3430,12 @@ function lookAtFaceDownPrize(ctx) {
       });
     }
   }
-  return null;
+}
+
+function shufflePrizes(ctx) {
+  const { player } = ctx;
+  if (ctx.activeRng) shuffleInPlace(ctx.activeRng, player.zones.prizes);
+  ctx.events.push({ type: 'zoneShuffled', zoneId: 'prizes', playerId: player.playerId });
 }
 
 // Captivating Poké Puff / Erika's Invitation — the initiator puts Basic Pokémon from the

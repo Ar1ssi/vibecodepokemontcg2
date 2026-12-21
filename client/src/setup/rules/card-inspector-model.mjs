@@ -497,11 +497,11 @@ export function buildInspectorModel(card, ctx = {}) {
   const attacks = renderedAttacks.map((raw, i) => {
     const { base, printed } = splitDamageLabel(raw?.damage);
     const entry = window[i] ?? byName.get(raw?.name) ?? null;
-    // A benched Pokémon's verdict counts only where the server allows the attack to the reserve of
-    // a side Distortion World swaps (its role differs from its spot): an attack that "can be used
-    // even if this Pokémon is on the Bench" (R15). A normal Bench ignores verdicts, as before.
+    // A benched Pokémon's verdict counts only where the server allows the attack: one that "can be
+    // used even if this Pokémon is on the Bench" (R15), from the reserve of a side Distortion World
+    // swaps or from a normal Bench. The server judges no other attack of a Benched Pokémon.
     const judged = serverVerdicts?.attacks?.[i] ?? null;
-    const server = roleZone === 'active' ? judged : roleZone !== zone && judged?.allowed ? judged : null;
+    const server = roleZone === 'active' ? judged : judged?.allowed ? judged : null;
     const usableHere = attackable || Boolean(interactive && server);
     const payable = server ? Boolean(server.energy) : entry ? Boolean(entry.payable) : true;
     const onceUsed = entry ? Boolean(entry.onceUsed) : false;

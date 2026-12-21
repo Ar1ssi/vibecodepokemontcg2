@@ -50,6 +50,19 @@ test('verdictsForPokemon on a normal board is the Active’s verdict only (uncha
   assert.equal(verdictsForPokemon(normal, 6), null, 'a Benched Pokémon has no verdict');
 });
 
+test('verdictsForPokemon: a Benched Pokémon with a Bench-clause attack reads its `bench` entry', () => {
+  const normal = {
+    activeId: 5,
+    attacks: [{ allowed: true }],
+    retreat: { allowed: true, cost: 1 },
+    bench: { 6: { attacks: [{ allowed: true, energy: true }] } },
+  };
+  assert.deepEqual(verdictsForPokemon(normal, 6), { attacks: [{ allowed: true, energy: true }], activeId: 6 });
+  assert.equal(verdictsForPokemon(normal, 5), normal, 'the Active keeps the top level');
+  assert.equal(verdictsForPokemon(normal, 7), null);
+  assert.deepEqual(fightersThatCanAttack(normal), [], 'a bench entry is not a swapped-side fighter');
+});
+
 test('fightersThatCanAttack lists the fighters with an allowed attack; none on a normal board', () => {
   assert.deepEqual(fightersThatCanAttack(swappedVerdicts), [11]);
   assert.deepEqual(fightersThatCanAttack({ activeId: 5, attacks: [{ allowed: true }] }), []);

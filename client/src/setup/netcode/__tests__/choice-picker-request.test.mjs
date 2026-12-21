@@ -85,3 +85,38 @@ test('no ALL tab without a pile, or when the pile is just the options', () => {
   const zoneView = { zone: 'discard', cards: options };
   assert.equal(buildChoicePickerRequest({ options, zoneView }, () => {}).allCandidates, undefined);
 });
+
+test('a look-only choice (Nest Ball with no Basic in your Prizes) opens a browse view; closing it answers with no pick', () => {
+  const picks = [];
+  const prizes = options.map((opt) => ({ ...opt, type: 'Trainer' }));
+  const req = buildChoicePickerRequest(
+    { prompt: 'Nest Ball: None of your Prize cards is a match', options: prizes, min: 0, max: 0, lookOnly: true },
+    (s) => picks.push(s)
+  );
+
+  assert.equal(req.mode, 'browse');
+  assert.equal(req.title, 'Nest Ball: None of your Prize cards is a match');
+  assert.deepEqual(req.candidates.map((card) => card.instanceId), [1, 2, 3], 'every Prize is shown');
+  assert.equal(req.onPick, undefined, 'nothing can be picked');
+  assert.equal(req.onConfirm, undefined);
+  assert.deepEqual(picks, []);
+  req.onClose();
+  assert.deepEqual(picks, [[]]);
+});
+
+test('a Prize look with a Basic to take keeps the normal picker and its ALL tab', () => {
+  const zoneView = {
+    zone: 'prizes',
+    cards: [
+      { instanceId: 1, name: 'Pikachu', src: 'pika.png', type: 'Pokémon' },
+      { instanceId: 8, name: 'Potion', src: 'potion.png', type: 'Trainer' },
+      { instanceId: 9, name: 'Fire Energy', src: 'fire.png', type: 'Energy' },
+    ],
+  };
+  const req = buildChoicePickerRequest({ options: [options[0]], min: 0, max: 1, zoneView }, () => {});
+
+  assert.equal(req.mode, undefined);
+  assert.equal(req.upTo, true);
+  assert.deepEqual(req.allCandidates.map((card) => card.instanceId), [1, 8, 9]);
+  assert.equal(req.allCandidates[0], req.candidates[0], 'a pickable card is the same object under both tabs');
+});

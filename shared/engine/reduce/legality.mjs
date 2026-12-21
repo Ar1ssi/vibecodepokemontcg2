@@ -589,8 +589,13 @@ export function resolveAttacker(state, playerId, payload) {
   if (active) return active;
   const benched = player?.zones?.bench?.find((c) => c.instanceId === requestedId && isRoot(c));
   if (!benched) return null;
-  const attack = attackViewFor(state, benched)?.attacks?.[payload?.attackIndex ?? 0];
-  return BENCH_ATTACK_CLAUSE.test(String(attack?.text || '')) ? benched : null;
+  return printsBenchClause(state, benched, payload?.attackIndex ?? 0) ? benched : null;
+}
+
+/** Whether attack `attackIndex` of a Pokémon in play prints the Bench clause (R15). */
+export function printsBenchClause(state, pokemon, attackIndex) {
+  const attack = attackViewFor(state, pokemon)?.attacks?.[attackIndex];
+  return BENCH_ATTACK_CLAUSE.test(String(attack?.text || ''));
 }
 
 /**

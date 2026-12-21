@@ -686,24 +686,33 @@ test("lookAtFaceDownPrize: Hisuian Heavy Ball trades itself for a Basic; Daisy's
     trainerType: 'Supporter',
   }).res;
   assert.equal(daisy.error, null);
-  assert.equal(daisy.pendingChoice, null);
+  assert.equal(daisy.pendingChoice.lookOnly, true, 'the owner is shown the Prizes, nothing to pick');
+  assert.equal(daisy.pendingChoice.options.length, 6);
   assert.equal(zone(daisy, 'p1', 'prizes').length, 6, 'no Prize is taken');
   const look = daisy.events.find((e) => e.type === 'cardsLookedAt');
   assert.deepEqual(look, { type: 'cardsLookedAt', playerId: 'p1', count: 6, zone: 'prizes' });
   assert.ok(!JSON.stringify(daisy.events).includes('P1 Prize'), 'no Prize name reaches the broadcast events');
+  const closed = resolve(game2, daisy, []);
+  assert.equal(closed.error, null);
+  assert.equal(closed.pendingChoice, null);
+  assert.deepEqual(ids(zone(closed, 'p1', 'prizes')), ids(daisy.state.players.p1.zones.prizes), 'Daisy does not shuffle');
 });
 
 const HEAVY_BALL_TEXT =
   "Look at your face-down Prize cards. You may reveal a Basic Pokémon you find there, put it into your hand, and put this Hisuian Heavy Ball in its place as a face-down Prize card. (If you don't reveal a Basic Pokémon, put this card in the discard pile.)";
 
-test('lookAtFaceDownPrize: Heavy Ball with no matching Basic skips and discards itself', () => {
+test('lookAtFaceDownPrize: Heavy Ball with no matching Basic shows the Prizes, then skips and discards itself', () => {
   const game = setup();
   const { res, trainer } = play(game, HEAVY_BALL_TEXT, { name: 'Hisuian Heavy Ball' });
   assert.equal(res.error, null);
-  assert.equal(res.pendingChoice, null);
-  assert.ok(res.events.some((e) => e.type === 'effectStepSkipped' && e.reason === 'no_matching_prize'));
-  assert.ok(zone(res, 'p1', 'discard').some((c) => c.instanceId === trainer.instanceId));
-  assert.equal(zone(res, 'p1', 'prizes').length, 6);
+  assert.equal(res.pendingChoice.lookOnly, true);
+  assert.equal(res.pendingChoice.max, 0);
+  assert.deepEqual(ids(res.pendingChoice.options), ids(zone(res, 'p1', 'prizes')), 'all six Prizes are shown');
+  const done = resolve(game, res, []);
+  assert.equal(done.pendingChoice, null);
+  assert.ok(done.events.some((e) => e.type === 'effectStepSkipped' && e.reason === 'no_matching_prize'));
+  assert.ok(zone(done, 'p1', 'discard').some((c) => c.instanceId === trainer.instanceId));
+  assert.equal(zone(done, 'p1', 'prizes').length, 6);
 });
 
 test('lookAtFaceDownPrize: Heavy Ball chooses between two Basics, or declines', () => {
@@ -1333,4 +1342,64 @@ test('revealPrizes: the view shows Prize faces once prizesFaceUp is set', () => 
   assert.ok(after.them.zones.prizes.every((p) => typeof p.name === 'string'));
   const own = viewFor(town.state, 'p1');
   assert.ok(own.you.zones.prizes.every((p) => typeof p.name === 'string'));
+});
+
+// Nest Ball, customhb-1336 (the set.json text the room served; ari's log, 2026-12-21: the Prizes held
+// no Basic Pokémon and the card went to the discard pile without the player seeing them).
+const NEST_BALL_TEXT =
+  "Look at your face-down Prize cards. You may reveal a Basic Pokémon you find there, put it into your hand, and put this Nest Ball in its place as a face-down Prize card. (If you don't reveal a Basic Pokémon, put this card in the discard pile.) Then, shuffle your face-down Prize cards.";
+
+test('Nest Ball with no Basic in the Prizes shows the owner every Prize, and only the owner', () => {
+  const game = setup();
+  const { res, trainer } = play(game, NEST_BALL_TEXT, { name: 'Nest Ball' });
+  assert.equal(res.error, null);
+  assert.equal(res.pendingChoice.lookOnly, true);
+  assert.deepEqual(res.pendingChoice.options.map((o) => o.name), game.p1.zones.prizes.map((c) => c.name));
+  assert.ok(JSON.stringify(viewFor(res.state, 'p1').pendingChoice).includes('P1 Prize 0'), 'the owner reads the names');
+  const opponentView = JSON.stringify(viewFor(res.state, 'p2').pendingChoice);
+  assert.ok(!opponentView.includes('P1 Prize'), 'the opponent sees no Prize name');
+  assert.ok(!JSON.stringify(res.events).includes('P1 Prize'), 'no Prize name in the broadcast events');
+  const done = resolve(game, res, []);
+  assert.ok(zone(done, 'p1', 'discard').some((c) => c.instanceId === trainer.instanceId));
+  assert.ok(done.events.some((e) => e.type === 'zoneShuffled' && e.zoneId === 'prizes' && e.playerId === 'p1'));
+  assert.equal(zone(done, 'p1', 'prizes').length, 6);
+});
+
+test('Nest Ball with a Basic in the Prizes offers it, and the owner can see the other Prizes (ALL tab)', () => {
+  const game = setup();
+  const prizedBasic = pokemon('Prized Basic');
+  game.p1.zones.prizes[3] = prizedBasic;
+  const { res, trainer } = play(game, NEST_BALL_TEXT, { name: 'Nest Ball' });
+  assert.deepEqual(ids(res.pendingChoice.options), [prizedBasic.instanceId]);
+  assert.equal(res.pendingChoice.lookOnly, undefined);
+  const zoneView = viewFor(res.state, 'p1').pendingChoice.zoneView;
+  assert.equal(zoneView.zone, 'prizes');
+  assert.deepEqual(zoneView.cards.map((c) => c.instanceId), ids(game.p1.zones.prizes));
+  assert.equal(viewFor(res.state, 'p2').pendingChoice.zoneView, undefined, 'the opponent gets no pile');
+
+  const taken = resolve(game, res, [prizedBasic.instanceId]);
+  assert.ok(zone(taken, 'p1', 'hand').some((c) => c.instanceId === prizedBasic.instanceId));
+  assert.ok(zone(taken, 'p1', 'prizes').some((c) => c.instanceId === trainer.instanceId), 'Nest Ball takes its place');
+  assert.equal(zone(taken, 'p1', 'prizes').length, 6);
+  assert.ok(taken.events.some((e) => e.type === 'zoneShuffled' && e.zoneId === 'prizes'), 'then the Prizes are shuffled');
+});
+
+test('Nest Ball declined still shuffles the Prizes and discards itself', () => {
+  const game = setup();
+  game.p1.zones.prizes[0] = pokemon('Prized Basic');
+  const { res, trainer } = play(game, NEST_BALL_TEXT, { name: 'Nest Ball' });
+  const declined = resolve(game, res, []);
+  assert.ok(zone(declined, 'p1', 'discard').some((c) => c.instanceId === trainer.instanceId));
+  assert.ok(declined.events.some((e) => e.type === 'zoneShuffled' && e.zoneId === 'prizes'));
+  assert.equal(zone(declined, 'p1', 'hand').filter((c) => c.name === 'Prized Basic').length, 0);
+});
+
+test('Nest Ball with no Prizes left skips without a choice', () => {
+  const game = setup();
+  game.p1.zones.prizes.length = 0;
+  const { res, trainer } = play(game, NEST_BALL_TEXT, { name: 'Nest Ball' });
+  assert.equal(res.error, null);
+  assert.equal(res.pendingChoice, null);
+  assert.ok(res.events.some((e) => e.type === 'effectStepSkipped' && e.reason === 'no_matching_prize'));
+  assert.ok(zone(res, 'p1', 'discard').some((c) => c.instanceId === trainer.instanceId));
 });

@@ -25,6 +25,8 @@ export function createPendingChoice({
   min = 1,
   max = 1,
   cancellable = false,
+  // The chooser is only shown the options (looking at their Prize cards): nothing is picked.
+  lookOnly = false,
   resumeToken = {},
   stateVersion = 0,
   stepIndex = 0,
@@ -43,6 +45,7 @@ export function createPendingChoice({
     min,
     max,
     cancellable: Boolean(cancellable),
+    ...(lookOnly ? { lookOnly: true } : {}),
     resumeToken: token,
   };
 }

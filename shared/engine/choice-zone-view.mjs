@@ -4,7 +4,8 @@
  * A PendingChoice offers only the cards that can be picked. Searching your deck lets you look
  * at all of it, and a discard pile is public, so the chooser may see the rest of that pile
  * too. A "look at the top N" pick also offers deck cards but must not reveal the rest, so the
- * deck is only shown for a choice that comes from a deck search.
+ * deck is only shown for a choice that comes from a deck search. Looking at your own Prize cards
+ * (Nest Ball) shows all of them, the matching ones being the picks.
  */
 
 import { withShownPokemonOptions } from './rules/shown-pokemon.mjs';
@@ -41,10 +42,13 @@ export function isDeckSearchToken(token) {
   return SEARCH_STEP.test(type) && !LOOK_STEP.test(type);
 }
 
+// Nest Ball / Beast Ball / Hisuian Heavy Ball: "Look at your face-down Prize cards."
+const isPrizeLookToken = (token) => token?.steps?.[token.stepIndex]?.type === 'lookAtFaceDownPrize';
+
 const holdsAll = (zone, ids) => ids.every((id) => zone.some((card) => card?.instanceId === id));
 
 /**
- * `{ zone: 'deck' | 'discard', cards }` — the pile every option of `choice` comes from (a
+ * `{ zone: 'deck' | 'discard' | 'prizes', cards }` — the pile every option of `choice` comes from (a
  * discard pile in pile order, a deck sorted by name) — or null when the options span piles, are
  * face down, already are the whole pile, or come from a deck the chooser is not searching.
  *
@@ -58,6 +62,11 @@ export function choiceZoneView(state, choice) {
   const ids = options.map((opt) => opt.instanceId);
   const chooser = state?.players?.[choice.player];
   if (!chooser) return null;
+
+  const prizes = chooser.zones?.prizes || [];
+  if (prizes.length > ids.length && holdsAll(prizes, ids) && isPrizeLookToken(choice.resumeToken)) {
+    return { zone: 'prizes', cards: prizes.map(toViewCard) };
+  }
 
   const deck = chooser.zones?.deck || [];
   if (deck.length > ids.length && holdsAll(deck, ids) && isDeckSearchToken(choice.resumeToken)) {

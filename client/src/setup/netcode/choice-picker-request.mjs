@@ -10,7 +10,7 @@ const toCount = (value, fallback) =>
 
 /**
  * The picker's ALL tab: every card of the pile the pick is made from (`choice.zoneView`, the
- * searched deck or a discard pile), in pile order. A pickable card is the same object as its
+ * searched deck, a discard pile or your Prize cards), in pile order. A pickable card is the same object as its
  * VALID candidate, so a pick made under either tab is the same pick.
  *
  * @returns {object[]|null} null when there is no pile or it adds nothing to the options
@@ -50,6 +50,17 @@ export function buildChoicePickerRequest(choice, onResolve, { cardBackSrc = '' }
           image: { src: opt.src || '' },
         }
   );
+  // Looking at your own Prize cards (Nest Ball with no Basic there): a browse view, and closing
+  // it is the whole answer.
+  if (choice.lookOnly) {
+    return {
+      title: choice.prompt || 'Your Prize cards',
+      candidates,
+      mode: 'browse',
+      pickOnly: true,
+      onClose: () => onResolve([]),
+    };
+  }
   const allCandidates = wholePileCandidates(choice.zoneView, candidates);
   const min = Math.min(toCount(choice.min, 1), candidates.length);
   const max = Math.max(1, Math.min(toCount(choice.max, 1), candidates.length));

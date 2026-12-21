@@ -3146,6 +3146,8 @@ function parseTrainerStepsInner(lower) {
       replace: /put this .* in its place/.test(lower),
       // Daisy's Help only looks; the Ball cards take a matching card into hand.
       take: /put it into your hand/.test(lower),
+      // Nest Ball / Hisuian Heavy Ball end with "Then, shuffle your face-down Prize cards."
+      shuffle: /shuffle your face-down prize cards/.test(lower),
     });
     return { steps, recognizable: true };
   }
@@ -4374,7 +4376,7 @@ function describeStepBody(step) {
     case 'revealUntilCard':
       return `Reveal cards from the top of your deck until you reveal a ${step.what} card; put it into your hand and shuffle the rest back.`;
     case 'lookAtFaceDownPrize':
-      return `Look at your face-down Prize cards; you may reveal a ${step.what} card, put it into your hand${step.replace ? ', and put this card in its place' : ''}, then shuffle your prizes.`;
+      return `Look at your face-down Prize cards; you may reveal a ${step.what} card, put it into your hand${step.replace ? ', and put this card in its place' : ''}${step.shuffle ? ', then shuffle your prizes' : ''}.`;
     case 'putHandBasicAsActive':
       return 'Put a Basic Pokémon from your hand into play as your Active Pokémon (your old Active moves to the Bench).';
     case 'healPerHeads':

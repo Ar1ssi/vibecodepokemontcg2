@@ -34,7 +34,9 @@ export function roleZoneOf(zoneId, swapped) {
 /**
  * The server's verdict for one in-play Pokémon of the side (reduce/action-verdicts.mjs): a fighter's
  * entry in `pokemon`, or the top-level verdict when it is the Pokémon in the Active Spot. Each
- * carries the `activeId` it describes. null when the view judged no such Pokémon.
+ * carries the `activeId` it describes. A Benched Pokémon of a normal board has one only for the
+ * attacks that print the Bench clause (`bench`: `attacks` alone, no Retreat). null when the view
+ * judged no such Pokémon.
  * @param {object|null} verdicts the side's `actionVerdicts`
  * @param {number|null} rootId the Pokémon's in-play root
  * @returns {object|null}
@@ -43,7 +45,9 @@ export function verdictsForPokemon(verdicts, rootId) {
   if (!verdicts || rootId == null) return null;
   const fighter = verdicts.pokemon?.[rootId];
   if (fighter) return { ...fighter, activeId: rootId };
-  return verdicts.activeId === rootId ? verdicts : null;
+  if (verdicts.activeId === rootId) return verdicts;
+  const benched = verdicts.bench?.[rootId];
+  return benched ? { ...benched, activeId: rootId } : null;
 }
 
 /**

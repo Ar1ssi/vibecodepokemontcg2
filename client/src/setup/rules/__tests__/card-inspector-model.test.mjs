@@ -1245,12 +1245,45 @@ test('model: the reserve may use an attack the server allows from the Bench (R15
   assert.equal(m.retreatable, false);
 });
 
-test('model: on a normal Bench an allowed verdict is still ignored (094 leaves the normal board alone)', () => {
+test('model: on a normal Bench no verdict means no attack is usable', () => {
+  const m = buildInspectorModel(ARCANINE, { energyTypes: THREE_FIRE, zone: 'bench' });
+  assert.ok(m.attacks.every((attack) => !attack.usable));
+  assert.equal(m.roleZone, 'bench');
+  assert.equal(m.bench, true);
+});
+
+test('model: a normal Bench lights the one attack the server allows from there (Hisuian Zorua Trick, customhb-749)', () => {
+  const zorua = {
+    name: 'Hisuian Zorua',
+    supertype: 'Pokémon',
+    types: ['Psychic'],
+    hp: 60,
+    attacks: [
+      {
+        name: 'Trick',
+        cost: [],
+        damage: 0,
+        text: "Switch your opponent's Pokémon Tool card with this Pokémon's attached Pokémon Tool card. This attack can be used even if this Pokémon is on the Bench.",
+      },
+    ],
+  };
+  const m = buildInspectorModel(zorua, {
+    energyTypes: [],
+    zone: 'bench',
+    serverVerdicts: { attacks: [{ allowed: true, energy: true }], activeId: 5 },
+  });
+  assert.equal(m.attacks[0].usable, true);
+  assert.equal(m.bench, false, 'a usable attack lifts the Bench stamp');
+  assert.equal(m.retreatable, false);
+});
+
+test('model: a normal Bench keeps an attack the server refuses inert', () => {
   const m = buildInspectorModel(ARCANINE, {
     energyTypes: THREE_FIRE,
     zone: 'bench',
-    serverVerdicts: { retreat: { allowed: true, cost: 0 }, attacks: [{ allowed: true, energy: true }, { allowed: true, energy: true }] },
+    serverVerdicts: {
+      attacks: [{ allowed: false, reason: "A Benched Pokémon can't attack.", energy: true }, { allowed: false, reason: "A Benched Pokémon can't attack.", energy: true }],
+    },
   });
   assert.ok(m.attacks.every((attack) => !attack.usable));
-  assert.equal(m.roleZone, 'bench');
 });

@@ -727,6 +727,14 @@ export const closeCardPicker = (event, force = false) => {
   else restoreParkedPicker();
 };
 
+// The player closing a browse view; `onClose` runs only if it was open, so a second close is idle.
+const closeBrowse = (state) => {
+  const { onClose } = state;
+  const wasOpen = pickerState === state;
+  closeCardPicker();
+  if (wasOpen && pickerState !== state) onClose?.();
+};
+
 const toggleSelection = (state) => {
   if (!state.multiSelect) return;
   const card = state.cards[state.index];
@@ -1176,6 +1184,9 @@ export const openCardPicker = async ({
   onPick,
   onConfirm,
   onCancel,
+  // A browse view the player closed (Close, Escape, a click off the cards), as opposed to one
+  // the game took away: a look-only choice answers with it.
+  onClose,
   // Optional per-slide decoration (design 013). Lets a caller overlay its own chrome on
   // a slide without this shared picker knowing anything about what the chrome means — it
   // also serves the discard pile, deck, prizes and trainer pickers. The decorator receives
@@ -1392,6 +1403,7 @@ export const openCardPicker = async ({
     onPick,
     onConfirm,
     onCancel,
+    onClose,
     triggerHoloWrapper: null,
     scene,
     carouselWrap,
@@ -1425,7 +1437,7 @@ export const openCardPicker = async ({
     if (!pickerState) return;
     if (event.key === 'Escape') {
       if (isBrowse) {
-        closeCardPicker();
+        closeBrowse(state);
       } else {
         event.preventDefault();
         event.stopPropagation();
@@ -1442,7 +1454,7 @@ export const openCardPicker = async ({
 
   doneBtn.addEventListener('click', (event) => {
     event.stopPropagation();
-    if (isBrowse) closeCardPicker();
+    if (isBrowse) closeBrowse(state);
     else confirmPicker(state);
   });
 
@@ -1474,7 +1486,7 @@ export const openCardPicker = async ({
     event.stopPropagation();
     if (shouldSuppressClickAfterDrag(state.lastDragEndTime)) return;
     if (event.target === overlay) {
-      if (isBrowse) closeCardPicker();
+      if (isBrowse) closeBrowse(state);
     }
   });
 
