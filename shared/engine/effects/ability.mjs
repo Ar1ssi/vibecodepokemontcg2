@@ -334,10 +334,11 @@ export function resolveAbilitySteps(rawText, { selfName } = {}) {
   // offers a card): the template's reading names what happens to every card looked at
   // (Drakloak Recon Directive, Hydreigon Tri Howl, Premonition).
   // Excadrill Excavation: the parser reads the attach alone, the template owns the whole look-at-the-bottom move.
+  // Mega Abomasnow ex Avalanche: the parser reads the counters alone and drops the discard that buys them.
   const templateReadsMore =
     (templateSteps.length > actionable.length ||
       actionable.some((step) => step.type === 'lookAtTopAbility' || step.templateOwned) ||
-      templateSteps.some((step) => step.type === 'atkLookBottomAttachElseHand')) &&
+      templateSteps.some((step) => ['atkLookBottomAttachElseHand', 'atkCountersPerHandDiscard'].includes(step.type))) &&
     !/vstar power|^when you play/i.test(String(text || '').trim());
   if ((parserFallsShort || templateReadsMore) && templateSteps.length > 0) {
     return { source: 'template', steps: templateSteps, holderZone, parsedSteps: steps };

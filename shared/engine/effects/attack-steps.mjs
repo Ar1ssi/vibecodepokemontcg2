@@ -76,6 +76,7 @@ import {
   damageCounterMoveLocked,
   discardCard,
   drawCards,
+  effectShieldBlocks,
   isBasicEnergy,
   isSpecialEnergy,
   isToolCard,
@@ -3346,6 +3347,46 @@ function atkCountersPerCounter(ctx) {
   });
 }
 
+// customhb Mega Abomasnow ex Avalanche: "For each card you discarded in this way, put 2 damage counters on 1 of
+// your opponent's Benched Pokémon." One pick per discarded card; the same Pokémon may be picked again.
+function atkCountersPerHandDiscard(ctx) {
+  const { player, opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  // Read on the first pass only: the discard's event belongs to the command that paid it.
+  let remaining =
+    ctx.memo?.remaining ??
+    ctx.events
+      .filter((e) => e.type === 'cardsDiscarded' && e.handCost && e.playerId === player.playerId)
+      .reduce((sum, e) => sum + e.cards.length, 0);
+  if (remaining <= 0) return skip(ctx, 'nothing_discarded');
+  const pool = benchRootsOf(opponent).filter((root) => !effectShieldBlocks(ctx, opponent, root));
+  if (pool.length === 0) return skip(ctx, 'no_target');
+  // An Ability's counters answer to the Ability shields filtered above, not the attack-effect ones.
+  const place = (root, cards) =>
+    placeCounters(ctx, root, opponent.playerId, cards * step.count * 10, {
+      effectShield: ctx.effectType !== 'ability',
+    });
+  if (ctx.memo?.remaining != null) {
+    const [target] = pickById(pool, ctx.selection);
+    if (target) {
+      place(target, 1);
+      remaining -= 1;
+    }
+  }
+  if (remaining <= 0) return null;
+  if (pool.length === 1) {
+    place(pool[0], remaining);
+    return null;
+  }
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Put ${step.count} damage counters on 1 of your opponent's Benched Pokémon (${remaining} left)`,
+    options: pool,
+    min: 1,
+    max: 1,
+    memo: { remaining },
+  });
+}
+
 // Design 036 A9: filtered and both-sides counter spread. Targets are picked before any
 // counter lands, so a "has damage counters" filter reads the board as the attack began.
 function atkCountersEachFiltered(ctx) {
@@ -6068,6 +6109,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkLostZoneSourceAndOppTopSupporter,
   atkCountersOnChosen,
   atkCountersPerCounter,
+  atkCountersPerHandDiscard,
   evolveSelfFromHand,
   abilityStage2OntoBasic,
   abilityEnergyTypeThisTurn,
