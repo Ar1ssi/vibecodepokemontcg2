@@ -367,6 +367,18 @@ export function executeStadium(draft, {
       });
       // "If they do, they may switch that Pokémon to the Active Spot."
       if (opt.switchIn) steps.push({ type: 'switchOwn', switchInAttached: true, optional: true });
+    } else if (opt.kind === 'mega-evolve-attach') {
+      steps.push(
+        { type: 'searchEvolve', what: 'Mega Evolution Pokémon ex' },
+        {
+          type: 'searchDeck',
+          what: 'Energy',
+          destination: 'attach',
+          attachTarget: 'evolved',
+          count: opt.n || 1,
+        },
+        { type: 'turnEnds', requiresEvolve: true }
+      );
     } else if (opt.kind === 'search-evolve') {
       steps.push({
         type: 'searchEvolve',
@@ -604,6 +616,7 @@ export function executeStadium(draft, {
     'search-deck',
     'search',
     'search-evolve',
+    'mega-evolve-attach',
     'energy-to-mega',
     'energy',
     'recover-energy',

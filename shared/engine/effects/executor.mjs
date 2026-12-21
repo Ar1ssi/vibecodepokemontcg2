@@ -547,6 +547,11 @@ export function executeSteps(draft, {
     // "the Pokémon you evolved in this way" (Red & Blue): remember the evolve across resumes.
     const lastEvolve = events.findLast((e) => e.type === 'pokemonEvolved' && e.playerId === playerId);
     if (lastEvolve) context.evolvedRootId = lastEvolve.targetInstanceId;
+    // Mega Dimension: "That player's turn then ends" follows only when a Pokémon evolved.
+    if (step.requiresEvolve && !context.evolvedRootId) {
+      events.push({ type: 'effectStepSkipped', reason: 'nothing_evolved', step: step.type });
+      continue;
+    }
     if (step.requiresAttach && !context.attachedEnergy) {
       events.push({ type: 'effectStepSkipped', reason: 'nothing_attached', step: step.type });
       continue;
