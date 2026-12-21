@@ -11,7 +11,7 @@ import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { isAttachedAsTool, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
-import { matchesSearch } from '../rules/search-match.mjs';
+import { matchesKind, matchesSearch } from '../rules/search-match.mjs';
 import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { isGxCard, isHomebrewExCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } from '../rules/card-classify.mjs';
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
@@ -1129,7 +1129,7 @@ function searchDeckSequence(ctx) {
 
   for (; stageIndex < stages.length; stageIndex++) {
     const stage = stages[stageIndex];
-    const matches = player.zones.deck.filter((c) => matchesSearch(c, stage.what));
+    const matches = player.zones.deck.filter((c) => matchesKind(c, stage));
     if (matches.length === 0) continue;
     return ctx.ask({
       prompt: `${sourceName(ctx, 'Search')}: Select up to 1 ${stage.what} from your deck`,
