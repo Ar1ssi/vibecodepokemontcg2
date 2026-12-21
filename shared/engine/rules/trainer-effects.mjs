@@ -442,7 +442,8 @@ function parseNameFilteredSearch(lower, destination, reveal) {
 }
 
 // "Search your deck for a <kind> [card], a <kind> card, and a <kind> card, …" — two or more
-// kinds, one of each (Arven, Rosa, Larry's Skill, Secret Box).
+// kinds, one of each (Arven, Rosa, Larry's Skill, Secret Box). A kind may bar cards from its own
+// pick: "an Item card (excluding Rare Candy)" (customhb Korrina).
 const KIND_ITEM = '(?:an?|\\d+|up to \\d+) [^,.]+?';
 const KIND_LIST_SEARCH_RE = new RegExp(
   `search your deck for (${KIND_ITEM}(?:, ${KIND_ITEM})*,? and ${KIND_ITEM})(?=,|\\.| that you find| and (?:reveal|put|show|attach|switch))`
@@ -458,7 +459,7 @@ function parseTwoKindSearch(lower) {
   if (!m) return null;
   const stages = [];
   for (const item of m[1].split(/,? and |, /)) {
-    const parts = item.match(/^(an?|\d+|up to \d+) (.+)$/);
+    const parts = item.match(/^(an?|\d+|up to \d+) (.+?)(?: \(excluding ([^)]+)\))?$/);
     const what = parts && knownKindWhat(parts[2]);
     if (!what) return null;
     stages.push({
@@ -466,6 +467,7 @@ function parseTwoKindSearch(lower) {
       count: kindCount(parts[1]),
       destination: 'hand',
       ...(parts[1].startsWith('up to') ? { upTo: true } : {}),
+      ...(parts[3] ? { exclude: cardKindWhat(parts[3]) } : {}),
     });
   }
   if (stages.length < 2) return null;
@@ -4149,7 +4151,7 @@ function describeStepBody(step) {
     case 'chooseMode':
       return `Choose ${step.max > 1 ? '1 or both' : '1'}: ${step.modes.map((m) => m.label).join(' / ')}.`;
     case 'searchDeckSequence':
-      return `Search your deck for ${step.stages.map((s) => s.what).join(', ')} (one at a time), reveal them, add to hand, then shuffle.`;
+      return `Search your deck for ${step.stages.map((s) => (s.exclude ? `${s.what} (excluding ${s.exclude})` : s.what)).join(', ')} (one at a time), reveal them, add to hand, then shuffle.`;
     case 'coinFlip': {
       const fmt = (branch) => {
         if (!branch) return 'nothing';

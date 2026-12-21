@@ -374,6 +374,14 @@ export function matchesDiscardCost(card, step = {}) {
   return true;
 }
 
+/**
+ * A search kind (`what`) minus an optional `exclude` kind: "3 Basic Pokémon (except for
+ * Pokémon-EX)" (Brigette), "an Item card (excluding Rare Candy)" (Korrina).
+ */
+export function matchesKind(card, { what, exclude }) {
+  return matchesSearch(card, what) && !(exclude && matchesSearch(card, exclude));
+}
+
 /** Filter candidates; returns [] and calls onNoMatches instead of silently showing full deck. */
 export function filterSearchMatches(cards, what, { onNoMatches } = {}) {
   const matches = cards.filter((c) => matchesSearch(c, what));

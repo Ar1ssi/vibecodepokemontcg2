@@ -17,7 +17,7 @@ import { serverEnergyDescriptor } from '../rules/server-energy.mjs';
 import { expandEnergyEntries } from '../rules/attack-engine.mjs';
 import { clearConditions } from '../rules/special-conditions.mjs';
 import { parseNextTurnLock } from '../rules/attack-effects.mjs';
-import { matchesSearch } from '../rules/search-match.mjs';
+import { matchesKind, matchesSearch } from '../rules/search-match.mjs';
 import { benchLimitFor, pokemonBarredFromPlay, isAbilitySuppressed, perfectPreparationClauses } from '../rules/ability-combat.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { resolveAbilitySteps } from '../effects/ability.mjs';
@@ -52,7 +52,7 @@ export function buildAttackSearchChoice(
     const what = stage.what || 'card';
     const dest = stage.destination || 'hand';
     const matches = deck.filter(
-      (c) => matchesSearch(c, what) && !(dest === 'bench' && pokemonBarredFromPlay(draft, playerId, c))
+      (c) => matchesKind(c, { what, exclude: stage.exclude }) && !(dest === 'bench' && pokemonBarredFromPlay(draft, playerId, c))
     );
     if (matches.length === 0) continue;
 

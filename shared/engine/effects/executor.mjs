@@ -20,7 +20,7 @@ import { activeOf, activesOf, isAttached, isRoot, rootsOf, shownName, topCardOf,
 import { becomeFossilPokemon, isFossilItem } from '../rules/fossil.mjs';
 import { addConditionInPlay, clearConditions, cureConditions, hasAnyCondition, setPoisonCounters } from '../rules/special-conditions.mjs';
 import { poisonCheckupCounters } from '../rules/attack-status.mjs';
-import { matchesSearch } from '../rules/search-match.mjs';
+import { matchesKind, matchesSearch } from '../rules/search-match.mjs';
 import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
 import { isExCard, isGxCard, isHomebrewVCard, isVCard } from '../rules/card-classify.mjs';
 import { cardEffectiveHp, inPlayView } from '../reduce/shared.mjs';
@@ -260,12 +260,6 @@ function keepOnePerType(deck, selection, types) {
     seen.add(type);
     return true;
   });
-}
-
-// A search kind (`what`) minus an optional `exclude` kind: "3 Basic Pokémon (except for
-// Pokémon-EX)" (Brigette).
-function matchesKind(card, { what, exclude }) {
-  return matchesSearch(card, what) && !(exclude && matchesSearch(card, exclude));
 }
 
 // "up to 3 different Item cards" (Ball Guy): keep the first pick of each name.
