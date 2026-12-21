@@ -45,6 +45,7 @@ import {
   stadiumEffect,
 } from '../../actions/chat-buttons/chat-buttons.js';
 import {
+  getAuthoritativeActionVerdicts,
   getAuthoritativeSideVerdicts,
   getCardRegistry,
   hasAuthoritativeView,
@@ -253,8 +254,9 @@ const openStackFor = (card, zone, user) =>
   openStackView({ card, cards: stackCardsOf(card), zone, statuses: statusesOf(card, zone, user) });
 
 // The TCG Live AttackOverlay for one of your Pokémon (designs 067, 074). The HUD's Stack button
-// closes it and opens the stack view. On the Bench it lists no attacks and Retreat does nothing
-// (AttackOverlay.HideAttacksForBenchedPokemon); an attack or retreat closes the focus at once,
+// closes it and opens the stack view. On the Bench Retreat does nothing and it lists no attacks
+// (AttackOverlay.HideAttacksForBenchedPokemon) unless the server allows one from there (R15); an
+// attack or retreat closes the focus at once,
 // because it fires at the slot the card would otherwise be flying back to. On a side a role-swap
 // Stadium swaps (design 094) the roles decide: every Pokémon on the Bench row attacks and retreats,
 // naming itself, and the one in the Active Spot attacks only where its attack says it may from the
@@ -263,15 +265,17 @@ const openPokemonFocus = (card, zone, retreatUser = systemState.initiator) => {
   const { rootId, swapped } = inPlayRootOf(card?.instanceId);
   const roleZone = roleZoneOf(zone, swapped);
   const named = swapped && rootId != null;
+  // A Benched Pokémon with an attack usable from the Bench (R15) names itself too.
+  const benchAttacker = rootId != null && Boolean(getAuthoritativeActionVerdicts(card?.instanceId)?.fromBench);
   const sendAttack = (attacker, index) =>
-    named ? attackWith(attacker, index, { attackerInstanceId: rootId }) : attack(attacker, true, index);
+    named || benchAttacker ? attackWith(attacker, index, { attackerInstanceId: rootId }) : attack(attacker, true, index);
   const sendRetreat = () => (named ? retreatWith(retreatUser, { ownActiveId: rootId }) : retreat(retreatUser));
   return openCardFocus({
     card,
     zone,
     statuses: statusesOf(card, zone, 'self'),
     onAttack:
-      roleZone === 'active' || named
+      roleZone === 'active' || named || benchAttacker
         ? (index) => {
             closeCardFocus({ immediate: true });
             const attacker = overlayAttacker({

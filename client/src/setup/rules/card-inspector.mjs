@@ -493,8 +493,8 @@ export const stackViewModelFor = (card, zone = 'active') => {
 
 /**
  * BenchController.CanShowActionSelection for one of your Benched Pokémon: whether it has anything
- * usable from the Bench — an Ability, since a Benched Pokémon cannot attack (design 074 A1), or the
- * attack a role-swap Stadium's reserve may use from the Bench (design 094 R15).
+ * usable from the Bench — an Ability, or an attack that "can be used even if this Pokémon is on the
+ * Bench" (R15); no other attack is usable from there (design 074 A1).
  *
  * @param {object} card a preview card
  * @param {string} [zone] the card's physical zone: 'active' for the reserve of a swapped side
@@ -507,7 +507,7 @@ export const benchHasUsableAction = (card, zone = 'bench') => {
     abilityUsed: abilityUsedFor(card, abilityUsed('self', card), rulesState.flags?.self?.abilitiesUsed),
   };
   const model = buildInspectorModel(card, context);
-  // The reserve's attack usable from the Bench (R15 under Distortion World) counts too.
+  // An attack the server allows from the Bench (R15) counts too.
   return Boolean(model.ability?.usable || model.fossilDiscard?.usable || model.attacks.some((attack) => attack.usable));
 };
 
