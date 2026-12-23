@@ -488,7 +488,7 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       return {
         prompt: clause.mandatory
           ? `${attack.name}: choose ${cost.count} ${typeLabel} to discard.`
-          : `${attack.name}: choose ${cost.count} ${typeLabel} to discard for ${bonus} more damage (pick none to decline).`,
+          : `${attack.name}: choose ${cost.count} ${typeLabel} to discard ${clause.paidStatus ? `to make your opponent's Active Pokémon ${clause.paidStatus}` : `for ${bonus} more damage`} (pick none to decline).`,
         options: energyCardOptions(energy),
         min: clause.mandatory ? 1 : 0,
         max: Math.min(cost.count, energy.length),

@@ -110,7 +110,7 @@ const MECH = [
   ['heal', /heal \d+ damage/, /^own:heal$/, /if it(?:'s| is) an? [^.]*energy card, attach it[^.]*\. otherwise, heal/],
   [
     'status-opp',
-    /(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
+    /(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)|make your opponent's active pokémon (asleep|burned|confused|paralyzed|poisoned)/,
     /^opp:status$/,
   ],
   ['status-self-deferred', /^at the end of your next turn, this pokémon is now (asleep|burned|confused|paralyzed|poisoned)/, /^own:deferred-status$/],

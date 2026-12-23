@@ -163,6 +163,12 @@ const PLAIN_IF_YOU_DO_BONUS = /^if you do, this attack does (\d+) more damage\.$
 const FORGO_DAMAGE = /^you may choose not to deal any damage this turn\.$/;
 const FORGO_BONUS = /^if you do(?: so)?, this attack does (\d+) more damage next turn\.$/;
 
+// customhb Galarian Articuno Freezing Glare (customhb-112, set.json record): "You may discard 2 {P}
+// Energy from this Pokémon and make your opponent's Active Pokémon Paralyzed." The Energy is the
+// cost and the status (attack-status.mjs) is what it buys: declining does neither.
+const DISCARD_FOR_STATUS =
+  /^you may discard (an?|\d+) (basic )?(?:\{([a-z])\} )?energy(?: cards?)? from this pokémon and make your opponent's active pokémon (asleep|burned|confused|paralyzed|poisoned)\.$/;
+
 const stripPeriod = (sentence) => sentence.replace(/\.$/, '');
 
 /**
@@ -170,11 +176,30 @@ const stripPeriod = (sentence) => sentence.replace(/\.$/, '');
  * @param {string} [selfName] The attacker's printed name (older prints name themselves)
  * @returns {{ cost: object, bonus: number, extraCondition: string|null, perEach: boolean,
  *   mandatory?: boolean, counterSwap?: { paid: number, unpaid: number },
- *   benchSpread?: { amount: number }, consumed?: string[] }|null} `consumed` lists the normalized sentences
- *   this clause owns, so the step parser does not also run them.
+ *   benchSpread?: { amount: number }, paidStatus?: string, consumed?: string[] }|null} `consumed` lists the
+ *   normalized sentences this clause owns, so the step parser does not also run them. `paidStatus` is the
+ *   Special Condition the defender gets only when the cost was paid.
  */
 export function optionalCostBonusClause(attackText, selfName = '') {
   const sentences = normalizeAttackText(attackText, selfName).split(/(?<=\.)\s+/);
+  for (const sentence of sentences) {
+    const forStatus = DISCARD_FOR_STATUS.exec(sentence);
+    if (!forStatus) continue;
+    const [, count, basic, letter, status] = forStatus;
+    return {
+      cost: {
+        kind: 'discardEnergy',
+        count: COUNT_WORDS[count] || Number(count),
+        energyType: LETTER_TYPES[letter] || null,
+        basicOnly: Boolean(basic),
+      },
+      bonus: 0,
+      extraCondition: null,
+      perEach: false,
+      paidStatus: status[0].toUpperCase() + status.slice(1),
+      consumed: [stripPeriod(sentence)],
+    };
+  }
   for (let i = 0; i < sentences.length - 1; i++) {
     const swapCost = SWAP_COST.exec(sentences[i]);
     const swapPaid = swapCost && SWAP_PAID.exec(sentences[i + 1]);
