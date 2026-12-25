@@ -5163,9 +5163,10 @@ export function moveToolToOpponent(ctx) {
 }
 
 /**
- * Hisuian Zorua Trick (customhb-749): "Switch your opponent's Pokémon Tool card with this Pokémon's
- * attached Pokémon Tool card." One Tool each way, so neither Pokémon gains or loses room. A side
- * holding two Tools (θ Double) is asked which one trades. Skipped when either Pokémon has no Tool.
+ * Hisuian Zorua Trick (customhb-749): "Switch your opponent's Active Pokémon Tool card with this
+ * Pokémon's attached Pokémon Tool card." One Tool each way; an Active Pokémon with no Tool gives
+ * nothing back and still takes this Pokémon's. A side holding two Tools (θ Double) is asked which
+ * one trades. Skipped when this Pokémon has no Tool.
  */
 export function swapToolsWithOpponent(ctx) {
   const { player, opponent } = ctx;
@@ -5174,7 +5175,7 @@ export function swapToolsWithOpponent(ctx) {
   if (!self || !target) return skip(ctx, 'source_not_found');
   const mine = attachedToolCards(self, zoneOfRoot(player, self) || []);
   const theirs = attachedToolCards(target, zoneOfRoot(opponent, target) || []);
-  if (mine.length === 0 || theirs.length === 0) return skip(ctx, 'no_tool_attached');
+  if (mine.length === 0) return skip(ctx, 'no_tool_attached');
   if (effectShieldBlocks(ctx, opponent, target)) return skip(ctx, 'effect_shield');
 
   const picked = (cards) => cards.find((c) => c.instanceId === ctx.selection?.[0]);
@@ -5183,19 +5184,23 @@ export function swapToolsWithOpponent(ctx) {
   const give = mine.length === 1 ? mine[0] : picked(mine);
   if (!give) return ask(mine, "the Pokémon Tool to switch to your opponent's Active Pokémon");
   const take = theirs.length === 1 ? theirs[0] : picked(theirs);
-  if (!take) return ask(theirs, "the Pokémon Tool of your opponent's Active Pokémon to switch");
+  if (theirs.length > 0 && !take) return ask(theirs, "the Pokémon Tool of your opponent's Active Pokémon to switch");
 
   const mineZone = zoneIdOf(player, self);
   const theirZone = zoneIdOf(opponent, target);
   give.ownerId = give.ownerId || player.playerId;
-  take.ownerId = take.ownerId || opponent.playerId;
   removeFromZones(player, give);
-  removeFromZones(opponent, take);
   give.attachedTo = target.instanceId;
-  take.attachedTo = self.instanceId;
   opponent.zones[theirZone].push(give);
-  player.zones[mineZone].push(take);
-  for (const [card, host, owner] of [[give, target, opponent], [take, self, player]]) {
+  const moves = [[give, target, opponent]];
+  if (take) {
+    take.ownerId = take.ownerId || opponent.playerId;
+    removeFromZones(opponent, take);
+    take.attachedTo = self.instanceId;
+    player.zones[mineZone].push(take);
+    moves.push([take, self, player]);
+  }
+  for (const [card, host, owner] of moves) {
     ctx.events.push({ type: 'cardAttached', instanceId: card.instanceId, targetInstanceId: host.instanceId, playerId: owner.playerId });
   }
   return null;

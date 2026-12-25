@@ -218,7 +218,7 @@ const TEMPLATES = [
   ],
   // Hisuian Zorua Trick (customhb-749).
   [
-    /^switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card$/,
+    /^switch your opponent's (?:active )?pokémon tool card with this pokémon's attached pokémon tool card$/,
     () => ({ type: 'atkSwapTools' }),
   ],
   // Cofagrigus Slap of Misfortune, Unown E Hidden Power.

@@ -467,6 +467,9 @@ const stampContextFor = (card, zone = 'active') => ({
   attacker: card,
   zone,
   roleZone: roleZoneFor(card, zone),
+  // Verdicts are indexed over printed and extra attacks alike: without the extras, a Bench-clause
+  // attack inherited from below (Memory Energy) is never counted as usable.
+  extraAttacks: getAuthoritativeAttackExtras(card?.instanceId) ?? [],
   serverVerdicts: getAuthoritativeActionVerdicts(card?.instanceId),
   hpModifiers: getAuthoritativeHpModifiers(card?.instanceId),
   ...holderGateContext(card),
