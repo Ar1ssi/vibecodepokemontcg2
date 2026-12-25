@@ -17,7 +17,7 @@ import {
   legacyAttachedTrainer, attachedTrainerTurnEnd,
 } from '../rules/legacy-attached-trainer.mjs';
 import {
-  toolDiscardsAtEndOfTurn, toolDiscardsAtEndOfOpponentTurn, toolEndOfTurnActiveHeal, toolCheckupEffect,
+  toolDiscardsAtEndOfTurn, toolDiscardsAtEndOfOpponentTurn, toolEndOfTurnActiveHeal, toolCheckupEffect, toolCheckupCountersAfterDamaging,
   toolDiscardsOnEvolution,
 } from '../rules/tool-attacks.mjs';
 import { stadiumCheckupCoinModifiers } from '../rules/stadium-triggers.mjs';
@@ -641,7 +641,8 @@ export function discardEvolutionHeldTools(draft, { events }) {
 }
 
 /**
- * Tool Checkup text: a matching-type holder is healed, any other holder takes damage. Damage lands
+ * Tool Checkup text: a matching-type holder is healed, any other holder takes damage (Poison Barb),
+ * and a holder that damaged the opposing Active this turn takes counters (Life Orb). Damage lands
  * now (and the holder joins `affected` for the Knock Out sweep); the heals are returned so they
  * run with the other between-turns heals. Blocked by a Stadium that stops Tool effects.
  */
@@ -654,7 +655,15 @@ function applyToolCheckupEffects(draft, { events, affected }) {
     for (const root of sideCards) {
       if (isAttached(root)) continue;
       const top = topPokemonCard(sideCards, root) || root;
+      const takeDamage = (tool, damage) => {
+        root.damage = (root.damage || 0) + damage;
+        events.push({ type: 'checkupAbilityDamage', source: tool.name, instanceId: root.instanceId, playerId, damage });
+        affected.push({ card: root, playerId });
+      };
+      const damagedOpponent = root.damagedOpponentActiveTurn === (Number(draft.turn?.number) || 1);
       for (const tool of sideCards.filter((c) => c.attachedTo === root.instanceId)) {
+        const counters = damagedOpponent ? toolCheckupCountersAfterDamaging(tool) : 0;
+        if (counters > 0) takeDamage(tool, counters * 10);
         const effect = toolCheckupEffect(tool);
         if (!effect) continue;
         if (pokemonHasType(top, effect.symbol.toLowerCase())) {
@@ -666,9 +675,7 @@ function applyToolCheckupEffects(draft, { events, affected }) {
           });
           continue;
         }
-        root.damage = (root.damage || 0) + effect.damage;
-        events.push({ type: 'checkupAbilityDamage', source: tool.name, instanceId: root.instanceId, playerId, damage: effect.damage });
-        affected.push({ card: root, playerId });
+        takeDamage(tool, effect.damage);
       }
     }
   }

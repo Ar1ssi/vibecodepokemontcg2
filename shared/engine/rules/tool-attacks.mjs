@@ -149,6 +149,18 @@ export function toolCheckupEffect(card) {
 }
 
 /**
+ * "If you did any damage to your opponent's Active Pokémon with this Pokémon, put 2 damage counters
+ * on this Pokémon during Pokémon Checkup." (custom-set Life Orb). The counters, or 0 for any other Tool.
+ */
+export function toolCheckupCountersAfterDamaging(card) {
+  if (!card || isPokemon(card) || isEnergy(card)) return 0;
+  const m = normalizeText(cardPrintedText(card)).match(
+    /if you did any damage to your opponent's active pok[eé]mon with this pok[eé]mon, put (\d+) damage counters? on this pok[eé]mon during pok[eé]mon checkup/
+  );
+  return m ? Number(m[1]) : 0;
+}
+
+/**
  * True when a Pokémon Tool discards itself at the end of its owner's opponent's turn:
  * "If this card is attached to 1 of your Pokémon, discard it at the end of your opponent's turn"
  * (Metal Core Barrier sm10-180, customhb-165).

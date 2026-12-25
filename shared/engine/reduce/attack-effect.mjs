@@ -72,6 +72,7 @@ import {
   energyAttackerShieldPrevents,
   computedCounterTarget, distributedPrompt, targetPlayerOf, legacyModifiedDamage,
   applyRetaliation, applyAttackTargets, defendingPokemonDamage, attackEnergyUnits,
+  markDamagedOpponentActive,
   chosenTargetPerUnitCount, queueOrSettleKnockout, takeActiveEffectDealt,
 } from './attack-damage.mjs';
 import {
@@ -967,6 +968,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
         // the Knockout itself is queued (runDefenderOnDamageTriggers +
         // resolvePendingAttackKos at finishAttackTail; rulings 1925, 2091, 587).
         if (dmgDealt > 0) {
+          markDamagedOpponentActive(draft, attacker);
           // "If this Pokémon was damaged by an attack during your opponent's last turn, this
           // attack does that much more damage" (Conkeldurr V / Mega Heracross ex Counter).
           // Heatran GX Flash Fire reads the Energy types the attacker had when it hit.

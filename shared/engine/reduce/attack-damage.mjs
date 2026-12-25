@@ -765,6 +765,12 @@ export function legacyModifiedDamage(draft, { victim, victimPlayerId, amount }) 
   return applyLegacyDamageModifiers(amount, specs);
 }
 
+// Life Orb: "If you did any damage to your opponent's Active Pokémon with this Pokémon, …" is read
+// at this turn's Pokémon Checkup, so the stamp is the turn number and never needs clearing.
+export function markDamagedOpponentActive(draft, pokemon) {
+  if (pokemon) pokemon.damagedOpponentActiveTurn = Number(draft.turn?.number) || 1;
+}
+
 // `legacyApplied`: the amount already went through computeAttackDamage, which applies the same
 // Powers (or skips them for damage that ignores effects on the Defending Pokémon).
 export function applyFlatDamageToTarget(
@@ -1146,6 +1152,7 @@ export function applyRetaliation(
           ? (marker.count || 0) * 10
           : retaliationAttackDamage(draft, { marker, striker, strikerView, strikerPlayerId, target, attackerPlayerId });
     if (amount <= 0) continue;
+    if (!onAttacker) markDamagedOpponentActive(draft, striker);
     target.damage = (target.damage || 0) + amount;
     events.push({
       type: 'damageUpdated',
@@ -1247,16 +1254,26 @@ export function applyAttackTargets(
         events,
       });
     } else if (ref.zoneId === 'active') {
-      dealt += applyFlatDamageToTarget(draft, {
+      // Damage to the opposing Active takes attack modifiers (Life Orb, Choice Belt) even when
+      // the text waives Weakness and Resistance.
+      const modified = clause.activeWR || (clause.kind === 'damage' && clause.side !== 'own');
+      const computedClause = clause.activeWR
+        ? clause
+        : { ...clause, immunity: { ...clause.immunity, ignoreWeakness: true, ignoreResistance: true } };
+      const applied = applyFlatDamageToTarget(draft, {
         ref,
-        amount: clause.activeWR
-          ? activeTargetDamage(draft, { ref, clause, attackerPlayerId, attackName })
+        amount: modified
+          ? activeTargetDamage(draft, { ref, clause: computedClause, attackerPlayerId, attackName })
           : clause.amount,
         attackerPlayerId,
         countersPlaced: clause.kind === 'counters',
-        legacyApplied: Boolean(clause.activeWR) || ignoreDefenderEffects,
+        legacyApplied: Boolean(modified) || ignoreDefenderEffects,
         events,
       });
+      dealt += applied;
+      if (applied > 0 && clause.kind !== 'counters' && defenderPlayerId !== attackerPlayerId) {
+        markDamagedOpponentActive(draft, activeOf(draft.players[attackerPlayerId]));
+      }
     }
   }
   return dealt;
