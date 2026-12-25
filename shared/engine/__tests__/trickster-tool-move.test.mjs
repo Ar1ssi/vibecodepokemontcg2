@@ -90,3 +90,19 @@ test('cannot be used from the Bench', () => {
   assert.ok(use(state, rng, 70).error);
   assert.equal(find(state, 80).card.attachedTo, 70);
 });
+
+test('two Tools on both sides: one is picked to move and one to discard', () => {
+  const { state, rng } = board({
+    mine: [tool(80, 'Rocky Helmet', 70), tool(82, 'Big Charm', 70)],
+    theirs: [tool(81, 'Float Stone', 71), tool(83, 'Exp. Share', 71)],
+  });
+  let res = use(state, rng, 70);
+  for (const selection of [[82], [83]]) {
+    const { choiceId, player } = res.state.pendingChoice;
+    res = applyCommand(res.state, { type: 'resolveChoice', playerId: player, payload: { choiceId, selection } }, rng);
+    assert.equal(res.error, null);
+  }
+  assert.equal(res.state.pendingChoice, null);
+  assert.equal(find(res.state, 83).zoneId, 'discard');
+  assert.equal(find(res.state, 82).card.attachedTo, 71);
+});

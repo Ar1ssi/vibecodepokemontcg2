@@ -81,3 +81,19 @@ test('takes nothing when this Pokémon has no Tool', () => {
   assert.equal(res.error, null);
   assert.equal(find(res.state, 81).card.attachedTo, 71);
 });
+
+test('two Tools on both sides (θ Double): each is picked once', () => {
+  const b = board({
+    mine: [tool(80, 'Iron Burden', 70), tool(82, 'Rocky Helmet', 70)],
+    theirs: [tool(81, 'Head Ringer', 71), tool(83, 'Float Stone', 71)],
+  });
+  let res = trick(b);
+  for (const selection of [[82], [83]]) {
+    const { choiceId, player } = res.state.pendingChoice;
+    res = applyCommand(res.state, { type: 'resolveChoice', playerId: player, payload: { choiceId, selection } }, b.rng);
+    assert.equal(res.error, null);
+  }
+  assert.equal(res.state.pendingChoice, null);
+  assert.equal(find(res.state, 82).card.attachedTo, 71);
+  assert.equal(find(res.state, 83).card.attachedTo, 70);
+});
