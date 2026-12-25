@@ -186,7 +186,7 @@ const MECH = [
   // Nacli Bunker Down (customhb-1191): a statusImmunity marker on this Pokémon.
   ['status-immune', /this pokémon can't be affected by special conditions/, /^own:lock$/],
   // Hisuian Zorua Trick (customhb-749): the two Tools change sides.
-  ['swap-tools', /switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card/, /^owner-change$/],
+  ['swap-tools', /switch your opponent's (?:active )?pokémon tool card with this pokémon's attached pokémon tool card/, /^owner-change$/],
   // Aerodactyl VSTAR Ancient Star (customhb-1325): the Pokémon gains an Ability until it leaves play.
   ['grant-ability', /until this pokémon leaves play, it gains an ability that has the effect/, /^own:ability-granted$/],
   // Sprigatito Cat's Eye (customhb-702): the revealed Item moves from their hand to yours.
