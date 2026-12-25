@@ -337,7 +337,9 @@ export function burnCheckupCounters(text) {
     String(text || '')
   );
   if (extra) return 2 + Number(extra[1]);
-  const m = /during pok[eé]mon checkup, put (\d+) damage counters? on that pok[eé]mon(?: instead of 2)?(?!\s+instead of 1)/i.exec(
+  // Mega Heatran ex Magma Storm (customhb-1190): "During Pokémon Checkup, you may put 4 damage counters on that
+  // Pokémon instead of 2." The choice is the attacker's and only ever helps them, so the Burn deals the 4.
+  const m = /during pok[eé]mon checkup, (?:you may )?put (\d+) damage counters? on that pok[eé]mon(?: instead of 2)?(?!\s+instead of 1)/i.exec(
     String(text || '')
   );
   if (m) return Number(m[1]);

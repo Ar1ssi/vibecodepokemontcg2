@@ -288,6 +288,8 @@ function isLegacyPlayedTrigger(card) {
 
 export function isEvolvePlayedTrigger(card) {
   if (isLegacyPlayedTrigger(card) && !isBasicPokemon(card)) return true;
+  // An Evolution is put into play by evolving (Primal Kyogre ex Primordial Sea, customhb-1342).
+  if (!isBasicPokemon(card) && matchesFirstAbilityOrText(card, PUT_INTO_PLAY_CLAUSE)) return true;
   return matchesFirstAbilityOrText(card, EVOLVE_PLAYED_CLAUSE);
 }
 
@@ -297,10 +299,12 @@ export function isEvolvePlayedTrigger(card) {
 // Azelf Time Walk prints "when you put Azelf from your hand onto your Bench".
 // customhb Larvesta Carry The Flame: "When this Pokémon is put into play, …" (a Basic goes onto the Bench).
 const BENCH_PLAYED_CLAUSE =
-  /when you (?:play this pok[eé]mon|put [a-z0-9é' -]+?) from your hand (?:on)?to your bench\b|when this pok[eé]mon is put into play\b/;
+  /when you (?:play this pok[eé]mon|put [a-z0-9é' -]+?) from your hand (?:on)?to your bench\b/;
+const PUT_INTO_PLAY_CLAUSE = /when this pok[eé]mon is put into play\b/;
 
 export function isBenchPlayedTrigger(card) {
   if (isLegacyPlayedTrigger(card) && isBasicPokemon(card)) return true;
+  if (isBasicPokemon(card) && matchesFirstAbilityOrText(card, PUT_INTO_PLAY_CLAUSE)) return true;
   return matchesFirstAbilityOrText(card, BENCH_PLAYED_CLAUSE);
 }
 

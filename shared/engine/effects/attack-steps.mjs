@@ -185,6 +185,8 @@ function energyMatches(card, step) {
   if (!isEnergy(card)) return false;
   if (step.basic && !isBasicEnergy(card)) return false;
   if (step.special && !isSpecialEnergy(card)) return false;
+  // Primal Kyogre ex Primordial Sea (customhb-1342): "a {F} or {R} Energy" — any one of the listed types.
+  if (step.energyTypes) return step.energyTypes.some((t) => energyMatches(card, { ...step, energyTypes: undefined, energyType: t }));
   if (step.energyType) {
     // An attached Energy is read by what it provides (matchesSearch); off the board only a
     // Basic Energy has a type (design 075 slice 17, compendium 668, 1776).
@@ -197,7 +199,7 @@ function energyMatches(card, step) {
 }
 
 function energyLabel(step) {
-  const type = step.energyType ? `{${step.energyType}} ` : '';
+  const type = step.energyTypes ? `${step.energyTypes.map((t) => `{${t}}`).join(' or ')} ` : step.energyType ? `{${step.energyType}} ` : '';
   return `${step.basic ? 'Basic ' : ''}${step.special ? 'Special ' : ''}${type}Energy`;
 }
 
@@ -4919,8 +4921,20 @@ function atkHealCounted(ctx) {
 const whatOf = (step) => energyLabel(step);
 
 // Paldean Tauros Upthrusting Horns: "You may put 2 Energy … into their hand" is no discard.
+// An optional discard is only offered while the opponent has a matching Energy to lose (Primordial Sea).
+function askOnlyWithOppEnergy(handler) {
+  return (ctx) => {
+    const { opponent, step } = ctx;
+    if (!step.optional || ctx.memo || ctx.selection || !opponent) return handler(ctx);
+    const available = opponentRootsInScope(opponent, step.scope)
+      .flatMap((root) => attachedCards(opponent, root.instanceId))
+      .some((c) => energyMatches(c, step) && removableEnergy(ctx, opponent, [c]).length > 0);
+    return available ? handler(ctx) : skip(ctx, 'nothing_to_discard');
+  };
+}
+
 function oppEnergyOffer(step) {
-  if (!step.toHand) return `Discard ${whatOf(step)} from your opponent's Pokémon`;
+  if (!step.toHand) return `Discard ${whatOf(step)} from your opponent's ${step.scope === 'active' ? 'Active ' : ''}Pokémon`;
   const count = Number.isInteger(step.count) && step.count > 1 ? `${step.count} ` : '';
   const where = step.scope === 'active' ? 'Active Pokémon' : 'Pokémon';
   return `Put ${count}${whatOf(step)} attached to your opponent's ${where} into their hand`;
@@ -6012,7 +6026,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkMoveEnergy: optional(atkMoveEnergy, (step) => `Move ${whatOf(step)}`),
   atkDiscardSelfEnergy: optional(atkDiscardSelfEnergy, () => 'Discard an Energy from this Pokémon'),
   atkMoveSelfEnergyToHand: optional(atkMoveSelfEnergyToHand, () => 'Return an Energy attached to this Pokémon to your hand'),
-  atkDiscardOppEnergy: optional(atkDiscardOppEnergy, oppEnergyOffer),
+  atkDiscardOppEnergy: askOnlyWithOppEnergy(optional(atkDiscardOppEnergy, oppEnergyOffer)),
   atkDiscardOppEnergyAttachFromDeck,
   atkDiscardBothActiveEnergy: optional(
     atkDiscardBothActiveEnergy,

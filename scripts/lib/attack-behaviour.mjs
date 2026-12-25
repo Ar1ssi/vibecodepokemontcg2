@@ -127,8 +127,9 @@ const MECH = [
   ],
   [
     'move-energy',
-    // "Move 2 Energy attached to this Pokémon into the Lost Zone" (Bulky Bump) is a Lost Zone move.
-    /\bmove (an|a|\d+|all|up to \d+) (?![^.]*\binto the lost zone)[^.]*energy[^.]*(from|to)/,
+    // "Move 2 Energy attached to this Pokémon into the Lost Zone" (Bulky Bump), "… to the Lost Zone"
+    // (Mega Heatran ex Magma Storm) is a Lost Zone move.
+    /\bmove (an|a|\d+|all|up to \d+) (?![^.]*\b(?:into|to|in) the lost zone)[^.]*energy[^.]*(from|to)/,
     /attached-move|own:(bench|active)->attached|own:attached->attached/,
   ],
   // customhb Krookodile Super Chomp: "discard 1 of those Special Energy from it" is the opponent's
@@ -166,7 +167,7 @@ const MECH = [
   // Dusk Mane / Dawn Wings Necrozma-GX (customhb): both decks, so the opponent's must move too.
   ['mill-both', /discard the top \d+ cards? of both yours and your opponent's deck/, /^opp:deck->discard$/],
   ['lost-zone-both', /put the top \d+ cards? of both yours and your opponent's deck (in|into) the lost zone/, /^opp:deck->lostZone$/],
-  ['lost-zone', /(put|send|move)[^.]*(in|into) the lost zone/, /->lostZone$/],
+  ['lost-zone', /(put|send|move)[^.]*(in|into|to) the lost zone/, /->lostZone$/],
   // Alolan Ninetales-GX Moonblast (customhb): the marker lands on the Defending Pokémon.
   ['outgoing-reduce', /(your opponent's active pokémon|the defending pokémon)(?:'s attacks)? (?:does|do) \d+ less damage/, /^opp:lock$/],
   // Dialga-GX Roar of Time (customhb): a play lock on the opponent's evolutions.

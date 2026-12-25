@@ -10,9 +10,9 @@ import { findCard, discardCardToPlayerZone } from '../state.mjs';
 import { isEnergy, isPokemon } from '../cards.mjs';
 import { flipCoin } from '../rng.mjs';
 import {
-  drawCount, parseAttackDamage, allBenchDamage, benchSpreadPerDiscard, eachPokemonDamage, ownBenchDamage,
+  drawCount, parseAttackDamage, allBenchDamage, benchSpreadPerDiscard, benchSpreadPerAttachedEnergy, eachPokemonDamage, ownBenchDamage,
   computedCounterClause, targetClauseGate, parseAttackSearchClause, parsePrizeOnKo,
-  prizeFilterMatches, discardEnergyScaling, deckMillScaling, deckRevealScaling,
+  prizeFilterMatches, discardEnergyScaling, discardedCountType, deckMillScaling, deckRevealScaling,
   attachDiscardToBenchSpread, returnEnergyBonusClause, eachDamageReduction,
 } from '../rules/damage-parser.mjs';
 import { countUnit, normalizeUnit } from '../rules/scaling-count.mjs';
@@ -167,19 +167,32 @@ const ENERGY_LETTER_TYPES = {
   F: 'fighting', D: 'darkness', M: 'metal', N: 'dragon', Y: 'fairy', C: 'colorless',
 };
 
+function energyCardIsOfType(card, wanted) {
+  const names = [card.energyType, ...(card.types || []), String(card.name || '').replace(/\s*energy.*/i, '')];
+  return names.some((n) => {
+    const t = String(n || '').toLowerCase().replace(/^basic /, '');
+    return (t === 'dark' ? 'darkness' : t) === wanted;
+  });
+}
+
+// Energy attached to one Pokémon, of one printed type ('' counts every Energy card).
+function attachedEnergyCount(draft, root, letter) {
+  const ref = findCard(draft, root.instanceId);
+  if (!ref) return 0;
+  const wanted = letter ? ENERGY_LETTER_TYPES[letter] : null;
+  return (ref.player.zones[ref.zoneId] || []).filter(
+    (c) => c.attachedTo === root.instanceId && isEnergy(c) && (!wanted || energyCardIsOfType(c, wanted))
+  ).length;
+}
+
 /** Energy cards of one printed type ("{M}") attached to an in-play Pokémon. */
 function attachedEnergyOfType(draft, root, letter) {
   const ref = root ? findCard(draft, root.instanceId) : null;
   const wanted = ENERGY_LETTER_TYPES[letter];
   if (!ref || !wanted) return 0;
-  return (ref.player.zones[ref.zoneId] || []).filter((c) => {
-    if (c.attachedTo !== root.instanceId || !isEnergy(c)) return false;
-    const names = [c.energyType, ...(c.types || []), String(c.name || '').replace(/\s*energy.*/i, '')];
-    return names.some((n) => {
-      const t = String(n || '').toLowerCase().replace(/^basic /, '');
-      return (t === 'dark' ? 'darkness' : t) === wanted;
-    });
-  }).length;
+  return (ref.player.zones[ref.zoneId] || []).filter(
+    (c) => c.attachedTo === root.instanceId && isEnergy(c) && energyCardIsOfType(c, wanted)
+  ).length;
 }
 
 // Dusknoir Night Spin: "… done to Dusknoir by your opponent's Pokémon that has 2 or less Energy
@@ -507,7 +520,11 @@ export function resolveAttackEffectPhase(draft, ctx) {
       energyDiscarded = 0;
     } else if (groups.length === 1 && groups[0].all) {
       const ids = groups[0].cards.map((c) => c.instanceId);
-      energyDiscarded = ids.length;
+      // Origin Pulse: "For each {W} Energy discarded in this way" counts only that type of the Energy taken.
+      const countedType = discardedCountType(attack.text);
+      energyDiscarded = countedType
+        ? groups[0].cards.filter((c) => energyCardIsOfType(c, ENERGY_LETTER_TYPES[countedType])).length
+        : ids.length;
       deferredCostMoves = [
         ...deferredCostMoves,
         {
@@ -1411,6 +1428,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
       // list is snapshotted first, because a KO inside the loop mutates the bench array.
       // Homebrew Fusion Bolt: the same {L}-Energy gate guards the each-Benched spread.
       if (spread > 0 && !spreadUnpaid && !spreadGateClosed && !energyGateClosed) {
+        const perVictimEnergyType = benchSpreadPerAttachedEnergy(attack.text);
         const targets = benchTargets(draft.players[defenderPlayerId]);
         if (targets.length === 0) {
           events.push({
@@ -1425,13 +1443,16 @@ export function resolveAttackEffectPhase(draft, ctx) {
             // moved this card to the discard — never damage a card that has left the bench.
             const ref = findCard(draft, victim.instanceId);
             if (ref?.zoneId !== 'bench') continue;
-            benchDealt += spread;
+            // Precipice Blades: the amount is per Energy of the counted type on that Pokémon.
+            const victimSpread = perVictimEnergyType === null ? spread : spread * attachedEnergyCount(draft, victim, perVictimEnergyType);
+            if (victimSpread <= 0) continue;
+            benchDealt += victimSpread;
             damageBenchedPokemon(draft, {
               victim,
               victimPlayerId: defenderPlayerId,
               attackerPlayerId: playerId,
               attackName: attack.name,
-              dealt: spread,
+              dealt: victimSpread,
               auto: false,
               activeRng,
               events,
@@ -1594,6 +1615,7 @@ export function resolveAttackEffectPhase(draft, ctx) {
               defenderView: defender ? inPlayView(draft, defender) : null,
               coin,
               headsCount,
+              optionalCostPaid,
             })
           );
         },
@@ -2235,6 +2257,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
           // including fewer than the candidates on the board — never auto-applied to all of them.
           if (
             !attackTarget.upTo &&
+            !attackTarget.optionalPicks &&
             (attackTarget.scope === 'active' ||
               candidates.length <= (distributable ? 1 : attackTarget.count))
           ) {
@@ -2259,7 +2282,7 @@ export function finishAttackTail(draft, { tail, activeRng, events }) {
                   ? `${attack.name}: Choose up to ${attackTarget.count} of ${ownSide ? 'your' : "your opponent's"} ${attackTarget.scope === 'bench' ? 'Benched ' : ''}Pokémon to take damage`
                   : `${attack.name}: Choose ${attackTarget.count} of ${ownSide ? 'your' : "your opponent's"} ${attackTarget.scope === 'bench' ? 'Benched ' : ''}Pokémon to take damage`,
               options: candidates,
-              min: distributable ? 1 : attackTarget.upTo ? 0 : attackTarget.count,
+              min: distributable && !attackTarget.optionalPicks ? 1 : attackTarget.upTo ? 0 : distributable ? 0 : attackTarget.count,
               max: distributable ? 1 : attackTarget.count,
               resumeToken: {
                 effectType: 'attack',

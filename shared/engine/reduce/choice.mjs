@@ -405,7 +405,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
     if (!resumeCtx) {
       endAttackWithoutResolving(draft, { playerId: initiatorPlayerId, activeRng, events });
     } else {
-      const recordOnly = ['discardEnergy', 'returnEnergy', 'shuffleEnergy', 'discardStadium'].includes(token.cost?.kind);
+      const recordOnly = ['discardEnergy', 'lostZoneEnergy', 'returnEnergy', 'shuffleEnergy', 'discardStadium'].includes(token.cost?.kind);
       const { paid, count, ids, destination, stadiumDiscard } = payOptionalCost(draft, {
         playerId: initiatorPlayerId,
         attacker: resumeCtx.attacker,
@@ -418,7 +418,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
       // "If the discarded card is a {R} Energy card, …" (Flareon Burn Booster,
       // Magcargo Crushing Lava) reads the CHOSEN cards — known at choice time,
       // even though they move only after damage.
-      if (recordOnly && ids?.length && destination !== 'hand') {
+      if (recordOnly && ids?.length && destination !== 'hand' && destination !== 'lostZone') {
         draft.attackDiscardedForDamage = [...(draft.attackDiscardedForDamage || []), ...ids];
       }
       resolveAttackEffectPhase(draft, {
@@ -432,7 +432,16 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
           ? {
               deferredCostMoves: [
                 ...(token.deferredCostMoves || []),
-                { ids, destination, reason: destination === 'hand' ? 'attack-return-energy' : 'attack-energy-discard' },
+                {
+                  ids,
+                  destination,
+                  reason:
+                    destination === 'hand'
+                      ? 'attack-return-energy'
+                      : destination === 'lostZone'
+                        ? 'attack-energy-lost-zone'
+                        : 'attack-energy-discard',
+                },
               ],
             }
           : {}),
@@ -711,7 +720,9 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
         events,
       });
       // "in any way you like": one counter per click until all are placed.
-      const remaining = token.attackTarget.distributable
+      // Origin Pulse's "you may": passing a pick ends the rest.
+      const passed = token.attackTarget.optionalPicks && selection.length === 0;
+      const remaining = token.attackTarget.distributable && !passed
         ? (token.attackTarget.remaining || 1) - 1
         : 0;
       if (remaining > 0) {
@@ -727,7 +738,7 @@ export function resolveChoiceCommand({ draft, playerId, activeRng, events, paylo
             source: 'attack',
             prompt: distributedPrompt(token.effectiveAttack?.name || 'Attack', token.attackTarget, remaining),
             options,
-            min: 1,
+            min: token.attackTarget.optionalPicks ? 0 : 1,
             max: 1,
             resumeToken: {
               ...token,

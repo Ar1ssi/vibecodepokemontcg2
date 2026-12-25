@@ -40,6 +40,7 @@ export function executeAbility(draft, {
   selection = null,
   resumeToken = null,
   targetInstanceId = null,
+  forceEndsTurn = false,
 }) {
   const actingPlayerId = resumeToken?.initiatorPlayerId || playerId;
   const player = draft.players[actingPlayerId];
@@ -112,7 +113,9 @@ export function executeAbility(draft, {
   const text = typeof ability === 'string'
     ? ability
     : ability?.text || card.abilityText || card.text || card.effect || '';
-  const endsTurn = abilityEndsTurn(text);
+  // An Evolution that ends the turn as it evolves (Primal Reversion, Mega) runs its put-into-play Ability first
+  // and the turn ends when that Ability has resolved, whatever it did (reduce/attach.mjs).
+  const endsTurn = abilityEndsTurn(text) || forceEndsTurn;
   const plan = resolveAbilitySteps(text, { selfName: card.name });
   let actionableSteps = plan.steps;
   const holderZone = plan.holderZone;
@@ -122,7 +125,7 @@ export function executeAbility(draft, {
     if (holderZone && zone !== holderZone) {
       events.push({ type: 'effectStepSkipped', reason: `holder_not_${holderZone}`, step: 'ability' });
       draft.pendingChoice = null;
-      return { pendingChoice: null, completed: true };
+      return { pendingChoice: null, completed: true, ...(forceEndsTurn ? { turnEnds: true } : {}) };
     }
     // A bonus sentence for one spot ("If this Pokémon is in the Active Spot, draw 1 more card").
     actionableSteps = actionableSteps.filter((step) => !step.whenHolder || step.whenHolder === zone);
@@ -167,7 +170,7 @@ export function executeAbility(draft, {
 
   if (actionableSteps.length === 0) {
     draft.pendingChoice = null;
-    return { pendingChoice: null, completed: true };
+    return { pendingChoice: null, completed: true, ...(forceEndsTurn ? { turnEnds: true } : {}) };
   }
   if (targetInstanceId != null) {
     actionableSteps = actionableSteps.map((step) =>
@@ -205,7 +208,7 @@ export function executeAbility(draft, {
   if (!skippedOnly) markUsed();
 
   draft.pendingChoice = null;
-  return { pendingChoice: null, completed: true, turnEnds: Boolean(result.turnEnds) || (endsTurn && !skippedOnly) };
+  return { pendingChoice: null, completed: true, turnEnds: Boolean(result.turnEnds) || (endsTurn && (!skippedOnly || forceEndsTurn)) };
 }
 
 /**

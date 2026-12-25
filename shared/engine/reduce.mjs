@@ -167,6 +167,10 @@ function runPutIntoPlayAbility({ draft, payload, playerId, activeRng, events }) 
   if (!draft.rulesEnabled || payload.from !== 'hand' || payload.to !== 'bench') return;
   const ref = findCard(draft, payload.instanceId);
   if (!ref || ref.zoneId !== 'bench' || !isPutIntoPlayAutoTrigger(ref.card)) return;
+  runAutoTriggerAbility({ draft, payload, playerId, activeRng, events });
+}
+
+function runAutoTriggerAbility({ draft, payload, playerId, activeRng, events }) {
   const command = { type: 'useAbility', payload: { instanceId: payload.instanceId, abilityIndex: 0 }, playerId };
   if (!validateLegality(draft, command).allowed) return;
   useAbilityCommand({ draft, payload: command.payload, playerId, activeRng, events });
