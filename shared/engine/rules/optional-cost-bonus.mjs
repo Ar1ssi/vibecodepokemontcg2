@@ -163,6 +163,12 @@ const PLAIN_IF_YOU_DO_BONUS = /^if you do, this attack does (\d+) more damage\.$
 const FORGO_DAMAGE = /^you may choose not to deal any damage this turn\.$/;
 const FORGO_BONUS = /^if you do(?: so)?, this attack does (\d+) more damage next turn\.$/;
 
+// Mega Heatran ex Magma Storm (customhb-1190, set.json record): "You may move 2 Energy attached to this Pokémon to
+// the Lost Zone. If you do so, your opponent's Active Pokémon is now Burned and cannot retreat. During Pokémon
+// Checkup, …". Paying is the gate of the status branch and the retreat lock (attack-status.mjs, attack-effects.mjs).
+const MOVE_ENERGY_TO_LOST_ZONE = /^you may move (an?|\d+) energy(?: cards?)? attached to this pokémon to the lost zone\.$/;
+const IF_YOU_DO_SO = /^if you do so?, /;
+
 const stripPeriod = (sentence) => sentence.replace(/\.$/, '');
 
 /**
@@ -204,6 +210,16 @@ export function optionalCostBonusClause(attackText, selfName = '') {
     if (lockIfPaid) {
       return {
         cost: { kind: 'selfCounters', exactly: Number(swapCost[1]), then: LOCK_THEN },
+        bonus: 0,
+        extraCondition: null,
+        perEach: false,
+        consumed: [i, i + 1].map((j) => stripPeriod(sentences[j])),
+      };
+    }
+    const lostZoneMove = MOVE_ENERGY_TO_LOST_ZONE.exec(sentences[i]);
+    if (lostZoneMove && IF_YOU_DO_SO.test(sentences[i + 1])) {
+      return {
+        cost: { kind: 'lostZoneEnergy', count: COUNT_WORDS[lostZoneMove[1]] || Number(lostZoneMove[1]) },
         bonus: 0,
         extraCondition: null,
         perEach: false,

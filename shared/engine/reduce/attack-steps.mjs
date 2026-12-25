@@ -494,6 +494,15 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
         max: Math.min(cost.count, energy.length),
         allowedIds: energy.map((c) => c.instanceId),
       };
+    case 'lostZoneEnergy':
+      if (unitsOf(energy, cost) < cost.count) return null;
+      return {
+        prompt: `${attack.name}: choose ${cost.count} Energy to move to the Lost Zone for its added effect (pick none to decline).`,
+        options: energyCardOptions(energy),
+        min: 0,
+        max: Math.min(cost.count, energy.length),
+        allowedIds: energy.map((c) => c.instanceId),
+      };
     case 'returnEnergy':
       if (energy.length === 0) return null;
       if (cost.all) return yesNo(`return all ${typeLabel} to your hand`);
@@ -714,6 +723,13 @@ function moveAttachedCards(draft, { playerId, ids, to, reason, events }) {
       }
       const [card] = zone.splice(idx, 1);
       card.attachedTo = null;
+      if (to === 'lostZone') {
+        if (!player.zones.lostZone) player.zones.lostZone = [];
+        player.zones.lostZone.push(card);
+        events.push({ type: 'cardsLostZoned', playerId, count: 1, cards: [{ instanceId: id, name: card.name }] });
+        moved++;
+        break;
+      }
       let destination = 'hand';
       if (to === 'discard' && resolution !== 'hand') {
         destination = discardCardToPlayerZone(player, card);
@@ -762,6 +778,13 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       if (!paysExactly(draft, ids, cost)) return declined;
       if (recordOnly) return defer(true, ids.length, ids, 'discard');
       const n = moveAttachedCards(draft, { playerId, ids, to: 'discard', reason: 'attack-energy-discard', events });
+      return { paid: n === ids.length, count: n };
+    }
+    case 'lostZoneEnergy': {
+      const ids = [...new Set(picked)];
+      if (!paysExactly(draft, ids, cost)) return declined;
+      if (recordOnly) return defer(true, ids.length, ids, 'lostZone');
+      const n = moveAttachedCards(draft, { playerId, ids, to: 'lostZone', reason: 'attack-energy-lost-zone', events });
       return { paid: n === ids.length, count: n };
     }
     case 'returnEnergy': {
@@ -998,6 +1021,8 @@ export function payDeferredAttackCosts(draft, { playerId, ctx, activeRng, events
       });
     } else if (move.destination === 'hand') {
       moveAttachedCards(draft, { playerId, ids, to: 'hand', reason: move.reason || 'attack-return-energy', events });
+    } else if (move.destination === 'lostZone') {
+      moveAttachedCards(draft, { playerId, ids, to: 'lostZone', reason: move.reason || 'attack-energy-lost-zone', events });
     }
   }
   if (ctx.stadiumDiscardDeferred && draft.stadium) {

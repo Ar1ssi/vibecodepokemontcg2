@@ -634,6 +634,17 @@ const TEMPLATES = [
       ...(m[4] ? { energyType: m[4].toUpperCase() } : {}),
     }),
   ],
+  // Primal Kyogre ex Primordial Sea (customhb-1342, set.json record): "Discard a {F} or {R} Energy from your opponent's Active Pokémon."
+  [
+    /^discard an? \{([a-z])\} or \{([a-z])\} energy(?: cards?)? from your opponent's active pokémon$/,
+    (m) => ({ type: 'atkDiscardOppEnergy', scope: 'active', count: 1, energyTypes: [m[1].toUpperCase(), m[2].toUpperCase()] }),
+  ],
+  // Primal Groudon ex Desolate Land (customhb-1343, set.json record): "Choose 1 of your opponent's Pokémon in play and
+  // discard a {W} Energy from that Pokémon." Picking the Energy picks the Pokémon.
+  [
+    /^choose 1 of your opponent's pokémon in play and discard (an?|\d+) (?:\{([a-z])\} )?energy(?: cards?)? from that pokémon$/,
+    (m) => ({ type: 'atkDiscardOppEnergy', scope: 'any', count: countOf(m[1]), ...(m[2] ? { energyType: m[2].toUpperCase() } : {}) }),
+  ],
   // Hoopa GX Wormhole GX (customhb-1050): "Put all Energy attached to your opponent's Active Pokémon into the Lost Zone."
   [
     /^put all energy attached to your opponent's active pokémon (?:into|in) the lost zone$/,
@@ -2721,7 +2732,10 @@ function searchAttachStep(clause, gate, optional) {
 // follows. A preamble with its own condition ("if this Pokémon is on your Bench, …") is not
 // stripped, so the effect is not read without it.
 const ABILITY_PREAMBLE =
-  /^(?:(?:once during your turn|as often as you like during your turn|during your turn|when you play this pokémon from your hand (?:to evolve 1 of your pokémon|(?:on)?to your bench) during your turn), (?:you may use this (?:ability|power)\. )?(?:you may |you must )?)/;
+  /^(?:(?:once during your turn|as often as you like during your turn|during your turn|when you play this pokémon from your hand (?:to evolve 1 of your pokémon|(?:on)?to your bench) during your turn|when this pokémon is put into play), (?:you may use this (?:ability|power)\. )?(?:you may |you must )?)/;
+// Primal Kyogre ex Primordial Sea / Primal Groudon ex Desolate Land (customhb-1342, customhb-1343): the "you may" the
+// preamble strips is the player's choice to discard at all.
+const PUT_INTO_PLAY_MAY = /^when this pokémon is put into play, you may /;
 
 const NAMED_ENERGY_LETTER = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P',
@@ -2775,7 +2789,9 @@ export function parseAbilityEffectSteps(text, { selfName = '' } = {}) {
   const bonus = POSITION_BONUS_DRAW.exec(effect);
   if (bonus) effect = effect.slice(0, bonus.index).trim();
   const parsed = parseAttackSteps(abilityRevealVoice(effect), { forAbility: true });
-  const steps = [...parsed.before, ...parsed.after];
+  const steps = [...parsed.before, ...parsed.after].map((step) =>
+    PUT_INTO_PLAY_MAY.test(normalized) && step.type === 'atkDiscardOppEnergy' && !step.optional ? { ...step, optional: true } : step
+  );
   if (bonus && steps.length > 0) {
     steps.push({ type: 'atkDraw', count: Number(bonus[2]), whenHolder: /bench/.test(bonus[1]) ? 'bench' : 'active' });
   }

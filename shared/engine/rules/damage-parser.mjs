@@ -1806,7 +1806,17 @@ function benchSpreadClauses(attackText) {
     // Aggron V Earthquake (customhb-147, set.json record): "each of your and your opponent's Benched Pokémon".
     const both = Boolean(m[3]) || /\byour and your opponent's\b/.test(owner);
     const own = both || (/\byour\b/.test(owner) && !owner.includes("opponent's"));
-    clauses.push({ amount: Math.max(0, parseInt(m[1], 10)), own, opponent: both || !own });
+    // Primal Groudon ex Precipice Blades (customhb-1343, set.json record): "… to each of your opponent's Benched
+    // Pokémon for each {W} Energy attached to that Pokémon." The amount scales per victim.
+    const perEnergy = /^\s+for each (?:\{([a-z])\} )?energy attached to that pok[ée]mon/i.exec(
+      text.slice(m.index + m[0].length)
+    );
+    clauses.push({
+      amount: Math.max(0, parseInt(m[1], 10)),
+      own,
+      opponent: both || !own,
+      ...(perEnergy ? { perAttachedEnergy: (perEnergy[1] || '').toUpperCase() } : {}),
+    });
   }
   // customhb Kyurem VMAX Max Hailstorm (swsh11-049, set.json record customhb-1312): "This attack does 10
   // damage to your opponent's Benched Pokémon for each Energy discarded in this way." Every Benched
@@ -1823,6 +1833,15 @@ const PER_DISCARD_BENCH_SPREAD =
 /** True when the Bench spread scales with the Energy discarded as the attack's cost. */
 export function benchSpreadPerDiscard(attackText) {
   return benchSpreadClauses(attackText).some((c) => c.opponent && c.perDiscard);
+}
+
+/**
+ * Precipice Blades: the Bench spread scales with the Energy on each victim. Returns the counted
+ * type letter ('' for any Energy), or null when the spread is flat.
+ */
+export function benchSpreadPerAttachedEnergy(attackText) {
+  const clause = benchSpreadClauses(attackText).find((c) => c.opponent && c.perAttachedEnergy !== undefined);
+  return clause ? clause.perAttachedEnergy : null;
 }
 
 // Damage to each of the OPPONENT's Benched Pokémon. Returns 0 when the text has no such
@@ -2227,6 +2246,17 @@ function discardEnergyGroups(text) {
     basicOnly: Boolean(all[1]),
     all: true,
   };
+}
+
+/**
+ * Primal Kyogre ex Origin Pulse (customhb-1342, set.json record): "Discard all Energy from this Pokémon. For each
+ * {W} Energy discarded in this way, …" counts only the named type of what the discard took. Null when the
+ * text counts every Energy discarded.
+ * @returns {string|null} the type letter, upper-case
+ */
+export function discardedCountType(attackText) {
+  const m = /discard all energy[^.]*\.\s*for each \{([a-z])\} energy discarded in this way/i.exec(String(attackText || ''));
+  return m ? m[1].toUpperCase() : null;
 }
 
 export function discardEnergyScaling(attackText) {

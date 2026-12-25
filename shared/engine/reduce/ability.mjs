@@ -213,7 +213,7 @@ export function promoteSelfAttachDrop(state, command) {
   };
 }
 
-export function useAbilityCommand({ draft, payload, playerId, activeRng, events }) {
+export function useAbilityCommand({ draft, payload, playerId, activeRng, events, endsTurn = false }) {
   const cardRef = findCard(draft, payload.instanceId);
   if (cardRef && callEnergyStep(cardRef.card)) {
     startCallEnergy(draft, { cardRef, playerId, activeRng, events });
@@ -224,6 +224,7 @@ export function useAbilityCommand({ draft, payload, playerId, activeRng, events 
       card: cardRef.card,
       abilityIndex: payload.abilityIndex ?? 0,
       targetInstanceId: payload.targetInstanceId ?? null,
+      forceEndsTurn: endsTurn,
       playerId,
       activeRng,
       events,

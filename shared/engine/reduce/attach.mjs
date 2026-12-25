@@ -38,6 +38,9 @@ import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext, condi
 import { handleKnockout } from './knockout.mjs';
 import { beginTurnEnd } from './turn.mjs';
 import { chaosGymBlocks } from './trainer.mjs';
+import { validateLegality } from './legality.mjs';
+import { useAbilityCommand } from './ability.mjs';
+import { isPutIntoPlayAutoTrigger } from '../rules/ability-executors.mjs';
 
 const energyOfType = (card, type) =>
   [card?.energyType, card?.name, ...(Array.isArray(card?.types) ? card.types : [])].some((value) =>
@@ -453,6 +456,22 @@ export function resumeGrowthAttach(draft, { selection, resumeToken, events }) {
   for (const card of chosen) attachToRoot(player, card, host, events);
 }
 
+/**
+ * "When this Pokémon is put into play, you may …" on an Evolution (Primal Kyogre ex Primordial Sea, customhb-1342):
+ * evolving into it runs the Ability through the Ability button's gate and executor. `endsTurn` is the evolve's own
+ * turn end (Primal Reversion, Mega): it waits for the Ability, so the Ability is not locked out by the turn change.
+ * @returns {boolean} true when the Ability ran (and settles the turn end itself when `endsTurn`)
+ */
+function runPutIntoPlayOnEvolve(draft, { instanceId, playerId, endsTurn, activeRng, events }) {
+  if (!draft.rulesEnabled || draft.pendingChoice) return false;
+  const ref = findCard(draft, instanceId);
+  if (!ref || !isPutIntoPlayAutoTrigger(ref.card)) return false;
+  const payload = { instanceId, abilityIndex: 0 };
+  if (!validateLegality(draft, { type: 'useAbility', payload, playerId }).allowed) return false;
+  useAbilityCommand({ draft, payload, playerId, activeRng, events, endsTurn });
+  return true;
+}
+
 /** Gen 6 Mega Evolution / Primal Reversion: ends the evolving player's turn with a full checkup. */
 function endTurnAfterMegaEvolve(draft, { playerId, instanceId, activeRng, events }) {
   const oppId = Object.keys(draft.players || {}).find((id) => id !== playerId);
@@ -832,9 +851,16 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
       const attachedCards = destZone.filter(
         (c) => c.attachedTo === hostRef.card.instanceId
       );
-      if (
-        requiresTurnEndOnEvolve(cardRef.card, { attachedCards }, stadiumFor(draft, playerId))
-      ) {
+      const endsTurnOnEvolve = requiresTurnEndOnEvolve(cardRef.card, { attachedCards }, stadiumFor(draft, playerId));
+      // The Evolution's own "When this Pokémon is put into play" Ability runs before the turn can end.
+      const putIntoPlayRan = runPutIntoPlayOnEvolve(draft, {
+        instanceId: payload.instanceId,
+        playerId,
+        endsTurn: endsTurnOnEvolve,
+        activeRng,
+        events,
+      });
+      if (endsTurnOnEvolve && !putIntoPlayRan) {
         if (forestOffered && draft.pendingChoice?.resumeToken?.effectType === STADIUM_EVOLVE_SEARCH_EFFECT) {
           draft.pendingChoice.resumeToken.endTurnInstanceId = payload.instanceId;
         } else {

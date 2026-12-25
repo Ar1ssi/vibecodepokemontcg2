@@ -90,6 +90,8 @@ const ABILITY_GATES = [
   /\bwhen you (?:put|play) [^,.]+? (?:from your hand )?(?:onto|on|to) your bench(?: during your turn)?,?/g,
   /\b(?:if|while|as long as) this pokémon is (?:on your bench|in (?:the|your) active spot|your active pokémon),?/g,
   /\bwhen this pokémon moves from your bench to the active spot,?/g,
+  // Primal Kyogre ex Primordial Sea (customhb-1342): the trigger, not an effect.
+  /\bwhen this pokémon is put into play,?/g,
 ];
 
 /** The ability's text with its where-and-when gates removed, for the clause cross-check. */

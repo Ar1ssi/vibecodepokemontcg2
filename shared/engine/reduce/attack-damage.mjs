@@ -579,6 +579,21 @@ export function resolveAttackTargetClause(text, parsed, spread) {
     if (counters.mode === 'active') {
       return { kind: 'counters', amount: counters.count * 10, count: 1, scope: 'active' };
     }
+    // Primal Kyogre ex Origin Pulse (customhb-1342): "For each {W} Energy discarded in this way, you may put 2
+    // damage counters on 1 of your opponent's Benched Pokémon." One pick of N counters per counted Energy,
+    // each pick on 1 Pokémon and each one declinable (attack-effect.mjs sets the pick count).
+    if (/for each \{[a-z]\} energy discarded in this way, you may (?:place|put) \d+ damage counters? on 1 of your opponent's benched pok[ée]mon/i.test(t)) {
+      return {
+        kind: 'counters',
+        amount: counters.count * 10,
+        count: 1,
+        scope: 'bench',
+        distributable: true,
+        remaining: 1,
+        remainingPerDiscard: 1,
+        optionalPicks: true,
+      };
+    }
     // "put N damage counters on your opponent's Pokémon in any way you like":
     // place them one click at a time, each counter 10 damage, all N must land.
     if (/in any way/i.test(t)) {
@@ -718,6 +733,9 @@ export function computedCounterTarget(draft, clause, { attackerPlayerId, defende
 
 /** Prompt for one pick of a split clause: a damage counter, or one hit of a repeated choice. */
 export function distributedPrompt(attackName, clause, left) {
+  if (clause.optionalPicks) {
+    return `${attackName}: You may put ${clause.amount / 10} damage counters on 1 of your opponent's Benched Pokémon (${left} left)`;
+  }
   return clause.kind === 'counters'
     ? `${attackName}: Place a damage counter (${left} left)`
     : `${attackName}: Choose a Pokémon to take ${clause.amount} damage (${left} left)`;

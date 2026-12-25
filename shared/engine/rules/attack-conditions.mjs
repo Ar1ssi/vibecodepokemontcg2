@@ -209,7 +209,7 @@ function discardEnergyDescriptor(phrase, basicWord, op, n) {
 // Order matters: the more specific wording must come first.
 const CLAUSES = [
   // "If you do, …" after an offered cost (optional-cost-bonus.mjs): the reducer passes whether it was paid.
-  [/^you do$/, () => ({ desc: { kind: 'optionalCostPaid' }, printedNegated: false })],
+  [/^you do(?: so)?$/, () => ({ desc: { kind: 'optionalCostPaid' }, printedNegated: false })],
   // ── Stadium ────────────────────────────────────────────────────────────────
   [/^there is no stadium(?: card)? in play$/, () => ({ desc: { kind: 'noStadium' }, printedNegated: false })],
   [
