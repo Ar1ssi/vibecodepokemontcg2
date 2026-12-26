@@ -1944,6 +1944,14 @@ const BLOCKS = [
     /you may discard all (?:\{([a-z])\} )?energy cards attached to this pokémon when you use this attack\. if you do, put damage counters equal to the amount of energy cards removed in this way on any number of your opponent's benched pokémon in the way you like\./g,
     (m) => ({ type: 'atkDiscardAllSelfEnergyBenchCounters', optional: true, ...(m[1] ? { energyType: m[1].toUpperCase() } : {}) }),
   ],
+  // customhb Mega Abomasnow ex Avalanche: a Supporter discard from hand, paid back as counters on the Bench.
+  [
+    /discard any (?:amount|number) of supporter cards? from your hand\. for each card you discarded in this way, put (\d+) damage counters? on 1 of your opponent's benched pokémon\./g,
+    (m) => [
+      { type: 'atkDiscardOwnHand', count: 'any', what: 'Supporter' },
+      { type: 'atkCountersPerHandDiscard', count: Number(m[1]) },
+    ],
+  ],
   // customhb Regigigas ex Creation: the Wildfire discard, paid back in draws.
   [
     /you may discard any number of (?:\{([a-z])\} )?energy cards attached to this pokémon when you use this attack\. if you do, draw (\d+) cards for each card you discarded in this way\./g,
