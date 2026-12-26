@@ -61,8 +61,8 @@ import { parseAttackStatusBranches, statusesFromBranches, poisonCheckupClause, b
 import { stepExtraEnergySatisfied } from '../effects/attack-steps.mjs';
 import {
   benchTargets, discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp,
-  conditionsUpdatedEvent, isGameConcluded, abilitySideContext, shuffleDeckWithRng, 
-  onlyPokemonInPlay,
+  conditionsUpdatedEvent, isGameConcluded, abilitySideContext, shuffleDeckWithRng,
+  onlyPokemonInPlay, energyProvisionContext,
 } from './shared.mjs';
 import {
   endTurnAfterFailedAttack, spendGxAttack, spendVstarAttack, withSelfNamedAttack, ninjaTrickSwitch,
@@ -80,6 +80,7 @@ import {
   revealDeckTopForAttack, millFilterMatches, millDecksForAttack, raiseSpreadAttachChoice,
   attachMilledCards, attachedEnergyCardsFor, optionalCostOffer, returnAttackerToHand,
   HEAL_STEP_TYPES, planAttackSteps, runAttackSteps, afterYouAttackAbilitySteps, payDeferredAttackCosts,
+  energyUnits,
 } from './attack-steps.mjs';
 import { handleKnockout, resolveDamageCounterKnockouts } from './knockout.mjs';
 import { beginTurnEnd, advanceTurn } from './turn.mjs';
@@ -247,6 +248,37 @@ function selfDiscardPartCandidates(energies, part, taken) {
 // Interchangeable cards (three Basic {M} Energy) leave nothing to choose.
 const energyIdentity = (card) => `${card.name}|${resolveAttachedEnergyType(card)}|${isSpecialEnergyCard(card)}`;
 
+// A printed self-discard counts Energy, not cards: one Double Turbo is "2 Energy" (compendium 652).
+function selfDiscardUnits(draft, playerId, attacker) {
+  const context = {
+    stadiumCard: draft.stadium?.card || draft.stadium || null,
+    ...energyProvisionContext(draft, playerId, attacker),
+  };
+  return (card, part) => energyUnits(card, { energyType: part.energyType }, context);
+}
+
+const totalUnits = (cards, part, units) => cards.reduce((sum, card) => sum + units(card, part), 0);
+
+/** The picked cards plus as few more as reach the part's Energy, single-Energy cards first. */
+function fillSelfDiscard(chosen, candidates, part, units) {
+  const out = chosen.slice(0, part.count);
+  const rest = candidates.filter((c) => !out.includes(c)).sort((a, b) => units(a, part) - units(b, part));
+  for (const card of rest) {
+    if (totalUnits(out, part, units) >= part.count) break;
+    out.push(card);
+  }
+  return out;
+}
+
+/** The fewest of these cards that reach the part's Energy. */
+function fewestSelfDiscards(candidates, part, units) {
+  const largestFirst = [...candidates].sort((a, b) => units(b, part) - units(a, part));
+  let total = 0;
+  let cards = 0;
+  while (cards < largestFirst.length && total < part.count) total += units(largestFirst[cards++], part);
+  return cards;
+}
+
 /**
  * "Discard 2 Energy from this Pokémon" (Kartana Paper Cut): which Energy goes is the attacking
  * player's choice. Asks, before damage, for the first part that has a real choice and no answer
@@ -257,6 +289,7 @@ function askSelfDiscardPicks(draft, { spec, playerId, attacker, attack, resumeBa
   if (!spec || spec.all || !attacker) return false;
   const energies = attachedEnergiesOf(draft, playerId, attacker);
   const parts = selfDiscardParts(spec);
+  const units = selfDiscardUnits(draft, playerId, attacker);
   const taken = new Set();
   for (let index = 0; index < parts.length; index += 1) {
     const part = parts[index];
@@ -265,27 +298,27 @@ function askSelfDiscardPicks(draft, { spec, playerId, attacker, attack, resumeBa
       for (const id of picks[index]) taken.add(id);
       continue;
     }
-    const count = Math.min(part.count, candidates.length);
-    const choice = Number.isFinite(part.count) && candidates.length > count &&
+    const choice = totalUnits(candidates, part, units) > part.count &&
       new Set(candidates.map(energyIdentity)).size > 1;
     if (!choice) {
-      for (const card of candidates.slice(0, count)) taken.add(card.instanceId);
+      for (const card of fillSelfDiscard([], candidates, part, units)) taken.add(card.instanceId);
       continue;
     }
+    const max = Math.min(part.count, candidates.length);
     const typeLabel = part.special ? 'Special Energy' : `${part.energyType ? `${part.energyType} ` : ''}Energy`;
     draft.pendingChoice = createPendingChoice({
       player: playerId,
       source: 'attack',
-      prompt: `${attack.name}: choose ${count} ${typeLabel} to discard from this Pokémon.`,
+      prompt: `${attack.name}: choose ${part.count} ${typeLabel} to discard from this Pokémon.`,
       options: candidates.map((c) => ({ instanceId: c.instanceId, name: c.name, src: c.src || '', type: c.type || 'Energy' })),
-      min: count,
-      max: count,
+      min: fewestSelfDiscards(candidates, part, units),
+      max,
       resumeToken: {
         ...resumeBase,
         effectType: 'attackSelfEnergyDiscard',
         selfDiscardPicks: picks,
         partIndex: index,
-        count,
+        count: max,
         allowedIds: candidates.map((c) => c.instanceId),
       },
     });
@@ -298,6 +331,7 @@ function askSelfDiscardPicks(draft, { spec, playerId, attacker, attack, resumeBa
 function selfDiscardCards(draft, { spec, playerId, attacker, picks = [] }) {
   const energies = attachedEnergiesOf(draft, playerId, attacker);
   if (spec.all) return energies;
+  const units = selfDiscardUnits(draft, playerId, attacker);
   const taken = new Set();
   const out = [];
   selfDiscardParts(spec).forEach((part, index) => {
@@ -305,8 +339,7 @@ function selfDiscardCards(draft, { spec, playerId, attacker, picks = [] }) {
     const chosen = Array.isArray(picks[index])
       ? candidates.filter((c) => picks[index].includes(c.instanceId))
       : [];
-    const fill = candidates.filter((c) => !chosen.includes(c));
-    const cards = [...chosen, ...fill].slice(0, part.count);
+    const cards = fillSelfDiscard(chosen, candidates, part, units);
     for (const card of cards) taken.add(card.instanceId);
     out.push(...cards);
   });
