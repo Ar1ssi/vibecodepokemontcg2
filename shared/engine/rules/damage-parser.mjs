@@ -2093,7 +2093,7 @@ export function attackTargetClause(attackText) {
   }
   // Excadrill ex Piercing Drill: "… to 1 of your opponent's Benched Pokémon that has any damage
   // counters on it" — only a damaged Pokémon may be chosen.
-  const m = /(?:does|and) (\d+) damage to (\d+) of your opponent's (benched )?pok[ée]mon( v\b)?( that has any damage counters on it)?/i.exec(
+  const m = /(?:does|and) (\d+) damage to (\d+) of your opponent's (benched )?(rule box )?pok[ée]mon( v\b)?( that has any damage counters on it)?/i.exec(
     t
   );
   if (!m) return null;
@@ -2102,8 +2102,8 @@ export function attackTargetClause(attackText) {
     amount: Math.max(0, parseInt(m[1], 10) || 0),
     count: Math.max(1, parseInt(m[2], 10) || 1),
     scope: m[3] ? 'bench' : 'any',
-    // Deoxys VSTAR Psychic Javelin: "… 1 of your opponent's Benched Pokémon V".
-    ...(m[4] ? { filter: 'v' } : m[5] ? { filter: 'damaged' } : {}),
+    // Deoxys VSTAR Psychic Javelin: "… 1 of your opponent's Benched Pokémon V" (customhb-1310: "Benched Rule Box Pokémon").
+    ...(m[4] ? { filter: 'ruleBox' } : m[5] ? { filter: 'v' } : m[6] ? { filter: 'damaged' } : {}),
   };
 }
 

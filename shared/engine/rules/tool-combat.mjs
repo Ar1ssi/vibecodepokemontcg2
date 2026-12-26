@@ -138,7 +138,8 @@ function attackerMatchesPrintedRuleBox(t, attacker) {
   const tokens = new Set(
     [...clauses.matchAll(/\b(gx|ex|vmax|vstar|v)\b/gi)].map((m) => m[1].toLowerCase())
   );
-  if (tokens.size === 0) return true;
+  // "Rule Box Pokémon" (Choice Helmet, Crustle Mysterious Rock Inn, Bastiodon Primal Fortress): any rule box.
+  if (tokens.size === 0) return /\brule box\b/i.test(clauses) ? isRuleBoxPokemon(attacker) : true;
   return [...tokens].some((token) => {
     if (token === 'gx') return isGxCard(attacker);
     if (token === 'ex') return isExCard(attacker);
@@ -199,9 +200,11 @@ function attackerTypeRequirement(text) {
   const words = [...typed[1].matchAll(/\{([a-z])\}|([a-z]+)/gi)].map(([, letter, word]) =>
     letter ? TYPE_LETTER[letter.toLowerCase()] : word.toLowerCase()
   );
-  const types = words.filter((word) => TYPE_WORDS.has(word));
+  // Fairy Charm: "from your opponent's {P} Rule Box Pokémon" — "Rule Box" qualifies, the type still gates.
+  const plain = words.filter((word, i) => !(word === 'box' && words[i - 1] === 'rule') && word !== 'rule');
+  const types = plain.filter((word) => TYPE_WORDS.has(word));
   // Every word before "Pokémon" must be a type or a joiner, so "from Basic Pokémon" stays untyped.
-  return types.length && words.every((word) => TYPE_WORDS.has(word) || word === 'or' || word === 'and') ? types : [];
+  return types.length && plain.every((word) => TYPE_WORDS.has(word) || word === 'or' || word === 'and') ? types : [];
 }
 
 export function reductionForCard(card, defender, attacker, ctx = {}) {
@@ -282,6 +285,8 @@ function bonusForTool(
     return 0;
   if (/active pokémon v\b|active pokemon v\b/i.test(t) && !isVCard(defender))
     return 0;
+  // Maximum Belt / Brave Bangle / Light Ball: "… more damage to your opponent's Active Rule Box Pokémon".
+  if (/active rule box pok[eé]mon/i.test(t) && !(defenderIsActive && isRuleBoxPokemon(defender))) return 0;
   if (
     /more prize cards remaining than your opponent/i.test(t) &&
     !attackerTrailingPrizes

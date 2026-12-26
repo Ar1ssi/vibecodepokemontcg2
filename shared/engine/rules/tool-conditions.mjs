@@ -264,6 +264,8 @@ export function parseToolCondition(card) {
   const attackerSubtypes = new Set();
   for (const m of t.matchAll(/attacks from your opponent'?s ([^.]*)/g)) {
     const segment = m[1];
+    // Fairy Charm (customhb-192): "from your opponent's {P} Rule Box Pokémon".
+    if (/\brule box pok/.test(segment)) out.attackerRuleBox = true;
     for (const sym of segment.matchAll(/\{([a-z])\}/g)) {
       if (TYPE_WORDS[sym[1]]) attackerTypes.add(TYPE_WORDS[sym[1]]);
     }
@@ -292,6 +294,8 @@ export function parseToolCondition(card) {
       .map((m) => TYPE_WORDS[m[1]])
       .filter(Boolean);
     if (types.length) out.defenderType = types[0];
+    // Beast Bringer (customhb-1160): "your opponent's Active Rule Box Pokémon is Knocked Out".
+    if (/\brule box pok/.test(segment)) out.defenderRuleBox = true;
     const subs = [...segment.matchAll(/\b(gx|ex|vmax|vstar|v|ultra beast)\b/g)].map(
       (m) => m[1]
     );
@@ -382,6 +386,7 @@ export function toolConditionMet(cond, ctx = {}) {
     return false;
   }
   if (cond.attackerMegaEx && !isMegaEx(attacker)) return false;
+  if (cond.attackerRuleBox && !isRuleBoxPokemon(attacker)) return false;
   if (cond.damageAtLeast != null && !(ctx.damage >= cond.damageAtLeast)) return false;
   if (cond.attackerAbility && !hasAbility(attacker)) return false;
   if (cond.attackerUltraBeast && !isUltraBeastCard(attacker)) return false;
@@ -393,6 +398,7 @@ export function toolConditionMet(cond, ctx = {}) {
   if (cond.defenderType && !pokemonHasTypeWord(defender, cond.defenderType)) {
     return false;
   }
+  if (cond.defenderRuleBox && !isRuleBoxPokemon(defender)) return false;
   if (
     cond.defenderSubtypes?.length &&
     !cond.defenderSubtypes.some((s) => hasSubtype(defender, s))

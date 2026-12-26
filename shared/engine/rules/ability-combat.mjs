@@ -15,6 +15,7 @@
 //   isActive           target sits in the Active Spot
 //   attackerIsActive   the attacker sits in the Active Spot (default true)
 //   attackerIsEx       the attacker is a Pokémon ex (KO conditions)
+//   attackerIsRuleBox  the attacker has a Rule Box (KO conditions)
 //   opponentActiveIsEx the other side's Active is a Pokémon ex (evolve permission)
 //   turnNumber         current turn number
 //   ownPrizesLeft / opponentPrizesLeft / ownHandCount / opponentHandCount
@@ -408,6 +409,8 @@ function sourceConditionMet(text, holder, target, attacker, ctx) {
     const kinds = attackerKinds[1].match(/vmax|gx|ex|v/g) || [];
     if (!kinds.some((kind) => kindChecks[kind](attacker))) return false;
   }
+  // customhb Skrelp Camouflage (me04-058 edit): "If your opponent's Active Pokémon has a Rule Box, prevent …".
+  if (/if your opponent's active pok[eé]mon has a rule box/.test(text) && !isRuleBoxPokemon(attacker)) return false;
   if (/that has a pok[eé]mon tool attached/.test(text)) {
     if (attachedTools(attacker, ctx.opponentSideCards).length === 0) return false;
   }
@@ -1141,14 +1144,16 @@ function effectShieldCovers(target, holder, defender, ctx) {
 }
 
 // Alolan Ninetales Luminous Barrier: "Prevent all effects of attacks, including damage, done to this
-// Pokémon by your opponent's Pokémon-EX." (the damage half lives in abilityDamagePrevention).
+// Pokémon by your opponent's Pokémon-EX." (customhb-197 prints "Rule Box Pokémon"; the damage half
+// lives in abilityDamagePrevention).
 const ATTACKER_KIND_SHIELD =
-  /^prevent all effects of attacks, including damage, done to this pok[eé]mon by your opponent's (pok[eé]mon-ex|pok[eé]mon-gx)\.?$/;
+  /^prevent all effects of attacks, including damage, done to this pok[eé]mon by your opponent's (pok[eé]mon-ex|pok[eé]mon-gx|rule box pok[eé]mon)\.?$/;
 
 function attackerKindShields(holder, defender, attacker, ctx) {
   if (!sameCard(holder, defender)) return false;
   const kind = selfNamedText(holder).match(ATTACKER_KIND_SHIELD)?.[1];
   if (!kind || isAbilitySuppressed(holder, ctx)) return false;
+  if (/^rule box/.test(kind)) return isRuleBoxPokemon(attacker);
   return /-gx$/.test(kind) ? isGxCard(attacker) : isExCard(attacker);
 }
 
@@ -1311,7 +1316,21 @@ export function abilityPreventsCardEffects(defender, source, ctx = {}) {
       if (cardShieldCovers(shield.target, holder, defender, ctx)) return true;
     }
   }
-  return false;
+  return toolPreventsCardEffects(defender, source, ctx);
+}
+
+// customhb-1123 Leafy Camo Poncho: a Tool on the defender whose "Whenever your opponent plays a Supporter
+// card from their hand, prevent all effects of that card done to the Rule Box Pokémon this card is
+// attached to." A Tool-negating Stadium turns it off.
+function toolPreventsCardEffects(defender, source, ctx) {
+  if (ctx.toolEffectsBlocked) return false;
+  return attachedTools(defender, ctx.sideCards || ctx.inPlayCards).some((tool) =>
+    cardEffectShields(tool).some((shield) => {
+      if (!shield.sources.includes(source) || shield.condition) return false;
+      const target = shield.target.trim().match(/^the (rule box )?pok[eé]mon this card is attached to$/);
+      return Boolean(target) && (!target[1] || isRuleBoxPokemon(defender));
+    })
+  );
 }
 
 /**
@@ -1530,14 +1549,15 @@ export function abilityPrizeModify(victim, ctx = {}) {
     const { delta, side } = parsePrizeModify(holder);
     if (!delta || side === 'attacker') continue;
 
-    // Mega Gengar ex Shadowy Concealment (customhb-445): "1 of your {D} or {P} Pokémon".
+    // Mega Gengar ex Shadowy Concealment (customhb-445): "1 of your {D} or {P} Pokémon" Knocked Out by
+    // "your opponent's Pokémon ex" (earlier print) / "Rule Box Pokémon".
     const typedKo = t.match(
-      /if 1 of your \{([a-z])\}(?: or \{([a-z])\})? pok[eé]mon is knocked out by damage from an attack from your opponent's pok[eé]mon ex/
+      /if 1 of your \{([a-z])\}(?: or \{([a-z])\})? pok[eé]mon is knocked out by damage from an attack from your opponent's (pok[eé]mon ex|rule box pok[eé]mon)/
     );
     if (typedKo) {
       const types = [typedKo[1], typedKo[2]].filter(Boolean).map((letter) => lower(TYPE_LETTER[letter]));
       if (!attackerTypes(victim).some((type) => types.includes(type))) continue;
-      if (!ctx.attackerIsEx) continue;
+      if (!(/rule box/.test(typedKo[3]) ? ctx.attackerIsRuleBox : ctx.attackerIsEx)) continue;
     }
     total += delta;
   }
@@ -1655,7 +1675,7 @@ export function abilityRetreatCost(target, ctx = {}) {
 /**
  * Abilities that leave a Pokémon with no Retreat Cost at all: Giratina Dimension Breach ("As long as
  * this Pokémon is in play, all Pokémon have no Retreat Cost.") from either side, and Wimpod Punk Out /
- * Genesect Fast-Flight Configuration ("If your opponent has any Pokémon ex in play, this Pokémon has
+ * Genesect Fast-Flight Configuration ("If your opponent has any Rule Box Pokémon in play, this Pokémon has
  * no Retreat Cost.") on the Pokémon itself (customhb).
  */
 export function abilityNoRetreatCost(target, ctx = {}) {
@@ -1664,11 +1684,13 @@ export function abilityNoRetreatCost(target, ctx = {}) {
     if (isAbilitySuppressed(card, ctx)) continue;
     if (/as long as this pok[eé]mon is in play, all pok[eé]mon have no retreat cost/.test(cardAbilityText(card))) return true;
   }
-  if (
-    /if your opponent has any pok[eé]mon ex in play, this pok[eé]mon has no retreat cost/.test(cardAbilityText(target)) &&
-    !isAbilitySuppressed(target, ctx)
-  ) {
-    return sideTops(ctx.opponentSideCards || []).some((top) => isExCard(top));
+  // customhb-602 Wimpod Punk Out prints "any Rule Box Pokémon" where the earlier customhb text said "Pokémon ex".
+  const own = /if your opponent has any (pok[eé]mon ex|rule box pok[eé]mon) in play, this pok[eé]mon has no retreat cost/.exec(
+    cardAbilityText(target)
+  );
+  if (own && !isAbilitySuppressed(target, ctx)) {
+    const matches = /rule box/.test(own[1]) ? isRuleBoxPokemon : isExCard;
+    return sideTops(ctx.opponentSideCards || []).some((top) => matches(top));
   }
   return false;
 }
@@ -1921,13 +1943,12 @@ export function abilityKoDeniesPrizes(card, ctx = {}) {
     /when this pok[eé]mon is knocked out, (flip a coin\. if heads, )?your opponent can'?t take any prize cards? for it/
   );
   // Shedinja Wonder Guard (customhb-773, set.json record): "If this Pokémon is Knocked Out by damage
-  // from an attack from your opponent's Pokémon ex, your opponent can't take any Prize cards for it."
-  const byEx =
-    !m &&
-    ctx.koByOpponentExAttack === true &&
-    /if this pok[eé]mon is knocked out by damage from an attack from your opponent's pok[eé]mon ex, your opponent can'?t take any prize cards? for it/.test(
-      text
-    );
+  // from an attack from your opponent's Rule Box Pokémon (earlier print: Pokémon ex), your opponent
+  // can't take any Prize cards for it."
+  const byKind = !m && text.match(
+    /if this pok[eé]mon is knocked out by damage from an attack from your opponent's (pok[eé]mon ex|rule box pok[eé]mon), your opponent can'?t take any prize cards? for it/
+  );
+  const byEx = Boolean(byKind) && (/rule box/.test(byKind[1]) ? ctx.koByOpponentRuleBoxAttack : ctx.koByOpponentExAttack) === true;
   if ((!m && !byEx) || isAbilitySuppressed(card, ctx)) return null;
   return m?.[1] ? 'coin' : 'always';
 }
@@ -2162,6 +2183,8 @@ function suppressionTargets(text, holder, card, ctx) {
   // Aerodactyl VSTAR Ancient Star: "Your opponent's Pokémon V in play, except any Aerodactyl VSTAR,
   // have no Abilities."
   if (/pok[eé]mon v in play/.test(text) && !isVCard(card)) return false;
+  // customhb-1325 prints "Your opponent's Rule Box Pokémon in play, except any Aerodactyl VSTAR, …".
+  if (/\brule box pok[eé]mon in play/.test(text) && !isRuleBoxPokemon(card)) return false;
   const namedExcept = /except any ([^,.]+?),? have no abilities/.exec(text);
   if (namedExcept && lower(card?.name) === namedExcept[1].trim()) return false;
   if (/pok[eé]mon break/.test(text) && lower(card?.stage) !== 'break') return false;
@@ -2802,23 +2825,29 @@ export function stadiumFor(state, playerId) {
   return state?.stadium && !stadiumEffectsPrevented(state, playerId) ? state.stadium : null;
 }
 
-const ACTIVE_EX_RETREAT_LOCK =/neither active pok[eé]mon ex can(?:'?t|not)? retreat/;
+const ACTIVE_RETREAT_LOCK = /neither active (pok[eé]mon ex|rule box pok[eé]mon) can(?:'?t|not)? retreat/;
+
+/** Does a matched `ACTIVE_RETREAT_LOCK` wording name `target`'s kind of Pokémon? */
+function lockCovers(match, target) {
+  if (!match) return false;
+  return match[1].endsWith('ex') ? isExCard(target) : isRuleBoxPokemon(target);
+}
 
 /**
  * Mega Gallade ex Duelist (customhb-437, set.json record): "Once this Pokémon moves into the Active
- * Spot, neither Active Pokémon ex can retreat." Either player's Active Pokémon ex is locked while a
- * live holder of that wording sits in either Active Spot.
+ * Spot, neither Active Rule Box Pokémon can retreat." (earlier print: "Pokémon ex"). Either player's
+ * matching Active Pokémon is locked while a live holder of that wording sits in either Active Spot.
  */
-function activeExRetreatLocked(active, ctx) {
+function activeRetreatLocked(active, ctx) {
   const view = inPlayViews(ctx.sideActive).find((v) => sameCard(v, active));
-  if (!isExCard(view || active)) return false;
+  const target = view || active;
   const holders = [
     ...inPlayViews(ctx.sideActive).map((holder) => ({ holder, holderCtx: ctx })),
     ...inPlayViews(ctx.opponentActive).map((holder) => ({ holder, holderCtx: opponentHolderCtx(ctx) })),
   ];
   return holders.some(
     ({ holder, holderCtx }) =>
-      ACTIVE_EX_RETREAT_LOCK.test(cardAbilityText(holder)) && !isAbilitySuppressed(holder, holderCtx)
+      lockCovers(ACTIVE_RETREAT_LOCK.exec(cardAbilityText(holder)), target) && !isAbilitySuppressed(holder, holderCtx)
   );
 }
 
@@ -2829,7 +2858,7 @@ function activeExRetreatLocked(active, ctx) {
  */
 export function abilityRetreatLock(active, ctx = {}) {
   if (!active) return false;
-  if (activeExRetreatLocked(active, ctx)) return true;
+  if (activeRetreatLocked(active, ctx)) return true;
   for (const holder of dedupe(opponentInPlay(ctx))) {
     const t = cardAbilityText(holder);
     // Magnezone Magnetic Pull: "If your opponents Active Pokémon is a {M} type, it can no longer retreat."
