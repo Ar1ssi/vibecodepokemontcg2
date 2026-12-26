@@ -125,6 +125,8 @@ const KIND_PHRASES = [
   [/^(?:an? )?basic pokémon$/, () => 'basic'],
   [/^(?:an? )?stage (1|2)(?: evolved)? pokémon$/, (m) => `stage${m[1]}`],
   [/^(?:an? )?(tera|radiant|mega) pokémon$/, (m) => m[1]],
+  // customhb Gardevoir Psyshock: "for each Rule Box Pokémon your opponent has in play".
+  [/^(?:an? )?(?:rule box pokémon|pokémon (?:that has|with) a rule box)$/, () => 'rulebox'],
   [/^(?:an? )?(ancient|future) pokémon$/, (m) => m[1]],
   // Snorlax Teampact ("Team Plasma Pokémon"), Blaziken VMAX ("Rapid Strike Pokémon").
   [

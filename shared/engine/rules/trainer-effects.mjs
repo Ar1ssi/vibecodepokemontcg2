@@ -567,7 +567,7 @@ function matchesSwitchOpponentIn(lower) {
 // The Pokémon a "Heal N damage from …" Trainer may pick, kept with its printed zone and type so
 // rootMatchesTarget filters it: "your Active {N} Pokémon" (Dragon Elixir, Surging Sparks),
 // "1 of your {P} Pokémon" (Jacinthe, Perfect Order), "your Active Pokémon-GX" (Great Potion).
-const HEAL_TARGET_RE = /heal \d+ damage from (1 of )?your (active )?(?:\{([a-z])\} )?pok[ée]mon/;
+const HEAL_TARGET_RE = /heal \d+ damage from (1 of )?your (active )?(?:\{([a-z])\} )?(?:rule box )?pok[ée]mon/;
 
 function healAmountTarget(lower) {
   if (lower.includes('each of your pokémon')) return 'each of your Pokémon';
@@ -588,6 +588,8 @@ function healTargetConditions(lower) {
   if (/pok[ée]mon-gx\b/.test(target)) conditions.subtypes = ['gx'];
   // Homebrew Great Potion (customhb): "Heal 50 damage from your Active Pokémon ex."
   if (/pok[ée]mon ex\b/.test(target)) conditions.subtypes = ['ex'];
+  // customhb Great Potion: "Heal 50 damage from your Active Rule Box Pokémon."
+  if (/\brule box pok[ée]mon\b/.test(target)) conditions.ruleBox = true;
   const minEnergy = target.match(/that has at least (\d+) energy attached/);
   if (minEnergy) conditions.minEnergy = Number(minEnergy[1]);
   const energyType = target.match(/that has any \{([a-z])\} energy attached/);
@@ -1634,6 +1636,20 @@ export function parseTrainerEffect(text = '') {
     const count = /^\d+$/.test(perLostZone[1]) ? Number(perLostZone[1]) : 1;
     return { steps: [{ type: 'draw', count, perLostZone: true }], recognizable: true };
   }
+  // customhb Norman (set.json record customhb-739, from cardback): "Draw 2 cards. If your opponent's
+  // Active Pokémon has a Rule Box, draw 2 more cards."
+  const ruleBoxDraw = lower.match(
+    /^draw (\d+) cards?\. if your opponent's active pokémon has a rule box, draw (\d+) more cards?\.?$/
+  );
+  if (ruleBoxDraw) {
+    return {
+      steps: [
+        { type: 'draw', count: Number(ruleBoxDraw[1]) },
+        { type: 'draw', count: Number(ruleBoxDraw[2]), opponentActiveRuleBox: true },
+      ],
+      recognizable: true,
+    };
+  }
   const fossilSearch = parseNamedFossilSearch(lower);
   if (fossilSearch) return { steps: [fossilSearch], recognizable: true };
   const playCondition = parsePlayCondition(lower);
@@ -1874,14 +1890,14 @@ function parseTrainerSteps(lower) {
 }
 
 // Attackers a "by your opponent's Pokémon …" shield may name: the `attackerFilter` an attack marker reads.
-const SHIELD_ATTACKERS = { 'pokémon ex': { any: ['ex'] } };
+const SHIELD_ATTACKERS = { 'pokémon ex': { any: ['ex'] }, 'rule box pokémon': { any: ['ruleBox'] } };
 
 // Supporters whose whole effect is a window on a later turn, after the "You can use this card only if …"
 // sentence (Acerola's Mischief, Roxie's Performance, Briar). Null when the text is anything else.
 function parseTimedTrainerEffect(lower) {
   const text = lower.replace(/\s+/g, ' ').trim().replace(/^you can use this card only if [^.]*\.\s*/, '');
   const shield = text.match(
-    /^choose 1 of your pokémon in play\. during your opponent's next turn, prevent all damage from and effects of attacks done to that pokémon by your opponent's (pokémon ex)\.$/
+    /^choose 1 of your pokémon in play\. during your opponent's next turn, prevent all damage from and effects of attacks done to that pokémon by your opponent's (pokémon ex|rule box pokémon)\.$/
   );
   if (shield) {
     return { steps: [{ type: 'shieldOwnPokemon', attackerFilter: SHIELD_ATTACKERS[shield[1]] }], recognizable: true };
@@ -2006,13 +2022,15 @@ function parseWotcTrainerSteps(lower) {
 // [{M}] Pokémon take N less damage from attacks [from your opponent's Pokémon ex] (after applying
 // Weakness and Resistance)." Read by reduce/shared.mjs teamDamageReductionMarkers.
 const TEAM_DAMAGE_REDUCTION =
-  /(?:^|\.\s+)during your opponent's next turn, all of your (?:\{([a-z])\} )?pokémon take (\d+) less damage from attacks(?: from your opponent's (pokémon ex|pokémon-ex|pokémon v|pokémon vmax|pokémon-gx|pokémon))?/;
+  /(?:^|\.\s+)during your opponent's next turn, all of your (?:\{([a-z])\} )?pokémon take (\d+) less damage from attacks(?: from your opponent's (pokémon ex|pokémon-ex|pokémon v|pokémon vmax|pokémon-gx|rule box pokémon|pokémon))?/;
 const TEAM_REDUCTION_ATTACKER_KINDS = {
   'pokémon ex': 'ex',
   'pokémon-ex': 'EX',
   'pokémon v': 'v',
   'pokémon vmax': 'vmax',
   'pokémon-gx': 'gx',
+  // customhb-1018 Fantina: "from your opponent's Rule Box Pokémon".
+  'rule box pokémon': 'ruleBox',
 };
 
 function parseTeamDamageReduction(lower) {
@@ -2504,8 +2522,16 @@ function parseTrainerStepsInner(lower) {
     }
     // AZ's Tranquility (Chaos Rising): "If you moved a Pokémon ex to your Bench in this way, heal 80
     // damage from that Pokémon." The heal runs only when the benched Pokémon is an ex.
-    const exHeal = lower.match(/if you moved a pok[ée]mon ex to your bench in this way, heal (\d+) damage from that pok[ée]mon/);
-    if (exHeal) steps.push({ type: 'healAmount', amount: Number(exHeal[1]), target: 'switchedOut', subtypes: ['ex'] });
+    // customhb-903 prints "a Rule Box Pokémon" for the same heal.
+    const exHeal = lower.match(/if you moved an? (pok[ée]mon ex|rule box pok[ée]mon) to your bench in this way, heal (\d+) damage from that pok[ée]mon/);
+    if (exHeal) {
+      steps.push({
+        type: 'healAmount',
+        amount: Number(exHeal[2]),
+        target: 'switchedOut',
+        ...(/rule box/.test(exHeal[1]) ? { ruleBox: true } : { subtypes: ['ex'] }),
+      });
+    }
     appendTrailingDraw(steps, lower);
     return { steps, recognizable: true };
   }
@@ -4348,7 +4374,7 @@ function describeStepBody(step) {
     case 'teamDamageReduction':
       return "During your opponent's next turn, your " + (step.pokemonType ? '{' + step.pokemonType.toUpperCase() + '} ' : '') + 'Pokémon take ' + step.amount + ' less damage from attacks' + (step.attackerKind ? ' from your opponent\'s rule-box Pokémon' : '') + '.';
     case 'shieldOwnPokemon':
-      return "Choose 1 of your Pokémon in play: during your opponent's next turn, prevent all damage from and effects of attacks done to it by your opponent's Pokémon ex.";
+      return "Choose 1 of your Pokémon in play: during your opponent's next turn, prevent all damage from and effects of attacks done to it by your opponent's " + (step.attackerFilter?.any?.includes('ruleBox') ? 'Rule Box Pokémon.' : 'Pokémon ex.');
     case 'poisonedCannotRetreat':
       return "During your opponent's next turn, their Poisoned Pokémon can't retreat.";
     case 'turnKoPrizeBonus':

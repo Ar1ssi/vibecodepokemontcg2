@@ -23,7 +23,7 @@ import { addConditionInPlay, clearConditions, cureConditions, hasAnyCondition, s
 import { poisonCheckupCounters } from '../rules/attack-status.mjs';
 import { matchesKind, matchesSearch } from '../rules/search-match.mjs';
 import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
-import { isExCard, isGxCard, isHomebrewVCard, isVCard } from '../rules/card-classify.mjs';
+import { isExCard, isGxCard, isHomebrewVCard, isRuleBoxPokemon, isVCard } from '../rules/card-classify.mjs';
 import { cardEffectiveHp, inPlayView } from '../reduce/shared.mjs';
 import { parseConditionClause, attackConditionMet } from '../rules/attack-conditions.mjs';
 import { buildServerAttackContext } from '../rules/attack-damage-context.mjs';
@@ -132,13 +132,14 @@ function opponentActiveAbilityShielded(draft, opponent) {
 
 /**
  * The printed limits a healAmount step carries (trainer-effects healTargetConditions): a
- * Pokémon-GX, at least N Energy attached, any Energy of a type attached, or N HP or less left.
+ * Pokémon-GX, a Rule Box Pokémon, at least N Energy attached, any Energy of a type attached, or N HP or less left.
  */
 function healTargetAllowed(draft, player, root, step) {
   const sideCards = [...(player.zones.active || []), ...(player.zones.bench || [])];
   const top = topPokemonCard(sideCards, root) || root;
   if (step.subtypes?.includes('gx') && !isGxCard(top)) return false;
   if (step.subtypes?.includes('ex') && !isExCard(top) && !isHomebrewVCard(top)) return false;
+  if (step.ruleBox && !isRuleBoxPokemon(top)) return false;
   const energies = (step.minEnergy || step.energyType)
     ? sideCards.filter((c) => c.attachedTo === root.instanceId && isEnergy(c))
     : [];
@@ -1255,6 +1256,11 @@ export function executeSteps(draft, {
 
       case 'draw':
       case 'drawAbility': {
+        if (step.opponentActiveRuleBox) {
+          const oppActive = opponent && activeOf(opponent);
+          const oppSide = [...(opponent?.zones.active || []), ...(opponent?.zones.bench || [])];
+          if (!oppActive || !isRuleBoxPokemon(topPokemonCard(oppSide, oppActive) || oppActive)) break;
+        }
         if (step.until) {
           if (isDrawLocked(player)) break;
           const target = step.count || 5;

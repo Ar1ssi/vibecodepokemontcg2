@@ -3669,6 +3669,7 @@ function atkKnockOutChoose(ctx) {
       if (owner === opponent && attackEffectShielded(ctx, owner, root)) continue;
       if (step.ruleBox && !RULE_BOX_MATCHES[step.ruleBox]?.(topCardOf(owner, root))) continue;
       if (step.notGx && RULE_BOX_MATCHES.gx(topCardOf(owner, root))) continue;
+      if (step.noRuleBox && RULE_BOX_MATCHES.rulebox(topCardOf(owner, root))) continue;
       if (step.basicOnly && !RULE_BOX_MATCHES.basic(topCardOf(owner, root))) continue;
       if (step.exactCounters != null && (root.damage || 0) !== step.exactCounters * 10) continue;
       if (step.maxRemainingHp != null) {

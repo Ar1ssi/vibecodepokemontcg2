@@ -26,6 +26,7 @@ import {
   abilityHpBonus,
   abilityPrizeModify,
   abilityRetreatCost,
+  abilityNoRetreatCost,
   abilityAttackCostDiscount,
   abilityIgnoresDefenderEffects,
   abilityExtraTypes,
@@ -361,7 +362,13 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       );
       ask(`hp:${card.name}`, () => abilityHpBonus(card, ctx));
       ask(`prize:${card.name}`, () => abilityPrizeModify(card, ctx));
+      // Mega Gengar ex Shadowy Concealment: "Knocked Out by damage from an attack from your opponent's Rule Box Pokémon".
+      ask(`prize:ruleBoxAttacker:${card.name}`, () =>
+        abilityPrizeModify(card, { ...ctx, attackerIsEx: true, attackerIsRuleBox: true })
+      );
       ask(`retreat:${card.name}`, () => abilityRetreatCost(card, ctx));
+      // Wimpod Punk Out: "If your opponent has any Rule Box Pokémon in play, this Pokémon has no Retreat Cost."
+      ask(`noRetreatCost:${card.name}`, () => abilityNoRetreatCost(card, ctx));
       ask(`costDiscount:${card.name}`, () => abilityAttackCostDiscount(card, ctx));
       ask(`extraTypes:${card.name}`, () => abilityExtraTypes(card, ctx));
       ask(`suppressed:${card.name}`, () => isAbilitySuppressed(card, ctx));
@@ -571,6 +578,10 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     // Dragonite ex Not For You: the holder's opponent sees no Stadium (stadiumFor in reduce/).
     ask('stadiumShield', () => stadiumEffectsPrevented({ ...state, stadium: { name: 'Probe Stadium' } }, 'p2'));
     ask('koDeniesPrizes:exAttacker', () => abilityKoDeniesPrizes(holderCard, { ...ctx, koByOpponentExAttack: true }));
+    // Shedinja Wonder Guard: "Knocked Out by damage from an attack from your opponent's Rule Box Pokémon".
+    ask('koDeniesPrizes:ruleBoxAttacker', () =>
+      abilityKoDeniesPrizes(holderCard, { ...ctx, koByOpponentRuleBoxAttack: true })
+    );
     ask('onDamage', () => parseOnDamageAbilities(holderCard, ctx));
     ask('onDamageStatus', () => parseOnDamageStatus(holderCard, ctx));
     ask('onDamageDraw', () => parseOnDamageDraw(holderCard, { ...ctx, isActive: true }));
