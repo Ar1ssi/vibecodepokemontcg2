@@ -80,6 +80,7 @@ import {
   parseOnDamageStatus,
   parseOnEnergyAttachAbilities,
   parseAttachBenchSearch,
+  parseAttachSelfDraw,
   parseOnKoAbilities,
   parseBetweenTurnsAbilities,
   parseSleepRecoveryLocks,
@@ -106,7 +107,7 @@ import { combinedToolRetreatCost, evaluateToolKoPrevention } from '../../shared/
 import { evolvedView } from '../../shared/engine/pokemon-in-play.mjs';
 import { afterYouAttackStepsOf } from '../../shared/engine/reduce/attack-steps.mjs';
 import { readsTrace } from '../../shared/engine/reduce/turn.mjs';
-import { settleHealDraws, settleUltraBeastEntryDraws } from '../../shared/engine/reduce/knockout.mjs';
+import { settleHandToBenchDraws, settleHealDraws, settleUltraBeastEntryDraws } from '../../shared/engine/reduce/knockout.mjs';
 import { comesIntoPlayDrawCount } from '../../shared/engine/effects/ability.mjs';
 import { TYPE_LETTER } from '../../shared/engine/rules/tool-combat.mjs';
 import { buildState, mon } from './oracle-harness.mjs';
@@ -586,6 +587,12 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
         parseAttachBenchSearch(holderCard, createCard({ name, supertype: 'Energy', subtypes: ['Basic'] }), p1)
       )
     );
+    // Alolan Graveler Rock and Roll: any Energy attached to the holder draws.
+    ask('attachSelfDraw', () =>
+      BASIC_ENERGY_NAMES.map((name) =>
+        parseAttachSelfDraw(holderCard, createCard({ name, supertype: 'Energy', subtypes: ['Basic'] }), p1)
+      )
+    );
     ask('ignoresDefenderEffects', () => abilityIgnoresDefenderEffects(holderCard));
     ask('setupActive', () => [abilitySetupActive(holderCard), abilitySetupActive(holderCard, { goingSecond: true })]);
     ask('prizeToBench', () => abilityPrizeToBench(holderCard));
@@ -644,6 +651,20 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       after.players.p1.zones.bench.push(entering);
       const events = [];
       settleUltraBeastEntryDraws(before, after, { events });
+      return events.length;
+    });
+    // Alolan Geodude Geodude Growth: the named Pokémon put from the hand onto the Bench draws (settleHandToBenchDraws).
+    ask('handToBenchDraw', () => {
+      const abilityText = (holderCard.abilities || []).map((a) => a.text || a.effect || '').join(' ');
+      const named = /whenever you put an? ([^,]+?) from your hand (?:on)?to your bench/i.exec(abilityText)?.[1];
+      if (!named) return 0;
+      const entering = mon(named, { instanceId: 9320 });
+      const before = structuredClone(state);
+      before.players.p1.zones.hand.push(structuredClone(entering));
+      const after = structuredClone(state);
+      after.players.p1.zones.bench.push(entering);
+      const events = [];
+      settleHandToBenchDraws(before, after, { events });
       return events.length;
     });
     ask('attackInheritance', () => parseAttackInheritance(holderCard));

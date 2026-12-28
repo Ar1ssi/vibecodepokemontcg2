@@ -80,6 +80,7 @@ import {
   isSpecialEnergy,
   isToolCard,
   moveToolToOpponent,
+  stealOppTool,
   swapToolsWithOpponent,
   pickById,
   pokemonHasType,
@@ -2730,15 +2731,16 @@ function lostZoneChoice(ctx, owner, candidates, label) {
     return null;
   }
   if (candidates.length === 0) return skip(ctx, 'nothing_to_lost_zone');
-  if (step.all || (!step.anyNumber && candidates.length <= (step.count || 1))) {
+  if (step.all || (!step.anyNumber && !step.upTo && candidates.length <= (step.count || 1))) {
     moveToLostZone(ctx, owner, candidates);
     return null;
   }
-  const max = step.anyNumber ? candidates.length : step.count || 1;
+  const max = step.anyNumber ? candidates.length : Math.min(step.count || 1, candidates.length);
+  const rangeFree = step.anyNumber || step.upTo;
   return ctx.ask({
-    prompt: `${attackName(ctx)}: Choose ${step.anyNumber ? 'any number of' : max} ${label} to put in the Lost Zone`,
+    prompt: `${attackName(ctx)}: Choose ${step.anyNumber ? 'any number of' : step.upTo ? `up to ${max}` : max} ${label} to put in the Lost Zone`,
     options: candidates,
-    min: step.anyNumber ? 0 : max,
+    min: rangeFree ? 0 : max,
     max,
   });
 }
@@ -5205,7 +5207,11 @@ function atkLookOppDeck(ctx) {
     });
   }
   const ordered = [...order.map((id) => viewed.find((c) => c.instanceId === id)), ...remaining];
-  deck.splice(0, viewed.length, ...ordered);
+  if (step.fromBottom) {
+    // Spelunk: the bottom cards leave the bottom and go on top in the chosen order.
+    deck.splice(deck.length - viewed.length, viewed.length);
+    deck.unshift(...ordered);
+  } else deck.splice(0, viewed.length, ...ordered);
   ctx.events.push({ type: 'deckReordered', playerId: opponent.playerId, count: ordered.length });
   return null;
 }
@@ -5640,7 +5646,7 @@ function atkLookDeckReorder(ctx) {
     });
   }
   if (count === 0) return null;
-  const viewed = deck.slice(0, count);
+  const viewed = step.fromBottom ? deck.slice(Math.max(0, deck.length - count)) : deck.slice(0, count);
   if (viewed.length === 0) return skip(ctx, 'empty_deck');
   const order = [...(ctx.memo?.order || []), ...(selection || []).slice(0, 1)].filter((id) =>
     viewed.some((c) => c.instanceId === id)
@@ -6179,6 +6185,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDevolveOwnBench,
   atkMoveToolToOpponent: moveToolToOpponent,
   atkSwapTools: swapToolsWithOpponent,
+  atkStealOppTool: stealOppTool,
   atkFaceDownOppEnergy,
   atkMoveCountersFromNamed,
   atkSelfCountersToDefender,
@@ -6216,6 +6223,7 @@ const OPP_ACTIVE_EFFECTS = {
   atkDiscardOppEnergy: (step) => step.scope === 'active',
   atkDiscardOppEnergyAttachFromDeck: () => true,
   atkDiscardOppTools: (step) => step.scope === 'active',
+  atkStealOppTool: () => true,
   atkShuffleOppActive: () => true,
   atkLostZoneOppActive: () => true,
   atkBounceOppActive: () => true,

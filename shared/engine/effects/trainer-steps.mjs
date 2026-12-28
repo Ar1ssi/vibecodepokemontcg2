@@ -13,7 +13,7 @@ import { formsAllowEvolution } from '../rules/pokemon-forms.mjs';
 import { isAttachedAsTool, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesKind, matchesSearch } from '../rules/search-match.mjs';
 import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
-import { isGxCard, isHomebrewExCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } from '../rules/card-classify.mjs';
+import { isAceSpecCard, isGxCard, isHomebrewExCard, isUltraBeastCard, isRuleBoxPokemon, isVCard, isVmaxCard } from '../rules/card-classify.mjs';
 import { isAncientCard, isFutureCard } from '../rules/paradox-tags.mjs';
 import { becomeFossilPokemon } from '../rules/fossil.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
@@ -2313,6 +2313,35 @@ function opponentHandBottom(ctx) {
   if (matches.length === 0) return null;
   return ctx.ask({
     prompt: `${sourceName(ctx, 'Trainer')}: Choose a card from your opponent's hand to put on the bottom of their deck`,
+    options: matches,
+    min: 1,
+    max: 1,
+  });
+}
+
+/**
+ * Hisuian Zoroark VSTAR Phantom Thief (set.json record customhb-1344, from cardback): "look at your
+ * opponent's hand and put a non-ACE SPEC card from it into your hand." Looking reveals the hand to the
+ * player; the card taken is theirs to choose among the cards the filter allows.
+ */
+function takeOpponentHandCardAbility(ctx) {
+  const { player, opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  if (playerShieldBlocks(ctx, opponent)) return skip(ctx, 'effect_shield');
+  const takeable = (card) => (step.what === 'non-ace spec' ? !isAceSpecCard(card) : matchesSearch(card, step.what));
+  const matches = opponent.zones.hand.filter(takeable);
+  if (ctx.selection) {
+    const [card] = pickById(matches, ctx.selection);
+    if (!card) return skip(ctx, 'card_not_found');
+    removeFromZones(opponent, card);
+    player.zones.hand.push(card);
+    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to: 'hand', playerId: player.playerId });
+    return null;
+  }
+  revealOpponentHand(ctx);
+  if (matches.length === 0) return skip(ctx, 'no_matching_card');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Ability')}: Choose a card from your opponent's hand to put into your hand`,
     options: matches,
     min: 1,
     max: 1,
@@ -5226,6 +5255,42 @@ export function swapToolsWithOpponent(ctx) {
 }
 
 /**
+ * Alolan Meowth Thief (set.json record customhb-1352, from cardback): "If your opponent's Active Pokémon
+ * has a Pokémon Tool, move it from that Pokémon to this Pokémon. Put that card into your opponent's
+ * discard pile." The Tool moves onto this Pokémon and stays the opponent's card (`ownerId`), so it
+ * reaches their discard pile when it leaves play; when this Pokémon has no room it goes there now.
+ * A side holding two Tools (θ Double) is asked which one is taken.
+ */
+export function stealOppTool(ctx) {
+  const { draft, player, opponent } = ctx;
+  const self = sourceRoot(ctx);
+  const target = opponent && activeOf(opponent);
+  if (!self || !target) return skip(ctx, 'source_not_found');
+  const theirs = attachedToolCards(target, zoneOfRoot(opponent, target) || []);
+  if (theirs.length === 0) return skip(ctx, 'no_tool_attached');
+  if (effectShieldBlocks(ctx, opponent, target)) return skip(ctx, 'effect_shield');
+  const taken = theirs.length === 1 ? theirs[0] : pickById(theirs, ctx.selection)[0];
+  if (!taken) {
+    return ctx.ask({
+      prompt: `${sourceName(ctx, 'Attack')}: Choose the Pokémon Tool to take from your opponent's Active Pokémon`,
+      options: theirs,
+      min: 1,
+      max: 1,
+    });
+  }
+  if (!hasToolRoom(player, self)) {
+    discardCard(draft, taken, ctx.events);
+    return null;
+  }
+  taken.ownerId = taken.ownerId || opponent.playerId;
+  removeFromZones(opponent, taken);
+  taken.attachedTo = self.instanceId;
+  player.zones[zoneIdOf(player, self)].push(taken);
+  ctx.events.push({ type: 'cardAttached', instanceId: taken.instanceId, targetInstanceId: self.instanceId, playerId: player.playerId });
+  return null;
+}
+
+/**
  * Excadrill Excavation: you may attach a Pokémon Tool from your discard pile to this Pokémon.
  * Skipped (not used up) when the discard pile holds no Tool or this Pokémon has no room for one;
  * declining the pick (an empty selection) attaches nothing.
@@ -7370,6 +7435,7 @@ export const EXTRA_STEP_HANDLERS = {
   attachMultipleFromDiscard,
   opponentPrizeHandSwap,
   revealOpponentHandDiscard,
+  takeOpponentHandCardAbility,
   opponentHandBottom,
   opponentDiscardUntil,
   eachPlayerDiscardUntil,

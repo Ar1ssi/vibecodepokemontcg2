@@ -187,6 +187,8 @@ const MECH = [
   ['status-immune', /this pokémon can't be affected by special conditions/, /^own:lock$/],
   // Hisuian Zorua Trick (customhb-749): the two Tools change sides.
   ['swap-tools', /switch your opponent's pokémon tool card with this pokémon's attached pokémon tool card/, /^owner-change$/],
+  // Alolan Meowth Thief (customhb-1352): the Defending Pokémon's Tool moves onto this Pokémon, or is discarded when it has no room.
+  ['steal-tool', /move it from that pokémon to this pokémon\. put that card into your opponent's discard pile/, /^(?:owner-change|opp:attached->(?:discard|gone))$/],
   // Aerodactyl VSTAR Ancient Star (customhb-1325): the Pokémon gains an Ability until it leaves play.
   ['grant-ability', /until this pokémon leaves play, it gains an ability that has the effect/, /^own:ability-granted$/],
   // Sprigatito Cat's Eye (customhb-702): the revealed Item moves from their hand to yours.
