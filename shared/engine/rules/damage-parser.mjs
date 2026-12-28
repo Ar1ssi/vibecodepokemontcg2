@@ -1657,6 +1657,8 @@ export function opponentCounterClause(attackText) {
     // an unconditional placement; Magneton Electric Blast's reminder "(For example, … put 1
     // damage counter on 1 of your opponent's Benched Pokémon …)" is not one either.
     .replace(/[^.]*\bif (?:\d+|all|none) of them (?:is|are) (?:heads|tails)[^.]*\./gi, '')
+    // Primarina Sparkling Aria (customhb-1364): an optional placement the counters-then-cure step runs.
+    .replace(/[^.]*\bis affected by any special conditions?, you may (?:place|put) \d+ damage counters?[^.]*\./gi, '')
     .replace(/\s*\([^)]*\)/g, '');
   let m =
     /choose (\d+) of your opponent's (benched )?pok[ée]mon and put (\d+) damage counters? on each/i.exec(

@@ -34,7 +34,7 @@ import {
 import { isEnergy } from '../cards.mjs';
 import { getEnergyValue } from '../rules/retreat.mjs';
 import { computeEffectiveRetreatCost } from './retreat.mjs';
-import { hasCondition } from '../rules/special-conditions.mjs';
+import { hasCondition, addConditionInPlay } from '../rules/special-conditions.mjs';
 import { flipCoin } from '../rng.mjs';import { abilityEffectPrevention, abilityEffectReduction } from '../rules/ability-effects.mjs';
 import { parseOnDamageAbilities } from '../rules/ability-triggers.mjs';
 import {
@@ -45,7 +45,7 @@ import {
 } from '../rules/special-energy-parse.mjs';
 import { isGxCard, isUltraBeastCard, isVCard } from '../rules/card-classify.mjs';
 import {
-  discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp, abilitySideContext,
+  discardCardFromPlayerZone, activeAttackMarkers, inPlayView, cardEffectiveHp, abilitySideContext, conditionsUpdatedEvent,
   teamDamageReductionMarkers,
   onlyPokemonInPlay,
 } from './shared.mjs';
@@ -1156,6 +1156,15 @@ export function applyRetaliation(
   { markers, dealt, striker, strikerView, strikerPlayerId, attacker, attackerPlayerId, events }
 ) {
   for (const marker of markers) {
+    // Alolan Muk Solid Sludge (customhb-1357): the attacker's Active Pokémon takes a Special Condition.
+    if (marker.mode === 'status') {
+      const activeAttacker = activeOf(draft.players[attackerPlayerId]);
+      if (!activeAttacker || activeAttacker.instanceId !== attacker?.instanceId) continue;
+      if (addConditionInPlay(draft, activeAttacker, marker.condition)) {
+        events.push(conditionsUpdatedEvent(activeAttacker, marker.condition));
+      }
+      continue;
+    }
     const onAttacker = marker.mode === 'counters' || marker.mode === 'fixedCounters';
     const target = onAttacker
       ? attacker

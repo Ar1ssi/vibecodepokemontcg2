@@ -1864,6 +1864,12 @@ const BLOCKS = [
     /remove all special conditions from this pokémon\. if this pokémon has no special condition, heal (\d+) damage from 1 of your benched pokémon\./g,
     (m) => ({ type: 'atkHealCounted', count: Math.floor(Number(m[1]) / 10), target: 'chosen', scope: 'bench', cureSelfInstead: true }),
   ],
+  // Primarina Sparkling Aria (customhb-1364, set.json record): the offer exists only while the Defending Pokémon has a
+  // Special Condition; the cure follows only if the counters landed (effects/attack-steps.mjs atkCountersThenCureOpp).
+  [
+    /if your opponent's active pokémon is affected by any special conditions?, you may (?:place|put) (\d+) damage counters? on 1 of your opponent's benched pokémon\. if you do(?: so)?, your opponent's active pokémon recovers from all special conditions\./g,
+    (m) => ({ type: 'atkCountersThenCureOpp', count: Number(m[1]), optional: true, requiresOppCondition: true }),
+  ],
   // Klefki Return Keys: the Energy and Pokémon Tools move, then this Pokémon is discarded. Both
   // sentences are one step, so the discard waits on the move.
   [

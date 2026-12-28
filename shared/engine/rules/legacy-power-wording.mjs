@@ -42,9 +42,17 @@ const LEGACY_PASSIVE_REWRITES = [
   ],
 ];
 
+// Primarina Refreshing Melody (customhb-1364, set.json record): "Move 1 {W} Energy from your hand. If you do so, …"
+// names no destination, so the Energy only leaves the hand: the Energy-discard cost every "Discard … from your
+// hand. If you do, …" Ability already runs.
+const MOVE_ENERGY_OUT_OF_HAND = /(^|\. )move (an?|\d+) ((?:\{[a-z]\} )?energy)(?: cards?)? from your hand\. (?=if you do(?: so)?,)/g;
+
 export function rewriteLegacyPowerWording(lower) {
   if (!lower) return '';
-  let rewritten = lower;
+  let rewritten = lower.replace(
+    MOVE_ENERGY_OUT_OF_HAND,
+    (_m, lead, count, energy) => `${lead}discard ${count} ${energy} card${/^[2-9]|^\d\d/.test(count) ? 's' : ''} from your hand. `
+  );
   if (rewritten.includes(LEGACY_ATTACH_REMINDER)) {
     rewritten = rewritten.replace(
       /\byou may attach (\d+ (?:\{[a-z]\} )?energy cards?) to /,

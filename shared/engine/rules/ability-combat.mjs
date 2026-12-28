@@ -1990,6 +1990,22 @@ export function abilityDamagedOwnBenchCounters(card, ctx = {}) {
   return Number(match[1]);
 }
 
+/**
+ * Alolan Marowak GX Cursed Body (customhb-1358): "If this Pokémon is your Active Pokémon and is damaged
+ * by an opponent's attack (even if this Pokémon is Knocked Out), your opponent discards the top card of
+ * their deck." How many cards the attacker's owner discards, or 0.
+ */
+export function abilityDamagedDiscardsAttackerDeck(card, ctx = {}) {
+  if (!isPokemon(card)) return 0;
+  const match = cardAbilityText(card)
+    .replace(/[‘’]/g, "'")
+    .match(
+      /if this pok[eé]mon is your active pok[eé]mon and is damaged by an opponent's attack(?: \(even if this pok[eé]mon is knocked out\))?, your opponent discards the top (card|\d+ cards) of their deck/
+    );
+  if (!match || isAbilitySuppressed(card, ctx)) return 0;
+  return match[1] === 'card' ? 1 : parseInt(match[1], 10);
+}
+
 const DAMAGED_RETURN_ATTACKER_ENERGY =
   /if this pok[eé]mon is your active pok[eé]mon and is damaged by (?:an opponent's attack|an attack from your opponent's pok[eé]mon)(?: \(even if this pok[eé]mon is knocked out\))?, flip a coin\. if heads, choose an energy card attached to the attacking pok[eé]mon and return it to your opponent's hand/;
 
