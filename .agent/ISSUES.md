@@ -14,8 +14,6 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
-- I336 2026-12-29 P2 [rules] `pnpm audit:trainers` red on main (3cc1978e and later): `Ultra Recon Squad#17hjfi: lost step draw` (discard up to 2 Ultra Beasts, draw 3 each); CI fails on it
-- I335 2026-12-29 P3 [ui] `pnpm test` red on main: fx-kill-switch-css.test "every Build & Battle rule also styles the Standard builder tab": a rule in deck-builder-build-battle.css misses `.etb-host`
 - I334 2026-12-20 P3 [rules] Prize cards added after a player-wide face-up effect (Town Map `flags.prizesFaceUp`, view.mjs prizeCards) show face up: Symbiont-GX / Lighting-GX cards should enter face down. Needs per-card reveal for Town Map; rare combo (found with the Prize-add tests)
 - I333 2026-12-20 P3 [ui] Settings' Twitter logo hotlinks upload.wikimedia.org (Logo_of_Twitter.svg 512px png) and gets HTTP 400: a broken image on every device (client/index.ejs; found by the mobile swarm)
 - I332 2026-12-20 P3 [ui] Phone HUD: the "YOUR TURN" pill (.rules-hud-player) is ~7px type and sits over the opponent's hand row; toasts also overlap that row (swarm/game report, design 097)
@@ -101,6 +99,8 @@
 - I10 2026-09-09 P1 [netcode] Netcode verification debt since slice 8 (merged I10, I12, I15, I23, I34): Stadium wipe on null view.stadium (maybe fixed, D93/D115); reconnect recovery untested; overlay parity with Card.buildImage; dead VSTARGXFunction; legacy turn deadlock (refs: design 002)
 
 ## Closed (newest first; older history in the archive)
+- I335 2026-12-29 P3 [ui] `pnpm test` red on main: fx-kill-switch-css.test "every Build & Battle rule also styles the Standard builder tab": a rule in deck-builder-build-battle.css misses `.etb-host` → closed 2026-12-29: the phone tab-strip rule now also matches `.etb-host`
+- I336 2026-12-29 P2 [rules] `pnpm audit:trainers` red on main (3cc1978e and later): `Ultra Recon Squad#17hjfi: lost step draw` (discard up to 2 Ultra Beasts, draw 3 each); CI fails on it → closed 2026-12-29: stale baseline; 44830e82 rightly replaced `draw` with `discardPokemonThenDraw`
 - I304 2026-12-02 P2 [engine] 12 engine tests failed on main (+1 Stadium-board test) → closed 2026-12-02: 11 pinned customhb text the set regen da2d5701 changed (tests updated); 2 stale after 08d37f8d/5ab2d180 (narrowed Close Combat rule to 'more')
 - I183 2026-09-26 P3 [tests] coin-flip-ceremony.test.mjs was load-sensitive (merged I183, I210, I244): fixed-delay probes failed in full `pnpm test` runs, passed alone → closed 2026-11-13: each probe waits for the state it reads; 8/8 three times under 6 busy processes
 - I262 2026-10-16 P3 [rules] attack-mirror-heal.test "Absorb Vitality" failed ('0' !== '20') → closed 2026-11-13: canPayAttackCost treats 'Dark' and 'Darkness' as one type; the legacy name guess read a typeless Darkness Energy as 'Dark' (attack-cost-darkness.test)
