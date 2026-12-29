@@ -241,6 +241,26 @@ function inPlayCount(unit, ctx) {
   return null;
 }
 
+/**
+ * How many different types a pool of Energy units provides. A hybrid ("A|B") or Wildcard unit takes
+ * a type no other unit already covers when it can.
+ */
+function distinctProvidedTypes(units) {
+  const typeName = (value) => (lower(value) === 'dark' ? 'darkness' : lower(value));
+  const covered = new Set();
+  const flexible = [];
+  for (const unit of units) {
+    const options = lower(unit) === 'wildcard' ? Object.values(LETTER_TYPES) : lower(unit).split('|').map(typeName);
+    if (options.length === 1) covered.add(options[0]);
+    else flexible.push(options);
+  }
+  for (const options of flexible) {
+    const uncovered = options.find((type) => !covered.has(type));
+    if (uncovered) covered.add(uncovered);
+  }
+  return covered.size;
+}
+
 // ── attached to this Pokémon ──────────────────────────────────────────────────
 
 function attachedCount(unit, ctx) {
@@ -250,6 +270,11 @@ function attachedCount(unit, ctx) {
   if (/^(?:different )?types? of basic energy cards? attached to this pokémon$/.test(unit)) {
     const types = new Set(cards.filter((c) => c.energy && c.basicEnergy).map((c) => lower(c.energyType)));
     return { count: types.size, label: 'types of basic Energy attached' };
+  }
+  // customhb Hisuian Zoroark VSTAR Energy Rush (set.json record customhb-1344): "for each different type of
+  // Energy attached to this Pokémon" counts the types the attached Energy provides.
+  if (/^different types? of energy(?: cards?)? attached to this pokémon$/.test(unit) && Array.isArray(ctx.attackerEnergyUnits)) {
+    return { count: distinctProvidedTypes(ctx.attackerEnergyUnits), label: 'different types of Energy attached' };
   }
   // Haxorus Tri Charge (customhb-044): "40 times the number of unique Energy cards attached" —
   // copies of one card (Basic {F} twice) count once; a special Energy counts apart from its basic.
@@ -334,8 +359,9 @@ function energyAcrossCount(unit, ctx) {
   if (/^energy attached to all of your active pokémon$/.test(unit) && num(ctx.energyCount) != null) {
     return { count: ctx.energyCount, label: 'Energy on your Active Pokémon' };
   }
-  // Blacephalon Fireball Circus: "{R} Energy attached to all your Pokémon".
-  const typedOwn = /^{([a-z])} energy attached to all (?:of )?your pokémon$/.exec(unit);
+  // Blacephalon Fireball Circus: "{R} Energy attached to all your Pokémon". customhb Darkrai VSTAR Dark Pulse
+  // (set.json record customhb-1349): "{D} Energy attached to your Pokémon in play".
+  const typedOwn = /^{([a-z])} energy attached to (?:all (?:of )?)?your pokémon(?: in play)?$/.exec(unit);
   if (typedOwn && Array.isArray(ctx.ownEnergyUnits)) {
     const type = LETTER_TYPES[typedOwn[1]];
     const units = ctx.ownEnergyUnits.filter((u) => lower(u).split('|').some((part) => sameType(part, type)));
