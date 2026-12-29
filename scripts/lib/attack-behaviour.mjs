@@ -110,7 +110,9 @@ const MECH = [
   ['heal', /heal \d+ damage/, /^own:heal$/, /if it(?:'s| is) an? [^.]*energy card, attach it[^.]*\. otherwise, heal/],
   [
     'status-opp',
-    /(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
+    // A reaction ("If this Pokémon is hit by an attack …, your opponent's Active Pokémon is now Poisoned", Alolan
+    // Muk Solid Sludge) fires on the opponent's next turn, so the attack's own run shows none.
+    /^(?!if this pokémon is (?:hit|damaged) by an attack).*?(opponent's active pokémon|opponent's pokémon|defending pokémon)[^.]*is now (asleep|burned|confused|paralyzed|poisoned)/,
     /^opp:status$/,
   ],
   ['status-self-deferred', /^at the end of your next turn, this pokémon is now (asleep|burned|confused|paralyzed|poisoned)/, /^own:deferred-status$/],
@@ -425,6 +427,8 @@ export function attackBoardFor(text) {
   return steps.length ? (state) => steps.forEach((step) => step(state)) : undefined;
 }
 
+const LOST_ZONE_ON_KO = /knocked out by (?:damage from )?this (?:attack|damage), put [^.]* in the lost zone instead of/;
+
 /** Printed sentences whose mechanic has no matching state tag. */
 export function attackMismatches(text, tags) {
   const mismatches = [];
@@ -439,6 +443,9 @@ export function attackMismatches(text, tags) {
       if (!re.test(sentence)) continue;
       if (mech === 'search-to-hand' && searchesToTop) break;
       if (mech === 'take-prize' && paysPrizeOnKo) break;
+      // "If a Pokémon is Knocked Out by this damage, put that Pokémon … in the Lost Zone instead" (Alolan Marowak GX
+      // Lost Boomerang GX): handleKnockout reads the attack's flag, so only a run that knocks something out shows it.
+      if (mech === 'lost-zone' && LOST_ZONE_ON_KO.test(sentence)) break;
       const wanted = alsoWhen && alsoWhen.test(whole) ? MILL_ATTACHED : expect;
       if (!(tags || []).some((t) => wanted.test(t)))
         mismatches.push({ mech, sentence, conditional: CONDITIONAL.test(sentence) });

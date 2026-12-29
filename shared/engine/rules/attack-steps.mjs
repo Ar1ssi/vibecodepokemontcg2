@@ -1697,6 +1697,12 @@ const TEMPLATES = [
     /^knock out 1 of your opponent's basic pokémon that isn't a pokémon-gx$/,
     () => ({ type: 'atkKnockOutChoose', basicOnly: true, notGx: true }),
   ],
+  // customhb-1249 Lunala GX Lunar Fall GX (set.json record): "Knock Out 1 of your opponent's Basic Pokémon
+  // that doesn't have a Rule Box."
+  [
+    /^knock out 1 of your opponent's basic pokémon that (?:doesn't|does not) have a rule box$/,
+    () => ({ type: 'atkKnockOutChoose', basicOnly: true, noRuleBox: true }),
+  ],
 
   // Discard (not Knock Out) opponent Pokémon: Garchomp & Giratina-GX GG End-GX,
   // Bewear-GX Big Throw-GX (design 048).
@@ -1875,6 +1881,12 @@ const BLOCKS = [
   [
     /remove all special conditions from this pokémon\. if this pokémon has no special condition, heal (\d+) damage from 1 of your benched pokémon\./g,
     (m) => ({ type: 'atkHealCounted', count: Math.floor(Number(m[1]) / 10), target: 'chosen', scope: 'bench', cureSelfInstead: true }),
+  ],
+  // Primarina Sparkling Aria (customhb-1364, set.json record): the offer exists only while the Defending Pokémon has a
+  // Special Condition; the cure follows only if the counters landed (effects/attack-steps.mjs atkCountersThenCureOpp).
+  [
+    /if your opponent's active pokémon is affected by any special conditions?, you may (?:place|put) (\d+) damage counters? on 1 of your opponent's benched pokémon\. if you do(?: so)?, your opponent's active pokémon recovers from all special conditions\./g,
+    (m) => ({ type: 'atkCountersThenCureOpp', count: Number(m[1]), optional: true, requiresOppCondition: true }),
   ],
   // Klefki Return Keys: the Energy and Pokémon Tools move, then this Pokémon is discarded. Both
   // sentences are one step, so the discard waits on the move.
@@ -2331,6 +2343,13 @@ const BLOCKS = [
     // "Then, shuffle your deck."
     new RegExp(String.raw`choose (up to )?(\d+) of your benched pokémon\. for each of those pokémon, search your deck for an? ${ENERGY_TYPE}energy card and attach it to that pokémon\.(?: shuffle your deck afterward\.| then, shuffle your deck\.)?`, 'g'),
     (m) => ({ type: 'atkAttachEachBench', source: 'deck', max: Number(m[2]), ...(m[1] ? { upTo: true } : { exact: true }), ...energyFilter(m[3], m[0]) }),
+  ],
+  // Marshadow GX Soul-Stealing 7-Star Strikes GX (customhb-1074, set.json record from cardback): all the
+  // Defending Pokémon's Energy moves to the attacker. Each card keeps its `ownerId`, so the second sentence
+  // ("goes to your opponent's discard pile") is returnOffBoardCardsToOwners' rule, not a step.
+  [
+    /move all energy from your opponent's active pokémon to this pokémon\.(?: energy moved this way goes to your opponent's discard pile when it is discarded\.)?/g,
+    () => ({ type: 'atkMoveEnergy', from: 'opponentActive', to: 'self', all: true }),
   ],
   // Aerodactyl VSTAR Ancient Star (customhb-1325, set.json record from cardback): the Pokémon gains
   // the quoted Ability until it leaves play. The VSTAR Power reminder is stripped as reminder text.

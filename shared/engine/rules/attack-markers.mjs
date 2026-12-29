@@ -718,6 +718,17 @@ export const MARKER_TEMPLATES = [
       { type: 'atkAddMarker', target: 'self', window: 'opponentNextTurn', marker: { kind: 'cardEffectImmunity' } },
     ],
   ],
+  // Alolan Muk Solid Sludge (customhb-1357): prints no window; it shares the one of "takes 20 less damage"
+  // (the attack's own "During your opponent's next turn"). applyRetaliation (reduce/attack-damage.mjs) poisons the attacker.
+  [
+    /^if this pokémon is hit by an attack from your opponent's active pokémon(?:, even if this pokémon is knocked out,|,) your opponent's active pokémon is now poisoned$/,
+    () => ({
+      type: 'atkAddMarker',
+      target: 'self',
+      window: 'opponentNextTurn',
+      marker: { kind: 'retaliate', mode: 'status', condition: 'Poisoned' },
+    }),
+  ],
   // Dwebble Retreat (customhb-826): the sentence after "During your opponent's next turn, this
   // Pokémon takes 30 less damage" runs in the same window (reduce/attack-effect.mjs raiseAttackedSwitch).
   [

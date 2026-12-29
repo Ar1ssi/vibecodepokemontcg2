@@ -442,6 +442,8 @@ export function rootMatchesTarget(player, root, target = '') {
   if (/\bultra beast\b/.test(t) && !isUltraBeastCard(top)) return false;
   if (/\bancient pok[eé]mon\b/.test(t) && !isAncientCard(top)) return false;
   if (/\bfuture pok[eé]mon\b/.test(t) && !isFutureCard(top)) return false;
+  // customhb Melony: "1 of your Rule Box Pokémon".
+  if (/\brule box pok[eé]mon\b/.test(t) && !isRuleBoxPokemon(top)) return false;
   // "1 of your Pokémon V" (Melony) / "Pokémon VMAX" (Rose): isVCard covers V, VMAX, VSTAR, V-UNION;
   // a homebrew Pokémon ex is a Pokémon V here too (isHomebrewExCard).
   if (/\bpok[eé]mon vmax\b/.test(t) && !isVmaxCard(top)) return false;

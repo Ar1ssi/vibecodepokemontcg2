@@ -2465,6 +2465,10 @@ export function stadiumAttackDamageBonusFor(
   if (/pok[eé]mon-ex$/.test(target)) {
     return isLegacyPokemonEx(defender) ? bonus : 0;
   }
+  // customhb-235 Fighting Stadium: "to the Defending Rule Box Pokémon".
+  if (/^(?:defending|(?:your )?opponent'?s active) rule box pok[eé]mon$/.test(target)) {
+    return isRuleBoxPokemon(defender) ? bonus : 0;
+  }
   // Devoured Field (sm4-93) prints "to the opponent's Active Pokémon".
   return /^(?:your )?(?:opponent'?s active pok[eé]mon|defending pok[eé]mon)$/.test(target) ? bonus : 0;
 }
@@ -2625,7 +2629,7 @@ function pokemonHasPokePower(pokemon) {
 
 /**
  * "Between turns, put 1 damage counter on each …" — Shrine of Punishment
- * (GX/EX), Cursed Stone (Pokémon with a Poké-Power), Desert Ruins (ex with
+ * (GX/EX; customhb-607: Rule Box Pokémon), Cursed Stone (Pokémon with a Poké-Power), Desert Ruins (ex with
  * ≥100 max HP). Virbank/Perilous poison bonuses are handled separately.
  */
 export function parseStadiumBetweenTurnsDamage(card) {
@@ -2640,6 +2644,7 @@ export function parseStadiumBetweenTurnsDamage(card) {
   let filter = 'all';
   if (/pokémon-gx and pokémon-ex|pokémon-ex and pokémon-gx/.test(t))
     filter = 'gx-ex';
+  else if (/on each rule box pokémon/.test(t)) filter = 'rule-box';
   else if (/pokémon-ex with maximum hp of at least \d+/.test(t))
     filter = 'ex-high-hp';
   else if (/pokémon that has a poké-power/.test(t)) filter = 'poke-power';
@@ -2658,6 +2663,9 @@ export function stadiumBetweenTurnsDamageFor(pokemon, card, { affected = false }
   switch (parsed.filter) {
     case 'gx-ex':
       return isGxCard(pokemon) || isExCard(pokemon) ? parsed.amount : 0;
+    // customhb-607 Shrine of Punishment: "put 1 damage counter on each Rule Box Pokémon".
+    case 'rule-box':
+      return isRuleBoxPokemon(pokemon) ? parsed.amount : 0;
     case 'ex-high-hp': {
       if (!isExCard(pokemon)) return 0;
       const hp = parseInt(pokemon.hp, 10) || 0;

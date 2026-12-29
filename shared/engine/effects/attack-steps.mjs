@@ -3319,6 +3319,32 @@ function atkCountersOnChosen(ctx) {
   });
 }
 
+// customhb Primarina Sparkling Aria: the chosen Benched Pokémon takes the counters; if they landed, the
+// Defending Pokémon recovers from all Special Conditions ("If you do so").
+function atkCountersThenCureOpp(ctx) {
+  const { opponent, step } = ctx;
+  if (!opponent) return skip(ctx, 'no_opponent');
+  const pool = benchRootsOf(opponent);
+  const place = (card) => {
+    if (!placeCounters(ctx, card, opponent.playerId, (step.count || 1) * 10)) return null;
+    const defender = activeOf(opponent);
+    if (defender && hasAnyCondition(defender)) clearConditionsWithEvent(ctx, defender);
+    return null;
+  };
+  if (ctx.selection) {
+    const [card] = pickById(pool, ctx.selection);
+    return card ? place(card) : skip(ctx, 'target_not_found');
+  }
+  if (pool.length === 0) return skip(ctx, 'no_target');
+  if (pool.length === 1) return place(pool[0]);
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Choose 1 of your opponent's Benched Pokémon`,
+    options: pool,
+    min: 1,
+    max: 1,
+  });
+}
+
 // customhb Lycanroc GX Bite Marks GX: "For each damage counter on your opponent's Pokémon, you may
 // place 1 damage counter on any of your opponent's Benched Pokémon." The count is read once, before
 // any counter lands; the player places them one at a time (the same Pokémon may take several)
@@ -3671,6 +3697,7 @@ function atkKnockOutChoose(ctx) {
       if (owner === opponent && attackEffectShielded(ctx, owner, root)) continue;
       if (step.ruleBox && !RULE_BOX_MATCHES[step.ruleBox]?.(topCardOf(owner, root))) continue;
       if (step.notGx && RULE_BOX_MATCHES.gx(topCardOf(owner, root))) continue;
+      if (step.noRuleBox && RULE_BOX_MATCHES.rulebox(topCardOf(owner, root))) continue;
       if (step.basicOnly && !RULE_BOX_MATCHES.basic(topCardOf(owner, root))) continue;
       if (step.exactCounters != null && (root.damage || 0) !== step.exactCounters * 10) continue;
       if (step.maxRemainingHp != null) {
@@ -6087,6 +6114,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkSourceFromDiscardToBench,
   atkLostZoneSourceAndOppTopSupporter,
   atkCountersOnChosen,
+  atkCountersThenCureOpp: optional(atkCountersThenCureOpp, (step) => `Place ${step.count} damage counters on 1 of your opponent's Benched Pokémon`),
   atkCountersPerCounter,
   evolveSelfFromHand,
   abilityStage2OntoBasic,
