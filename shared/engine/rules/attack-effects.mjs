@@ -516,7 +516,9 @@ export function classifyAttackEffect(attack) {
     ) ||
     /during your next turn, [a-z'’]+'s attacks do \d+ more damage/.test(t) ||
     /during your next turn, [a-z'’]+'s retreat cost is 0/.test(t) ||
-    /during your next turn, .* does \d+ damage plus \d+ more damage/.test(t)
+    /during your next turn, .* does \d+ damage plus \d+ more damage/.test(t) ||
+    // Rayquaza VMAX Max Wyrmwind (customhb): "this Pokémon's Max Wyrmwind does 40 more damage".
+    /during your next turn, this pok[ée]mon's [a-z' -]+? does \d+ more damage/.test(t)
   ) {
     return 'next-turn-bonus';
   }
