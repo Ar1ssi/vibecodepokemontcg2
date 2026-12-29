@@ -263,7 +263,7 @@
 /* ── Phone and touch (swarm: vh sizes read ~9px on a phone; iOS zooms inputs under 16px) ───────── */
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   /* The tab strip must not shrink under the panel below it (its labels were cut off at 19px tall). */
-  body.build-battle-window #nativeDeckBuilderWorkspace .native-deck-builder-mode-tabs {
+  body:is(.build-battle-window, .etb-host) #nativeDeckBuilderWorkspace .native-deck-builder-mode-tabs {
     flex-shrink: 0;
   }
   :is(.build-battle-window, .etb-host) .db-live .bb-banner,
