@@ -31,6 +31,7 @@ import {
   healBlockedByAbility,
   abilityMirrorCounter,
   abilityDamagedOwnBenchCounters,
+  abilityDamagedDiscardsAttackerDeck,
   abilityDamagedReturnsAttackerEnergy,
   abilityLostZoneKnockouts,
   abilityAttackStatuses,
@@ -2008,6 +2009,20 @@ export function runDefenderOnDamageTriggers(
       victimPlayerId: defenderPlayerId,
       attackerPlayerId: defenderPlayerId,
       damage: benched.damage,
+      source: defenderView.name,
+    });
+  }
+
+  // Alolan Marowak GX Cursed Body: the attacker's owner mills the top of their deck (not the Attacking Pokémon).
+  const millCount = defRef.zoneId === 'active' ? abilityDamagedDiscardsAttackerDeck(defenderView, defenderSide) : 0;
+  const milledDeck = millCount > 0 ? draft.players[attackerPlayerId]?.zones?.deck : null;
+  if (milledDeck?.length) {
+    const milled = milledDeck.splice(0, millCount);
+    for (const card of milled) discardCardToPlayerZone(draft.players[attackerPlayerId], card);
+    events.push({
+      type: 'cardsDiscarded',
+      playerId: attackerPlayerId,
+      cards: milled.map((c) => ({ instanceId: c.instanceId, name: c.name })),
       source: defenderView.name,
     });
   }

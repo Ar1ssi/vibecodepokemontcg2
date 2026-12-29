@@ -61,6 +61,7 @@ import {
   abilitySleepLock,
   abilityEnergyAttackerShield,
   abilityDamagedReturnsAttackerEnergy,
+  abilityDamagedDiscardsAttackerDeck,
   abilityPrizesToLostZone,
   abilityPoisonHeal,
   benchLimitOfSide,
@@ -586,6 +587,7 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('onDamageStatus', () => parseOnDamageStatus(holderCard, ctx));
     ask('onDamageDraw', () => parseOnDamageDraw(holderCard, { ...ctx, isActive: true }));
     ask('onDamageReturnsAttackerEnergy', () => abilityDamagedReturnsAttackerEnergy(holderCard, ctx));
+    ask('onDamageDiscardsAttackerDeck', () => abilityDamagedDiscardsAttackerDeck(holderCard, ctx) || null);
     ask('onEnergyAttach', () =>
       BASIC_ENERGY_NAMES.map((name) =>
         parseOnEnergyAttachAbilities(holderCard, createCard({ name, supertype: 'Energy', subtypes: ['Basic'] }), p1)
