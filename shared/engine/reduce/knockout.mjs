@@ -885,6 +885,52 @@ export function settleUltraBeastEntryDraws(prev, draft, { events }) {
   }
 }
 
+// customhb Alolan Geodude Geodude Growth (set.json record customhb-266, from cardback).
+const HAND_TO_BENCH_DRAW = /whenever you put an? ([a-z0-9é' -]+?) from your hand (?:on)?to your bench, draw (a|an|\d+) cards?/;
+const ABILITY_ACTIVE_LIMIT = /you can't have more than 1 ([^.]+?) ability active at a time/;
+
+/**
+ * "Whenever you put an Alolan Geodude from your hand onto your Bench, draw a card. You can't have
+ * more than 1 Geodude Growth Ability Active at a time.": each holder on the side draws once for every
+ * named Pokémon that came from the hand onto the Bench this command. The limit counts the
+ * Ability once, however many holders are in play. The setup placements are not "during the game".
+ */
+export function settleHandToBenchDraws(prev, draft, { events }) {
+  if (draft.turn?.phase === 'setup' || !(Number(draft.turn?.number) >= 1)) return;
+  for (const [playerId, player] of Object.entries(draft.players || {})) {
+    const zones = player?.zones || {};
+    const roots = (zones.bench || []).filter((c) => !isAttached(c) && isPokemon(c));
+    const enteredNames = roots
+      .filter((card) => findCard(prev, card.instanceId)?.zoneId === 'hand')
+      .map((card) => String(inPlayView(draft, card).name || '').toLowerCase());
+    if (enteredNames.length === 0) continue;
+    const side = abilitySideContext(draft, playerId);
+    const holders = [...(zones.active || []), ...roots].filter((card) => {
+      const view = inPlayView(draft, card);
+      return (
+        !isAttached(card) &&
+        isPokemon(card) &&
+        HAND_TO_BENCH_DRAW.test(cardAbilityText(view).toLowerCase().replace(/[‘’]/g, "'")) &&
+        !isAbilitySuppressed(view, side)
+      );
+    });
+    let drawn = 0;
+    const limited = new Set();
+    for (const card of holders) {
+      const text = cardAbilityText(inPlayView(draft, card)).toLowerCase().replace(/[‘’]/g, "'");
+      const [, named, count] = HAND_TO_BENCH_DRAW.exec(text);
+      const limit = ABILITY_ACTIVE_LIMIT.exec(text)?.[1];
+      if (limit) {
+        if (limited.has(limit)) continue;
+        limited.add(limit);
+      }
+      const perEntry = /^\d+$/.test(count) ? Number(count) : 1;
+      drawn += enteredNames.filter((name) => name === named).length * perEntry;
+    }
+    if (drawn > 0) drawCards(player, drawn, events);
+  }
+}
+
 /**
  * Stamps `healedTurn` on every in-play Pokémon whose damage went down during this command, for
  * "If this Pokémon was healed during this turn" (Altaria-EX Powerful Gain). Diffing the damage

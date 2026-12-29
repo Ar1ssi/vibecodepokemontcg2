@@ -13,7 +13,7 @@ import {
 import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
 import {
   inPlayEntries, parseOnOpponentEvolveAbilities, parseOnEnergyAttachAbilities,
-  parseAlphaGrowthAttach, parseAttachBenchSearch, parseAttachSelfCounters,
+  parseAlphaGrowthAttach, parseAttachBenchSearch, parseAttachSelfCounters, parseAttachSelfDraw,
 } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
 import { drawCards } from '../effects/trainer-steps.mjs';
@@ -170,7 +170,7 @@ function placeAttachCounters(draft, { target, targetPlayerId, creditedPlayerId, 
  * Damage counters an Energy attachment earns, read off the `cardAttached` events of the command so a
  * hand attach, an Ability, a Trainer and an attack all count:
  *  - Tapu Lele GX Psychic Charge (`parseAttachSelfCounters`): the Energy went to the holder, so the
- *    opponent's Active takes the counters.
+ *    opponent's Active takes the counters. Alolan Graveler Rock and Roll (`parseAttachSelfDraw`): it draws.
  *  - Drednaw VMAX G-Max Stonesurge (`attachTraps`, effects/attack-steps.mjs atkOppAttachTrap): the
  *    trapped player attached an Energy, so the Pokémon it went to takes the counters.
  *  - Heatran VMAX Max Flare (a `status` trap): an Energy attached to their Active Pokémon leaves it with that condition.
@@ -204,11 +204,11 @@ export function settleAttachCounters(draft, { events }) {
       });
     }
     if (hostRef.playerId !== attacherId) continue;
-    const counters = parseAttachSelfCounters(
-      inPlayView(draft, hostRef.card),
-      energyRef.card,
-      abilitySideContext(draft, hostRef.playerId)
-    );
+    const holder = inPlayView(draft, hostRef.card);
+    const side = abilitySideContext(draft, hostRef.playerId);
+    const drawn = parseAttachSelfDraw(holder, energyRef.card, side);
+    if (drawn) drawCards(draft.players[hostRef.playerId], drawn.count, events);
+    const counters = parseAttachSelfCounters(holder, energyRef.card, side);
     if (!counters) continue;
     const opponentId = Object.keys(draft.players || {}).find((id) => id !== hostRef.playerId);
     const target = activeOf(draft.players[opponentId]);

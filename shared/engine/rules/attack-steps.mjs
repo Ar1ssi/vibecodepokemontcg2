@@ -433,6 +433,12 @@ const TEMPLATES = [
       side: m[2] === 'your' ? 'self' : m[2] === 'either player\'s' ? 'either' : 'opponent',
     }),
   ],
+  // customhb Alolan Diglett Spelunk (set.json record customhb-1354, from cardback): the bottom cards
+  // come back to the top in an order the player picks.
+  [
+    /^look at the bottom (\d+) cards of your deck and put them on top of your deck in any order$/,
+    (m) => ({ type: 'atkLookDeckReorder', count: Number(m[1]), side: 'self', fromBottom: true }),
+  ],
   // Krokorok Vision (customhb-589, set.json record from cardback): "you may look at the top 2 cards
   // of your deck and rearrange them in any way you like".
   [
@@ -1146,6 +1152,12 @@ const TEMPLATES = [
   [
     /^(?:put (an?|\d+) cards? from your hand in the lost zone|choose (a|1) card from your hand and put it in the lost zone)$/,
     (m) => ({ type: 'atkLostZoneFromHand', count: countOf(m[1] || m[2]) }),
+  ],
+  // customhb Alolan Raticate Chew And Spit (set.json record customhb-1351, from cardback): "You may put up
+  // to 3 cards from your hand into the Lost Zone. This attack does 40 damage for each card you put …"
+  [
+    /^put up to (\d+) cards from your hand (?:in|into) the lost zone$/,
+    (m) => ({ type: 'atkLostZoneFromHand', count: Number(m[1]), upTo: true }),
   ],
   [
     /^choose (a|1) pokémon from your hand and put it in the lost zone$/,
@@ -1881,6 +1893,12 @@ const BLOCKS = [
   [
     /move all attached energy and pokémon tools from this pokémon to 1 of your benched pokémon\. then, discard this pokémon\./g,
     () => ({ type: 'atkMoveAttachedToBench' }),
+  ],
+  // Alolan Meowth Thief (set.json record customhb-1352, from cardback): the Defending Pokémon's Tool moves onto
+  // this Pokémon; a Tool it has no room for goes to its owner's discard pile (trainer-steps.mjs stealOppTool).
+  [
+    /if your opponent's active pokémon has a pokémon tool, move it from that pokémon to this pokémon\. put that card into your opponent's discard pile\./g,
+    () => ({ type: 'atkStealOppTool' }),
   ],
   // Weavile Ransack: on at least one heads the opponent's hand is revealed, then the attacker
   // puts one revealed card per heads on the bottom of their deck.

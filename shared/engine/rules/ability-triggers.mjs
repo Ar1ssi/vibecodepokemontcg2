@@ -407,6 +407,21 @@ export function parseAttachSelfCounters(host, energy, ctx = {}) {
   return { counters: /^an?$/.test(m[3]) ? 1 : Number(m[3]), source: host.name };
 }
 
+// customhb Alolan Graveler Rock and Roll (set.json record customhb-267, from cardback): "Whenever you attach an
+// Energy card to this Pokémon, draw a card." Any attach counts (hand, Ability, Trainer, attack).
+const ATTACH_SELF_DRAW =
+  /(?:^|\.\s)whenever you attach an? (?:\{([a-z])\} )?(basic )?energy(?: card)? to this pokémon, draw (a|an|\d+) cards?\.?(?:\s|$)/;
+
+/** The cards an Energy attached to `host` draws (`{ count, source }`), or null when the wording or the Energy's kind does not match. */
+export function parseAttachSelfDraw(host, energy, ctx = {}) {
+  if (!host || !energy || !holderCanTrigger(host, ctx)) return null;
+  const m = selfNamedText(host).replace(/[’‘]/g, "'").match(ATTACH_SELF_DRAW);
+  if (!m) return null;
+  if (m[1] && lower(TYPE_LETTER[m[1]]) !== lower(resolveAttachedEnergyType(energy))) return null;
+  if (m[2] && !isBasicEnergy(energy)) return null;
+  return { count: /^\d+$/.test(m[3]) ? Number(m[3]) : 1, source: host.name };
+}
+
 // The printed α marker identifies the trait (D72); marker-less wording is a real Ability
 // and is not this trait. `effect` is TCGdex's field name for `text`.
 function firstNamedAbility(card) {

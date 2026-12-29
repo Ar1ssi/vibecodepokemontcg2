@@ -465,6 +465,8 @@ function discountUnits(sentence, ctx) {
   if (/your opponent's pok[eé]mon v in play/.test(each)) return opp.filter((p) => isVCard(p)).length;
   // Galarian Zapdos ex Fighting Instinct: "for each of your opponent's Pokémon ex in play".
   if (/your opponent's pok[eé]mon ex in play/.test(each)) return opp.filter((p) => isExCard(p)).length;
+  // customhb Alolan Golem Rule of Cool (set.json record customhb-268, from cardback).
+  if (/your opponent's rule box pok[eé]mon/.test(each)) return viewsIn(ctx.opponentSideCards).filter(isRuleBoxPokemon).length;
   if (/single strike, rapid strike, and fusion strike/.test(each)) {
     return opp.filter((p) =>
       (p.subtypes || []).some((t) => /single strike|rapid strike|fusion strike/i.test(t))

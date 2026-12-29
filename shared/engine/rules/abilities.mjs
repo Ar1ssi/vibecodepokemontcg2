@@ -2283,6 +2283,14 @@ export function parseAbility(text = '') {
       count: Number(lower.match(/(\d+)\s+cards? from the top/)?.[1] || 0) || null,
       guidance: "Once during your turn: look at the top cards of your opponent's deck and put them back in the same order (as described).",
     });
+  } else if (/look at your opponent's hand and put (?:a|an|1) [^.]+? card from it into your hand/.test(lower)) {
+    // Hisuian Zoroark VSTAR Phantom Thief (customhb-1344): the peek and the take are one step.
+    const what = lower.match(/look at your opponent's hand and put (?:a|an|1) ([^.]+?) card from it into your hand/)[1];
+    steps.push({
+      type: 'takeOpponentHandCardAbility',
+      what,
+      guidance: `Once during your turn: look at your opponent's hand and put a ${what} card from it into your hand (as described).`,
+    });
   } else if (lower.includes("look at your opponent's hand")) {
     steps.push({
       type: 'deckPeekAbility',
