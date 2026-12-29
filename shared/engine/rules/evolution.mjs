@@ -405,7 +405,7 @@ export async function canEvolve(
 
 // Stage strings vary by source: local card data uses 'Stage 1' while
 // Homebrew VMAX and VSTAR (card-classify.mjs) evolve from any Pokémon in play that shares their name
-// once the V/VMAX/VSTAR/ex/GX suffix is dropped: Single Strike Urshifu VMAX goes onto any Single Strike
+// once the V/VMAX/VSTAR/ex/GX (or hyphenated -EX/-GX) suffix is dropped: Single Strike Urshifu VMAX goes onto any Single Strike
 // Urshifu (plain, V, ex or VMAX). It skips the stage chain; the turn gates still apply.
 //
 // Deoxys's four formes are separate Basic cards (plain "Deoxys", "Speed Forme Deoxys"…) that all
@@ -417,7 +417,7 @@ const speciesKey = (card) => {
   const species = String(card?.name ?? '')
     .trim()
     .toLowerCase()
-    .replace(/\s+(?:vmax|vstar|v|ex|gx)$/, '');
+    .replace(/(?:\s+(?:vmax|vstar|v|ex|gx)|-(?:ex|gx))$/, '');
   return DEOXYS_FORME.test(species) ? 'deoxys' : species;
 };
 

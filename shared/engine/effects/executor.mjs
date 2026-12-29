@@ -67,7 +67,7 @@ export const MAX_EFFECT_STEPS = 200;
 // Step kinds with a case in executeSteps' switch (kept in sync by executor-step-types.test).
 export const EXECUTOR_STEP_TYPES = new Set([
   'evolvePreventAbility', 'discardCost', 'discardCostAbility','searchDeck', 'searchAbility', 'search', 'draw',
-  'drawAbility', 'drawUntil', 'millItems', 'discardHand', 'discardHandThenDraw', 'shuffleHandThenDraw',
+  'drawAbility', 'drawUntil', 'millItems', 'discardHand', 'handToLostZone', 'discardHandThenDraw', 'shuffleHandThenDraw',
   'ionoShuffle', 'switchOwn', 'switchAbility', 'switch', 'switchOpponent', 'switchOpponentOut',
   'recursion', 'recursionFromDiscardAbility', 'shuffleFromDiscard', 'heal', 'healAmount',
   'healAbility', 'coinFlip', 'coinDraw', 'returnTool', 'shuffleOwnPokemon', 'revealHand',
@@ -1375,6 +1375,20 @@ export function executeSteps(draft, {
         for (const c of hand.splice(0, hand.length)) {
           discardCardToPlayerZone(player, c);
           events.push({ type: 'cardMoved', instanceId: c.instanceId, from: 'hand', to: 'discard', playerId });
+        }
+        break;
+      }
+
+      // Darkrai VSTAR Star Abyss: "Each player puts all cards in their hand into the Lost Zone."
+      case 'handToLostZone': {
+        for (const owner of step.eachPlayer ? [player, opponent] : [player]) {
+          if (!owner) continue;
+          const hand = owner.zones.hand || [];
+          if (!owner.zones.lostZone) owner.zones.lostZone = [];
+          for (const c of hand.splice(0, hand.length)) {
+            owner.zones.lostZone.push(c);
+            events.push({ type: 'cardMoved', instanceId: c.instanceId, from: 'hand', to: 'lostZone', playerId: owner.playerId });
+          }
         }
         break;
       }
