@@ -865,6 +865,16 @@ export function parseAbility(text = '') {
     });
   }
 
+  // customhb Darkrai VSTAR Star Abyss (set.json record customhb-1349): "Each player puts all cards in
+  // their hand into the Lost Zone. Then, each player draws 6 cards." The hand goes before the draw below.
+  if (/each player puts all cards in their hand (?:in|into) the lost zone/.test(lower)) {
+    steps.push({
+      type: 'handToLostZone',
+      eachPlayer: true,
+      guidance: 'Once during your turn: each player puts all cards in their hand into the Lost Zone.',
+    });
+  }
+
   // ── 2. Draw (broadened: bare N, "a card", "until N", "each player", opponent) ──
   // "draw until you have N cards"
   const until = lower.match(/draw\s+cards?\s+until\s+you have\s+(\d+)\s+cards?/);
