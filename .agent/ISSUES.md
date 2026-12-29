@@ -6,7 +6,7 @@
 # Format: `I<n> <YYYY-MM-DD> P<1|2|3> [scope] symptom — evidence/repro (refs: D<n>, design, S<n>)`
 #   ONE line, ≤300 chars. Needs more? Put it in a design or scratch file and reference it.
 #   P1 broken for users now · P2 wrong or risky, schedule it · P3 debt/idea, fix when passing.
-#   Next <n> = highest I number here or in the archive + 1 (next: I335). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
+#   Next <n> = highest I number here or in the archive + 1 (next: I337). The PR #182–#184 merge (S294) renumbered branch ids; "(PR #n branch id X)" keeps the old id.
 # Umbrella lines name every member as `(merged I<a>, I<b>…)`: grep any id to find its line.
 # Close = move the line under Closed and append ` → closed <YYYY-MM-DD> S<n>: <fix or wontfix + why>`.
 # Caps: Open ≤40 · Closed ≤30 (`pnpm harness:check`); maintain.md moves older Closed lines to .agent/archive/ISSUES-closed.md.
@@ -14,6 +14,8 @@
 # Full pre-2026-09-24 wording + all older Closed history: .agent/archive/ISSUES-full-2026-09-24.md
 
 ## Open (newest first)
+- I336 2026-12-29 P2 [rules] `pnpm audit:trainers` red on main (3cc1978e and later): `Ultra Recon Squad#17hjfi: lost step draw` (discard up to 2 Ultra Beasts, draw 3 each); CI fails on it
+- I335 2026-12-29 P3 [ui] `pnpm test` red on main: fx-kill-switch-css.test "every Build & Battle rule also styles the Standard builder tab": a rule in deck-builder-build-battle.css misses `.etb-host`
 - I334 2026-12-20 P3 [rules] Prize cards added after a player-wide face-up effect (Town Map `flags.prizesFaceUp`, view.mjs prizeCards) show face up: Symbiont-GX / Lighting-GX cards should enter face down. Needs per-card reveal for Town Map; rare combo (found with the Prize-add tests)
 - I333 2026-12-20 P3 [ui] Settings' Twitter logo hotlinks upload.wikimedia.org (Logo_of_Twitter.svg 512px png) and gets HTTP 400: a broken image on every device (client/index.ejs; found by the mobile swarm)
 - I332 2026-12-20 P3 [ui] Phone HUD: the "YOUR TURN" pill (.rules-hud-player) is ~7px type and sits over the opponent's hand row; toasts also overlap that row (swarm/game report, design 097)
