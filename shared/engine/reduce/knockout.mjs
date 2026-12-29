@@ -33,7 +33,7 @@ import {
   resolveSpecialEnergyDiscard, resolveSpecialEnergyKnockout,
 } from '../effects/special-energy.mjs';
 import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
-import { isBasicEnergy, isUltraBeastCard } from '../rules/card-classify.mjs';
+import { isBasicEnergy, isRuleBoxPokemon, isUltraBeastCard } from '../rules/card-classify.mjs';
 import { activeOf, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
@@ -423,6 +423,7 @@ export function handleKnockout(
       abilityPrizeModify(inPlayView(draft, victim), {
         sideCards: [...victimActive, ...victimBench],
         attackerIsEx: isExCard(attackerCard),
+        attackerIsRuleBox: isRuleBoxPokemon(attackerCard),
       })
   );
   // The attack that Knocked it Out reduced the Prize cards its user takes (Light That Burns The Sky).
@@ -509,6 +510,7 @@ export function handleKnockout(
       ? abilityKoDeniesPrizes(victimView, {
           ...abilitySideContext(draft, victimPlayerId),
           koByOpponentExAttack: koByOpponentAttack && isExCard(attackerCard),
+          koByOpponentRuleBoxAttack: koByOpponentAttack && isRuleBoxPokemon(attackerCard),
         })
       : null;
   if (prizeDenial) {

@@ -8,8 +8,8 @@
 
 import { isBasicPokemon, isPokemon, isEnergy, isAttachedAsTool } from '../cards.mjs';
 import { unguarded } from '../stack-guard.mjs';
-import { cardItself, evolvedView, isAttached, rootsIn } from '../pokemon-in-play.mjs';
-import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard } from './card-classify.mjs';
+import { cardItself, evolvedView, isAttached, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { isExCard, isGxCard, isVCard, isVmaxCard, isTeraCard, isRuleBoxPokemon } from './card-classify.mjs';
 import { prizesTakenOf } from '../formats.mjs';
 import { rewriteLegacyPowerWording, parseLegacyDamageModifier } from './legacy-power-wording.mjs';
 import { symbolizeTypeWords } from './attack-text.mjs';
@@ -390,15 +390,22 @@ const DISCOUNT_CONDITIONS = [
     return ctx.ownHandCount != null && ctx.ownHandCount === Number(m[1]);
   },
   (c, ctx) => {
-    if (!/your opponent has any pok[eé]mon/.test(c)) return undefined;
-    const opp = rootsIn(ctx.opponentSideCards);
+    if (!/your opponent has any (?:rule box )?pok[eé]mon/.test(c)) return undefined;
+    // The top card names the kind: a Mega ex stacked on a plain Basic is a Rule Box Pokémon.
+    const opp = rootsIn(ctx.opponentSideCards).map((p) => topPokemonCard(ctx.opponentSideCards, p) || p);
     const wantVmax = /vmax/.test(c);
     const wantGxEx = /pok[eé]mon-gx or pok[eé]mon-ex/.test(c);
-    // Lycanroc Boiling Blood (customcheck): "If your opponent has any Pokémon ex in play".
+    // Lycanroc Boiling Blood (customcheck): "If your opponent has any Pokémon ex in play"; customhb-832
+    // prints "any Rule Box Pokémon in play".
     const wantEx = /pok[eé]mon ex\b/.test(c);
-    if (!wantVmax && !wantGxEx && !wantEx) return undefined;
+    const wantRuleBox = /rule box pok[eé]mon/.test(c);
+    if (!wantVmax && !wantGxEx && !wantEx && !wantRuleBox) return undefined;
     return opp.some(
-      (p) => (wantVmax && isVmaxCard(p)) || (wantGxEx && (isGxCard(p) || isExCard(p))) || (wantEx && isExCard(p))
+      (p) =>
+        (wantVmax && isVmaxCard(p)) ||
+        (wantGxEx && (isGxCard(p) || isExCard(p))) ||
+        (wantEx && isExCard(p)) ||
+        (wantRuleBox && isRuleBoxPokemon(p))
     );
   },
   (c, ctx) => {
