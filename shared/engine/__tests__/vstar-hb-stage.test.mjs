@@ -77,6 +77,17 @@ test('server legality: a VSTARHB evolves onto Basic, V, Stage 1 and Stage 2 of i
   assert.equal(evolveState({ name: 'Dialga', stage: 'Stage 2', id: 'swsh9-100' }, vstar()).allowed, false);
 });
 
+// Hyphenated printed names, from out/pkmn-*-cards.json: "Aerodactyl-EX", "Aerodactyl-GX".
+test('server legality: a VSTARHB evolves onto the -EX and -GX cards of its name only', () => {
+  const evo = vstar({ name: 'Aerodactyl VSTAR', evolvesFrom: 'Aerodactyl V' });
+  for (const name of ['Aerodactyl-EX', 'Aerodactyl-GX']) {
+    assert.equal(evolveState({ name, stage: 'Basic', id: 'xy1-1' }, evo).allowed, true, name);
+  }
+  for (const name of ['Dialga-EX', 'Dialga-GX']) {
+    assert.equal(evolveState({ name, stage: 'Basic', id: 'xy1-2' }, evo).allowed, false, name);
+  }
+});
+
 test('server legality: a printed VSTAR still needs a Basic Pokémon V (control)', () => {
   assert.equal(evolveState({ name: 'Arceus V', stage: 'Basic', id: 'swsh9-122', subtypes: ['Basic', 'V'] }, printedVstar()).allowed, true);
   assert.equal(evolveState({ name: 'Arceus', stage: 'Stage 2', id: 'swsh9-100' }, printedVstar()).allowed, false);
