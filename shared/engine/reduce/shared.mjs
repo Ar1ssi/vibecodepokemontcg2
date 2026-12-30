@@ -271,6 +271,7 @@ export function cardHpBreakdown(state, card, playerId) {
   return effectiveHpBreakdown(baseHp, playerId, view, zoneCards, stadiumFor(state, playerId), sideCards, {
     ownPrizesLeft: zones.prizes?.length,
     opponentPrizesLeft,
+    holderZone: ref?.zoneId,
     turnNumber: state.turn?.number,
   });
 }

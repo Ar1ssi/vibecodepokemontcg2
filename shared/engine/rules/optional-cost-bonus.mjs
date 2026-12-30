@@ -70,6 +70,8 @@ const COSTS = [
   [/^put up to (\d+) damage counters on this pokémon$/, (m) => ({ kind: 'selfCounters', upTo: Number(m[1]) })],
   // Mega Manectric ex Riotous Blasting (customhb-777): "You may put 10 damage counters on this Pokémon."
   [/^put (\d+) damage counters on this pokémon$/, (m) => ({ kind: 'selfCounters', exactly: Number(m[1]) })],
+  // customhb Dondozo Order Up (set.json record customhb-1369): "You may discard a Tatsugiri from your Bench."
+  [/^discard an? ([a-z][a-z0-9' .-]*?) from your bench$/, (m) => ({ kind: 'discardBench', pokemonName: m[1], count: 1 })],
 ];
 
 const costOf = (wording) => {
@@ -84,7 +86,7 @@ const costOf = (wording) => {
 // discard-reading form "If you discard a {F} Energy card in this way, …". A "for each" tail
 // scales: the damage parser gates that scaling on the paid cost.
 const BONUS =
-  /^if (?:you do(?: and if ([^,]+))?|you discard[^,]* in this way), this attack does (?:\d+ damage plus )?(\d+) more damage( for each [^.(]+)?/;
+  /^if (?:you do(?: so)?(?: and if ([^,]+))?|you discard[^,]* in this way), this attack does (?:\d+ damage plus )?(\d+) more damage( for each [^.(]+)?/;
 
 // Flareon Burn Booster: a mandatory cost whose discarded card the bonus reads.
 const MANDATORY = /^(discard .+?) in order to use this attack\.$/;

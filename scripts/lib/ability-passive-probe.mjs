@@ -94,6 +94,8 @@ import {
   turnStartDrawSkipped,
   parseSupporterPlayDraws,
   parseAttackedLastTurnBurns,
+  parseEndOfOpponentTurnShuffles,
+  parseKoMoveAttached,
   parseOpponentSwitchDamage,
 } from '../../shared/engine/rules/ability-triggers.mjs';
 import {
@@ -362,7 +364,7 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
       ask(`weaknessPsychic:${card.name}`, () =>
         abilityWeaknessOverride({ ...card, weakness: { type: 'Psychic', value: '×2' }, weaknesses: [{ type: 'Psychic', value: '×2' }] }, ctx)
       );
-      ask(`hp:${card.name}`, () => abilityHpBonus(card, ctx));
+      ask(`hp:${card.name}`, () => abilityHpBonus(card, { ...ctx, holderZone: ctx.isActive ? 'active' : 'bench' }));
       ask(`prize:${card.name}`, () => abilityPrizeModify(card, ctx));
       // Mega Gengar ex Shadowy Concealment: "Knocked Out by damage from an attack from your opponent's Rule Box Pokémon".
       ask(`prize:ruleBoxAttacker:${card.name}`, () =>
@@ -561,6 +563,15 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('onSupporterPlay', () => parseSupporterPlayDraws(inPlayEntries(state), p1, 'p1'));
     // The opponent's Active was switched in: the holders on the other side read it.
     ask('opponentSwitched', () => parseOpponentSwitchDamage(inPlayEntries(state), p1, 'p2'));
+    // Wishiwashi Scatter: a damaged holder reads at the end of the opponent's turn.
+    ask('endOfOpponentTurnShuffle', () =>
+      parseEndOfOpponentTurnShuffles(
+        inPlayEntries(state).map((entry) =>
+          entry.card === holderRoot ? { ...entry, card: { ...entry.card, damage: 10 } } : entry
+        ),
+        p1
+      )
+    );
     // Damaged by an attack on the opponent's last turn (attackDamageTaken on the holder root).
     const attackedLastTurn = { turn: state.turn.number - 1, amount: 10 };
     ask('attackedLastTurn', () =>
@@ -577,6 +588,8 @@ function probeAnswers(holder, { turnTrainerName, partners }) {
     ask('poisonHeal', () => abilityPoisonHeal(holderCard, ctx));
     ask('koDeniesPrizes', () => abilityKoDeniesPrizes(holderCard, ctx));
     ask('koCountersOnOpponentActive', () => abilityKoCountersOnOpponentActive(holderCard, ctx) || null);
+    // Tatsugiri Commander: the Knocked Out holder's attached cards move to a Benched {W} Pokémon.
+    ask('koMoveAttached', () => parseKoMoveAttached(holderCard, ctx));
     // Dragonite ex Not For You: the holder's opponent sees no Stadium (stadiumFor in reduce/).
     ask('stadiumShield', () => stadiumEffectsPrevented({ ...state, stadium: { name: 'Probe Stadium' } }, 'p2'));
     ask('koDeniesPrizes:exAttacker', () => abilityKoDeniesPrizes(holderCard, { ...ctx, koByOpponentExAttack: true }));

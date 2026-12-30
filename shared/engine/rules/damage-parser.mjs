@@ -338,7 +338,10 @@ function timesAsForEach(text) {
         )
         .replace(/plus (\d+) damage for each/, 'plus $1 more damage for each')
         // customhb Mega Slowbro ex Tumbling Spin: "For each heads, this attack does 30 damage."
-        .replace(/^for each heads, this attack does (\d+) damage(\.?)$/, 'this attack does $1 damage for each heads$2');
+        .replace(/^for each heads, this attack does (\d+) damage(\.?)$/, 'this attack does $1 damage for each heads$2')
+        // customhb Wishiwashi ex School Attack: "For each damage counter on this Pokémon, this attack does 10
+        // less damage" reads as the "does 10 less damage for each …" reduction.
+        .replace(/^for each ([^,]+), this attack does (\d+) less damage(\.?)$/, 'this attack does $2 less damage for each $1$3');
       const unit = /damage times the (?:amount|number) of (.+)/.exec(sentence)?.[1];
       // Magnezone Lost Burn (hgss4-96): "times the number of Energy cards put in the Lost Zone in
       // this way" counts the cards the attack moved (ctx.lostZoned), not the Energy still attached.

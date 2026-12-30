@@ -5,7 +5,7 @@
  * reduce.mjs stays the public entry.
  */
 
-import { discardCardToPlayerZone, findCard } from '../state.mjs';
+import { discardCardToPlayerZone, findCard, moveStackBetweenZones } from '../state.mjs';
 import { createCard, mintInstanceId, isEnergy } from '../cards.mjs';
 import { cardAbilityText } from '../rules/ability-executors.mjs';
 import { DECK_FORMAT_TCG, isDeckFormat } from '../formats.mjs';
@@ -24,10 +24,10 @@ import { stadiumCheckupCoinModifiers } from '../rules/stadium-triggers.mjs';
 import {
   inPlayEntries, parseCheckupAbilities, parseBetweenTurnsAbilities, resolveBetweenTurnsTargets, listEndOfTurnAbilityHolders,
   parseEndOfTurnAbilities, parseEndOfTurnHealAbilities, parseSleepRecoveryLocks, sleepRecoveryBlocked,
-  parseOpponentTurnStartDraws, parseOwnTurnStartDraws, parseConditionTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers,
+  parseOpponentTurnStartDraws, parseOwnTurnStartDraws, parseConditionTurnStartDraws, parseAttackedLastTurnBurns, parseOpponentTurnStartBarriers, parseEndOfOpponentTurnShuffles,
   turnStartDrawSkipped,
 } from '../rules/ability-triggers.mjs';
-import { flipCoin } from '../rng.mjs';
+import { flipCoin, shuffleInPlace } from '../rng.mjs';
 import { isDrawLocked, expirePlayLocks } from '../rules/draw-lock.mjs';
 import { addAttackMarker, markerFromTurn, markerUntilTurn } from '../rules/attack-markers.mjs';
 import { isEvolutionCard } from '../rules/tool-combat.mjs';
@@ -840,6 +840,37 @@ function applyEndOfTurnAbilities(draft, { events, ctx, endingPlayerId }) {
 }
 
 /**
+ * Wishiwashi Scatter: at the end of the opponent's turn the holder's owner flips a coin for each damaged
+ * holder; on tails the Pokémon and every card attached to it are shuffled into their deck. A vacated Active
+ * Spot is promoted by the Knock Out settle that follows the end-of-turn effects.
+ */
+function applyEndOfOpponentTurnShuffles(draft, { rng, events, endingPlayerId }) {
+  if (!endingPlayerId) return;
+  for (const ownerId of Object.keys(draft.players || {})) {
+    if (ownerId === endingPlayerId) continue;
+    const owner = draft.players[ownerId];
+    const entries = inPlayEntries(draft).filter((entry) => entry.playerId === ownerId);
+    for (const hit of parseEndOfOpponentTurnShuffles(entries, abilitySideContext(draft, ownerId))) {
+      const face = flipCoin(rng);
+      events.push({ type: 'coinFlipped', playerId: ownerId, face, source: hit.source, instanceId: hit.holder.instanceId });
+      if (face !== 'tails') continue;
+      const zoneId = ['active', 'bench'].find((id) => (owner.zones?.[id] || []).includes(hit.holder));
+      if (!zoneId) continue;
+      const stack = moveStackBetweenZones(owner.zones[zoneId], owner.zones.deck, hit.holder.instanceId);
+      for (const card of stack) {
+        card.attachedTo = null;
+        card.damage = 0;
+        clearConditions(card);
+      }
+      shuffleInPlace(rng, owner.zones.deck);
+      events.push({ type: 'cardMoved', instanceId: hit.holder.instanceId, from: zoneId, to: 'deck', playerId: ownerId, reason: 'ability-shuffle-self' });
+      events.push({ type: 'deckShuffled', playerId: ownerId });
+      if (zoneId === 'active' && !(owner.zones.active || []).some(isRoot)) owner.promotionPending = true;
+    }
+  }
+}
+
+/**
  * Volcarona Flame Body, read at its owner's Checkup: the holder's own flip (heads Burns the
  * opponent's Active). Immunity is `addCondition`'s to refuse.
  */
@@ -1141,7 +1172,7 @@ export function continueTurnEnd(draft, { rng, events }) {
           });
           return;
         }
-        runEndOfTurnEffects(draft, { events, endingPlayerId: turnEnd.endingPlayerId });
+        runEndOfTurnEffects(draft, { events, endingPlayerId: turnEnd.endingPlayerId, rng });
         turnEnd.step = 'endOfTurnKos';
         break;
       }
@@ -1191,7 +1222,7 @@ export function continueTurnEnd(draft, { rng, events }) {
  * End-of-turn effects: "at the end of your turn" cards (design 075 slice 7). Leftovers-type
  * heals and end-of-turn Ability heals first, then the timers that expire with the turn.
  */
-export function runEndOfTurnEffects(draft, { events, endingPlayerId = draft.turn?.player }) {
+export function runEndOfTurnEffects(draft, { events, endingPlayerId = draft.turn?.player, rng = null }) {
   const triggerCtx = abilitySideContext(draft, endingPlayerId);
   applyEndOfTurnToolHeals(draft, { endingPlayerId, events });
   applyDeferredActiveHeal(draft, { endingPlayerId, events });
@@ -1203,6 +1234,7 @@ export function runEndOfTurnEffects(draft, { events, endingPlayerId = draft.turn
   discardExpiredSelfTools(draft, { events });
   settleAttachedTrainersAtTurnEnd(draft, { events });
   applyEndOfTurnAbilities(draft, { events, ctx: triggerCtx, endingPlayerId });
+  applyEndOfOpponentTurnShuffles(draft, { rng, events, endingPlayerId });
 }
 
 /** Pokemon Checkup: conditions, Checkup abilities, between-turns Stadium damage. */
@@ -1261,7 +1293,7 @@ export function runPokemonCheckup(
  * (design 075 slice 7 order).
  */
 export function resolveCheckup(draft, { rng, events, endingPlayerId = draft.turn?.player }) {
-  runEndOfTurnEffects(draft, { events, endingPlayerId });
+  runEndOfTurnEffects(draft, { events, endingPlayerId, rng });
   runPokemonCheckup(draft, { rng, events, endingPlayerId });
 }
 

@@ -138,6 +138,13 @@ function enrich(state, costPool) {
       z.discard.push(trainer(named.trim(), 'Item'));
     }
   }
+  // "40 damage for each Tatsugiri in your discard pile" (customhb Dondozo Release Rage) counts a named
+  // Pokémon the stock pile lacks: seed two so the scaled damage is not zero.
+  for (const attack of holderAttacks) {
+    const named = /for each ([a-z0-9' -]+?) in your discard pile/i.exec(attack?.text || '')?.[1]?.trim();
+    if (!named || /\b(?:cards?|energy|trainer|item|supporter|stadium|tool|pok[eé]mon|attack)\b|\{/i.test(named)) continue;
+    z.discard.push(mon(named, { hp: 50 }), mon(named, { hp: 50 }));
+  }
   // "Search your deck for up to 2 Litwick and put them onto your Bench" (Lampent Candlemaker,
   // customhb-1277) names a Pokémon the stock deck lacks: seed that many so the search has matches.
   for (const attack of holderAttacks) {
