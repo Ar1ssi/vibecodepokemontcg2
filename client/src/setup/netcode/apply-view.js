@@ -2172,6 +2172,9 @@ function openChoiceInPrizePicker(pendingChoice, options = {}) {
     instanceId: record.instanceId,
     image: record.element,
     wrapper: record.holoCard?.wrapper,
+    // A face-up Prize (Mount Coronet turns them all face up) reaches the view with its name and art: the
+    // fan shows that face so the player picks the card they see, not one of a row of identical sleeves.
+    ...(record.card?.name ? { name: record.card.name, faceSrc: record.card.src || record.element?.src || '' } : {}),
   }));
 
   closePrizePicker(options);

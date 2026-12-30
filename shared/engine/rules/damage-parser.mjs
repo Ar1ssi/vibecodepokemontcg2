@@ -962,7 +962,8 @@ export function parseAttackDamage(
   } else if (
     text &&
     !/if heads|if tails/.test(text) &&
-    /if .* this attack does \d+ more|if .*more damage/.test(text) &&
+    // Mega Lopunny ex Frustration (customhb-699) puts the condition last: "… does 50 more damage if this Pokémon has …".
+    (/if .* this attack does \d+ more|if .*more damage/.test(text) || /\d+ more damage if (?!exactly|all )/.test(text)) &&
     // Archaludon Extended Arms: the bonus is a next-turn marker the offer's payment sets.
     !FORGO_DAMAGE_CLAUSE.test(text) &&
     // "During your next turn, if an attack does damage to the Defending Pokémon …, that attack
@@ -993,6 +994,7 @@ export function parseAttackDamage(
     let cond =
       (bonusSentence.match(/\bif (.+?),? this attack (?:does|do)\b/) ||
         bonusSentence.match(/\bif (.+?)(?:,| this attack)/) ||
+        bonusSentence.match(/\d+ more damage if (.+?)\.?$/) ||
         [])[1] || '';
     // Arcanine Fire Blow: "If you do, flip … . This attack does …" — the gate is "you do".
     if (/^you do,/.test(cond.trim())) cond = 'you do';

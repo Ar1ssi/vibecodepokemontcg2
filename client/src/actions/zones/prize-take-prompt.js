@@ -35,7 +35,8 @@ let pending = null;
 
 const sleeveSrcFor = (user) => cardBackSrcForUser(user) || DEFAULT_SLEEVE;
 
-const buildSleeveHost = (dest, sleeveSrc) => {
+// A face-up Prize (`faceSrc`) shows its own art and name; a face-down one shows the sleeve.
+const buildSleeveHost = (dest, sleeveSrc, face = null) => {
   const host = document.createElement('div');
   host.className = 'prize-take-card';
   host.style.left = `${dest.left}px`;
@@ -43,8 +44,9 @@ const buildSleeveHost = (dest, sleeveSrc) => {
   host.style.width = `${dest.width}px`;
   host.style.height = `${dest.height}px`;
   const img = document.createElement('img');
-  img.src = sleeveSrc;
-  img.alt = '';
+  img.src = face?.faceSrc || sleeveSrc;
+  img.alt = face?.faceSrc ? face.name || '' : '';
+  if (face?.faceSrc) host.classList.add('prize-take-card--face-up');
   img.draggable = false;
   host.appendChild(img);
   return host;
@@ -223,7 +225,7 @@ const openPrizeFan = ({ user, cards, needed, onChosen }) => {
       : fallbackOrigin(viewport);
     const turn = originEl ? frameTurnOf(card.image) : 0;
     hideForFlight(card);
-    const host = buildSleeveHost(dests[i], sleeveSrc);
+    const host = buildSleeveHost(dests[i], sleeveSrc, card);
     host.addEventListener('click', (event) => {
       event.stopPropagation();
       toggleSelect(card, host);

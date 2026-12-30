@@ -2818,10 +2818,14 @@ function parseTrainerStepsInner(lower) {
     const isBottom = lower.includes('bottom of their deck');
     const hasExplicitDraw = Boolean(lower.match(/draw\s+\d+/i) || lower.match(/opponent draws?\s+\d+/i));
     const isPrizeDraw = lower.includes('prize card') || !hasExplicitDraw;
+    // Iono (PAL 185): "If either player put any cards on the bottom of their deck in this way, each player
+    // draws …" gates the draw; N (DEX 96) prints no condition, so its draw always happens.
+    const ifAnyPut = /if either player put any cards/.test(lower);
     steps.push({
       type: 'ionoShuffle',
       ...(isBottom ? { bottom: true } : {}),
       ...(isPrizeDraw ? { drawPrizes: true } : {}),
+      ...(ifAnyPut ? { ifAnyPut: true } : {}),
     });
     appendTrailingDraw(steps, lower);
     // Archer: "you draw 5 cards, and your opponent draws 3 cards"

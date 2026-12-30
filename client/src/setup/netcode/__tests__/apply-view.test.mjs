@@ -3006,3 +3006,17 @@ test('mat choice: an ordinary hand pick (no Prize swap) keeps the card carousel'
   assert.equal(matPicker.opened.length, 0);
   assert.equal(choicePicker.opened.length, 1);
 });
+
+// Mount Coronet turns every Prize face up: the prize fan shows each Prize's face (name and art) so the player
+// picks the card they see; a face-down Prize keeps the sleeve.
+test('prize choice: face-up Prize cards reach the fan with their name and art', () => {
+  const { doc, mockGetZone } = setupMockDom();
+  const prizePicker = fakeChoicePicker();
+  const opts = { document: doc, getZone: mockGetZone, prizePicker };
+  const zones = { prizes: [{ instanceId: 101, name: 'Pikachu', src: 'pikachu.png' }, { instanceId: 102 }] };
+  applyView(prizeView(1, PRIZE_CHOICE, zones), [], opts);
+  const [faceUp, faceDown] = prizePicker.opened[0].cards;
+  assert.equal(faceUp.name, 'Pikachu');
+  assert.equal(faceUp.faceSrc, 'pikachu.png');
+  assert.equal(faceDown.faceSrc, undefined);
+});

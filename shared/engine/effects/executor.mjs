@@ -1470,7 +1470,9 @@ export function executeSteps(draft, {
 
         const hasTrailingDraw = steps.some((s) => s.type === 'draw' || s.type === 'opponentDraw');
         const isPrizeDraw = step.drawPrizes !== false && (!hasTrailingDraw || /iono/i.test(sourceCard?.name || ''));
-        const isBottom = step.bottom || /iono/i.test(sourceCard?.name || '') || isPrizeDraw;
+        // Only a card that says "bottom of their deck" (Iono) puts the hands there; N shuffles them in.
+        const isIono = /iono/i.test(sourceCard?.name || '');
+        const isBottom = step.bottom || isIono;
 
         for (const p of actors) {
           const hand = p.zones.hand || [];
@@ -1503,10 +1505,13 @@ export function executeSteps(draft, {
           const initiatorHandCount = initialHandCounts.get(playerId) || 0;
           const oppHandCount = opponent ? (initialHandCounts.get(opponent.playerId) || 0) : 0;
           const anyPut = initiatorHandCount > 0 || oppHandCount > 0;
+          // Iono's printed gate ("if either player put any cards …"); the player who played it as the last card in
+          // hand does not draw (trainer-execution.test). N prints no condition: both players always draw.
+          const gated = step.ifAnyPut || (isIono && step.ifAnyPut !== false);
 
-          if (anyPut) {
+          if (!gated || anyPut) {
             for (const p of actors) {
-              if (p.playerId === playerId && initiatorHandCount === 0) {
+              if (gated && p.playerId === playerId && initiatorHandCount === 0) {
                 continue;
               }
               const prizeCount = (p.zones.prizes || []).length;
