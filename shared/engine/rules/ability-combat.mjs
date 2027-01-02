@@ -593,6 +593,12 @@ const BONUS_CONDITIONS = [
     if (!holder || !target) return false;
     return attachedEnergy(holder, ctx.sideCards || []).length < attachedEnergy(target, ctx.opponentSideCards || []).length;
   },
+  // customhb Mega Glimmora ex Adaptability: "this Pokémon has both a {D} Energy and a {F} Energy attached to it".
+  (c, holder, ctx) => {
+    const m = c.match(/this pok[eé]mon has both an? \{([a-z])\} energy and an? \{([a-z])\} energy attached to it/);
+    if (!m) return undefined;
+    return [m[1], m[2]].every((letter) => hasEnergyOfType(holder, ctx.sideCards || ctx.inPlayCards, TYPE_LETTER[letter]));
+  },
   // Energy / Tool / full-HP / "if you have X in play" clauses: inPlayConditionMet reads them.
   (c) =>
     /this pok[eé]mon has (?:any|full|\d+ or more)|(?:has|have) any \{[a-z]\} energy|you have [^,]+ in play|has (?:a )?[a-z0-9 .'’-]+ attached/.test(
@@ -668,6 +674,8 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     const perUniqueEnergy = /for each unique type of energy attached to it/.test(t);
     // customhb Zacian ex Intrepid Sword: "for each Energy attached to it" counts every attached Energy card.
     const perAttachedEnergy = /for each energy attached to (?:it|this pok[eé]mon)/.test(t);
+    // customhb Mega Tatsugiri ex Special Order: "for each Special Energy attached to this Pokémon".
+    const perSpecialEnergy = /for each special energy attached to (?:it|this pok[eé]mon)/.test(t);
     // Beedrill Hivemind (customhb): "for each Beedrill in play (both yours and your opponent's)".
     // The printed name, before selfNamedText folds the holder's own name into "this pokémon".
     const perNamed = /for each ([a-z][a-z' -]*?) in play \(both yours and your opponent's\)/.exec(
@@ -679,7 +687,7 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     // 10 more damage."
     const perDamageCounter = /for each damage counter on this pok[eé]mon/.test(t);
     const scalesKnownWay =
-      perOpponentPrize || perOwnPrize || perUniqueEnergy || perAttachedEnergy || perNamed || perOpponentGxEx || perDamageCounter;
+      perOpponentPrize || perOwnPrize || perUniqueEnergy || perAttachedEnergy || perSpecialEnergy || perNamed || perOpponentGxEx || perDamageCounter;
     if (/for each/.test(t) && !scalesKnownWay) continue;
     // An activated power's "during your next turn … more damage" is its effect, not a passive.
     // A when-played trigger's boost (Ludicolo Enthusiastic Dance, ruling 1586) is a
@@ -709,6 +717,10 @@ export function abilityDamageBonus(attacker, defender, ctx = {}) {
     }
     if (perAttachedEnergy) {
       total += bonus * attachedEnergy(attacker, ctx.sideCards).length;
+      continue;
+    }
+    if (perSpecialEnergy) {
+      total += bonus * attachedEnergy(attacker, ctx.sideCards).filter((e) => !isBasicEnergy(e)).length;
       continue;
     }
     if (perDamageCounter) {
@@ -2946,6 +2958,18 @@ export function abilityHealLocked(active, ctx = {}) {
   };
   if (dedupe(sideInPlay(ctx)).some((holder) => everyoneLocked(holder, ctx))) return true;
   if (dedupe(opponentInPlay(ctx)).some((holder) => everyoneLocked(holder, opponentHolderCtx(ctx)))) return true;
+  // Mega Audino ex Claim Denied (customhb): "As long as this Pokémon is on your Bench, damage can't
+  // be healed from any of your opponent's Pokémon." Every Pokémon of the side the holder opposes.
+  const holderCtx = opponentHolderCtx(ctx);
+  const benchHealLock = dedupe(opponentInPlay(ctx)).some((holder) => {
+    const t = cardAbilityText(holder);
+    return (
+      /as long as this pok[eé]mon is on your bench, damage can['’]?t be healed from any of your opponent['’]s pok[eé]mon/.test(t) &&
+      !isAbilitySuppressed(holder, holderCtx) &&
+      holderPositionMet(t, holder, holderCtx)
+    );
+  });
+  if (benchHealLock) return true;
   if (!containsCard(ctx.sideActive, active)) return false;
   return dedupe(opponentInPlay(ctx)).some(
     (holder) =>

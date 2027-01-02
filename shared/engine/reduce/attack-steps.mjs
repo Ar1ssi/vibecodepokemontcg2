@@ -1125,7 +1125,7 @@ export function returnAttackerToHand(draft, { playerId, attacker, oppId, events 
 }
 
 // Step kinds that own an attack's heal sentence; the generic self-heal stands down for them.
-export const HEAL_STEP_TYPES = ['atkHealEach', 'atkHealCounted', 'atkMirrorHeal'];
+export const HEAL_STEP_TYPES = ['atkHealEach', 'atkHealCounted', 'atkMirrorHeal', 'atkHealBenchSwitch'];
 
 /**
  * The attack's printed clauses that run as executor steps (design 030), with the attack's

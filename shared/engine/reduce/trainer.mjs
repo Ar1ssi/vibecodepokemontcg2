@@ -10,6 +10,8 @@ import { isFossilItem } from '../rules/fossil.mjs';
 import { flipCoin } from '../rng.mjs';
 import { isPokemonToolCard } from '../rules/tool-combat.mjs';
 import { stadiumTrainerPlayCoin } from '../rules/stadium-triggers.mjs';
+import { isStadiumAceSpecToLostZone } from '../rules/stadium-effects.mjs';
+import { isAceSpecCard } from '../rules/card-classify.mjs';
 import { abilityTurnNotEnd } from '../rules/ability-combat.mjs';
 import { executeTrainer } from '../effects/trainer.mjs';
 import { executeSteps } from '../effects/executor.mjs';
@@ -59,6 +61,31 @@ export function chaosGymBlocks(draft, { card, playerId, activeRng, events }) {
     });
     if (offer.pendingChoice) draft.pendingChoice = offer.pendingChoice;
   }
+  return true;
+}
+
+// Calamitous Wasteland: an ACE SPEC card played from the hand (Trainer, Pokémon Tool attach or
+// Energy attach) goes straight into its owner's Lost Zone and its effects are ignored.
+// Returns true when the card was put there.
+export function aceSpecLostByStadium(draft, { card, playerId, events }) {
+  const stadium = draft.stadium?.card || draft.stadium;
+  if (!stadium || !isAceSpecCard(card) || !isStadiumAceSpecToLostZone(stadium)) return false;
+  const player = draft.players[playerId];
+  const hand = player?.zones?.hand || [];
+  const at = hand.findIndex((c) => c.instanceId === card.instanceId);
+  if (at < 0) return false;
+  const [lost] = hand.splice(at, 1);
+  lost.attachedTo = null;
+  if (!Array.isArray(player.zones.lostZone)) player.zones.lostZone = [];
+  player.zones.lostZone.push(lost);
+  events.push({ type: 'cardMoved', instanceId: lost.instanceId, from: 'hand', to: 'lostZone', playerId });
+  events.push({
+    type: 'trainerPlayBlocked',
+    playerId,
+    instanceId: lost.instanceId,
+    name: lost.name || '',
+    source: stadium.name || 'Stadium',
+  });
   return true;
 }
 
@@ -163,6 +190,7 @@ function applySupporterPlayDraws(draft, { card, playerId, events }) {
 export function playTrainerCommand({ draft, payload, playerId, activeRng, events }) {
   const cardRef = findCard(draft, payload.instanceId);
   if (cardRef) {
+    if (aceSpecLostByStadium(draft, { card: cardRef.card, playerId, events })) return;
     if (chaosGymBlocks(draft, { card: cardRef.card, playerId, activeRng, events })) return;
     executeTrainer(draft, {
       card: cardRef.card,

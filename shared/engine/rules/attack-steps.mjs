@@ -1345,6 +1345,8 @@ const TEMPLATES = [
   [/^draw a number of cards equal to the number of cards in your opponent's hand$/, () => ({ type: 'atkDraw', countFrom: 'opponentHand' })],
   // Hisuian Zoroark Try Again (customhb-776): the Prize cards this player has left, read after the hand shuffle.
   [/^(?:then, )?draw cards equal to the number of prize cards you have remaining$/, () => ({ type: 'atkDraw', countFrom: 'ownPrizes' })],
+  // Mega Glimmora ex Mortal Spin (customhb-1374): one card per Special Condition on the Defending Pokémon.
+  [/^draw a card for each special condition on your opponent's active pokémon$/, () => ({ type: 'atkDraw', countFrom: 'opponentConditions' })],
   [
     new RegExp(String.raw`^if your opponent's active pokémon is (${CONDITION}), your opponent shuffles all energy from it into their deck$`),
     (m) => ({ type: 'atkShuffleOppActiveEnergy', condition: capitalize(m[1]) }),
@@ -1975,6 +1977,16 @@ const BLOCKS = [
   [
     /discard up to (\d+) energy cards? from this pokémon, for each energy card you discard, this pokémon takes (\d+) less damage from attacks during your opponent's next turn(?: <wr:(before|after)>)?\./g,
     (m) => ({ type: 'atkDiscardSelfEnergyReduce', upTo: Number(m[1]), perEnergy: Number(m[2]), beforeWR: m[3] === 'before' }),
+  ],
+  // customhb Mega Audino ex Premium Package (set.json record customhb-1373): the healed Benched
+  // Pokémon takes the Active Spot and carries the next-turn damage reduction.
+  [
+    /heal (\d+) damage from 1 of your benched pokémon, then switch that pokémon with this pokémon\.(?: during your opponent's next turn, that pokémon takes (\d+) less damage from attacks(?: <wr:(before|after)>)?\.)?/g,
+    (m) => ({
+      type: 'atkHealBenchSwitch',
+      amount: Number(m[1]),
+      ...(m[2] ? { reduce: Number(m[2]), beforeWR: m[3] === 'before' } : {}),
+    }),
   ],
   // Magneton [Skyridge 19] Electric Blast: all the {L} Energy, paid back as counters on the Bench.
   [

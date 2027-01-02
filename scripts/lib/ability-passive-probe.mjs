@@ -758,6 +758,16 @@ export function passiveReads(text, { name = 'Probe Holder', abilityName = 'Probe
       if ((statuses.length > 0 || lostZoneEnergy > 0) && !reads.includes('attackClauses')) reads.push('attackClauses');
     }
   }
+  // Adaptability: a holder carrying one Energy of each type the clause names gets the printed bonus.
+  const bothEnergy = /this pok[eé]mon has both an? \{([a-z])\} energy and an? \{([a-z])\} energy attached/i.exec(text);
+  if (bothEnergy) {
+    const holder = mon(name, { hp: 200, abilities: [{ name: abilityName, type: abilityType, text }] });
+    const attached = [bothEnergy[1], bothEnergy[2]].map((letter, i) =>
+      createCard({ instanceId: 9600 + i, name: `${TYPE_LETTER[letter.toLowerCase()]} Energy`, supertype: 'Energy', energyType: TYPE_LETTER[letter.toLowerCase()], types: [TYPE_LETTER[letter.toLowerCase()]], attachedTo: holder.instanceId })
+    );
+    const ctx = { sideCards: [holder, ...attached], sideActive: [holder, ...attached], sideBench: [], opponentSideCards: [], opponentActive: [], opponentBench: [] };
+    if (abilityDamageBonus(holder, mon('Probe Defender', { hp: 200 }), ctx) > 0) reads.push('damageBonus:bothEnergy');
+  }
   // Stellar Power: the Active Tera Pokémon takes the attacker's type as its Weakness.
   if (/always hit your opponent's active tera pok[eé]mon for weakness/i.test(text)) {
     const holder = mon(name, { hp: 200, types: ['Lightning'], abilities: [{ name: abilityName, type: abilityType, text }] });
