@@ -1538,6 +1538,20 @@ export function abilityHpParts(pokemon, ctx = {}) {
       grant(holder, Number(perNamed[1]) * count);
       continue;
     }
+    // customhb Wishiwashi ex Schooling (set.json record customhb-1365, later text): "As long as this Pokémon
+    // is in the Active Spot, it gets +20 HP for each Wishiwashi on your Bench."
+    const perBenched = sameCard(holder, pokemon) && t.match(
+      /(?:^|\.\s)as long as this pok[eé]mon is in the active spot, it (?:gets|gains) \+(\d+) hp for each ([a-z0-9 .'-]+?) on your bench(?:\.|$)/
+    );
+    if (perBenched) {
+      if (isAbilitySuppressed(holder, ctx) || ctx.holderZone !== 'active') continue;
+      const wanted = perBenched[2].trim();
+      const benched = inPlayViews(ctx.sideBench).filter(
+        (c) => wanted === 'pokémon' || wanted === 'pokemon' || lower(c.name).includes(wanted)
+      );
+      grant(holder, Number(perBenched[1]) * benched.length);
+      continue;
+    }
     if (!t || !parseHpBonus(holder).bonus) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
     if (/for each/.test(t)) continue;
