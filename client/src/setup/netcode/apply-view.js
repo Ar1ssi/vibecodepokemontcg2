@@ -696,6 +696,12 @@ function createOrUpdateCardElement(cardData, side, zoneId, options = {}) {
   img.dataset.instanceId = String(instanceId);
   img.dataset.zone = zoneId;
   img.dataset.side = side;
+  // The element follows the card, so its controller and type follow too: a card taken from the
+  // opponent's hand (Phantom Thief) was built face down on their side, and every drag, click and
+  // menu reads `img.user`. The neutral Stadium slot keeps whoever the element already names.
+  if (side === 'you') img.user = 'self';
+  else if (side === 'them') img.user = 'opp';
+  if (cardData.type) img.type = cardData.type;
 
   // Track damage counter overlay on the element
   if (damageOf(cardData) > 0) {
@@ -1750,7 +1756,7 @@ function reconcileStadium(stadiumCard, localPlayerId, options = {}) {
   );
   unhydrateCard(cardRegistry.get(stadiumCard.instanceId), options);
   // Legacy update-stadium-card.js: the Stadium reads upright for whoever played it.
-  const ownerId = stadiumCard.ownerId || stadiumCard.playerId || null;
+  const ownerId = stadiumCard.playedBy || stadiumCard.ownerId || stadiumCard.playerId || null;
   setStadiumFacing(
     stadiumElement,
     Boolean(ownerId && localPlayerId && ownerId !== localPlayerId)

@@ -1816,7 +1816,7 @@ export function getStadiumHpBonus(
   const stadium = stadiumOverride
     ? stadiumOverride.card
       ? stadiumOverride
-      : { card: stadiumOverride, user: stadiumOverride.ownerId }
+      : { card: stadiumOverride, user: stadiumOverride.playedBy ?? stadiumOverride.ownerId }
     : rulesState.enabled
       ? getStadium()
       : null;
@@ -1967,7 +1967,7 @@ export function stadiumAllowsSameTurnEvolution(stadiumCard, { playerId, pokemon,
     if (evolution && (evolution.types || []).length && !hasType(evolution)) return false;
   }
   const scope = stadiumTargetScope(stadiumCard);
-  const owner = stadiumCard.ownerId;
+  const owner = stadiumCard.playedBy ?? stadiumCard.ownerId;
   if (scope === 'opponent' && owner != null) return playerId !== owner;
   if (scope === 'owner' && owner != null) return playerId === owner;
   return true;

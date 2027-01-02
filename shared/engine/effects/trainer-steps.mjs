@@ -6,7 +6,7 @@
  * Pure and DOM-free: randomness only through ctx.activeRng (Invariant 6).
  */
 
-import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
+import { findCard, discardCardToPlayerZone, moveStackBetweenZones, setStadiumController, stadiumControllerOf } from '../state.mjs';
 import { shuffleInPlace, flipCoin } from '../rng.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
 import { formsAllowEvolution } from '../rules/pokemon-forms.mjs';
@@ -4833,7 +4833,7 @@ function putStadiumIntoPlay(ctx, card, from = 'discard') {
   const { draft, player } = ctx;
   removeFromZones(player, card);
   card.attachedTo = null;
-  card.ownerId = card.ownerId || player.playerId;
+  setStadiumController(card, player.playerId);
   draft.stadium = card;
   for (const p of Object.values(draft.players || {})) {
     if (p.flags) p.flags.stadiumUsedThisTurn = false;
@@ -5398,7 +5398,6 @@ function returnStadiumToHand(ctx) {
   if (!stadium) return skip(ctx, 'no_stadium');
   if (stadiumShieldedFromTrainer(ctx)) return skip(ctx, 'effect_shield');
   const owner = takeStadiumFromPlay(ctx);
-  stadium.ownerId = null;
   owner.zones.hand.push(stadium);
   ctx.events.push({
     type: 'cardMoved',
@@ -6398,7 +6397,7 @@ function discardAllTrainerInPlay(ctx) {
     discardCardToPlayerZone(side, tool);
   }
   let discardedStadium = false;
-  if (ctx.draft.stadium && ctx.draft.stadium.ownerId === side.playerId) {
+  if (ctx.draft.stadium && stadiumControllerOf(ctx.draft.stadium) === side.playerId) {
     discardCurrentStadium(ctx.draft, ctx.events, side.playerId);
     discardedStadium = true;
   }

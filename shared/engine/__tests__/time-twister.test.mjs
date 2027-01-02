@@ -11,7 +11,8 @@ import { parseAttackSteps } from '../rules/attack-steps.mjs';
 const TIME_TWISTER = 'Look at the top and bottom cards of your deck. Put one into your hand and discard the other.';
 const rng = { next: () => 0.1 };
 
-const card = (instanceId, name) => createCard({ instanceId, name, supertype: 'Trainer', subtypes: ['Item'], ownerId: 'p1' });
+const card = (instanceId, name, ownerId = 'p1') =>
+  createCard({ instanceId, name, supertype: 'Trainer', subtypes: ['Item'], ownerId });
 
 function board(deckSize) {
   const state = createGameState({ gameId: 'time-twister', seed: 1, rulesEnabled: true });
@@ -32,7 +33,7 @@ function board(deckSize) {
   state.players.p2.zones.active.push(
     createCard({ instanceId: 71, name: 'Opp', supertype: 'Pokémon', stage: 'Basic', hp: 200, ownerId: 'p2' })
   );
-  state.players.p2.zones.deck.push(card(600, 'Opp card'), card(601, 'Opp card'));
+  state.players.p2.zones.deck.push(card(600, 'Opp card', 'p2'), card(601, 'Opp card', 'p2'));
   return state;
 }
 

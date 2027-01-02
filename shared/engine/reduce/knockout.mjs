@@ -1972,7 +1972,7 @@ export const BENCH_LIMIT_EFFECT = 'benchLimitTrim';
  */
 export function settleBenchLimits(draft) {
   if (draft.pendingChoice) return;
-  const first = draft.__benchTrimFirst || draft.stadium?.ownerId || null;
+  const first = draft.__benchTrimFirst || draft.stadium?.playedBy || draft.stadium?.ownerId || null;
   const ids = Object.keys(draft.players || {}).sort((a, b) => (b === first) - (a === first));
   for (const playerId of ids) {
     const overflow = benchOverflow(draft, playerId);

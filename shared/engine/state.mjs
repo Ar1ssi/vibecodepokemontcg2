@@ -95,9 +95,27 @@ export function clearDetachedCardMarkers(state) {
 }
 
 /**
- * A card in a discard pile or Lost Zone belongs to its owner's. Discard paths file a card with the
+ * Records who put a Stadium into play. `ownerId` stays the card's owner, whose discard pile it goes
+ * to; `playedBy` is set only when someone else played it (a card taken with Phantom Thief), and is
+ * who the Stadium's "you" and "opponent" read. Mutates the card.
+ */
+export function setStadiumController(card, playerId) {
+  card.ownerId = card.ownerId || playerId;
+  if (playerId && card.ownerId !== playerId) card.playedBy = playerId;
+  else delete card.playedBy;
+}
+
+/** The player who controls a Stadium in play: whoever played it. */
+export function stadiumControllerOf(card) {
+  return card?.playedBy ?? card?.ownerId ?? card?.playerId ?? null;
+}
+
+/**
+ * A card in a discard pile or Lost Zone belongs in its owner's. Discard paths file a card with the
  * player whose zone held it, so a Tool that crossed the table (Trickster, a Team Flare Hyper Gear)
- * would land in the wrong pile. Rules mode only. Mutates the state.
+ * would land in the wrong pile. A card taken from the opponent (Phantom Thief) stays with its taker
+ * in the deck and hand: shuffled away, it goes into the taker's deck. Rules mode only. Mutates the
+ * state.
  *
  * @param {{ rulesEnabled?: boolean, players?: Record<string, { zones?: Record<string, object[]> }> }} state
  */
@@ -269,7 +287,7 @@ export function findCard(state, instanceId) {
   if (!state || instanceId == null) return null;
 
   if (state.stadium && state.stadium.instanceId === instanceId) {
-    const ownerId = state.stadium.ownerId || state.stadium.playerId || null;
+    const ownerId = stadiumControllerOf(state.stadium);
     const player = ownerId && state.players ? state.players[ownerId] : null;
     return {
       player,

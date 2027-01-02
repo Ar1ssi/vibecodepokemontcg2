@@ -246,7 +246,7 @@ export function getCardInstanceId(card) {
   if (!card || typeof card !== 'object') return null;
   if (card.cardId) return String(card.cardId);
   if (card.uuid) return String(card.uuid);
-  if (card.syncInstance != null) return `sync:${card.syncInstance}`;
+  if (card.syncInstance != null) return `sync:${card.ownerId ? `${card.ownerId}:` : ''}${card.syncInstance}`;
   if (card.image?.dataset?.cardId) return String(card.image.dataset.cardId);
   return null;
 }
