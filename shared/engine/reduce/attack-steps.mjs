@@ -1163,9 +1163,14 @@ export function afterYouAttackStepsOf(text, selfName = '') {
   const m = AFTER_YOU_ATTACK.exec(String(text || '').toLowerCase().replace(/[‘’]/g, "'").trim());
   if (!m) return { steps: [], ownOnly: false };
   const clause = m[3].replace(/[.\s]+$/, '');
+  const attackAfter = parseAttackSteps(clause, { selfName }).after;
+  // Both parsers read "draw a card"; the attack-side `atkDraw` stays so the draw runs once.
+  const attackDraws = attackAfter.some((step) => step.type === 'atkDraw');
   const steps = [
-    ...resolveAbilitySteps(clause, { selfName }).steps.filter((step) => isExecutableStepType(step.type)),
-    ...parseAttackSteps(clause, { selfName }).after,
+    ...resolveAbilitySteps(clause, { selfName }).steps.filter(
+      (step) => isExecutableStepType(step.type) && !(attackDraws && step.type === 'drawAbility')
+    ),
+    ...attackAfter,
   ];
   return { steps, ownOnly: m[1] === 'this pokémon attacks' || Boolean(m[2]) };
 }
