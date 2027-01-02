@@ -241,6 +241,80 @@ test('HB 019 Thwackey Jungle Opener: the turn it evolved, a Basic {G} Energy fro
   assert.match(use(game({ p1: [old], p2: [mon('Def')], p1Bench: [mon('Bench')] }), old).error, /turn it evolved/);
 });
 
+// The text as the card's author words it now (set.json still carries "Energy and it attach it to any").
+const JUNGLE_OPENER_TEXT =
+  'You may only use this Ability if you evolved this card from your hand this turn. Search the top 3 cards of your deck for a Basic {G} Energy card and attach it to 1 of your Benched Pokémon. Shuffle your deck afterwards.';
+const jungleOpener = (text) => ({ abilities: [{ type: 'Ability', name: 'Jungle Opener', text }] });
+const jungleOpenerHolder = (text, extra = {}) =>
+  mon('Thwackey', { stage: 'Stage 1', enteredPlayTurn: 5, ...jungleOpener(text), ...extra });
+
+for (const [label, text] of [
+  ['the author’s current wording', JUNGLE_OPENER_TEXT],
+  ['set.json wording', hb('019', 'Jungle Opener').abilities[0].text],
+]) {
+  test(`Thwackey Jungle Opener (${label}): only a Basic {G} Energy within the top 3, only onto the Bench, then the deck is shuffled`, () => {
+    const holder = jungleOpenerHolder(text);
+    const bench = mon('Bench');
+    const state = game({ p1: [holder], p2: [mon('Def')], p1Bench: [bench] });
+    const deck = state.players.p1.zones.deck;
+    deck.unshift(energy('Fire'), energy('Grass'), trainer('Y', 'Item'), energy('Grass'));
+    const offered = [];
+    const res = resolveAll(use(state, holder), (pc) => {
+      offered.push(pc.options.map((o) => `${o.name}#${o.instanceId}`));
+      return pc.options.slice(0, 1).map((o) => o.instanceId);
+    });
+    assert.equal(res.error ?? null, null, res.reason);
+    assert.equal(offered[0].length, 1, 'the Fire Energy and the 4th card are not offered');
+    assert.deepEqual(names(attachedTo(res.state, 'p1', bench)), ['Basic Grass Energy']);
+    assert.deepEqual(attachedTo(res.state, 'p1', activeOf(res.state, 'p1')).map((c) => c.name), [], 'never the Active Pokémon');
+    assert.equal(res.state.players.p1.zones.deck.length, deck.length - 1);
+    assert.ok(res.events.some((e) => e.type === 'deckShuffled'));
+  });
+
+  test(`Thwackey Jungle Opener (${label}): a Grass Energy below the top 3 is out of reach, and the deck is still shuffled`, () => {
+    const holder = jungleOpenerHolder(text);
+    const state = game({ p1: [holder], p2: [mon('Def')], p1Bench: [mon('Bench')] });
+    state.players.p1.zones.deck.unshift(energy('Fire'), trainer('X', 'Item'), trainer('Y', 'Item'), energy('Grass'));
+    const res = resolveAll(use(state, holder));
+    assert.equal(res.error ?? null, null, res.reason);
+    assert.ok(res.events.some((e) => e.type === 'deckShuffled'));
+    assert.equal(
+      res.state.players.p1.zones.bench.some((c) => c.attachedTo),
+      false
+    );
+  });
+
+  test(`Thwackey Jungle Opener (${label}): the evolved Thwackey on the Bench may attach to itself`, () => {
+    const holder = jungleOpenerHolder(text);
+    const state = game({ p1: [mon('Active')], p2: [mon('Def')], p1Bench: [holder] });
+    state.players.p1.zones.deck.unshift(energy('Grass'));
+    const res = resolveAll(use(state, holder));
+    assert.equal(res.error ?? null, null, res.reason);
+    assert.deepEqual(names(attachedTo(res.state, 'p1', holder)), ['Basic Grass Energy']);
+    assert.deepEqual(names(attachedTo(res.state, 'p1', activeOf(res.state, 'p1'))), []);
+  });
+
+  test(`Thwackey Jungle Opener (${label}): not usable once the turn it evolved is over`, () => {
+    const old = jungleOpenerHolder(text, { enteredPlayTurn: 3 });
+    const state = game({ p1: [old], p2: [mon('Def')], p1Bench: [mon('Bench')] });
+    assert.match(use(state, old).error, /turn it evolved/);
+  });
+}
+
+test('Thwackey Jungle Opener: declining the Energy still shuffles, and the same turn cannot repeat it', () => {
+  const holder = jungleOpenerHolder(JUNGLE_OPENER_TEXT);
+  const state = game({ p1: [holder], p2: [mon('Def')], p1Bench: [mon('Bench')] });
+  state.players.p1.zones.deck.unshift(energy('Grass'));
+  const res = resolveAll(use(state, holder), () => []);
+  assert.equal(res.error ?? null, null, res.reason);
+  assert.ok(res.events.some((e) => e.type === 'deckShuffled'));
+  assert.equal(
+    res.state.players.p1.zones.bench.some((c) => c.attachedTo),
+    false
+  );
+  assert.ok(use(res.state, holder).error, 'one use per evolution');
+});
+
 // ── Damage ────────────────────────────────────────────────────────────────────────────────────
 
 const damageDealt = (state, opts) => activeOf(resolveAll(attack(state, opts)).state, 'p2').damage;
