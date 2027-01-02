@@ -635,6 +635,15 @@ function withIfYouDoHalves(lower, parsed) {
     ];
   }
 
+  // customhb Dondozo ex Another Round (set.json record customhb-1368): "You may discard a Pokémon Tool from this
+  // Pokémon. If you do so, search your deck for a Pokémon Tool card." The Tool discard is the cost of the search.
+  if (new RegExp(`you may discard an? pok[eé]mon tool(?: card)? (?:attached to|from) ${SELF}\\. if you do(?: so)?,`).test(lower)) {
+    steps = [
+      { type: 'discardOwnAttachedTool', selfOnly: true, cost: true, guidance: 'Discard a Pokémon Tool from this Pokémon (cost).' },
+      ...steps,
+    ];
+  }
+
   // Iono's Kilowattrel Flashing Draw: "You must discard a Basic {L} Energy from this Pokémon in
   // order to use this Ability." The attached-Energy discard is the cost of the draw that follows.
   const mustDiscardOwn = lower.match(

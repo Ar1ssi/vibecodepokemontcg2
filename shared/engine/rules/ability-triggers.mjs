@@ -935,6 +935,38 @@ export function parseAttackedLastTurnBurns(entries = [], ctx = {}) {
   return out;
 }
 
+// customhb Wishiwashi Scatter (set.json record customhb-1367): "At the end of your opponent's turn, if this
+// Pokémon has any damage counters on it, flip a coin. If tails, shuffle this Pokémon and all cards attached
+// to it into your deck." Read for the holders of the side whose opponent's turn just ended.
+const SCATTER_CLAUSE =
+  /(?:^|\. )at the end of your opponent's turn, if this pok[eé]mon has any damage counters on it, flip a coin\. if tails, shuffle this pok[eé]mon and all cards attached to it into your deck/;
+
+/** `{ holder, playerId, source }` for each live holder with damage counters on it. */
+export function parseEndOfOpponentTurnShuffles(entries = [], ctx = {}) {
+  const out = [];
+  for (const entry of entries) {
+    const printed = printedOf(entry);
+    if (!holderCanTrigger(printed, ctx)) continue;
+    const text = cardAbilityText(printed).replace(/[’‘]/g, "'");
+    if (!text || !SCATTER_CLAUSE.test(text) || !(entry.card.damage > 0)) continue;
+    out.push({ holder: entry.card, playerId: entry.playerId, source: printed.name });
+  }
+  return out;
+}
+
+// customhb Tatsugiri Commander (set.json record customhb-1370): "When this Pokémon is Knocked Out, move all
+// cards attached to this Pokémon to one of your Benched {W} Pokémon." Energy and Tools only: the Pokémon
+// stack itself goes to the discard pile as for any Knock Out.
+const KO_MOVE_ATTACHED_CLAUSE =
+  /when this pok[eé]mon is knocked out, move all cards attached to this pok[eé]mon to (?:1|one) of your benched(?: \{([a-z])\})? pok[eé]mon/;
+
+/** `{ energyType, source }` (energyType the Benched Pokémon's printed type, or null) when `view` prints it. */
+export function parseKoMoveAttached(view, ctx = {}) {
+  if (!holderCanTrigger(view, ctx)) return null;
+  const m = KO_MOVE_ATTACHED_CLAUSE.exec(cardAbilityText(view));
+  return m ? { energyType: m[1] ? String(TYPE_LETTER[m[1]] || '').toLowerCase() || null : null, source: view.name } : null;
+}
+
 // Hisuian Samurott ex / V Ancient Hazard ("If" / "Whenever"): "If your opponent's Active Pokémon is switched, put 3 damage
 // counters on the new Active Pokémon." Holders on the side opposite the switched Active trigger it.
 const ANCIENT_HAZARD_CLAUSE =

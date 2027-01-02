@@ -3603,7 +3603,9 @@ function maxHp(ctx, owner, root) {
   const zoneCards = ref?.player?.zones?.[ref.zoneId] || [];
   // The Stadium and Ability HP bonuses read the Pokémon in play (Darkest Day: Pokémon VMAX).
   const opponentId = Object.keys(ctx.draft.players || {}).find((id) => id !== owner.playerId);
-  return effectiveHp(base, owner.playerId, evolvedView(zoneCards, root), zoneCards, ctx.draft.stadium, null, {
+  const sideCards = [...(owner.zones?.active || []), ...(owner.zones?.bench || [])];
+  return effectiveHp(base, owner.playerId, evolvedView(zoneCards, root), zoneCards, ctx.draft.stadium, sideCards, {
+    holderZone: ref?.zoneId,
     ownPrizesLeft: owner.zones?.prizes?.length,
     opponentPrizesLeft: ctx.draft.players?.[opponentId]?.zones?.prizes?.length,
   });
@@ -5095,6 +5097,15 @@ function atkDiscardSelfTool(ctx) {
   return addChainedMarker(ctx);
 }
 
+// customhb Dondozo ex Swallow Whole: "discard all Energy and Pokémon Tool cards attached to this Pokémon".
+function atkDiscardSelfAttached(ctx) {
+  const ref = attackerRef(ctx);
+  const cards = ref ? attachedCards(ctx.player, ref.card.instanceId).filter((c) => isEnergy(c) || isToolCard(c)) : [];
+  if (cards.length === 0) return skip(ctx, 'nothing_to_discard');
+  discardCards(ctx.player, cards, ctx.events);
+  return null;
+}
+
 // Flygon Desert Geyser: discard the opponent's Stadium; the marker needs that discard.
 function atkDiscardStadium(ctx) {
   const stadium = ctx.draft.stadium;
@@ -6238,6 +6249,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkHealCounted,
   atkAddMarker,
   atkDiscardSelfTool,
+  atkDiscardSelfAttached,
   atkDiscardStadium,
   atkLockAttack,
   atkHandCardsToDecks,

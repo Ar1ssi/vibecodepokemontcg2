@@ -1512,6 +1512,20 @@ export function abilityHpParts(pokemon, ctx = {}) {
       grant(holder, Number(perEnergy[1]) * basics.length);
       continue;
     }
+    // customhb Wishiwashi ex Schooling (set.json record customhb-1365): "If this Pokémon is in the Active
+    // Spot, it gains +50 HP for each Wishiwashi you have in play." The Active Spot is the caller's `holderZone`.
+    const perNamed = sameCard(holder, pokemon) && t.match(
+      /(?:^|\.\s)if this pok[eé]mon is in the active spot, it (?:gets|gains) \+(\d+) hp for each ([a-z0-9 .'-]+?) you have in play(?:\.|$)/
+    );
+    if (perNamed) {
+      if (isAbilitySuppressed(holder, ctx) || ctx.holderZone !== 'active') continue;
+      const wanted = perNamed[2].trim();
+      const count = wanted === 'pokémon' || wanted === 'pokemon'
+        ? sideInPlay(ctx).length
+        : sideInPlay(ctx).filter((c) => lower(c.name).includes(wanted)).length;
+      grant(holder, Number(perNamed[1]) * count);
+      continue;
+    }
     if (!t || !parseHpBonus(holder).bonus) continue;
     if (isAbilitySuppressed(holder, ctx)) continue;
     if (/for each/.test(t)) continue;

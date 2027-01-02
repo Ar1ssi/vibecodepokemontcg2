@@ -593,6 +593,13 @@ const TEMPLATES = [
     }),
   ],
 
+  // customhb Dondozo ex Swallow Whole (set.json record customhb-1368): "If you do, discard all Energy and
+  // Pokémon Tool cards attached to this Pokémon." (the drawback of a "You may do N more damage" offer).
+  [
+    /^discard all energy(?: cards?)? and pokémon tools?(?: cards?)? attached to this pokémon$/,
+    () => ({ type: 'atkDiscardSelfAttached' }),
+  ],
+
   // "…this attack does N more damage. [Then,] discard that Stadium." (Gaia Volcano, Draconic
   // Disaster, Desert Hurricane, Somersault Dive): the damage parser reads the bonus, this
   // clears the Stadium after damage. (Flygon Desert Geyser's conditional wording is a BLOCK.)

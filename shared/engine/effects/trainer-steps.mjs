@@ -1733,6 +1733,27 @@ function discardOwnAttachedEnergy(ctx) {
   });
 }
 
+// customhb Dondozo ex Another Round: the Tool discarded from this Pokémon pays for the search that follows
+// (a `cost` step: no Tool to discard ends the Ability).
+function discardOwnAttachedTool(ctx) {
+  const { player } = ctx;
+  const self = sourceRoot(ctx);
+  const tools = self ? attachedCards(player, self.instanceId).filter(isToolCard) : [];
+  if (ctx.selection) {
+    const tool = tools.find((c) => c.instanceId === ctx.selection[0]);
+    if (!tool) return skip(ctx, 'target_not_found');
+    discardCard(ctx.draft, tool, ctx.events);
+    return null;
+  }
+  if (tools.length === 0) return skip(ctx, 'no_tool_to_discard');
+  return ctx.ask({
+    prompt: `${sourceName(ctx, 'Ability')}: Choose a Pokémon Tool to discard from this Pokémon`,
+    options: tools,
+    min: 1,
+    max: 1,
+  });
+}
+
 // Super Potion (Journey Together), Hyper Potion (Sword & Shield): "If you healed any damage in
 // this way, discard N Energy from that Pokémon." The heal step's damageUpdated names the host.
 function discardEnergyFromHealed(ctx) {
@@ -7361,6 +7382,7 @@ export const EXTRA_STEP_HANDLERS = {
   discardEnergyFromOpponent,
   returnOwnAttachedEnergy,
   discardOwnAttachedEnergy,
+  discardOwnAttachedTool,
   damageCounters,
   // Ability "place N damage counters on 1 of your opponent's Pokémon" step
   // (Mortal Shuriken et al.). Reuses the trainer damage-counter target picker,

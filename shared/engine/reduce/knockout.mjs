@@ -13,7 +13,7 @@ import { prizesForKO } from '../rules/ko-flow.mjs';
 import {
   toolPrizeCountAdjust, attachedToolOnKoEffects, attachedTools, isExCard, isTeraCard,
 } from '../rules/tool-combat.mjs';
-import { parsePrizeModify, cardAbilityText } from '../rules/ability-executors.mjs';
+import { parsePrizeModify, cardAbilityText, isPokemonToolCard } from '../rules/ability-executors.mjs';
 import { isAbilitySuppressed, sideContextFor, benchLimitOfSide, benchLimitFor, activeLimitOfSide } from '../rules/ability-combat.mjs';
 import { parseToolCondition, toolConditionMet } from '../rules/tool-conditions.mjs';
 import { classifyEnergyEffect } from '../rules/energy-effects.mjs';
@@ -22,7 +22,7 @@ import {
   abilityKoCountersOnOpponentActive, abilityAllKnockoutsToLostZone,
   abilityKoDeniesPrizes, abilityPrizeOnOwnKo,
 } from '../rules/ability-combat.mjs';
-import { inPlayEntries, parseOnKoAbilities, parseVictimKoAbility } from '../rules/ability-triggers.mjs';
+import { inPlayEntries, parseOnKoAbilities, parseVictimKoAbility, parseKoMoveAttached } from '../rules/ability-triggers.mjs';
 import { createPendingChoice, attachToRoot } from '../effects/executor.mjs';
 import { applyStadiumTriggerEffect } from '../effects/stadium-trigger-apply.mjs';
 import { clearAttackMarkers } from '../rules/attack-markers.mjs';
@@ -34,7 +34,7 @@ import {
 } from '../effects/special-energy.mjs';
 import { isStadiumLostCity, parseStadiumHpModifier } from '../rules/stadium-effects.mjs';
 import { isBasicEnergy, isRuleBoxPokemon, isUltraBeastCard } from '../rules/card-classify.mjs';
-import { activeOf, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
+import { activeOf, evolvedView, isAttached, isRoot, rootsIn, topPokemonCard } from '../pokemon-in-play.mjs';
 import { addConditionInPlay, clearConditions, listConditions } from '../rules/special-conditions.mjs';
 import {
   activeAttackMarkers, inPlayView, cardEffectiveHp, setGameEnded, isGameConcluded,
@@ -1068,6 +1068,29 @@ function captureOnKoEnergyMoves(draft, { victimPlayerId, victim, events }) {
       holderInstanceId: ab.holder.instanceId,
     });
   }
+  // Tatsugiri Commander: the victim's own Energy and Tools move to one of its Benched Pokémon.
+  const commander = parseKoMoveAttached(inPlayView(draft, victim), abilitySideContext(draft, victimPlayerId));
+  if (commander) {
+    const attached = zoneCards.filter((c) => c.attachedTo === victim.instanceId && (isEnergy(c) || isPokemonToolCard(c)));
+    if (attached.length > 0) {
+      obligations.push({
+        playerId: victimPlayerId,
+        holderInstanceId: victim.instanceId,
+        targetKind: 'bench',
+        energyIds: attached.map((c) => c.instanceId),
+        upTo: attached.length,
+        benchType: commander.energyType,
+        what: 'the attached cards',
+        source: commander.source,
+      });
+      events.push({
+        type: 'koEnergyMoveRequested',
+        playerId: victimPlayerId,
+        source: commander.source,
+        holderInstanceId: victim.instanceId,
+      });
+    }
+  }
   if (obligations.length > 0) {
     draft.__koEnergyMoves = [...(draft.__koEnergyMoves || []), ...obligations];
   }
@@ -1102,8 +1125,18 @@ export function koEnergyTargets(player, obligation) {
     );
     return holder ? [holder] : [];
   }
-  return bench.filter((c) => c.instanceId !== obligation.holderInstanceId);
+  return bench.filter(
+    (c) =>
+      c.instanceId !== obligation.holderInstanceId &&
+      (!obligation.benchType ||
+        (evolvedView(player.zones.bench, c).types || []).some((t) => energyTypeName(t) === obligation.benchType))
+  );
 }
+
+const energyTypeName = (type) => {
+  const t = String(type || '').toLowerCase();
+  return t === 'dark' ? 'darkness' : t;
+};
 
 export function moveKoEnergy(player, target, obligation, events) {
   const discard = player.zones?.discard || [];
@@ -1112,6 +1145,8 @@ export function moveKoEnergy(player, target, obligation, events) {
     if (moved >= obligation.upTo) break;
     const card = discard.find((c) => c.instanceId === id);
     if (!card) continue;
+    // A Pokémon holds one Tool: a second one stays in the discard pile.
+    if (isPokemonToolCard(card) && (player.zones.active.concat(player.zones.bench)).some((c) => c.attachedTo === target.instanceId && isPokemonToolCard(c))) continue;
     attachToRoot(player, card, target, events);
     moved += 1;
   }
@@ -1299,7 +1334,7 @@ export function settleKoEnergyMoves(draft, { events }) {
       draft.pendingChoice = createPendingChoice({
         player: obligation.playerId,
         source: obligation.source,
-        prompt: `${obligation.source}: choose a Benched Pokémon to move the Energy to`,
+        prompt: `${obligation.source}: choose a Benched Pokémon to move ${obligation.what || 'the Energy'} to`,
         options: targets,
         min: 1,
         max: 1,

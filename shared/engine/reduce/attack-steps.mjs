@@ -446,12 +446,14 @@ export function moveAttachedEnergyToHand(draft, { playerId, attacker, energyType
 function discardableBench(player, cost) {
   const bench = player?.zones?.bench || [];
   const wanted = cost.pokemonType ? String(cost.pokemonType).toLowerCase() : null;
+  const named = cost.pokemonName ? String(cost.pokemonName).toLowerCase() : null;
+  const isNamed = (root) => String(evolvedView(bench, root).name || '').toLowerCase().includes(named);
   const isType = (root) =>
     (evolvedView(bench, root).types || []).some((type) => {
       const t = String(type).toLowerCase();
       return (t === 'dark' ? 'darkness' : t) === wanted;
     });
-  return bench.filter((c) => isRoot(c) && isPokemon(c) && (!wanted || isType(c)));
+  return bench.filter((c) => isRoot(c) && isPokemon(c) && (!wanted || isType(c)) && (!named || isNamed(c)));
 }
 
 const YES_NO_OPTIONS = (bonusLabel) => [
@@ -567,10 +569,10 @@ export function optionalCostOffer(draft, { playerId, attacker, attack, clause })
       const bench = discardableBench(draft.players[playerId], cost);
       if (bench.length === 0) return null;
       return {
-        prompt: `${attack.name}: choose ${cost.pokemonType ? `Benched ${cost.pokemonType} ` : 'Benched '}Pokémon to discard (${bonus} ${cost.millOpponent ? 'damage' : 'more damage'} each, pick none to decline).`,
+        prompt: `${attack.name}: choose ${cost.pokemonName ? `a Benched ${cost.pokemonName.replace(/^./, (c) => c.toUpperCase())}` : cost.pokemonType ? `Benched ${cost.pokemonType} Pokémon` : 'Benched Pokémon'} to discard (${bonus} ${cost.millOpponent ? 'damage' : 'more damage'}${perEach ? ' each' : ''}, pick none to decline).`,
         options: bench.map((c) => ({ instanceId: c.instanceId, name: shownName(draft, c), type: 'card' })),
         min: 0,
-        max: bench.length,
+        max: cost.count ? Math.min(cost.count, bench.length) : bench.length,
         allowedIds: bench.map((c) => c.instanceId),
       };
     }
@@ -854,7 +856,7 @@ export function payOptionalCost(draft, { playerId, attacker, token, selection, a
       const bench = player?.zones?.bench || [];
       const allowed = discardableBench(player, cost);
       let n = 0;
-      for (const id of [...new Set(picked)]) {
+      for (const id of [...new Set(picked)].slice(0, cost.count || Infinity)) {
         const root = allowed.find((c) => c.instanceId === id);
         if (!root) continue;
         const cards = [root, ...bench.filter((c) => c.attachedTo === id)];
