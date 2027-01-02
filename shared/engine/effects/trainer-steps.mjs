@@ -4559,9 +4559,11 @@ function selfLeavesAbility(ctx) {
     const card = (player.zones.hand || []).find((c) => c.instanceId === ctx.sourceCard?.instanceId);
     if (!card) return skip(ctx, 'card_not_in_hand');
     removeFromZones(player, card);
-    player.zones.deck.push(card);
+    const discards = step.to === 'discard';
+    if (discards) discardCardToPlayerZone(player, card);
+    else player.zones.deck.push(card);
     ctx.events.push({ type: 'cardsRevealed', playerId: player.playerId, cards: [{ instanceId: card.instanceId, name: card.name }] });
-    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to: 'deck', playerId: player.playerId, reason: 'ability-self-leaves' });
+    ctx.events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to: discards ? 'discard' : 'deck', playerId: player.playerId, reason: 'ability-self-leaves' });
     return null;
   }
   const root = sourceRoot(ctx);

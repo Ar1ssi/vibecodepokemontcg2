@@ -37,7 +37,7 @@ import { addConditionInPlay, removeCondition, listConditions } from '../rules/sp
 import { inPlayView, cardEffectiveHp, isGameConcluded, abilitySideContext, conditionsUpdatedEvent } from './shared.mjs';
 import { handleKnockout } from './knockout.mjs';
 import { beginTurnEnd } from './turn.mjs';
-import { chaosGymBlocks } from './trainer.mjs';
+import { chaosGymBlocks, aceSpecLostByStadium } from './trainer.mjs';
 import { validateLegality } from './legality.mjs';
 import { useAbilityCommand } from './ability.mjs';
 import { isPutIntoPlayAutoTrigger } from '../rules/ability-executors.mjs';
@@ -676,6 +676,16 @@ export function attachCardCommand({ draft, payload, playerId, activeRng, events 
     findCard(draft, attachmentHostId(draft, payload.targetInstanceId)) ||
     targetRef;
 
+  if (
+    cardRef &&
+    targetRef &&
+    cardRef.playerId === playerId &&
+    cardRef.zoneId === 'hand' &&
+    (isPokemonToolCard(cardRef.card) || isEnergy(cardRef.card)) &&
+    aceSpecLostByStadium(draft, { card: cardRef.card, playerId, events })
+  ) {
+    return;
+  }
   if (
     cardRef &&
     targetRef &&

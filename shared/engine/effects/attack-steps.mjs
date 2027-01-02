@@ -752,6 +752,34 @@ function atkDiscardSelfEnergyReduce(ctx) {
   return markCard(ctx, { window: 'opponentNextTurn', marker }, player, ref.card);
 }
 
+// Mega Audino ex Premium Package: "Heal N damage from 1 of your Benched Pokémon, then switch that
+// Pokémon with this Pokémon. During your opponent's next turn, that Pokémon takes M less damage."
+function atkHealBenchSwitch(ctx) {
+  const { player, step } = ctx;
+  const ref = attackerRef(ctx);
+  if (!ref || ref.zoneId !== 'active') return skip(ctx, 'attacker_not_active');
+  const bench = benchRootsOf(player);
+  if (bench.length === 0) return skip(ctx, 'no_bench_pokemon');
+  const finish = (picked) => {
+    if (!stadiumBlocksHealing(ctx.draft.stadium)) healPokemon(ctx, picked, healLimit(step));
+    swapActive(player, ref.card, picked, ctx.events, ctx.draft?.turn?.number);
+    if (!step.reduce) return null;
+    const marker = { kind: 'incomingReduce', amount: step.reduce, afterWR: !step.beforeWR, filter: null };
+    return markCard(ctx, { window: 'opponentNextTurn', marker }, player, picked);
+  };
+  if (ctx.selection) {
+    const picked = bench.find((c) => c.instanceId === ctx.selection[0]);
+    return picked ? finish(picked) : skip(ctx, 'target_not_found');
+  }
+  if (bench.length === 1) return finish(bench[0]);
+  return ctx.ask({
+    prompt: `${attackName(ctx)}: Choose 1 of your Benched Pokémon to heal and switch with ${shownPokemon(ctx, ref.card)}`,
+    options: bench,
+    min: 1,
+    max: 1,
+  });
+}
+
 // Moltres Wildfire: "… If you do, discard that many cards from the top of your opponent's deck."
 function atkDiscardSelfEnergyMillOpp(ctx) {
   const { opponent } = ctx;
@@ -2417,6 +2445,8 @@ function atkDraw(ctx) {
     ? Math.min(Number(ctx.selection[0]) || 0, step.count || 0)
     : step.countFrom === 'opponentHand'
       ? ctx.opponent?.zones?.hand?.length || 0
+      : step.countFrom === 'opponentConditions'
+        ? listConditions(activeOf(ctx.opponent) || {}).length
       : step.countFrom === 'ownPrizes'
         ? player.zones.prizes.length
         : step.countFrom === 'handDiscarded'
@@ -6186,6 +6216,7 @@ export const ATTACK_STEP_HANDLERS = {
   atkDiscardAllSelfEnergyBenchCounters: optional(atkDiscardAllSelfEnergyBenchCounters, (step) => `Discard all ${energyLabel(step)} attached to this Pokémon`),
   atkDiscardSelfEnergyDraw,
   atkDiscardSelfEnergyReduce,
+  atkHealBenchSwitch,
   atkCureOppConditions,
   atkKnockOutChoose,
   atkCountersEach,

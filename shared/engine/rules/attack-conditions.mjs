@@ -473,7 +473,7 @@ const CLAUSES = [
     (m) => ({ desc: { kind: 'defenderStatus', status: STATUS_WORDS[m[1]] }, printedNegated: true }),
   ],
   [
-    new RegExp(`^(?:your opponent's active pokémon|the defending pokémon) is (${STATUS_RE})$`),
+    new RegExp(`^(?:your opponent's active pokémon|the defending pokémon) is (?:already )?(${STATUS_RE})$`),
     (m) => ({ desc: { kind: 'defenderStatus', status: STATUS_WORDS[m[1]] }, printedNegated: false }),
   ],
   // Dark Wigglytuff [Neo Destiny 40] Slap Awake: "If the Defending Pokémon is Asleep or Confused".

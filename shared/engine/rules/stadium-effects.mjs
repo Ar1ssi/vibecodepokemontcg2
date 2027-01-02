@@ -111,6 +111,11 @@ export function isStadiumLostCity(card) {
   return /knocked out/.test(t) && /lost zone instead of the discard/.test(t);
 }
 
+/** Calamitous Wasteland (customhb): "any ACE SPEC card played is put directly into the Lost Zone". */
+export function isStadiumAceSpecToLostZone(card) {
+  return /any ace spec card played is put (?:directly )?(?:in|into) the lost zone/.test(textOf(card));
+}
+
 /** Dyna Tree Hill: Pokémon (both sides) can't be healed. */
 export function isStadiumBlocksHealing(card) {
   return /can'?t be healed/.test(textOf(card));
@@ -525,6 +530,7 @@ export function hasRecognizedPassiveStadiumEffect(card) {
     parseStadiumTypeDamageReduction(card) > 0 ||
     isStadiumBetweenTurnsDamage(card) ||
     isStadiumLostCity(card) ||
+    isStadiumAceSpecToLostZone(card) ||
     parseStadiumPrizeReveal(card) !== null ||
     isStadiumBlocksHealing(card) ||
     isStadiumStatusPersistsOnEvolve(card) ||
@@ -2790,6 +2796,7 @@ function collectPassiveStadiumResults(card) {
   if (betweenTurns)
     results.push({ action: 'between-turns-damage', ...betweenTurns });
   if (isStadiumLostCity(card)) results.push({ action: 'ko-to-lost-zone' });
+  if (isStadiumAceSpecToLostZone(card)) results.push({ action: 'ace-spec-to-lost-zone' });
   if (isStadiumBlocksHealing(card)) results.push({ action: 'block-healing' });
   if (isStadiumStatusPersistsOnEvolve(card))
     results.push({ action: 'status-persist-on-evolve' });

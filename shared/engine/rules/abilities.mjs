@@ -626,6 +626,11 @@ function withIfYouDoHalves(lower, parsed) {
     steps = [{ type: 'selfLeavesAbility', fromHand: true, to: 'deckBottom', cost: true, guidance: 'Put this Pokémon from your hand on the bottom of your deck (cost).' }, ...steps];
   }
 
+  // Audino Busybody (bw7-126, customhb-1375): "… you may reveal it. If you do, heal … Then, discard this Pokémon."
+  if (/if this pok[eé]mon is in your hand, you may reveal it\. if you do, [^.]*\. then, discard this pok[eé]mon/.test(lower)) {
+    steps = [...steps, { type: 'selfLeavesAbility', fromHand: true, to: 'discard', guidance: 'Discard this Pokémon from your hand.' }];
+  }
+
   // Goodra Gooey Regeneration, Porygon-Z-GX Troubleshooting.
   const energyCost = lower.match(new RegExp(`you may discard (an|a special) energy (?:attached to|from) ${SELF}\\. if you do`));
   if (energyCost) {
