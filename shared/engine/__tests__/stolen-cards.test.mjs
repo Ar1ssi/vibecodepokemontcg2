@@ -43,15 +43,14 @@ test('cardStats reaches the owner\'s card in the other player\'s hand and leaves
   assert.equal(untouched.hp, ownCard.hp);
 });
 
-test('a taken card goes to its owner\'s deck, and to their hand when it leaves play', () => {
-  const inDeck = owned(10, 'p2');
-  const tool = owned(11, 'p2');
-  const kept = owned(12, 'p2');
-  const before = game({ active: [tool], hand: [kept] }, { deck: [owned(30, 'p2')] });
-  const state = game({ hand: [tool, kept], deck: [inDeck, owned(20, 'p1')] }, { deck: [owned(30, 'p2')] });
-  returnOffBoardCardsToOwners(state, { before });
-  assert.deepEqual(ids(state.players.p1.zones.deck), [20]);
-  assert.deepEqual(ids(state.players.p2.zones.deck), [10, 30], 'the top card stays on top');
-  assert.deepEqual(ids(state.players.p2.zones.hand), [11]);
-  assert.deepEqual(ids(state.players.p1.zones.hand), [12], 'a card taken into a hand stays there');
+test('a taken card stays in its taker\'s deck and hand, and is discarded to its owner', () => {
+  const state = game(
+    { hand: [owned(12, 'p2')], deck: [owned(10, 'p2'), owned(20, 'p1')], discard: [owned(11, 'p2')] },
+    { deck: [owned(30, 'p2')] }
+  );
+  returnOffBoardCardsToOwners(state);
+  assert.deepEqual(ids(state.players.p1.zones.deck), [10, 20]);
+  assert.deepEqual(ids(state.players.p1.zones.hand), [12]);
+  assert.deepEqual(ids(state.players.p2.zones.deck), [30]);
+  assert.deepEqual(ids(state.players.p2.zones.discard), [11]);
 });

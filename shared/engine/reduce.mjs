@@ -593,7 +593,7 @@ function applyCommandToState(state, command, rng) {
   clearDetachedCardMarkers(draft);
   syncStadiumNegation(draft);
   settlePrizeStadium(draft, { rng: activeRng, events });
-  returnOffBoardCardsToOwners(draft, { before: state, rng: activeRng });
+  returnOffBoardCardsToOwners(draft);
   clearOffBoardAbilityUse(draft);
   // Timed activated-Ability effects whose holder left play (side-wide ones
   // survive — ruling 1801) (design 075 slice 3).

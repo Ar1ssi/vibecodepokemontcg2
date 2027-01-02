@@ -110,56 +110,29 @@ export function stadiumControllerOf(card) {
   return card?.playedBy ?? card?.ownerId ?? card?.playerId ?? null;
 }
 
-const IN_PLAY_ZONES = ['active', 'bench'];
-
-function inPlayInstanceIds(state) {
-  const ids = new Set();
-  if (state?.stadium) ids.add(state.stadium.instanceId);
-  for (const player of Object.values(state?.players || {})) {
-    for (const zoneId of IN_PLAY_ZONES) {
-      for (const card of player?.zones?.[zoneId] || []) ids.add(card.instanceId);
-    }
-  }
-  return ids;
-}
-
-/** Puts a card back into its owner's deck where it sat in the holder's: top, bottom or at random. */
-function insertIntoDeck(deck, card, { atTop, atBottom, rng }) {
-  if (atTop) deck.unshift(card);
-  else if (atBottom || !rng) deck.push(card);
-  else deck.splice(rng.int(deck.length + 1), 0, card);
-}
-
 /**
- * A card in a discard pile, Lost Zone or deck belongs in its owner's, and so does a card that has
- * just left play for a hand. Moves file a card with the player whose zone held it, so a Tool that
- * crossed the table (Trickster, a Team Flare Hyper Gear) or a card taken from the opponent's hand
- * (Phantom Thief) would land on the wrong side. A card taken into a hand stays there. Rules mode
- * only. Mutates the state.
+ * A card in a discard pile or Lost Zone belongs in its owner's. Discard paths file a card with the
+ * player whose zone held it, so a Tool that crossed the table (Trickster, a Team Flare Hyper Gear)
+ * would land in the wrong pile. A card taken from the opponent (Phantom Thief) stays with its taker
+ * in the deck and hand: shuffled away, it goes into the taker's deck. Rules mode only. Mutates the
+ * state.
  *
  * @param {{ rulesEnabled?: boolean, players?: Record<string, { zones?: Record<string, object[]> }> }} state
- * @param {{ before?: object, rng?: { int: (n: number) => number } }} [options] `before`: the state
- *   this command started from, which says what was in play.
  */
-export function returnOffBoardCardsToOwners(state, { before, rng } = {}) {
+export function returnOffBoardCardsToOwners(state) {
   if (!state?.rulesEnabled) return;
   const players = state.players || {};
-  const wasInPlay = inPlayInstanceIds(before);
   for (const [holderId, holder] of Object.entries(players)) {
-    for (const zoneId of ['discard', 'lostZone', 'deck', 'hand']) {
+    for (const zoneId of ['discard', 'lostZone']) {
       const zone = holder?.zones?.[zoneId];
       if (!Array.isArray(zone)) continue;
       for (let i = zone.length - 1; i >= 0; i--) {
         const card = zone[i];
         const owner = card?.ownerId && card.ownerId !== holderId ? players[card.ownerId] : null;
         if (!owner?.zones) continue;
-        if (zoneId === 'hand' && !wasInPlay.has(card.instanceId)) continue;
-        const atTop = i === 0;
-        const atBottom = i === zone.length - 1;
         zone.splice(i, 1);
         if (!Array.isArray(owner.zones[zoneId])) owner.zones[zoneId] = [];
-        if (zoneId === 'deck') insertIntoDeck(owner.zones.deck, card, { atTop, atBottom, rng });
-        else owner.zones[zoneId].push(card);
+        owner.zones[zoneId].push(card);
       }
     }
   }
