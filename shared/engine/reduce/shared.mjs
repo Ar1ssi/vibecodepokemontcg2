@@ -272,6 +272,7 @@ export function cardHpBreakdown(state, card, playerId) {
     ownPrizesLeft: zones.prizes?.length,
     opponentPrizesLeft,
     holderZone: ref?.zoneId,
+    sideBench: zones.bench || [],
     turnNumber: state.turn?.number,
   });
 }
