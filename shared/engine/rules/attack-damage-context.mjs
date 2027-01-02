@@ -257,7 +257,7 @@ const attackerZone = (player, pokemon) =>
 
 /** 'self' / 'opponent' for the player who put the Stadium in play; null when none or unknown. */
 function stadiumOwnerOf(stadiumCard, attackerPlayerId, defenderPlayerId) {
-  const owner = stadiumCard?.ownerId ?? stadiumCard?.playerId ?? stadiumCard?.playedBy ?? null;
+  const owner = stadiumCard?.playedBy ?? stadiumCard?.ownerId ?? stadiumCard?.playerId ?? null;
   if (!owner) return null;
   if (owner === attackerPlayerId) return 'self';
   return owner === defenderPlayerId ? 'opponent' : null;

@@ -1703,15 +1703,22 @@ function statsMatchCard(entry, card) {
 // time TCGdex enrichment resolves) and updates in place — it must never rebuild a zone,
 // since it can legally arrive mid-game.
 export function cardStatsCommand({ draft, playerId, payload, events }) {
-  const player = draft.players[playerId];
   const stats = Array.isArray(payload?.stats) ? payload.stats : [];
+  // syncInstances number each deck from 0, so a card is found by its owner: one taken from the
+  // opponent sits in their rival's zones under a number the rival's own card shares.
   const bySyncInstance = new Map();
-  for (const zone of Object.values(player?.zones || {})) {
-    if (!Array.isArray(zone)) continue;
-    for (const card of zone) {
-      if (card?.syncInstance != null)
-        bySyncInstance.set(card.syncInstance, card);
+  const ownedBySender = (card, holderId) => (card?.ownerId ?? holderId) === playerId;
+  for (const [holderId, holder] of Object.entries(draft.players)) {
+    for (const zone of Object.values(holder?.zones || {})) {
+      if (!Array.isArray(zone)) continue;
+      for (const card of zone) {
+        if (card?.syncInstance != null && ownedBySender(card, holderId))
+          bySyncInstance.set(card.syncInstance, card);
+      }
     }
+  }
+  if (draft.stadium?.syncInstance != null && draft.stadium.ownerId === playerId) {
+    bySyncInstance.set(draft.stadium.syncInstance, draft.stadium);
   }
 
   let updated = 0;
@@ -1757,7 +1764,7 @@ export function cardStatsCommand({ draft, playerId, payload, events }) {
     }
     updated += 1;
   }
-  stampCanEvolve(player);
+  Object.values(draft.players).forEach(stampCanEvolve);
 
   events.push({ type: 'cardStatsApplied', playerId, count: updated });
 }

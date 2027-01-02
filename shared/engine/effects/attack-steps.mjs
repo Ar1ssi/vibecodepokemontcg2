@@ -11,7 +11,7 @@
  */
 
 import { prizesTakenBy } from '../formats.mjs';
-import { findCard, discardCardToPlayerZone, moveStackBetweenZones } from '../state.mjs';
+import { findCard, discardCardToPlayerZone, moveStackBetweenZones, stadiumControllerOf } from '../state.mjs';
 import { getRetreatCostCount, isBasicPokemon, isEnergy, isPokemon, isTrainer } from '../cards.mjs';
 import { matchesSearch } from '../rules/search-match.mjs';
 import { canLeaveDiscardTo } from '../rules/discard-recovery.mjs';
@@ -1181,7 +1181,7 @@ function atkDiscardOppToolsAndStadium(ctx) {
     .filter(isToolCard);
   discardCards(opponent, tools, ctx.events);
   const stadium = ctx.draft.stadium;
-  const theirStadium = stadium && (stadium.ownerId || stadium.playerId) === opponent.playerId;
+  const theirStadium = stadium && stadiumControllerOf(stadium) === opponent.playerId;
   if (theirStadium) discardCurrentStadium(ctx.draft, ctx.events, ctx.playerId);
   if (tools.length === 0 && !theirStadium) return skip(ctx, 'nothing_to_discard');
   return addChainedMarker(ctx);
@@ -5140,7 +5140,7 @@ function atkDiscardSelfAttached(ctx) {
 function atkDiscardStadium(ctx) {
   const stadium = ctx.draft.stadium;
   if (!stadium) return skip(ctx, 'no_stadium');
-  const ownerId = stadium.ownerId || stadium.playerId || null;
+  const ownerId = stadiumControllerOf(stadium);
   if (ctx.step.owner === 'opponent' && ownerId !== ctx.opponent?.playerId) return skip(ctx, 'not_opponent_stadium');
   // Lugia VSTAR Tempest Dive / Dubwool Knock Over: "You may discard a Stadium in play."
   if (ctx.step.optional && !ctx.selection) {

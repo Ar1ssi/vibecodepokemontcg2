@@ -383,7 +383,7 @@ function handStacksFor(placements, side, cardsById) {
 function stadiumOf(stadium, localPlayerId) {
   if (!stadium) return null;
   if (!hasInstanceId(stadium)) fail('stadium has no instanceId');
-  const ownerId = stadium.ownerId || stadium.playerId || null;
+  const ownerId = stadium.playedBy || stadium.ownerId || stadium.playerId || null;
   return {
     instanceId: stadium.instanceId,
     src: stadium.src || null,

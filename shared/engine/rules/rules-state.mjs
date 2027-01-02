@@ -772,7 +772,9 @@
     export function abilityKey(card) {
       if (!card) return 'unknown';
       if (card.cardId != null && card.cardId !== '') return `cardId:${card.cardId}`;
-      if (card.syncInstance != null) return `sync:${card.user ?? ''}_${card.syncInstance}`;
+      // Each deck numbers its syncInstances from 0, so a card taken from the opponent needs its owner too.
+      const owner = card.ownerId ? `${card.ownerId}:` : '';
+      if (card.syncInstance != null) return `sync:${owner}${card.user ?? ''}_${card.syncInstance}`;
       if (card.id != null && card.id !== '') return `id:${card.id}`;
       const setNumber = card.number ?? card.set?.number ?? '';
       return `name:${card.name ?? 'unknown'}#${setNumber}`;

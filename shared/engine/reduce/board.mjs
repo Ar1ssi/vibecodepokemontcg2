@@ -4,7 +4,7 @@
  * of reduce.mjs (design 073 B, I250); reduce.mjs stays the public entry.
  */
 
-import { findCard, discardCardToPlayerZone } from '../state.mjs';
+import { findCard, discardCardToPlayerZone, setStadiumController } from '../state.mjs';
 import { isEnergy, isPokemon, isBasicPokemon } from '../cards.mjs';
 import { flipCoin } from '../rng.mjs';
 import { isDrawLocked } from '../rules/draw-lock.mjs';
@@ -89,7 +89,7 @@ export function moveCardCommand({ payload, draft, playerId, events, activeRng })
         if (draft.stadium && draft.stadium.instanceId !== card.instanceId) {
           discardCurrentStadium(draft, events, playerId);
         }
-        card.ownerId = card.ownerId || playerId;
+        setStadiumController(card, playerId);
         draft.stadium = card;
         card.attachedTo = null;
         for (const p of Object.values(draft.players || {})) {

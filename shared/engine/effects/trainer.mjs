@@ -10,6 +10,7 @@ import {
   findCard,
   attachmentHostId,
   discardCardToPlayerZone,
+  setStadiumController,
 } from '../state.mjs';
 import {
   isToolCard,
@@ -120,7 +121,7 @@ export function placeStadiumFromHand(draft, { card, playerId, events }) {
   const replaced = draft.stadium && draft.stadium.instanceId !== card.instanceId ? draft.stadium : null;
   if (replaced) discardCurrentStadium(draft, events, playerId);
   card.attachedTo = null;
-  card.ownerId = card.ownerId || playerId;
+  setStadiumController(card, playerId);
   if (replaced && SWELL_CLAUSE.test(String(replaced.text || replaced.effect || ''))) {
     const to = discardCardToPlayerZone(draft.players[playerId], card);
     events.push({ type: 'cardMoved', instanceId: card.instanceId, from: 'hand', to, playerId, source: replaced.name });
@@ -209,7 +210,7 @@ export function executeTrainer(draft, {
           if (draft.stadium && draft.stadium.instanceId !== foundBoardCard.instanceId) {
             discardCurrentStadium(draft, events, actingPlayerId);
           }
-          foundBoardCard.ownerId = foundBoardCard.ownerId || actingPlayerId;
+          setStadiumController(foundBoardCard, actingPlayerId);
           draft.stadium = foundBoardCard;
           for (const p of Object.values(draft.players || {})) {
             if (p.flags) p.flags.stadiumUsedThisTurn = false;
